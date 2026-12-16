@@ -38,7 +38,7 @@ def guardedWitnessProgram : Program := {
 
 open scoped Noctium
 
-noctium_witness_circuit guardedWitnessValues from guardedWitnessProgram entry "claim"
+noctium_witness_circuit guardedWitnessValues from guardedWitnessProgram entry "claim" expose checkedCircuit
 
 noctium_contract GuardedWitness where
   cell total : Native

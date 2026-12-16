@@ -72,7 +72,7 @@ against the tail provider, who already observed the staged value.
 
 | Same in both builds | SHA-256 |
 | --- | --- |
-| Source | `595102efbe6e2f940c91d44786c1f8d3237b8a01ee1b914d6274757e5b4cb1ee` |
+| Source | `ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66` |
 | ZKIR | `ae9c1dfd4c301dec377089e4512645313677e304f72efc2b8f2821cd8fe36001` |
 | Impact | `0cfe81d157a3ae1e9e723fbd9112ae3a7d55920efa20ae8d6aa65dc17ae89f3b` |
 | Witness binding | `f98c78ccc326463c8858c2e6590fc913d2e03687d09028a423b7729eab9d2bb8` |
@@ -104,6 +104,38 @@ and zero and the single-field encoding as equality. The other instructions
 use the scalar decoder. The proof covers this interpretation of the
 emitted relation. It excludes provider scheduling, persistence, transaction
 headers and general equivalence with the native verifier.
+
+## Source and ledger agreement
+
+The explicit program form now supports the same opt-in circuit exposure
+as authored witness declarations.
+
+```lean
+noctium_witness_circuit guardedWitnessValues from guardedWitnessProgram entry "claim" expose checkedCircuit
+```
+
+The frontend quotes the checked circuit so Lean can reduce the actual
+entrypoint during a proof. Omitting the option keeps the previous
+elaboration. Enabling the option on this fixture left the relation, plan,
+binding, host control and manifest byte-for-byte unchanged.
+
+For any canonical expected value and prior total, the
+[operation proof](../../proofs/GuardedWitnessOperation.lean) compares the
+[source call](../../proofs/GuardedWitnessSource.lean) and
+[Impact execution](../../proofs/GuardedWitnessImpact.lean) on the same
+private field list. `source_native_iff` proves both accept exactly the two
+lists above. Source acceptance includes decoding the five fields and
+checking the Boolean flag. The entrypoint returns `result` and `observed`,
+both equal to the expected value, and replaces `total` with that value.
+
+The native proof starts with independent values for the public input
+and the proposed write in the plan. Transcript agreement forces both
+to equal the circuit input. The five operations compare the public input
+and replace slot zero without reading the old total. The checker rejects
+a changed write and a substitution of the result for the public input.
+The model covers a single Native cell, the Midnight field modulus and
+the checked emission. Provider selection and private journal persistence
+remain separate obligations.
 
 ## Native proofs for both branches
 

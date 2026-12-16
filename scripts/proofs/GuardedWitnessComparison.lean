@@ -1,13 +1,26 @@
 import tests.GuardedWitness
 import Noctium.Compiler
-import proofs.GuardedWitnessRelation
+import proofs.GuardedWitnessOperation
 
 /-! The two production rewrite modes are a no-op relative to one another
 for this operation. Recompute all four products from the imported source.
-This checks byte identity, not correctness of the shared lowering or host. -/
+Check the shared relation and ledger schedule independently. Provider
+scheduling and host persistence remain outside the certificate. -/
 namespace Noctium.GuardedWitnessComparison
 
 open Lean Backend
+
+section
+open scoped Noctium
+
+-- Keep the default explicit-program form available without proof exposure.
+noctium_witness_circuit defaultClaim from guardedWitnessProgram entry "claim"
+
+/-- error: expected 'checkedCircuit' after 'expose' -/
+#guard_msgs in
+noctium_witness_circuit badClaim from guardedWitnessProgram entry "claim" expose other
+
+end
 
 structure Files where
   relation : Array UInt8
@@ -16,7 +29,7 @@ structure Files where
   control : Array UInt8
   deriving DecidableEq
 
-def claimEntry : Entrypoint := GuardedWitness.entrypoints[0]'(by decide)
+def claimEntry : Entrypoint := GuardedWitnessSource.claim
 
 theorem selected : GuardedWitness.entrypoints = [claimEntry] ∧ claimEntry.name = "claim" ∧
     claimEntry.circuit = guardedWitnessValues := ⟨rfl, rfl, rfl⟩
@@ -40,21 +53,42 @@ def emitted (mode : Zkir.Rewrites) : Option Files := do
   pure ⟨bytes relation.pretty, bytes impact.compress, bytes bound.binding.compress,
     bytes bound.plan.pretty⟩
 
+private def parse (raw : Array UInt8) : Except String Json := do
+  let some content := String.fromUTF8? ⟨raw⟩ | throw "invalid UTF-8"
+  Json.parse content
+
+def operation (files : Files) : _root_.Bool :=
+  match parse files.impact, parse files.relation with
+  | .ok raw, .ok call =>
+      Verification.ImpactScheduleComparison.«matches» 4 raw GuardedWitnessImpact.referencePlan &&
+      GuardedWitnessRelation.checked call
+  | _, _ => Bool.false
+
 def check (baseline optimized : Files) : _root_.Bool :=
-  decide (emitted .rangeAndAssertions = some baseline ∧
+  operation baseline && decide (emitted .rangeAndAssertions = some baseline ∧
     emitted .includingComparisons = some optimized ∧ baseline = optimized)
 
 theorem check_sound {baseline optimized : Files} (ok : check baseline optimized = Bool.true) :
     emitted .rangeAndAssertions = some baseline ∧
     emitted .includingComparisons = some optimized ∧
-    ∀ {α : Type} (observe : Files → α), observe baseline = observe optimized := by
+    (∀ {α : Type} (observe : Files → α), observe baseline = observe optimized) ∧
+    ∃ raw call, parse baseline.impact = .ok raw ∧ parse baseline.relation = .ok call ∧
+      GuardedWitnessImpact.Matches raw ∧ GuardedWitnessRelation.checked call = Bool.true := by
   unfold check at ok
+  obtain ⟨op, ok⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨before, after, same⟩ := of_decide_eq_true ok
-  exact ⟨before, after, fun observe => congrArg observe same⟩
+  refine ⟨before, after, fun observe => congrArg observe same, ?_⟩
+  unfold operation at op
+  split at op
+  · exact ⟨_, _, by assumption, by assumption, Bool.and_eq_true_iff.mp op⟩
+  · contradiction
 
 run_cmd do
   for root in [``selected, ``check_sound, ``GuardedWitnessRelation.sound,
-      ``GuardedWitnessRelation.complete, ``GuardedWitnessRelation.decoded_iff] do
+      ``GuardedWitnessRelation.complete, ``GuardedWitnessRelation.decoded_iff,
+      ``GuardedWitnessSource.claim_run, ``GuardedWitnessImpact.accepted_iff,
+      ``GuardedWitnessOperation.preservation, ``GuardedWitnessOperation.both_branches,
+      ``GuardedWitnessOperation.source_native_iff] do
     for ax in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unapproved axiom {ax} in {root}"
@@ -63,10 +97,6 @@ private def readFiles (dir : System.FilePath) : IO Files := do
   let load := fun (suffix : String) => do
     pure (← IO.FS.readBinFile (dir / ("GuardedWitness.claim." ++ suffix))).data
   pure ⟨← load "zkir", ← load "impact.json", ← load "witness.json", ← load "witness.control.json"⟩
-
-private def parse (raw : Array UInt8) : Except String Json := do
-  let some content := String.fromUTF8? ⟨raw⟩ | throw "invalid UTF-8"
-  Json.parse content
 
 private def replace (obj : Json) (key : String) (value : Json) : Except String Json := do
   discard (obj.getObjVal? key)
@@ -99,6 +129,13 @@ private def controls (files : Files) : Except String (List (String × Files)) :=
     throw "unexpected storage operand"
   let zero ← replace push "expression" (json% {"tag":"constant","value":"0"})
   let changed ← replace impact "operations" (.arr (ops.set! 3 zero))
+  if operation {files with impact := bytes changed.compress} then
+    throw "schedule checker accepted a changed storage operand"
+  let some input := ops[0]? | throw "missing public input"
+  let crossed ← replace input "expression" (json% {"tag":"reference","name":"result"})
+  let switched ← replace impact "operations" (.arr (ops.set! 0 crossed))
+  if operation {files with impact := bytes switched.compress} then
+    throw "schedule checker accepted a crossed public input"
   pure [("changed source binding", rebound),
     ("dropped assertion", {unguarded with relation := bytes dropped.pretty}),
     ("changed write", {files with impact := bytes changed.compress})]
@@ -127,7 +164,7 @@ def replay (root : System.FilePath) : IO Unit := do
   for (name, mutant) in ← IO.ofExcept (controls before) do
     if check mutant mutant || check mutant after || check before mutant then
       throw (IO.userError s!"accepted {name}")
-  IO.println "GuardedWitness.claim matched 47 instructions. Rejected 4 relation and 3 artifact changes."
+  IO.println "GuardedWitness.claim matched 47 instructions and 5 operations. Rejected 4 relation, 2 schedule and 3 artifact controls."
 
 end Noctium.GuardedWitnessComparison
 

@@ -8564,7 +8564,7 @@ open scoped Noctium
   | _ => throwUnsupportedSyntax
 
 scoped syntax (name := witnessCircuitCommand) "noctium_witness_circuit" ident
-  "from" ident "entry" str : command
+  "from" ident "entry" str ("expose" ident)? : command
 scoped syntax (name := genericWitnessCircuitCommand) "noctium_witness_circuit" ident
   "from" "generic(" ident ")" "entry" str : command
 
@@ -8640,9 +8640,14 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
 
 @[command_elab witnessCircuitCommand] unsafe def elabWitnessCircuit : CommandElab := fun stx => do
   match stx with
-  | `(noctium_witness_circuit $name:ident from $source:ident entry $exportName:str) =>
+  | `(noctium_witness_circuit $name:ident from $source:ident entry $exportName:str
+      $[expose $exposure:ident]?) => do
+    if let some option := exposure then
+      unless option.getId == `checkedCircuit do
+        throwErrorAt option "expected 'checkedCircuit' after 'expose'"
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
     registerWitnessCircuit name sourceName exportName.getString
+      (useCheckedCircuitValue := exposure.isSome)
   | _ => throwUnsupportedSyntax
 
 @[command_elab genericWitnessCircuitCommand] unsafe def elabGenericWitnessCircuit :

@@ -19,7 +19,8 @@ source_file=tests/GuardedWitness.lean
 profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson >&2
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson \
+  Noctium.Verification.ImpactScheduleComparison >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
 mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
@@ -27,6 +28,10 @@ lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/Guar
   proofs/GuardedWitnessRelation.lean >&2
 module="$scratch/imports/tests/GuardedWitness.olean"
 lean -D Elab.async=false -o "$module" "$source_file" >&2
+for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation; do
+  lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/$proof.olean" \
+    "proofs/$proof.lean" >&2
+done
 lean --deps "$certificate" | grep -Fx "$module" >&2
 
 emit() {
@@ -69,7 +74,7 @@ tool, root, profile_path, source = map(Path, sys.argv[1:5])
 helpers = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
 require, sha256 = helpers["require"], helpers["sha256"]
 profile_pin = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-source_pin = "595102efbe6e2f940c91d44786c1f8d3237b8a01ee1b914d6274757e5b4cb1ee"
+source_pin = "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
 require(sha256(source.read_bytes()) == source_pin, "changed GuardedWitness source")
 require(sha256(profile_path.read_bytes()) == profile_pin, "changed target profile")
 profile = json.loads(profile_path.read_bytes())
@@ -136,6 +141,8 @@ print(json.dumps({
     "tool": {"revision": native["revision"], "version": version, "sha256": build["binarySha256"]},
     "certificate": "Noctium.GuardedWitnessComparison.check_sound",
     "relationCertificate": "Noctium.GuardedWitnessRelation.decoded_iff",
+    "operationCertificate": "Noctium.GuardedWitnessOperation.preservation",
+    "acceptanceCertificate": "Noctium.GuardedWitnessOperation.source_native_iff",
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
     "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
     **({"nativeProofs": proofs} if proofs is not None else {}),
