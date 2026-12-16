@@ -25,7 +25,8 @@ scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/examples" "$scratch/proofs" "$scratch/artifacts"
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
-  Noctium.Verification Noctium.Verification.SourceEffects
+  Noctium.Verification Noctium.Verification.SourceEffects \
+  Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 lean -o "$scratch/examples/EligibilityEscrowComposition.olean" \
   examples/EligibilityEscrowComposition.lean
@@ -54,6 +55,7 @@ lean --root="$scratch" "$scratch/Axioms.lean"
 lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
+bash scripts/proofs/check-eligibility-registry-native.sh "$scratch"
 python3 - "$repo/examples/EligibilityEscrowComposition.lean" \
   "$scratch/EligibilityEscrowCompositionMutation.lean" <<'PY'
 from pathlib import Path

@@ -17,6 +17,9 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{examples,proofs}
 targets=(Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification Noctium.Verification.SourceEffects)
 if [[ $mode != exercise ]]; then targets+=(Noctium.Verification.ExportAudit); fi
+if [[ $mode == --profile || $mode == --markdown ]]; then
+  targets+=(Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison)
+fi
 lake build "${targets[@]}" >&2
 LEAN_PATH="$work:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH

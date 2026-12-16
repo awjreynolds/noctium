@@ -10,6 +10,32 @@ The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted 
 
 The [offline K8 test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The single operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
 
+## Registry preservation
+
+The [operation proof](../../proofs/EligibilityRegistryOperation.lean) covers
+`EligibilityRegistry.authorize` on the selected 3.2.1 target. For a canonical
+three-cell registration, every successful source call has a satisfying
+assignment. Conversely, any satisfying assignment whose ledger comparisons
+succeed gives the same authorized transition. The credential must match
+the tag, the beneficiary and tag must match the stored values, and the
+registration must be unused. Only the used flag changes. Replaying the
+old reads against a spent registration fails the ledger comparisons.
+Supplying the new spent flag instead fails the circuit assertion.
+
+The [byte checker](../../proofs/EligibilityRegistryIdentity.lean) reproduces
+the source lowering and compares both files with independent specifications.
+The [circuit proof](../../proofs/EligibilityRegistryRelation.lean) separates
+two ordered call arguments from the private credential and three public
+reads. Its 28 instructions produce 12 active Impact groups with 38 fields.
+The [ledger proof](../../proofs/EligibilityRegistryImpact.lean) checks the
+operations, reads and final stack. The replay rejects reversed arguments,
+each of four missing assertions, a false write, a changed slot and a missing insert.
+
+The model assumes agreement between the source and native hash oracles,
+canonical scalar encodings and the selected state layout. The proof does
+not cover the Rust implementation, proof verification, the vault circuit
+or authentication of the deployed contracts.
+
 ## Two-contract composition
 
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.

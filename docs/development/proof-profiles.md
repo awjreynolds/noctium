@@ -67,11 +67,15 @@ circuit with the [escrow receipt](eligibility-escrow-funded-receipt.json).
 Each command removes the temporary exports and artifacts on exit. Redirect
 stdout to retain the JSON or Markdown.
 
-The 15 December local replay used model SHA-256
+The 16 December local replay used model SHA-256
 `36890c6d154dfaee3a5afdc4543b802b6c1bed8a003a201a9572c4b2e7509a3b`.
-The report covers `EligibilityRegistry.authorize` only. Independent model
-and policy review, native preservation, host behavior, deployment identity
-and whole-compiler preservation are open. The source privacy result
+The report covers `EligibilityRegistry.authorize` only. The
+`registry-preservation` check compiles the [operation proof](../../proofs/EligibilityRegistryOperation.lean)
+and compares both fresh files with the selected lowering and independent
+decoders. This local check is separate from the two exported source roles.
+Independent model and policy review, equivalence with Rust execution,
+host behavior, deployment identity and whole-compiler preservation are open.
+The source privacy result
 excludes failures. The report makes no claim for `EscrowVault.release`.
 
 ## Scope and limits

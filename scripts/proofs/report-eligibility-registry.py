@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import runpy
+import subprocess
 
 
 HERE = Path(__file__).resolve().parent
@@ -24,7 +25,10 @@ OP = "EligibilityRegistry.authorize"
 SELECTED = {"operation": OP, "contract": "EligibilityRegistry", "entrypoint": "authorize",
             "policy": f"{NS}.policy", "functionalProof": f"{NS}.functional", "privacyProof": f"{NS}.privacy"}
 FILES = ("examples/EligibilityEscrowComposition.lean", "proofs/EligibilityEscrowComposition.lean",
-         "proofs/EligibilityRegistryVerification.lean", "proofs/EligibilityRegistryPrivacy.lean")
+         "proofs/EligibilityRegistryVerification.lean", "proofs/EligibilityRegistryPrivacy.lean",
+         "proofs/EligibilityRegistryIdentity.lean", "proofs/EligibilityRegistryRelation.lean",
+         "proofs/EligibilityRegistryImpact.lean", "proofs/EligibilityRegistryOperation.lean",
+         "scripts/proofs/EligibilityRegistryCheck.lean", "scripts/proofs/check-eligibility-registry-native.sh")
 
 
 def check_registration(work: Path) -> dict:
@@ -81,6 +85,11 @@ def build(work: Path, pin: str) -> dict:
     audit, raw, roles = check_audit(work, pin)
     coverage = check_registration(work)
     bound = bind(work / "artifacts")
+    result = subprocess.run(["bash", str(HERE / "check-eligibility-registry-native.sh"),
+                             str(work.resolve())], cwd=ROOT, stdout=subprocess.PIPE, check=False)
+    require(result.returncode == 0 and result.stdout.splitlines() == [
+        b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 8 mutations rejected"
+    ], "registry_native_certificate_failed")
     proofs = [role["proofDeclaration"] for role in roles]
     assumptions = PROFILE["kernel_axiom_assumptions"](roles) + [
         dict(kind="source-model", identity=pin, status="digest-matched", usedBy=proofs,
@@ -94,10 +103,13 @@ def build(work: Path, pin: str) -> dict:
     ]
     checked = {"source-functional": "The export audit checked the registry transition and replay rejection.",
                "source-privacy": "The export audit checked the successful-only source privacy obligation.",
-               "artifact-identity": "The selected registry plan and relation match the emitted manifest and reference."}
+               "artifact-identity": "The selected registry plan and relation match the emitted manifest and reference.",
+               "registry-preservation": "Local Lean replay checked soundness, completeness and replay "
+                   "rejection for 28 instructions and 12 Impact operations. Assumes canonical scalar "
+                   "inputs, a three-cell ledger representation and agreement of the hash oracles."}
     missing = {"independent-model-review": "Independently rebuild and authenticate the registry model export.",
                "independent-policy-review": "Review the precondition, oracle, authorization policy and privacy scope.",
-               "native-semantics": "Prove registry source preservation for these Impact and ZKIR bytes.",
+               "native-semantics": "Qualify the Rust execution against the modeled circuit and ledger semantics.",
                "host-abi": "Check host encodings, witness layout and state correspondence.",
                "finalized-ledger": "Bind this audit to a verified deployment identity and finalized receipt.",
                "whole-compiler": "Prove preservation for the compiler build producing these artifacts."}
