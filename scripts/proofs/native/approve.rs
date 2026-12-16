@@ -152,7 +152,7 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
     let owner_pk = EmbeddedGroupAffine::generator() * owner_scalar;
     let spender_pk = EmbeddedGroupAffine::generator() * spender_scalar;
 
-    let mut state = approval_start(
+    let state = approval_start(
         &dir,
         &owner_secret,
         &spender_secret,
@@ -167,22 +167,38 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
     };
     let identity = EmbeddedGroupAffine::generator() * EmbeddedFr::from(0u64);
     assert_empty_allowance(&allowance_view(&owner, &spender, &state), identity);
-    // Ten exceeds the seven liquid tokens after the first approval. Replacing
-    // the allowance must refund the old five before reserving the new ten.
-    for (attempt, amount, previous, seed) in
-        [(5, 5, false, 0x35), (6, 10, true, 0x36), (7, 0, true, 0x37)]
-    {
+    let check_balances = |snapshot: &ChargedState<Db>, allowance: u64, supply: u64| {
+        let (spent, owned, memo) = escrow(snapshot);
+        assert_eq!(decrypt_small(spent, spender_scalar, 64), allowance);
+        assert_eq!(decrypt_small(owned, owner_scalar, 64), allowance);
+        assert_eq!(decrypt_owner_memo(memo, owner_scalar, 64), allowance);
+        assert_eq!(
+            decrypt_small(balance(snapshot), owner_scalar, 64),
+            supply - allowance
+        );
+        assert_eq!(
+            view("totalSupply", None, snapshot)["supply"],
+            supply.to_string()
+        );
+    };
+    let approve = |state: &ChargedState<Db>,
+                   amount: u64,
+                   previous: bool,
+                   supply: u64,
+                   seed: u8,
+                   attempt: u64|
+     -> anyhow::Result<(ChargedState<Db>, BTreeMap<String, Json>)> {
         let available = if previous {
-            add_ciphertexts(balance(&state), escrow(&state).1)
+            add_ciphertexts(balance(state), escrow(state).1)
         } else {
-            balance(&state)
+            balance(state)
         };
-        assert_eq!(decrypt_small(available, owner_scalar, 64), 12);
+        assert_eq!(decrypt_small(available, owner_scalar, 64), supply);
         let inputs = |value| {
             collect_native_inputs_result(
                 "approve",
                 &control,
-                approve_inputs(&plan, &state, &owner, &spender, spender_pk, value, previous),
+                approve_inputs(&plan, state, &owner, &spender, spender_pk, value, previous),
                 &owner_secret,
                 &owner_encryption,
                 &[[seed; 32]],
@@ -191,7 +207,7 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
             )
         };
         if amount == 10 {
-            let failure = inputs(13).expect_err("approved more than the refunded balance");
+            let failure = inputs(supply + 1).expect_err("approved more than the refunded balance");
             let status: Json = serde_json::from_str(&failure)?;
             assert_eq!(status["status"], "failed");
             assert_eq!(status["error"]["code"], "execution_rejected");
@@ -200,7 +216,7 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
         let execution = prepare(
             &plan,
             &args,
-            &state,
+            state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
         )?;
@@ -208,29 +224,69 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
         assert_eq!(execution.returns_json()["caller"], bytes(&owner));
         if amount == 10 {
             assert_escrow_key_binding(
-                &plan, &circuit, &state, &args, owner, spender, owner_pk, spender_pk,
+                &plan, &circuit, state, &args, owner, spender, owner_pk, spender_pk,
             )?;
             assert_rejects_previous_owner_mismatch(
                 &plan,
                 &circuit,
                 &args,
-                &state,
-                escrow(&state).1,
+                state,
+                escrow(state).1,
                 owner_pk,
             );
         }
         let after = &execution.after.state;
-        let (spent, owned, memo) = escrow(after);
-        assert_eq!(decrypt_small(spent, spender_scalar, 64), amount);
-        assert_eq!(decrypt_small(owned, owner_scalar, 64), amount);
-        assert_eq!(decrypt_owner_memo(memo, owner_scalar, 64), amount);
-        assert_eq!(decrypt_small(balance(after), owner_scalar, 64), 12 - amount);
-        assert_eq!(view("totalSupply", None, after)["supply"], "12");
+        check_balances(after, amount, supply);
         assert_eq!(
             map_record(&plan, after, "balances", &spender),
-            map_record(&plan, &state, "balances", &spender)
+            map_record(&plan, state, "balances", &spender)
         );
-        state = execution.after.state.clone();
+        Ok((after.clone(), args))
+    };
+    // Ten exceeds the seven liquid tokens. The first replacement refunds five.
+    let (first, _) = approve(&state, 5, false, 12, 0x35, 5)?;
+    let (replaced, original_inputs) = approve(&first, 10, true, 12, 0x36, 6)?;
+    approve(&replaced, 0, true, 12, 0x37, 7)?;
+
+    // Branch from the same original approval. Burning two leaves only three
+    // refundable tokens and seven liquid tokens. Supply drops to ten.
+    let burn_plan = generated_plan(&dir, "burnFrom");
+    let (burned, _) = run_entry(
+        "burnFrom",
+        escrow_spend_inputs(&burn_plan, &first, &owner, &spender, owner_pk, 2, 1),
+        &spender_secret,
+        &spender_encryption,
+        &[[0x39; 32]],
+        Some(escrow(&first).0),
+        8,
+        &first,
+    )
+    .map_err(anyhow::Error::msg)?;
+    check_balances(&burned, 3, 10);
+    assert_ciphertext(&plan, &burned, "balances", &owner, balance(&first));
+
+    // The original replacement witness was valid for this same owner,
+    // spender, liquid ciphertext and amount, but refunds the stale five.
+    let stale = prepare(
+        &plan,
+        &original_inputs,
+        &burned,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    let error = check(&stale, &circuit).expect_err("accepted stale pre-burn allowance");
+    assert_eq!(
+        error.to_string(),
+        "native circuit assertion or preimage check failed"
+    );
+
+    let (reserved, _) = approve(&burned, 10, true, 10, 0x3a, 9)?;
+    let (cleared, _) = approve(&reserved, 0, true, 10, 0x3b, 10)?;
+    for snapshot in [&burned, &reserved, &cleared] {
+        assert_eq!(
+            escrow_spend_epoch_record(&plan, snapshot, &owner, &spender),
+            vec![Fr::from(1u64)]
+        );
     }
     Ok(())
 }
