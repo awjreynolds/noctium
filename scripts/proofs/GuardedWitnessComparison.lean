@@ -1,5 +1,6 @@
 import tests.GuardedWitness
 import Noctium.Compiler
+import proofs.GuardedWitnessRelation
 
 /-! The two production rewrite modes are a no-op relative to one another
 for this operation. Recompute all four products from the imported source.
@@ -52,7 +53,8 @@ theorem check_sound {baseline optimized : Files} (ok : check baseline optimized 
   exact ⟨before, after, fun observe => congrArg observe same⟩
 
 run_cmd do
-  for root in [``selected, ``check_sound] do
+  for root in [``selected, ``check_sound, ``GuardedWitnessRelation.sound,
+      ``GuardedWitnessRelation.complete, ``GuardedWitnessRelation.decoded_iff] do
     for ax in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unapproved axiom {ax} in {root}"
@@ -101,15 +103,31 @@ private def controls (files : Files) : Except String (List (String × Files)) :=
     ("dropped assertion", {unguarded with relation := bytes dropped.pretty}),
     ("changed write", {files with impact := bytes changed.compress})]
 
+private def checkRelation (files : Files) : Except String Unit := do
+  let relation ← parse files.relation
+  unless GuardedWitnessRelation.checked relation do
+    throw "unexpected guarded witness relation"
+  let rows ← relation.getObjValAs? (Array Json) "instructions"
+  for (i, key, value) in [
+      (7, "encoding", json% ["0x00"]),
+      (11, "inputs", json% ["%v2","%v2"]),
+      (22, "input", json% "%v4"),
+      (40, "cond", json% "%v19")] do
+    let some row := rows[i]? | throw "missing guarded instruction"
+    let changed ← replace row key value
+    let mutant ← replace relation "instructions" (.arr (rows.set! i changed))
+    if GuardedWitnessRelation.checked mutant then throw s!"accepted changed row {i}"
+
 def replay (root : System.FilePath) : IO Unit := do
   let before ← readFiles (root / "baseline")
   let after ← readFiles (root / "optimized")
   unless check before after do
     throw (IO.userError "GuardedWitness.claim differs from source emission or between modes")
+  IO.ofExcept (checkRelation before)
   for (name, mutant) in ← IO.ofExcept (controls before) do
     if check mutant mutant || check mutant after || check before mutant then
       throw (IO.userError s!"accepted {name}")
-  IO.println "GuardedWitness.claim: source-bound bytes match, all three mutations rejected"
+  IO.println "GuardedWitness.claim matched 47 instructions. Rejected 4 relation and 3 artifact changes."
 
 end Noctium.GuardedWitnessComparison
 

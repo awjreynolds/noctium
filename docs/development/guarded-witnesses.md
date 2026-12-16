@@ -82,6 +82,29 @@ against the tail provider, who already observed the staged value.
 This check establishes byte identity for one source operation and profile.
 Mock compilation omits proof generation, verification and timing.
 
+## Accepted inputs for the emitted relation
+
+The [Lean proof](../../proofs/GuardedWitnessRelation.lean) checks the 47
+instructions of the shared emission. For any canonical field value `x`,
+`decoded_iff` characterizes exactly two accepted private input lists.
+
+| Flag | Yes amount | Yes tail | No amount | No tail |
+| --- | --- | --- | --- | --- |
+| 1 | x | x | 0 | 0 |
+| 0 | 0 | 0 | x | x |
+
+Both lists produce the same five active Impact groups. The output is `x`.
+Soundness covers arbitrary assignments. Completeness supplies witnesses
+for either choice, including when `x` is zero. The checker rejects edits
+to a Boolean constant, a conjunction, an encoding and the final assertion.
+
+The decoder fixes the six typed Boolean instructions by position and
+operands. The model interprets conjunction as selection between a bit
+and zero and the single-field encoding as equality. The other instructions
+use the scalar decoder. The proof covers this interpretation of the
+emitted relation. It excludes provider scheduling, persistence, transaction
+headers and general equivalence with the native verifier.
+
 ## Native proofs for both branches
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`

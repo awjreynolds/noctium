@@ -19,10 +19,12 @@ source_file=tests/GuardedWitness.lean
 profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend >&2
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-mkdir -p "$scratch/imports/tests"
+mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
+lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/GuardedWitnessRelation.olean" \
+  proofs/GuardedWitnessRelation.lean >&2
 module="$scratch/imports/tests/GuardedWitness.olean"
 lean -D Elab.async=false -o "$module" "$source_file" >&2
 lean --deps "$certificate" | grep -Fx "$module" >&2
@@ -133,6 +135,7 @@ print(json.dumps({
     "operation": "GuardedWitness.claim", "sourceSha256": source_pin, "profileSha256": profile_pin,
     "tool": {"revision": native["revision"], "version": version, "sha256": build["binarySha256"]},
     "certificate": "Noctium.GuardedWitnessComparison.check_sound",
+    "relationCertificate": "Noctium.GuardedWitnessRelation.decoded_iff",
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
     "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
     **({"nativeProofs": proofs} if proofs is not None else {}),
