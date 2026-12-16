@@ -261,6 +261,12 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceComplete.ole
   proofs/ConfidentialTokenBurnSourceComplete.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceHistory.olean" proofs/ConfidentialTokenBurnSourceHistory.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnPreflight.olean" proofs/ConfidentialTokenBurnPreflight.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecover.olean" proofs/ConfidentialTokenBurnRecover.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnAdmission.olean" proofs/ConfidentialTokenBurnAdmission.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecoverGuards.olean" proofs/ConfidentialTokenBurnRecoverGuards.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecoverCurve.olean" proofs/ConfidentialTokenBurnRecoverCurve.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecoverValidation.olean" proofs/ConfidentialTokenBurnRecoverValidation.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnReconstruct.olean" proofs/ConfidentialTokenBurnReconstruct.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -269,7 +275,7 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnLedgerWitness
-import proofs.ConfidentialTokenBurnPreflight
+import proofs.ConfidentialTokenBurnReconstruct
 import proofs.ConfidentialTokenBurnHistory
 import proofs.ConfidentialTokenBurnCompleteWitness
 import proofs.ConfidentialTokenBurnPrepare
@@ -396,6 +402,21 @@ run_cmd do
     ``ConfidentialTokenBurn.Preflight.equivalent,
     ``ConfidentialTokenBurn.Preflight.accepted,
     ``ConfidentialTokenBurn.Preflight.mixed,
+    ``ConfidentialTokenBurn.Recover.private_inputs,
+    ``ConfidentialTokenBurn.Admission.record,
+    ``ConfidentialTokenBurn.Admission.decode,
+    ``ConfidentialTokenBurn.Admission.funded,
+    ``ConfidentialTokenBurn.Admission.admitted,
+    ``ConfidentialTokenBurn.Admission.recover,
+    ``ConfidentialTokenBurn.Admission.hashes,
+    ``ConfidentialTokenBurn.Admission.writes,
+    ``ConfidentialTokenBurn.RecoverGuards.ready,
+    ``ConfidentialTokenBurn.RecoverCurve.computed,
+    ``ConfidentialTokenBurn.RecoverValidation.validated,
+    ``ConfidentialTokenBurn.Reconstruct.prepared,
+    ``ConfidentialTokenBurn.Reconstruct.successor,
+    ``ConfidentialTokenBurn.Reconstruct.invert,
+    ``ConfidentialTokenBurn.Reconstruct.iff_prepared,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

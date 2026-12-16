@@ -277,6 +277,24 @@ number of further successful burns, including zero-value calls. This
 excludes intervening mints and other writes. Zero-value witnesses have no
 such replay guarantee.
 
+The [reverse proof](../../proofs/ConfidentialTokenBurnReconstruct.lean)
+starts with any satisfying assignment and an accepted plan on the same
+encoded ledger. The [input proof](../../proofs/ConfidentialTokenBurnRecover.lean)
+recovers all five private arguments without truncation. The
+[admission proof](../../proofs/ConfidentialTokenBurnAdmission.lean)
+recovers the caller and four entering coordinates. All ten arguments
+pass the source preflight. The circuit fixes both domain-separated hashes,
+16 curve results, both opening equalities and the written coordinates.
+
+With checked artifacts, a decoded circuit, an encodable ledger and the
+pinned field modulus, `Reconstruct.iff_prepared` gives an equivalence.
+A satisfying assignment and accepted plan exist exactly when ledger
+preparation succeeds with enough balance and supply for the same 98
+private inputs, 15 public inputs and final machine. Neither a discrete
+log assumption nor a group model enters this equivalence. The result
+does not establish a unique assignment, reverse source execution or
+Rust oracle correctness.
+
 The [preflight proof](../../proofs/ConfidentialTokenBurnPreflight.lean)
 checks input widths, available funds, the registered account and all four
 entering coordinates before hash or curve evaluation. A failed check rules
