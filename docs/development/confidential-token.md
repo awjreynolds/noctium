@@ -835,9 +835,16 @@ The [byte packing proof](../../proofs/ConfidentialTokenBurnFromNativeBytes.lean)
 checks the order and width of three 32-byte private inputs and all 90
 multiply-add rounds. Five memo and nine packing mutations fail.
 
+The [derivation proof](../../proofs/ConfidentialTokenBurnFromNativeDerivation.lean)
+binds the caller to the hash of the first block. The second block produces
+the opening secret under the padded `ElGamal:secretToScalar` domain.
+The third supplies the seed for three hashes, each with a distinct domain,
+the same two addresses and the 32-byte little-endian spend epoch.
+The scalar conversions use the low 31 digest bytes. Seven substitutions fail.
+The proof treats the first two blocks as separate private inputs.
+
 These results assume a satisfying assignment and the specified oracles.
-They leave witness construction, derivation of the secret and randomizers
-from those bytes, and complete source-to-ledger correspondence open.
+Witness construction and complete source-to-ledger correspondence stay open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
