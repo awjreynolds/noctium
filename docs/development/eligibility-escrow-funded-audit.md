@@ -25,8 +25,9 @@ installed `authorize` and `release` slots in deployment and final states. For
 each signed transaction it derives a public transaction reference and asks the
 live node for the canonical finalized receipt. It checks the two final states
 against the node's finalized state view. The audit rejects altered genesis,
-profile, manifest, verifier key, operation slot, inclusion hash, and poststate
-digest controls.
+profile, manifest, verifier key, operation slot, inclusion hash, finality
+height and poststate digest controls. A newer finalized head during the
+audit is valid. The stored head must still belong to canonical history.
 
 This is a public audit of one synthetic DUST run on a trusted disposable
 development node. Its source and artifact pins come from the local build. The
