@@ -10,8 +10,6 @@ open Noctium ConfidentialTokenMintSupply MintTrace ConfidentialTokenOutputFrame
 private abbrev KeyFrame := EvalEnv × LedgerState
 private abbrev KeyStep := (Effect × Nat) → KeyFrame → Except String (ForInStep KeyFrame)
 
-private def keyPrefix := burnFromEntry.effects.zipIdx.take 9
-
 private def pathFor (name : String) (line column : Nat) : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩
     (.ref name))]
@@ -31,32 +29,28 @@ private def keyChecks : List Effect := [
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-private theorem key_checks_shape : keyPrefix.map Prod.fst = keyChecks := by
-  simp only [keyPrefix, List.map_take, List.zipIdx_map_fst]
+private theorem key_checks_shape : burnFromEntry.effects.take 9 = keyChecks := by
   unfold keyChecks pathFor burnFromEntry
   with_unfolding_all rfl
 
-private def keyEffect : Effect → _root_.Bool
+def readCheck : Effect → _root_.Bool
   | .readCell .. | .memberPath .. | .readCompositePath .. | .require .. => _root_.Bool.true
   | _ => _root_.Bool.false
 
-private theorem key_prefix_unguarded :
-    keyPrefix.all (fun item =>
-      (burnFromEntry.effectGuards[item.2]?.getD none).isNone &&
-      keyEffect item.1) = _root_.Bool.true := by
-  unfold keyPrefix keyEffect burnFromEntry
-  with_unfolding_all rfl
+def unguardedChecks (count : Nat) : _root_.Bool :=
+  (burnFromEntry.effects.zipIdx.take count).all (fun item =>
+    (burnFromEntry.effectGuards[item.2]?.getD none).isNone && readCheck item.1)
 
 /-- These four read and assertion forms have no write target. The guarded
 evaluator takes the ordinary effect path when the corresponding guard is absent. -/
 private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
-    (state : LedgerState) (kind : keyEffect effect = _root_.Bool.true) :
+    (state : LedgerState) (kind : readCheck effect = _root_.Bool.true) :
     (mint_semantics_helper% runGuardedEffectStep) ctx env state effect none =
       runEffectWithEnv ctx effect env state := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   mint_unfold_semantics protectPagedEffect
-  cases effect <;> simp only [keyEffect, _root_.Bool.false_eq_true] at kind
+  cases effect <;> simp only [readCheck, _root_.Bool.false_eq_true] at kind
   all_goals
     simp [Effect.writeTarget, runEffectWithEnv, Bind.bind, Except.bind]
     rfl
@@ -80,14 +74,15 @@ private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × N
       rw [action] at success
       exact ih middle success (fun item inside => same item (List.mem_cons_of_mem head inside))
 
-/-- The guarded source loop always starts with these nine checks. The
-conditional epoch writes occur later and cannot change the entering key. -/
-private theorem key_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
+/-- Extract an unguarded prefix of reads and assertions from the guarded
+entry. Later conditional epoch writes cannot affect these checks. -/
+theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = _root_.Bool.true)
+    (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState)
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values returned after,
       burnFromEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
-      runEffectsWithEnv (mintEffectContext ctx) keyChecks
+      runEffectsWithEnv (mintEffectContext ctx) (burnFromEntry.effects.take count)
         (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
   unfold Entrypoint.run at run
   cases disclosure : Disclosure.entrypoint burnFromEntry with
@@ -117,17 +112,17 @@ private theorem key_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
       funext frame
       cases frame
       rfl
-    rw [project, bind_pure, ← List.take_append_drop 9 burnFromEntry.effects.zipIdx]
+    rw [project, bind_pure, ← List.take_append_drop count burnFromEntry.effects.zipIdx]
       at effects
-    obtain ⟨after, prefixRun⟩ := first_checks ctx keyPrefix
-      (burnFromEntry.effects.zipIdx.drop 9) _
+    obtain ⟨after, prefixRun⟩ := first_checks ctx (burnFromEntry.effects.zipIdx.take count)
+      (burnFromEntry.effects.zipIdx.drop count) _
       (values ++ env, ConfidentialTokenBurn.initial state) _ effects (by
         rintro ⟨effect, index⟩ belongs frame
-        have checked := List.all_eq_true.mp key_prefix_unguarded
+        have checked := List.all_eq_true.mp unguarded
           (effect, index) belongs
         have ⟨noGuard, kind⟩ :
             (burnFromEntry.effectGuards[index]?.getD none).isNone =
-              _root_.Bool.true ∧ keyEffect effect = _root_.Bool.true := by
+              _root_.Bool.true ∧ readCheck effect = _root_.Bool.true := by
           simpa using checked
         dsimp only [Prod.fst, Prod.snd] at noGuard kind ⊢
         simp only [Option.isNone_iff_eq_none] at noGuard
@@ -135,23 +130,33 @@ private theorem key_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
         cases runEffectWithEnv (mintEffectContext ctx) effect frame.1 frame.2 with
         | error => rfl
         | ok result => cases result; rfl)
-    exact ⟨values, results, after, circuit, rfl, key_checks_shape ▸ prefixRun⟩
+    simp only [List.map_take, List.zipIdx_map_fst] at prefixRun
+    exact ⟨values, results, after, circuit, rfl, prefixRun⟩
+
+private theorem key_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ values returned after,
+      burnFromEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
+      runEffectsWithEnv (mintEffectContext ctx) keyChecks
+        (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
+  rw [← key_checks_shape]
+  exact read_checks_from_run 9 (by with_unfolding_all rfl) ctx env outputs state next run
 
 private def readNames := ["storedSpenderKey_x", "storedSpenderKey_y"]
 
 /-- Circuit validation and output evaluation exclude earlier bindings which
 would shadow a record field appended by the ledger read. -/
-private theorem read_fresh {ctx : EvalContext} {env values : EvalEnv}
+theorem read_fresh {ctx : EvalContext} {env values : EvalEnv}
     (circuit : burnFromEntry.circuit.run ctx env = .ok values)
+    (readNames : List String)
+    (unused : (burnFromEntry.circuit.inputs.map Input.name ++
+      burnFromEntry.circuit.outputs.map Output.name).all
+        (fun n => !(readNames.contains n)) = _root_.Bool.true)
     (name : String) (isRead : name ∈ readNames) :
     (values ++ env).lookup name = none := by
   have inputNames := (input_schema ctx _ env values circuit).2
   have outputNames := output_names ctx env values _ (outputs_ok circuit)
-  have unused : (burnFromEntry.circuit.inputs.map Input.name ++
-      burnFromEntry.circuit.outputs.map Output.name).all
-        (fun n => !(readNames.contains n)) = _root_.Bool.true := by
-    unfold burnFromEntry readNames
-    with_unfolding_all rfl
   refine List.lookup_eq_none_iff.mpr ?_
   intro binding mem
   apply bne_iff_ne.mpr
@@ -261,7 +266,8 @@ theorem burnFrom_checked_key (ctx : EvalContext) (env outputs values : EvalEnv)
     simp [combined, List.lookup_append, keyX]
   have y : combined.lookup "result.spenderKeyY" = some (Value.native key.2) := by
     simp [combined, List.lookup_append, keyY]
-  have fresh : ∀ name ∈ readNames, combined.lookup name = none := read_fresh circuit
+  have fresh : ∀ name ∈ readNames, combined.lookup name = none :=
+    read_fresh circuit readNames (by with_unfolding_all rfl)
   have freshX := fresh "storedSpenderKey_x" (by decide)
   have freshY := fresh "storedSpenderKey_y" (by decide)
   change runEffectsWithEnv _ keyChecks combined _ = _ at checks

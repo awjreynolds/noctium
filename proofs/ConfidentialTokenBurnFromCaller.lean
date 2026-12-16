@@ -91,12 +91,11 @@ private theorem loop_keeps (ctx : EvalContext) (name : String) (value : Value)
     exact ih _ admitted.2 (step_keeps ctx name value frame (env, next) head.1 _
       admitted.1.1 admitted.1.2 kept active) remaining
 
-private theorem effects_keep_spender (ctx : EvalContext) (env env' : EvalEnv)
-    (state next : LedgerState) (spender : List Nat)
-    (input : env.lookup "spenderId" = some (.bytes 32 spender))
+private theorem effects_loop (ctx : EvalContext) (env env' : EvalEnv)
+    (state next : LedgerState)
     (success : runEffectsWithGuardsAndEnv ctx burnFromEntry.effects burnFromEntry.effectGuards
       env state = .ok (env', next)) :
-    env'.lookup "spenderId" = some (.bytes 32 spender) := by
+    forIn burnFromEntry.effects.zipIdx (env, state) (callerStep ctx) = .ok (env', next) := by
   obtain ⟨_, _, _, aligned, guarded, _, _, _⟩ := burnFrom_operations
   rw [runEffectsWithGuardsAndEnv, aligned, guarded] at success
   simp only [ite_true] at success
@@ -110,8 +109,116 @@ private theorem effects_keep_spender (ctx : EvalContext) (env env' : EvalEnv)
     cases frame
     rfl
   rw [project, bind_pure] at success
+  exact success
+
+private theorem effects_keep_spender (ctx : EvalContext) (env env' : EvalEnv)
+    (state next : LedgerState) (spender : List Nat)
+    (input : env.lookup "spenderId" = some (.bytes 32 spender))
+    (success : runEffectsWithGuardsAndEnv ctx burnFromEntry.effects burnFromEntry.effectGuards
+      env state = .ok (env', next)) :
+    env'.lookup "spenderId" = some (.bytes 32 spender) := by
   exact loop_keeps ctx "spenderId" (.bytes 32 spender) _ (env, state) (env', next)
-    (by with_unfolding_all rfl) input success
+    (by with_unfolding_all rfl) input (effects_loop ctx env env' state next success)
+
+private theorem cut_loop (ctx : EvalContext) (items rest : List (Effect × Nat))
+    (start finish : CallerFrame)
+    (run : forIn (items ++ rest) start (callerStep ctx) = .ok finish) :
+    ∃ middle, forIn items start (callerStep ctx) = .ok middle ∧
+      forIn rest middle (callerStep ctx) = .ok finish := by
+  induction items generalizing start with
+  | nil => exact ⟨_, rfl, run⟩
+  | cons head tail ih =>
+    rw [List.cons_append, List.forIn_cons] at run
+    obtain ⟨progress, stepping, remaining⟩ := bind_ok run
+    have doesYield : ∃ frame, progress = .yield frame := by
+      unfold callerStep at stepping
+      obtain ⟨⟨env, next⟩, _, yielded⟩ := bind_ok stepping
+      cases yielded
+      exact ⟨_, rfl⟩
+    obtain ⟨frame, rfl⟩ := doesYield
+    obtain ⟨middle, first, last⟩ := ih frame remaining
+    refine ⟨_, ?_, last⟩
+    rw [List.forIn_cons, stepping]
+    exact first
+
+private def cellOnly : Effect → _root_.Bool
+  | .readCell .. | .writeCell .. => _root_.Bool.true
+  | _ => _root_.Bool.false
+
+private theorem cell_keeps_trees (ctx : EvalContext) (frame after : CallerFrame)
+    (effect : Effect) (kind : cellOnly effect = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect none =
+      .ok after) : after.2.trees = frame.2.trees := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  cases effect <;> simp only [cellOnly, _root_.Bool.false_eq_true] at kind
+  all_goals
+    dsimp only at success
+    repeat' first | (cases success; rfl) | mint_peel_success success | split at success
+
+private theorem cells_keep_trees (ctx : EvalContext) (items : List (Effect × Nat))
+    (start finish : CallerFrame)
+    (supported : items.all (fun i => cellOnly i.1 && (callerGuard i.2).isNone) =
+      _root_.Bool.true)
+    (run : forIn items start (callerStep ctx) = .ok finish) :
+    finish.2.trees = start.2.trees := by
+  induction items generalizing start with
+  | nil => cases run; rfl
+  | cons head tail ih =>
+    rw [List.all_cons, _root_.Bool.and_eq_true, _root_.Bool.and_eq_true,
+      Option.isNone_iff_eq_none] at supported
+    rw [List.forIn_cons] at run
+    obtain ⟨progress, stepping, remaining⟩ := bind_ok run
+    unfold callerStep at stepping
+    rw [supported.1.2] at stepping
+    obtain ⟨⟨env, next⟩, active, yielded⟩ := bind_ok stepping
+    cases yielded
+    exact (ih (env, next) supported.2 remaining).trans
+      (cell_keeps_trees ctx start (env, next) _ supported.1.1 active)
+
+def escrowWriteNames := ["fromAddress", "spenderId", "result.nextSpenderC1X",
+  "result.nextSpenderC1Y", "result.nextSpenderC2X", "result.nextSpenderC2Y"]
+
+private def beforeWrite := burnFromEntry.effects.zipIdx.take 32
+private def afterWrite := burnFromEntry.effects.zipIdx.drop 33
+
+private theorem kept_names : escrowWriteNames.all (fun name =>
+    beforeWrite.all (fun i => keepsBinding name i.1 && supportedGuard i.1 (callerGuard i.2))) =
+    _root_.Bool.true := by
+  with_unfolding_all rfl
+
+/-- The escrow update uses the original keys and circuit outputs even after
+both guarded epoch initializers. The two supply effects preserve its trees. -/
+theorem burnFrom_write_frame (ctx : EvalContext) (env env' : EvalEnv)
+    (state next : LedgerState) (operation : Effect)
+    (located : burnFromEntry.effects[32]? = some operation)
+    (success : runEffectsWithGuardsAndEnv ctx burnFromEntry.effects burnFromEntry.effectGuards
+      env state = .ok (env', next)) :
+    ∃ (before : EvalEnv) (input : LedgerState) (after : EvalEnv) (updated : LedgerState),
+      (∀ name ∈ escrowWriteNames, ∀ value, env.lookup name = some value →
+        before.lookup name = some value) ∧
+      (mint_semantics_helper% runGuardedEffectStep) ctx before input operation none =
+        .ok (after, updated) ∧ next.trees = updated.trees := by
+  have loop := effects_loop ctx env env' state next success
+  have splitAt : burnFromEntry.effects.zipIdx =
+      beforeWrite ++ (operation, 32) :: afterWrite := by
+    have eq : burnFromEntry.effects[32]? =
+        some (burnFromEntry.effects[32]'(by decide)) := by with_unfolding_all rfl
+    cases Option.some.inj (located.symm.trans eq)
+    with_unfolding_all rfl
+  rw [splitAt] at loop
+  obtain ⟨⟨before, input⟩, first, rest⟩ := cut_loop ctx beforeWrite _ _ _ loop
+  rw [List.forIn_cons] at rest
+  obtain ⟨progress, stepping, remaining⟩ := bind_ok rest
+  unfold callerStep at stepping
+  obtain ⟨⟨after, updated⟩, active, yielded⟩ := bind_ok stepping
+  cases yielded
+  refine ⟨before, input, after, updated, ?_, active,
+    cells_keep_trees ctx afterWrite (after, updated) (env', next)
+      (by with_unfolding_all rfl) remaining⟩
+  intro name belongs value old
+  exact loop_keeps ctx name value _ (env, state) (before, input)
+    (List.all_eq_true.mp kept_names _ belongs) old first
 
 private theorem returned_caller (ctx : EvalContext) (env outputs : EvalEnv) (spender : List Nat)
     (input : env.lookup "spenderId" = some (.bytes 32 spender))
