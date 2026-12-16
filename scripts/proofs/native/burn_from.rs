@@ -162,7 +162,7 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
                 reject(&execute(&plan, &changed, &state)?, input);
             }
 
-            // Keep the spender ID, escrow and witness fixed. Change only the
+            // Keep both IDs, escrow and witness fixed. Change only the
             // key stored at that ID to another registered, valid curve point.
             let StateValue::Array(root) = state.get_ref() else {
                 panic!("expected root array")
@@ -175,33 +175,41 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
             let StateValue::Map(keys) = root.get(key_slot).unwrap() else {
                 panic!("expected key map")
             };
-            let owner_record = (*keys.get(&AlignedValue::from(owner)).unwrap()).clone();
-            let changed_keys = StateValue::Map(keys.insert(spender.into(), owner_record));
-            let changed = ChargedState::new(StateValue::Array(
-                root.insert(key_slot, changed_keys).unwrap(),
-            ));
             assert_ne!(coordinates(spender_pk), coordinates(owner_pk));
-            assert_record(
-                &plan,
-                &state,
-                "encryptionKeys",
-                &spender,
-                &coordinates(spender_pk),
-            );
-            assert_record(
-                &plan,
-                &changed,
-                "encryptionKeys",
-                &spender,
-                &coordinates(owner_pk),
-            );
-            reject(
-                &execute(&plan, &args, &changed)?,
-                "mismatched registered spender key",
-            );
+            for (id, other, current, replacement, reason) in [
+                (
+                    spender,
+                    owner,
+                    spender_pk,
+                    owner_pk,
+                    "mismatched registered spender key",
+                ),
+                (
+                    owner,
+                    spender,
+                    owner_pk,
+                    spender_pk,
+                    "mismatched registered owner key",
+                ),
+            ] {
+                let record = (*keys.get(&AlignedValue::from(other)).unwrap()).clone();
+                let changed_keys = StateValue::Map(keys.insert(id.into(), record));
+                let changed = ChargedState::new(StateValue::Array(
+                    root.insert(key_slot, changed_keys).unwrap(),
+                ));
+                assert_record(&plan, &state, "encryptionKeys", &id, &coordinates(current));
+                assert_record(
+                    &plan,
+                    &changed,
+                    "encryptionKeys",
+                    &id,
+                    &coordinates(replacement),
+                );
+                reject(&execute(&plan, &args, &changed)?, reason);
+            }
 
             // Keep the approved witness and both map keys. Replace one stored
-            // spender point at a time with the owner's valid point in that slot.
+            // point at a time with its counterpart from the other ciphertext.
             let escrow_slot = plan
                 .state
                 .iter()
@@ -219,23 +227,25 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
                 panic!("expected escrow cell")
             };
             let original = escrow_record(&plan, &state, &owner, &spender);
-            for offset in [0, 2] {
+            for (offset, source, reason) in [
+                (0, 4, "mismatched spender C1"),
+                (2, 6, "mismatched spender C2"),
+                (4, 0, "mismatched owner C1"),
+                (6, 2, "mismatched owner C2"),
+            ] {
                 let mut replaced = (**record).clone();
-                let (points, rest) = replaced.value.0.split_at_mut(4);
-                points[offset..offset + 2].clone_from_slice(&rest[offset..offset + 2]);
+                replaced.value.0[offset..offset + 2]
+                    .clone_from_slice(&record.value.0[source..source + 2]);
                 let cell = StateValue::Cell(storage::arena::Sp::new(replaced));
                 let child = StateValue::Map(spenders.insert(spender.into(), cell));
                 let tree = StateValue::Map(owners.insert(owner.into(), child));
                 let changed =
                     ChargedState::new(StateValue::Array(root.insert(escrow_slot, tree).unwrap()));
                 let mut expected = original.clone();
-                expected.copy_within(4 + offset..6 + offset, offset);
+                expected.copy_within(source..source + 2, offset);
                 assert_ne!(original, expected);
                 assert_eq!(escrow_record(&plan, &changed, &owner, &spender), expected);
-                reject(
-                    &execute(&plan, &args, &changed)?,
-                    "mismatched spender escrow point",
-                );
+                reject(&execute(&plan, &args, &changed)?, reason);
             }
 
             let mut owner_return = plan.clone();
