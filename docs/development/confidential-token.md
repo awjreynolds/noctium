@@ -291,9 +291,25 @@ pinned field modulus, `Reconstruct.iff_prepared` gives an equivalence.
 A satisfying assignment and accepted plan exist exactly when ledger
 preparation succeeds with enough balance and supply for the same 98
 private inputs, 15 public inputs and final machine. Neither a discrete
-log assumption nor a group model enters this equivalence. The result
-does not establish a unique assignment, reverse source execution or
-Rust oracle correctness.
+log assumption nor a group model enters this equivalence. The result does
+not establish a unique assignment or Rust oracle correctness.
+
+The [source soundness proof](../../proofs/ConfidentialTokenBurnSoundness.lean)
+then runs the actual source entrypoint. For any satisfying assignment and
+successful checked plan on an encoded snapshot, `native_to_source` derives
+input validation, all five constraints, six outputs, fifteen effects and
+the caller return. Both executions reach the same twelve encoded slots with
+the same read prefix and ten new reads. The selected rows supply the local
+coordinate equalities in this direction.
+
+`iff_source` relates successful checked execution to source success on the
+canonical ten arguments, with both tapes and the final machine fixed. The
+source side requires a matching entering record. This equivalence assumes
+checked bytes, a decoded circuit, an encodable starting ledger, the pinned
+modulus and preservation of coordinates on successful point conversion.
+The last assumption applies to source-to-witness construction. Equality of
+the projected ledger does not imply equality of unrelated host state or
+of error messages.
 
 The [preflight proof](../../proofs/ConfidentialTokenBurnPreflight.lean)
 checks input widths, available funds, the registered account and all four
@@ -312,8 +328,7 @@ native transaction finality or production performance.
 
 The synthetic replay runs the source and decoded plan for debits of 0, 2
 and 12. It compares all twelve slots and rejects six malformed inputs,
-two overdrafts, a different caller and a false opening. This proves one
-direction for the checked artifacts. Runtime operand preparation, storage
+two overdrafts, a different caller and a false opening. Runtime operand preparation, storage
 authentication and general Rust execution remain outside the theorem.
 
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes

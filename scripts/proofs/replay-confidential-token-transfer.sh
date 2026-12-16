@@ -267,6 +267,15 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecoverGuards.olea
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecoverCurve.olean" proofs/ConfidentialTokenBurnRecoverCurve.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecoverValidation.olean" proofs/ConfidentialTokenBurnRecoverValidation.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnReconstruct.olean" proofs/ConfidentialTokenBurnReconstruct.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardPrefix.olean" proofs/ConfidentialTokenBurnForwardPrefix.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardSuffix.olean" proofs/ConfidentialTokenBurnForwardSuffix.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardChecks.olean" proofs/ConfidentialTokenBurnForwardChecks.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardInputs.olean" proofs/ConfidentialTokenBurnForwardInputs.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardOutputs.olean" proofs/ConfidentialTokenBurnForwardOutputs.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardRecords.olean" proofs/ConfidentialTokenBurnForwardRecords.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardWrites.olean" proofs/ConfidentialTokenBurnForwardWrites.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardEffects.olean" proofs/ConfidentialTokenBurnForwardEffects.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSoundness.olean" proofs/ConfidentialTokenBurnSoundness.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -275,7 +284,7 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnLedgerWitness
-import proofs.ConfidentialTokenBurnReconstruct
+import proofs.ConfidentialTokenBurnSoundness
 import proofs.ConfidentialTokenBurnHistory
 import proofs.ConfidentialTokenBurnCompleteWitness
 import proofs.ConfidentialTokenBurnPrepare
@@ -417,6 +426,22 @@ run_cmd do
     ``ConfidentialTokenBurn.Reconstruct.successor,
     ``ConfidentialTokenBurn.Reconstruct.invert,
     ``ConfidentialTokenBurn.Reconstruct.iff_prepared,
+    ``ConfidentialTokenBurn.ForwardPrefix.run,
+    ``ConfidentialTokenBurn.ForwardPrefix.augmented,
+    ``ConfidentialTokenBurn.ForwardSuffix.run,
+    ``ConfidentialTokenBurn.ForwardChecks.of_suffix,
+    ``ConfidentialTokenBurn.ForwardInputs.canonical,
+    ``ConfidentialTokenBurn.ForwardInputs.validated,
+    ``ConfidentialTokenBurn.ForwardOutputs.evaluated,
+    ``ConfidentialTokenBurn.ForwardRecords.recover,
+    ``ConfidentialTokenBurn.ForwardWrites.finish,
+    ``ConfidentialTokenBurn.ForwardEffects.returned,
+    ``ConfidentialTokenBurn.ForwardEffects.run,
+    ``ConfidentialTokenBurn.Soundness.evaluated,
+    ``ConfidentialTokenBurn.Soundness.disclosure,
+    ``ConfidentialTokenBurn.Soundness.execute,
+    ``ConfidentialTokenBurn.Soundness.native_to_source,
+    ``ConfidentialTokenBurn.Soundness.iff_source,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
