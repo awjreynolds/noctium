@@ -357,6 +357,64 @@ theorem boundedApply_decodedImpactGroupWidths :
     rfl
   · native_decide
 
+open Noctium.Verification.ScalarNormalization (interpret)
+open Noctium.Verification.GuardedImpactObservation
+open Noctium.Verification.ScalarValidationOutputMeaning (sourceImpactGuard)
+
+private theorem mappedValues {α β : Type} (f : α → Option β)
+    {xs : List α} {ys : List β} (ok : xs.mapM f = some ys) :
+    xs.map f = ys.map some := by
+  induction xs generalizing ys with
+  | nil => simp_all
+  | cons x xs ih =>
+    cases h : f x <;> cases t : xs.mapM f <;> simp [List.mapM_cons, h, t] at ok
+    subst ys
+    simp [h, ih t]
+
+private def isActive : Native.Term → _root_.Bool
+  | .constant 1 => Bool.true
+  | _ => Bool.false
+
+private theorem activePayloads (hash : Hash) (inputs : Assignment) (expected : Expected)
+    (active : expected.groupGuards.length = expected.groups.length ∧
+      expected.groupGuards.all isActive = Bool.true)
+    (index : Nat) (pending : List (List Native.Term)) (groups : List (List Scalar))
+    (suffix : expected.groups.drop index = pending)
+    (ordered : expectedImpactPayloadsFrom hash inputs expected index pending.length = some groups) :
+    pending.map (List.map (interpret hash inputs)) = groups.map (List.map some) := by
+  induction pending generalizing index groups with
+  | nil => simp [expectedImpactPayloadsFrom] at ordered; simp [ordered]
+  | cons row rest ih =>
+    have atIndex : expected.groups[index]? = some row := by
+      simpa [List.getElem?_drop] using congrArg List.head? suffix
+    have lt : index < expected.groups.length := List.getElem?_eq_some_iff.mp atIndex |>.choose
+    have guard : expected.groupGuards[index]? = some (.constant 1) := by
+      have bound : index < expected.groupGuards.length := active.1.symm ▸ lt
+      rw [List.getElem?_eq_getElem bound]
+      have h := List.all_eq_true.mp active.2 _ (List.getElem_mem bound)
+      generalize expected.groupGuards[index] = t at *
+      cases t <;> simp_all only [isActive, Bool.false_eq_true]
+      split at h <;> simp_all
+    have step : expectedImpactObservationAt hash inputs expected index =
+        (row.mapM (interpret hash inputs)).bind (fun values => some ⟨Bool.true, values⟩) := by
+      simp [expectedImpactObservationAt, sourceImpactGuard, guard, atIndex,
+        sourceObservation, interpret, observeImpact, one]
+    have tailEq : expected.groups.drop (index + 1) = rest := by
+      simpa [List.drop_drop] using congrArg (List.drop 1) suffix
+    cases rowEq : row.mapM (interpret hash inputs) <;>
+      cases restEq : expectedImpactPayloadsFrom hash inputs expected (index + 1) rest.length <;>
+      simp [expectedImpactPayloadsFrom, step, rowEq, restEq] at ordered
+    subst groups
+    simp only [List.map_cons, mappedValues _ rowEq, ih _ _ tailEq restEq]
+
+private def allGroupsActive : _root_.Bool :=
+  match Native.expectedEntrypoint BoundedScalars.state (Passes.pruneEntrypoint selectedEntrypoint) with
+  | .ok expected => (expected.groupGuards.length == expected.groups.length) && expected.groupGuards.all isActive
+  | .error _ => Bool.false
+
+private theorem allGroupsActive_checked : allGroupsActive = Bool.true := by
+  decide +kernel
+
 /-- The full ordered public Impact payload of the emitted BoundedScalars.apply
 relation agrees with the source schedule under the admitted input schema,
 source assignment agreement and satisfaction of the decoded circuit. -/
@@ -391,11 +449,17 @@ theorem boundedApply_acceptedImpactPayloads :
     simp at factMember
   have ordered := acceptedProfileOrderedImpactPayloads trace meaning definitions inputSchema
     inputGuards inputAgreement sat.instructions driver.instructionTrace
-  rw [driver.groupCount, seedEmpty] at ordered
-  have decodedGroups : (Program.mk decodedProgram.instructions 0 Bool.false).groups assignment =
-      decodedProgram.groups assignment := rfl
-  simpa only [List.take_length, Native.State.groupCount, List.take_zero,
-    List.map_nil, List.nil_append, decodedGroups, sat.groups] using ordered
+  have count := accepted_loop_groupCount_at_steps meaning definitions inputSchema inputAgreement
+    (nativeDefinitionTrace_acceptedMeaningSteps trace sat.instructions) driver.instructionTrace
+  rw [driver.groupCount, seedEmpty] at count
+  have matchesCount : impactOpcodeCount (emittedItems.map Prod.fst) = expected.groups.length := by
+    simpa using count.symm
+  have active := allGroupsActive_checked
+  simp only [allGroupsActive, source, Bool.and_eq_true, beq_iff_eq] at active
+  have sameGroups : (Program.mk decodedProgram.instructions 0 Bool.false).groups assignment =
+      groups := sat.groups
+  apply activePayloads hash inputs expected active 0 _ groups List.drop_zero
+  simpa only [seedEmpty, Native.State.groupCount, matchesCount, sameGroups] using ordered
 
 /-- The profile admits the emitted Boolean negation, conditional swap, and
 hash rows. Each opcode must appear in the decoded entrypoint. -/

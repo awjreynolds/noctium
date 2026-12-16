@@ -4,43 +4,49 @@ import Noctium.Verification.GenericStateLowering
 namespace Noctium.Verification.GenericStatePlan
 open Lean Backend
 
-/-- The complete JSON tree at the compiler's pure native-plan seam. All plan
-fields, target identity, state schema, circuit, operation order, reads and
-guards remain inside the equality. Byte serialization and file IO are a
-separate artifact boundary. -/
+/-- The complete JSON tree at the compiler's pure native-plan seam. Pass
+the accepted relation through the same optional binding as the producer.
+Constructor validation, byte serialization and file IO are separate gates. -/
 def actualTree (profile : TargetProfile) (contractName : Name)
-    (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan) : Json :=
-  Compiler.nativePlanJson profile contractName state
-    (Passes.pruneEntrypoint ep) plan
+    (state : List StateDecl) (ctor : Option Constructor) (ep : Entrypoint)
+    (plan : Impact.Plan) (standaloneFile : _root_.Bool) (inputViews : List CallInputView)
+    (relationJson : Json) : Json :=
+  Compiler.nativePlanJson profile contractName state ctor (Passes.pruneEntrypoint ep)
+    plan standaloneFile inputViews (some relationJson)
 
 structure Certificate (profile : TargetProfile) (contractName : Name)
-    (state : List StateDecl) (ep : Entrypoint)
-    (relationJson tree : Json) (plan : Impact.Plan)
+    (state : List StateDecl) (ctor : Option Constructor) (ep : Entrypoint)
+    (standaloneFile : _root_.Bool) (inputViews : List CallInputView)
+    (relationJson planJson : Json) (plan : Impact.Plan)
     (expected : Native.Expected) : Prop where
   lowered : Zkir.lowerEntrypoint state ep = .ok relationJson
   planAccepted : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan
   expectedAccepted : Native.expectedEntrypoint state
     (Passes.pruneEntrypoint ep) = .ok expected
   nativeGate : Native.validate expected relationJson = .ok ()
-  exactTree : tree = actualTree profile contractName state ep plan
+  exactTree : planJson = actualTree profile contractName state ctor ep plan
+    standaloneFile inputViews relationJson
 
 /-- A producer-accepted relation has a certificate for the exact plan tree
 computed at the production compiler seam. External plan bytes must be bound
 to this tree by a separate parser or artifact attestation. -/
 theorem of_lowered (profile : TargetProfile) (contractName : Name)
-    (state : List StateDecl) (ep : Entrypoint) (relationJson : Json)
+    (state : List StateDecl) (ctor : Option Constructor) (ep : Entrypoint)
+    (standaloneFile : _root_.Bool) (inputViews : List CallInputView) (relationJson : Json)
     (lowered : Zkir.lowerEntrypoint state ep = .ok relationJson) :
-    ∃ tree plan expected,
-      Certificate profile contractName state ep relationJson tree plan expected := by
-  obtain ⟨plan, expected, planAccepted, expectedAccepted, nativeGate⟩ :=
+    ∃ planJson plan expected, Certificate profile contractName state ctor ep
+      standaloneFile inputViews relationJson planJson plan expected := by
+  obtain ⟨plan, expected, planAccepted, expectedAccepted, nativeGate, _⟩ :=
     GenericStateLowering.lowerEntrypoint_validated state ep relationJson lowered
-  exact ⟨actualTree profile contractName state ep plan, plan, expected,
-    ⟨lowered, planAccepted, expectedAccepted, nativeGate, rfl⟩⟩
+  exact ⟨actualTree profile contractName state ctor ep plan standaloneFile inputViews relationJson,
+    plan, expected, ⟨lowered, planAccepted, expectedAccepted, nativeGate, rfl⟩⟩
 
 /-- The accepted JSON tree is exactly the production serializer applied to
 the accepted Impact plan. This projection deliberately retains the full tree. -/
-theorem exact (certificate : Certificate profile contractName state ep relationJson tree plan expected) :
-    tree = Compiler.nativePlanJson profile contractName state
-      (Passes.pruneEntrypoint ep) plan := certificate.exactTree
+theorem exact (certificate : Certificate profile contractName state ctor ep
+    standaloneFile inputViews relationJson planJson plan expected) :
+    planJson = Compiler.nativePlanJson profile contractName state ctor
+      (Passes.pruneEntrypoint ep) plan standaloneFile inputViews (some relationJson) :=
+  certificate.exactTree
 
 end Noctium.Verification.GenericStatePlan

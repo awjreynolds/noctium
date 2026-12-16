@@ -74,10 +74,8 @@ theorem defineResult_booleanDefinitions {state next : State} {instruction : Json
   unfold defineResult at accepted
   simp only [bind_ok] at accepted
   rcases accepted with ⟨identifier, _, defined⟩
-  unfold define at defined
-  simp only [bind_ok] at defined
-  rcases defined with ⟨_, _, _, _, result⟩
-  cases result
+  unfold BooleanDefinitions
+  rw [(define_appended_and_missing defined).1]
   intro name found member foundBool
   simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq] at member
   rcases member with member | ⟨sameName, sameFact⟩
@@ -146,15 +144,7 @@ private theorem defineResult_appends_fact {state next : State} {instruction : Js
   rcases accepted with ⟨foundOutput, outputParsed, defined⟩
   have sameOutput : foundOutput = output := Except.ok.inj (outputParsed.symm.trans outputField)
   subst foundOutput
-  unfold define at defined
-  simp only [bind_ok] at defined
-  rcases defined with ⟨_, _valid, _, result⟩
-  rcases result with ⟨absent, result⟩
-  have absent := ensure_ok.mp absent
-  have lookupAbsent : state.definitions.lookup output = none := by
-    cases lookup : state.definitions.lookup output <;> simp [lookup] at absent ⊢
-  cases result
-  exact ⟨rfl, lookupAbsent⟩
+  exact define_appended_and_missing defined
 
 /-- An input operand naming the fresh output of an accepted definition resolves
 to the exact fact inserted by that transition. -/

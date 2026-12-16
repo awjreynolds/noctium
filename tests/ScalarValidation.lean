@@ -2,17 +2,13 @@ import Noctium.Verification.ScalarValidation
 
 namespace ScalarValidationTests
 
+open Noctium.Verification.RangeDedupAcceptedArray Noctium.Verification.GuardedImpactObservation
+
 open Lean Noctium Noctium.Backend.Native
 open Noctium.Verification NativeRelation ScalarNormalization ScalarValidation
 
 private def accepted (result : Except String α) : Bool :=
   match result with | .ok _ => true | .error _ => false
-
-private theorem observedGroups {groups expected : List (List Scalar)}
-    (observed : groups.map (List.map some) = expected.map (List.map some)) : groups = expected := by
-  have recovered := congrArg (List.map (List.filterMap id)) observed
-  simpa only [List.map_map, Function.comp_def, List.filterMap_map, id, List.filterMap_some,
-    List.map_id'] using recovered
 
 private def flagExpected : Expected := {
   mode := .relation
@@ -56,7 +52,10 @@ example (hash : Hash) (inputs witness : Assignment) (streams : InputStreams)
   have returnedValues := congrArg (List.filterMap id) returned
   have flagValue : inputs "%flag" = one :=
     Option.some.inj (by simpa only [ScalarTermMeaning.interpret_input] using assertion)
-  exact ⟨flagValue, observedGroups (by simpa [flagExpected, interpret] using sound.impact),
+  exact ⟨flagValue, by
+      simpa [expectedImpactPayloads, expectedImpactPayloadsFrom, expectedImpactObservationAt,
+        ScalarValidationOutputMeaning.sourceImpactGuard, sourceObservation, interpret,
+        observeImpact, one, flagExpected] using sound.impact.symm,
     by simpa [flagExpected, interpret, List.filterMap_map, Function.comp_def] using returnedValues⟩
 
 private def rangeExpected : Expected := {
@@ -107,7 +106,10 @@ example (hash : Hash) (inputs witness : Assignment) (streams : InputStreams)
   have exactValue : inputs "%value" = value :=
     Option.some.inj (by simpa only [ScalarTermMeaning.interpret_input] using valueMeaning)
   exact ⟨exactValue.symm ▸ bound,
-    observedGroups (by simpa [rangeExpected, interpret] using sound.impact)⟩
+    by
+      simpa [expectedImpactPayloads, expectedImpactPayloadsFrom, expectedImpactObservationAt,
+        ScalarValidationOutputMeaning.sourceImpactGuard, sourceObservation, interpret,
+        observeImpact, one, rangeExpected] using sound.impact.symm⟩
 
 #print axioms Noctium.Verification.ScalarValidation.validate_sound
 #print axioms Noctium.Verification.ScalarValidation.validate_observed_returns

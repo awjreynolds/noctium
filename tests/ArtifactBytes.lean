@@ -32,7 +32,7 @@ example : parse (List.replicate (maxBytes + 1) 32) = .error "JSON artifact excee
   have over : (List.replicate (maxBytes + 1) (32 : UInt8)).length > maxBytes := by
     rw [List.length_replicate]
     exact Nat.lt_succ_self _
-  unfold parse
+  unfold parse parseWithLimit
   simp only [over, ite_true]
   rfl
 
