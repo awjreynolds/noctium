@@ -37,7 +37,7 @@ theorem commit_spends_registration (q : ReleaseRequest) (used : _root_.Bool)
       .ok (nextRegistry, nextVault)) :
     used = _root_.Bool.false ∧
     nextRegistry = registryStateFor registered registeredTag _root_.Bool.true := by
-  unfold ReleaseRequest.run composedAuthenticatedFor at committed
+  unfold ReleaseRequest.run composedAuthenticatedFor composedWith at committed
   cases run : registry.run testContext (registryInputsFor q.beneficiary q.tag q.credential)
       (registryStateFor registered registeredTag used) with
   | error message => rw [run] at committed; contradiction
@@ -114,7 +114,7 @@ theorem funded_commit (q : ReleaseRequest) (released : LedgerState)
     q.beneficiary = registered ∧ q.tag = registeredTag ∧
     testContext.poseidon2 17 q.credential registered = .ok registeredTag ∧
     released = vaultStateAfterFor target funded registered := by
-  unfold ReleaseRequest.run composedAuthenticatedFor at committed
+  unfold ReleaseRequest.run composedAuthenticatedFor composedWith at committed
   cases run : registry.run testContext (registryInputsFor q.beneficiary q.tag q.credential)
       (registryStateFor registered registeredTag _root_.Bool.false) with
   | error message => rw [run] at committed; contradiction

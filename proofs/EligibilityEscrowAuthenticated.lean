@@ -200,31 +200,35 @@ def vaultStateAfterFor (target : List Nat) (funded beneficiary : Nat) : LedgerSt
     ("credited", .uint (2 ^ 64 - 1) funded),
     ("locked", .uint (2 ^ 64 - 1) 0), ("registry", .bytes 32 target)] }
 
-/-- Execute the same source caller and callee for explicit parameters. The
-caller credentials satisfy the toy Poseidon oracle in `testContext`. The
-host separately matches the call child to the evaluated source claim before
-running the vault effects after the claim. -/
-def composedAuthenticatedFor (opening beneficiary tag credential : Nat)
+/-- The supplied evaluation context provides both cryptographic oracles.
+The host checks the child against the evaluated claim before the release. -/
+def composedWith (ctx : EvalContext) (opening beneficiary tag credential : Nat)
     (child : Child) (registryState vaultState : LedgerState) :
     Except String (LedgerState × LedgerState) :=
-  match registry.run testContext (registryInputsFor beneficiary tag credential) registryState with
+  match registry.run ctx (registryInputsFor beneficiary tag credential) registryState with
   | .error message => .error message
   | .ok (_, registryNext) =>
-    match vault.circuit.run testContext (vaultInputsFor opening beneficiary tag) with
+    match vault.circuit.run ctx (vaultInputsFor opening beneficiary tag) with
     | .error message => .error message
     | .ok _ =>
-      match runEffectsWithEnv testContext (vault.effects.take 1)
+      match runEffectsWithEnv ctx (vault.effects.take 1)
           (vaultInputsFor opening beneficiary tag) vaultState with
       | .error message => .error message
       | .ok (sourceEnv, sourceState) =>
-        match evaluateClaim testContext sourceEnv with
+        match evaluateClaim ctx sourceEnv with
         | .error message => .error message
         | .ok sourceClaim =>
-          if admitted testContext opening beneficiary tag sourceClaim child = _root_.Bool.true then
-            match runEffectsWithEnv testContext (vault.effects.drop 2) sourceEnv sourceState with
+          if admitted ctx opening beneficiary tag sourceClaim child = _root_.Bool.true then
+            match runEffectsWithEnv ctx (vault.effects.drop 2) sourceEnv sourceState with
             | .error message => .error message
             | .ok (_, released) => .ok (registryNext, released)
           else .error "child differs from source claim or supplied call"
+
+/-- Pilot instantiation using the original deterministic test oracles. -/
+def composedAuthenticatedFor (opening beneficiary tag credential : Nat)
+    (child : Child) (registryState vaultState : LedgerState) :
+    Except String (LedgerState × LedgerState) :=
+  composedWith testContext opening beneficiary tag credential child registryState vaultState
 
 theorem parameterized_pair_composes (opening beneficiary tag credential : Nat)
     (child : Child) (registryState vaultState : LedgerState)
@@ -250,7 +254,7 @@ theorem parameterized_pair_composes (opening beneficiary tag credential : Nat)
   have admission : admitted testContext opening beneficiary tag claim child = _root_.Bool.true :=
     (admitted_iff ..).mpr childMatchesSource
   refine ⟨callerFieldsAgree, childMatchesSource, ?_⟩
-  simp [composedAuthenticatedFor, callerSuccess, calleeCircuitSuccess,
+  simp [composedAuthenticatedFor, composedWith, callerSuccess, calleeCircuitSuccess,
     calleeReadSuccess, sourceClaimSuccess, admission, calleeReleaseSuccess]
 
 theorem parameterized_pair_rejects_mismatch (opening beneficiary tag credential : Nat)
@@ -276,7 +280,7 @@ theorem parameterized_pair_rejects_mismatch (opening beneficiary tag credential 
     intro accepted
     exact childMismatch ((admitted_iff ..).mp accepted)
   refine ⟨callerFieldsAgree, ?_⟩
-  simp [composedAuthenticatedFor, callerSuccess, calleeCircuitSuccess,
+  simp [composedAuthenticatedFor, composedWith, callerSuccess, calleeCircuitSuccess,
     calleeReadSuccess, sourceClaimSuccess, admission]
 
 def observedUsed (state : LedgerState) : Option _root_.Bool :=
@@ -358,16 +362,18 @@ theorem vault_route (target : List Nat) (funded opening beneficiary tag : Nat)
 
 /-- Once the claim is admitted the vault effects depend only on the
 registered beneficiary and the funded state, regardless of the opening. -/
-theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
+theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
+    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
+    (target : List Nat) (funded opening beneficiary tag : Nat)
     (fundedPositive : 0 < funded) (fundedBound : funded ≤ 2 ^ 64 - 1)
     (beneficiaryBound : beneficiary < Field.modulus) :
-    ∃ env, runEffectsWithEnv testContext (vault.effects.drop 2)
+    ∃ env, runEffectsWithEnv ctx (vault.effects.drop 2)
       (vaultRequest target opening beneficiary tag) (vaultStateFor target funded) =
         .ok (env, vaultStateAfterFor target funded beneficiary) := by
-  have modulusMax : 2 ^ 64 - 1 < testContext.modulus := by
-    unfold testContext
+  have modulusMax : 2 ^ 64 - 1 < ctx.modulus := by
+    rw [modulus]
     decide
-  have amountEncoding : funded < testContext.modulus := by
+  have amountEncoding : funded < ctx.modulus := by
     exact Nat.lt_of_le_of_lt fundedBound modulusMax
   let claimEnv : EvalEnv := vaultRequest target opening beneficiary tag
   let fundedEnv : EvalEnv :=
@@ -378,10 +384,10 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
     decide
   have zeroCanonical : 0 < Field.modulus := by
     decide
-  have zeroContext : 0 < testContext.modulus := by
-    simpa [testContext] using zeroCanonical
+  have zeroContext : 0 < ctx.modulus := by
+    simpa [modulus] using zeroCanonical
   have fundedCanonical : ¬ Field.modulus ≤ funded := by
-    simpa [testContext] using (Nat.not_le.mpr amountEncoding)
+    simpa [modulus] using (Nat.not_le.mpr amountEncoding)
   have fundedNotAbove : ¬ 2 ^ 64 - 1 < funded := by
     exact Nat.not_lt.mpr fundedBound
   have fundedNonzero : funded ≠ 0 := by
@@ -389,52 +395,52 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
   have fundedNonzeroCheck : (funded == 0) = _root_.Bool.false := by
     exact beq_eq_false_iff_ne.mpr fundedNonzero
   have fundedRefSuccess :
-      (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eval testContext fundedEnv =
+      (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eval ctx fundedEnv =
         .ok funded := by
     simp [Expr.eval, fundedEnv, claimEnv, vaultRequest,
-      testContext, Value.as, canonical_eq,
+      modulus, Value.as, canonical_eq,
       uint64Policy, fundedBound, fundedCanonical]
     rfl
   have fundedCastSuccess :
       (Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eval
-        testContext fundedEnv = .ok funded := by
+        ctx fundedEnv = .ok funded := by
     rw [Noctium.Verification.ScalarNormalization.eval_cast_scalar
-      testContext fundedEnv (Expr.ref "funded") (.uint (2 ^ 64 - 1)) .native
+      ctx fundedEnv (Expr.ref "funded") (.uint (2 ^ 64 - 1)) .native
       funded fundedRefSuccess]
     simp [Noctium.Verification.ScalarNormalization.scalarCast,
       Noctium.Verification.ScalarNormalization.number, amountEncoding]
   have creditRefSuccess :
       (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit").eval
-        testContext releaseEnv = .ok 0 := by
+        ctx releaseEnv = .ok 0 := by
     simp [Expr.eval, releaseEnv, fundedEnv, claimEnv, vaultRequest,
-      testContext, Value.as, canonical_eq,
+      modulus, Value.as, canonical_eq,
       uint64Policy, zeroCanonical]
     rfl
   have creditCastSuccess :
       (Expr.cast .native
         (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eval
-        testContext releaseEnv = .ok 0 := by
+        ctx releaseEnv = .ok 0 := by
     rw [Noctium.Verification.ScalarNormalization.eval_cast_scalar
-      testContext releaseEnv (Expr.ref "previousCredit")
+      ctx releaseEnv (Expr.ref "previousCredit")
       (.uint (2 ^ 64 - 1)) .native 0 creditRefSuccess]
     simp [Noctium.Verification.ScalarNormalization.scalarCast,
       Noctium.Verification.ScalarNormalization.number, zeroContext]
   have fundedZeroCheck :
       ((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
-        (Expr.native 0)).eval testContext fundedEnv = .ok _root_.Bool.false := by
+        (Expr.native 0)).eval ctx fundedEnv = .ok _root_.Bool.false := by
     simp [Expr.eval, fundedCastSuccess, sameValue_native_eq,
       zeroContext]
     change Except.ok (funded == 0) = Except.ok _root_.Bool.false
     rw [fundedNonzeroCheck]
   have fundedGuardSuccess :
       ((((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
-          (Expr.native 0)).eq (.bool _root_.Bool.false)).eval testContext fundedEnv) =
+          (Expr.native 0)).eq (.bool _root_.Bool.false)).eval ctx fundedEnv) =
         .ok _root_.Bool.true := by
     simp [Expr.eval, fundedZeroCheck]
     rfl
   have creditGuardSuccess :
       (((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
-          (Expr.native 0)).eval testContext releaseEnv) = .ok _root_.Bool.true := by
+          (Expr.native 0)).eval ctx releaseEnv) = .ok _root_.Bool.true := by
     simp [Expr.eval, creditCastSuccess, sameValue_native_eq, zeroContext]
     rfl
   let vaultInitial : LedgerState := vaultStateFor target funded
@@ -446,55 +452,55 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
     { cells := [("credited", .uint (2 ^ 64 - 1) funded),
       ("locked", .uint (2 ^ 64 - 1) 0), ("payee", .native 0),
       ("registry", .bytes 32 target)] }
-  have readFundedSuccess : runEffectWithEnv testContext
+  have readFundedSuccess : runEffectWithEnv ctx
       (.readCell "locked" "funded" (.uint (2 ^ 64 - 1)))
       claimEnv vaultInitial = .ok (fundedEnv, vaultInitial) := by
     simp [runEffectWithEnv, claimEnv, fundedEnv, vaultInitial,
-      vaultRequest, vaultStateFor, testContext,
+      vaultRequest, vaultStateFor, modulus,
       Value.as, Value.pack, canonical_eq, List.lookup_cons,
       uint64Policy, fundedBound, fundedCanonical]
     rfl
-  have requireFundedSuccess : runEffectWithEnv testContext
+  have requireFundedSuccess : runEffectWithEnv ctx
       (.require ((((Expr.cast .native
         (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
           (Expr.native 0)).eq (.bool _root_.Bool.false))))
       fundedEnv vaultInitial = .ok (fundedEnv, vaultInitial) := by
     simp [runEffectWithEnv, fundedGuardSuccess]
     rfl
-  have readCreditSuccess : runEffectWithEnv testContext
+  have readCreditSuccess : runEffectWithEnv ctx
       (.readCell "credited" "previousCredit" (.uint (2 ^ 64 - 1)))
       fundedEnv vaultInitial = .ok (releaseEnv, vaultInitial) := by
     simp [runEffectWithEnv, releaseEnv, fundedEnv, claimEnv,
       vaultInitial, vaultRequest, vaultStateFor,
-      testContext, Value.as, Value.pack, canonical_eq,
+      modulus, Value.as, Value.pack, canonical_eq,
       List.lookup_cons, uint64Policy, zeroCanonical]
     rfl
-  have requireCreditSuccess : runEffectWithEnv testContext
+  have requireCreditSuccess : runEffectWithEnv ctx
       (.require ((Expr.cast .native
         (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
           (Expr.native 0)))
       releaseEnv vaultInitial = .ok (releaseEnv, vaultInitial) := by
     simp [runEffectWithEnv, creditGuardSuccess]
     rfl
-  have writeLockedSuccess : runEffectWithEnv testContext
+  have writeLockedSuccess : runEffectWithEnv ctx
       (.writeCell "locked" (.uint (2 ^ 64 - 1)) (.uint (2 ^ 64 - 1) 0))
       releaseEnv vaultInitial = .ok (releaseEnv, vaultLocked) := by
     simp [runEffectWithEnv, vaultLocked, vaultInitial, releaseEnv,
-      vaultStateFor, testContext, Expr.eval, Value.as, Value.pack,
+      vaultStateFor, modulus, legacy, Expr.eval, Value.as, Value.pack,
       canonical_eq, updateAssoc, List.lookup_cons, uint64Policy,
       zeroCanonical]
     rfl
-  have writeCreditedSuccess : runEffectWithEnv testContext
+  have writeCreditedSuccess : runEffectWithEnv ctx
       (.writeCell "credited" (.uint (2 ^ 64 - 1))
         (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded"))
       releaseEnv vaultLocked = .ok (releaseEnv, vaultCredited) := by
     simp [runEffectWithEnv, vaultCredited, vaultLocked,
       releaseEnv, fundedEnv, claimEnv, vaultRequest,
-      testContext, Expr.eval, Value.as, Value.pack,
+      modulus, legacy, Expr.eval, Value.as, Value.pack,
       canonical_eq, updateAssoc, List.lookup_cons, uint64Policy,
       fundedBound, fundedCanonical]
     rfl
-  have writePayeeSuccess : runEffectWithEnv testContext
+  have writePayeeSuccess : runEffectWithEnv ctx
       (.writeCell "payee" .native
         (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 52, 20⟩ : SourceSpan)
           (Expr.ref (ty := .native) "beneficiary")))
@@ -502,12 +508,12 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
         .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
     simp [runEffectWithEnv, vaultStateAfterFor, vaultCredited,
       releaseEnv, fundedEnv, claimEnv,
-      vaultRequest, testContext,
+      vaultRequest, modulus, legacy,
       Expr.eval, Value.as, Value.pack, canonical_eq, updateAssoc,
       List.lookup_cons,
       Nat.not_le.mpr beneficiaryBound]
     rfl
-  have vaultReleaseSuccess : runEffectsWithEnv testContext (vault.effects.drop 2)
+  have vaultReleaseSuccess : runEffectsWithEnv ctx (vault.effects.drop 2)
       claimEnv (vaultStateFor target funded) =
         .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
     have releaseEffectsShape : vault.effects.drop 2 =
@@ -527,7 +533,7 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
              (Expr.ref (ty := .native) "beneficiary"))] := by
       with_unfolding_all rfl
     rw [releaseEffectsShape]
-    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged testContext rfl rfl]
+    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2]
     rw [readFundedSuccess]
     simp only [Except.bind, Bind.bind]
     simp only [requireFundedSuccess, readCreditSuccess, requireCreditSuccess,
@@ -535,6 +541,15 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
       writePayeeSuccess]
     rfl
   exact ⟨releaseEnv, vaultReleaseSuccess⟩
+
+theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
+    (fundedPositive : 0 < funded) (fundedBound : funded ≤ 2 ^ 64 - 1)
+    (beneficiaryBound : beneficiary < Field.modulus) :
+    ∃ env, runEffectsWithEnv testContext (vault.effects.drop 2)
+      (vaultRequest target opening beneficiary tag) (vaultStateFor target funded) =
+        .ok (env, vaultStateAfterFor target funded beneficiary) :=
+  vault_release_ctx testContext rfl rfl rfl target funded opening beneficiary tag
+    fundedPositive fundedBound beneficiaryBound
 
 private theorem parameterized_source_result
     (target : List Nat) (funded opening beneficiary tag credential : Nat)
@@ -608,7 +623,7 @@ private theorem parameterized_source_result
       (vaultStateFor target funded) =
         .ok (registryStateFor beneficiary tag _root_.Bool.true,
           vaultStateAfterFor target funded beneficiary) := by
-    unfold composedAuthenticatedFor
+    unfold composedAuthenticatedFor composedWith
     simp only [callerSuccess, vaultCircuitSuccess, vaultReadSuccess]
     unfold claimEnv at sourceClaimSuccess
     simp only [sourceClaimSuccess]
@@ -666,7 +681,7 @@ theorem parameterized_registry_replay_rejects (opening beneficiary tag credentia
     composedAuthenticatedFor opening beneficiary tag credential child
       (registryStateFor beneficiary tag _root_.Bool.true) vaultState =
         .error "state transition guard failed" := by
-  simp [composedAuthenticatedFor, replayRejected]
+  simp [composedAuthenticatedFor, composedWith, replayRejected]
 
 theorem parameterized_funded_witness :
     composedAuthenticatedFor 11 7 33 9 fundedChild registryBefore vaultBefore =

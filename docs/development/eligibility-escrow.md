@@ -93,6 +93,29 @@ Slot zero stays abstract in the scalar
 machine. The proof does not decode a Rust storage object, execute the
 kernel claim set or authenticate a deployed child.
 
+### Joined authorization and payout
+
+The [pair proof](../../proofs/EligibilityEscrowPair.lean) checks one request
+against both certified operations. The registry starts with a beneficiary,
+tag and spent flag. The vault starts with zero credit and payee, a canonical
+registry address and a locked amount. The two witnesses share the request's
+beneficiary and tag. The registry read values and both machine successors
+are independent inputs to the proof.
+
+`verified_iff` proves witnesses exist exactly for a matching credential,
+registration and tag, an unused record and a positive 64-bit locked amount.
+`native_successors` proves the registry marks the record used and the
+vault transfers the whole balance to the beneficiary. For a funded vault,
+`funded_iff` proves the source commits exactly when those witnesses exist
+and the supplied child matches the address, selector, commitment, beneficiary
+and tag. Otherwise the modeled atomic host retains both starting states.
+
+The proof assumes an unpaged context, agreement on the registry hash
+and agreement on the transient hash for this request. The host must
+authenticate the deployed child, bind the shared request to the intent and
+commit both states atomically. The theorem does not establish these host
+properties or infer equal arguments from equal digests.
+
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 
 The two-attempt pilot commits both owner states only on success. The first attempt sets `used` and credits 42. Replay refuses and retains both post-states. The `droppedCredit` mutation removes the credited write. A typed observer sees a public credit of 42 for the original and 0 for the mutation after one accepted request. This one-request prefix distinguishes the policies.

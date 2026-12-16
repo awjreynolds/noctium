@@ -77,6 +77,8 @@ Independent model and policy review, equivalence with Rust execution,
 host behavior, deployment identity and whole-compiler preservation are open.
 The source privacy result
 excludes failures. The report makes no claim for `EscrowVault.release`.
+The [joined authorization and payout proof](eligibility-escrow.md#joined-authorization-and-payout)
+runs separately in the composition replay.
 
 ## Scope and limits
 

@@ -60,6 +60,8 @@ for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Ex
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done
+lean -D Elab.async=false -D warningAsError=true \
+  -o "$scratch/proofs/EligibilityEscrowPair.olean" proofs/EligibilityEscrowPair.lean
 lean -D warningAsError=true --run scripts/proofs/EscrowVaultCheck.lean \
   "$scratch/artifacts/EscrowVault.release.zkir" "$scratch/artifacts/EscrowVault.release.impact.json"
 python3 - "$repo/examples/EligibilityEscrowComposition.lean" \
