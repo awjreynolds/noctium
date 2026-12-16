@@ -8,7 +8,7 @@ open Noctium ConfidentialTokenMintSupply MintTrace
 open ConfidentialTokenTransferConservation.TransferTrace
 open ConfidentialTokenTransferConservation ConfidentialTokenBurnFrom
 
-private theorem key_unique {entries : List (Value × LedgerValue)} {id : List Nat}
+theorem key_unique {entries : List (Value × LedgerValue)} {id : List Nat}
     {p q : Nat × Nat}
     (first : entries.lookup (.bytes 32 id) = some (.composite
       (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey") [.native p.1, .native p.2]))
@@ -35,7 +35,7 @@ private theorem spender_unique {state : LedgerState} {owner spender : List Nat}
   exact points_unique (LedgerValue.composite.inj (Option.some.inj
     (selected.symm.trans selected'))).2
 
-private theorem owner_unique {state : LedgerState} {owner spender : List Nat}
+theorem owner_unique {state : LedgerState} {owner spender : List Nat}
     {p q r s : Nat × Nat} (first : OwnerEscrow state owner spender p q)
     (second : OwnerEscrow state owner spender r s) : p = r ∧ q = s := by
   obtain ⟨_, _, front, _, root, child, selected, len, _⟩ := first
@@ -71,6 +71,7 @@ theorem approve_then_burn {G : Type} {ctx : EvalContext} (model : TransferJubjub
       outputs.lookup "caller" = some (.bytes 32 spender) ∧
       value ≤ allowance ∧ value ≤ supply ∧
       ownerSecret < Jubjub.scalarOrder ∧ spenderSecret < Jubjub.scalarOrder ∧
+      OwnerRegistration ctx state owner ownerSecret ∧
       (encryptionScalarExpr "$helper11").eval ctx burnEnv = .ok spenderSecret ∧
       SpenderEscrow next owner spender s1 s2 ∧ OwnerEscrow next owner spender o1 o2 ∧
       model.base.decrypt spenderSecret s1 s2 = model.base.encode (allowance - value) ∧
@@ -83,7 +84,7 @@ theorem approve_then_burn {G : Type} {ctx : EvalContext} (model : TransferJubjub
     by rw [cells]; exact supplyCell
   obtain ⟨owner, spender, allowance, ownerPk, spenderPk, ownerSecret, a, b, c, d, entries,
     ownerAt, spenderAt, approvedValue, limit, keys, registeredOwner, registeredSpender,
-    ownerSmall, _, matching, _, spenderOld, ownerOld, ownerOpen, _, spenderOpens⟩ :=
+    ownerSmall, ownerGen, matching, _, spenderOld, ownerOld, ownerOpen, _, spenderOpens⟩ :=
     approve_establishes_agreement model.base env approvedEnv state approved approval
   obtain ⟨fromId, id, amount, value, scalar, old1, old2, s1, s2, fromAt, _, binding,
     requested, witnessAt, enough, bound, available, derived, small, spent, spentNext,
@@ -113,7 +114,8 @@ theorem approve_then_burn {G : Type} {ctx : EvalContext} (model : TransferJubjub
   have remaining := (changeOwner ownerSecret matching).2.mpr ownerOpen
   exact ⟨owner, spender, allowance, value, ownerSecret, scalar, s1, s2, o1, o2,
     ownerAt, spenderAt, approvedValue, requested, witnessAt, caller, enough, available,
-    ownerSmall, small, derived, spentNext, after, balance, remaining, approvedSupply,
+    ownerSmall, small, ⟨entries, ownerPk, keys, registeredOwner, ownerGen⟩,
+    derived, spentNext, after, balance, remaining, approvedSupply,
     supplyNext, decrease⟩
 
 end OpenZeppelinPort.ConfidentialTokenApprove

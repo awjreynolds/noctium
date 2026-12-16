@@ -8,6 +8,13 @@ open Noctium ConfidentialTokenMintSupply MintTrace
 open ConfidentialTokenTransferConservation.TransferTrace
 open ConfidentialTokenBurnFrom
 
+def OwnerRegistration (ctx : EvalContext) (state : LedgerState) (owner : List Nat)
+    (secret : Nat) : Prop :=
+  ∃ entries pk, state.trees.lookup "encryptionKeys" = some (.map entries) ∧
+    entries.lookup (.bytes 32 owner) = some (.composite
+      (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey")
+      [.native pk.1, .native pk.2]) ∧ ctx.jubjub.mulGenerator secret = .ok pk
+
 /-- A successful approval, including replacement, writes the requested
 UInt128 amount under both registered keys at the input account pair.
 The trace supplies a matching owner scalar. The spender need not participate
