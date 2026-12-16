@@ -91,7 +91,7 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             12 - amount
         );
         assert_ciphertext(&plan, after, "pending", &account, pending);
-        // Only the synthetic public write groups and stored ciphertext leave this test.
+        // Compare the synthetic public groups with the actual entering and final records.
         use transient_crypto::repr::FieldRepr;
         let groups: Vec<Vec<Fr>> = execution
             .program
@@ -111,8 +111,10 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
         settlements.push(json!({
             "amount": amount,
             "account": account,
+            "registeredKey": decimals(&map_record(&plan, &state, "encryptionKeys", &account)),
+            "balance": decimals(&map_record(&plan, &state, "balances", &account)),
             "ciphertext": decimals(&map_record(&plan, after, "balances", &account)),
-            "groups": groups[24..].iter().map(|g| decimals(g)).collect::<Vec<_>>()
+            "groups": groups.iter().map(|g| decimals(g)).collect::<Vec<_>>()
         }));
         if amount == 2 {
             let mut changed = args;

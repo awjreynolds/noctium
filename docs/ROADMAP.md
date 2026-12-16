@@ -20,7 +20,7 @@ We chose Lean so an author could state a financial rule beside a contract, prove
 
 The [escrow observer proof](development/eligibility-escrow.md#two-contract-composition) characterizes when two histories from the same funded state agree on all 127 committed proof fields and both final ledgers. Equal balances alone do not imply equal statements.
 
-The [direct burn settlement proof](development/confidential-token.md#transfer-and-direct-burn) connects the source debit to the final ten Impact operations and 17 selected circuit rows. The earlier ledger operations and native curve computation remain open.
+The [direct burn proofs](development/confidential-token.md#transfer-and-direct-burn) connect the source debit to all 34 modeled Impact operations, eight guards and 17 selected circuit rows. Native curve computation and runtime operand preparation remain open.
 
 ## Proof order
 

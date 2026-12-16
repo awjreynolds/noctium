@@ -26,7 +26,7 @@ def trace (reads : List Cell) (sk ok : List Scalar) :=
 
 variable {xs : Ledger} {keys : Entries}
 
-private theorem init_iff (xs : Ledger) (reads : List Cell) (final : Machine) :
+theorem init_iff (xs : Ledger) (reads : List Cell) (final : Machine) :
     initialized.foldlM applyOp (start xs reads) = some final ↔
       xs[5]? = some (.cell (fieldCell 1)) ∧ final = start xs (reads ++ [fieldCell 1]) := by
   have get : getChild (.array xs) (fieldCell 5) = xs[5]? := by
@@ -50,7 +50,7 @@ private theorem get_keys (root : xs[0]? = some (.map keys)) :
   have k : arrayKey (fieldCell 0) = some 0 := by decide
   simp [getChild, k, root]
 
-private theorem probe_iff (root : xs[0]? = some (.map keys)) (id : List Nat)
+theorem probe_iff (root : xs[0]? = some (.map keys)) (id : List Nat)
     (reads : List Cell) (final : Machine) :
     (probe id).foldlM applyOp (start xs reads) = some final ↔
       (keys.lookup id).isSome = Bool.true ∧ final = start xs (reads ++ [bitCell Bool.true]) := by
@@ -59,25 +59,36 @@ private theorem probe_iff (root : xs[0]? = some (.map keys)) (id : List Nat)
     simp [probe, start, applyOp, expand, step, index, get_keys root, guard, h,
       bitCell, diff, show (failure : Option Unit) = none from rfl, eq_comm]
 
+theorem record_iff (slot : Nat) (kind : ConfidentialTokenMintImpactPlan.RecordKind)
+    (small : slot < 256) (root : xs[slot]? = some (.map keys)) (id : List Nat)
+    (values : List Scalar) (reads : List Cell) (final : Machine) :
+    ([.scalar .dup, .indexPath slot Bool.false [id], .popeqFields kind values] : List Concrete).foldlM applyOp (start xs reads) = some final ↔
+      keys.lookup id = some (.cell (.record kind values)) ∧
+      final = start xs (reads ++ [.record kind values]) := by
+  have atSlot : getChild (.array xs) (fieldCell slot) = some (.map keys) := by
+    have bound : slot < Field.modulus := Nat.lt_trans small (by decide)
+    simp [getChild, arrayKey, fieldCell, NativeState.field, scalar_no_wrap _ bound, small, root]
+  have child : getChild (.map keys) (.bytes32 id) = keys.lookup id := rfl
+  cases found : keys.lookup id with
+  | none => simp [start, applyOp, expand, step, index, atSlot, child, found]
+  | some node =>
+    cases node with
+    | «cell» c =>
+      by_cases same : c = .record kind values
+      · subst c
+        simp [start, applyOp, expand, step, index, atSlot, child, found, guard, eq_comm]
+      · simp [start, applyOp, expand, step, index, atSlot, child, found, guard,
+          same, show (failure : Option Unit) = none from rfl]
+    | _ => simp [start, applyOp, expand, step, index, atSlot, child, found]
+
 private theorem key_iff (root : xs[0]? = some (.map keys)) (id : List Nat)
     (values : List Scalar) (reads : List Cell) (final : Machine) :
     (loadKey id values).foldlM applyOp (start xs reads) = some final ↔
       keys.lookup id = some (.cell (.record .jubjubKey values)) ∧
       final = start xs (reads ++ [.record .jubjubKey values]) := by
-  have child : getChild (.map keys) (.bytes32 id) = keys.lookup id := rfl
-  cases found : keys.lookup id with
-  | none => simp [loadKey, start, applyOp, expand, step, index, get_keys root, child, found]
-  | some node =>
-    cases node with
-    | «cell» c =>
-      by_cases same : c = .record .jubjubKey values
-      · subst c
-        simp [loadKey, start, applyOp, expand, step, index, get_keys root, child, found, guard, eq_comm]
-      · simp [loadKey, start, applyOp, expand, step, index, get_keys root, child, found, guard,
-          same, show (failure : Option Unit) = none from rfl]
-    | _ => simp [loadKey, start, applyOp, expand, step, index, get_keys root, child, found]
+  exact record_iff 0 .jubjubKey (by decide) root id values reads final
 
-private theorem chain {head : List Concrete} {before after : Machine} {p : Prop}
+theorem chain {head : List Concrete} {before after : Machine} {p : Prop}
     (h : ∀ m, head.foldlM applyOp before = some m ↔ p ∧ m = after)
     (tail : List Concrete) (final : Machine) :
     (head ++ tail).foldlM applyOp before = some final ↔

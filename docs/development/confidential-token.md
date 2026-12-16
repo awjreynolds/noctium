@@ -140,12 +140,24 @@ The proof starts at this boundary with an arbitrary balance map. It does
 not establish the entering map, derive the coordinates from the native
 curve rows or verify execution of the preceding 24 operations.
 
+The [full operation proof](../../proofs/ConfidentialTokenBurnReads.lean)
+adds the first 24 operations and all eight guards. For a canonical supply
+and affordable debit, the modeled plan accepts exactly when both flags
+hold, the key and four balance coordinates agree, and the entering slots
+contain the expected initialization flag and both records. The source
+theorem derives initialization from success and constructs the operands
+under the stated key and balance encoding assumptions. It proves the
+resulting machine state and ordered reads. It leaves the native curve rows
+and the runtime's operand preparation outside the theorem.
+
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
-the stored ciphertext from each Rust result and compares both Lean group
-sequences with the public native transcript. From 12 spendable and 5
+the entering key and balance and the resulting ciphertext from Rust.
+It compares all 34 Lean operation groups and the last ten projected
+circuit groups with the public native transcript. From 12 spendable and 5
 pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
 The native test rejects a debit of 13. Six artifact mutations check the
 debit, width, coordinate order, map slot, insert order and supply expression.
+The replay changes each of the 24 earlier operations and eight guards in turn.
 
 The [delegated burn proof](../../proofs/ConfidentialTokenBurnFromSupply.lean)
 covers `burnFrom` with the production field modulus, a canonical UInt128

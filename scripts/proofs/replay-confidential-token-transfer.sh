@@ -68,6 +68,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRegistrationGr
   proofs/ConfidentialTokenBurnFromRegistrationGroups.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromArguments.olean" \
   proofs/ConfidentialTokenBurnFromArguments.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnReads.olean" \
+  proofs/ConfidentialTokenBurnReads.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactRun.olean" \
   proofs/ConfidentialTokenBurnFromImpactRun.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRelation.olean" \
@@ -180,6 +182,7 @@ import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
+import proofs.ConfidentialTokenBurnReads
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
@@ -254,6 +257,8 @@ run_cmd do
     ``ConfidentialTokenApprove.EscrowHistory.stale_getter_rejected,
     ``ConfidentialTokenBurn.Settlement.source_settlement,
     ``ConfidentialTokenBurn.Settlement.exact_debit,
+    ``ConfidentialTokenBurn.Reads.run_plan_iff,
+    ``ConfidentialTokenBurn.Reads.source_run,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

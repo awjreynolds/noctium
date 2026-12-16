@@ -43,7 +43,7 @@ def trace (reads : List Cell) (owner spender : List Nat) (w : Assignment) :=
   reads ++ [.bytes32 owner, .bytes32 spender] ++
     (values w).map (fun v => Cell.scalar (NativeState.field v))
 
-private theorem echoes (vs : List Scalar) (xs : Ledger) (reads : List Cell) :
+theorem echoes (vs : List Scalar) (xs : Ledger) (reads : List Cell) :
     (vs.flatMap echo).foldlM applyOp (start xs reads) =
       some (start xs (reads ++ vs.map (fun v => Cell.scalar (NativeState.field v)))) := by
   induction vs generalizing reads with
