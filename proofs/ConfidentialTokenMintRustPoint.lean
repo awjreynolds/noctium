@@ -49,7 +49,7 @@ private theorem store {ctx : EvalContext} {s next : TypedState} {dst : String} {
   unfold putPoint at ok
   split at ok <;> first | contradiction | exact ok
 
-private theorem writeNative {s next : TypedState} {dst : String} {v : Scalar}
+theorem writeNative {s next : TypedState} {dst : String} {v : Scalar}
     (ok : putNative s dst v = some next) : insertNative s dst v = next := by
   cases h : s.scalar.memory dst with
   | some _ => simp [putNative, put, h] at ok

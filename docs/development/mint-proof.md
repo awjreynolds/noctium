@@ -182,7 +182,23 @@ For every accepted run, replacing the four new result writes with map
 insertion gives the same final state. An occupied destination demonstrates
 why map insertion alone does not enforce the decoder's SSA rule.
 
-The history replay collects oracle responses using map insertion, then
+The [write proof](../../proofs/ConfidentialTokenMintRustWrites.lean)
+extends insertion to both input streams, comparison, scalar conversion,
+encoding, hashing and digest extraction. For supported widths, every
+accepted checked run keeps its final state after replacing all result
+writes with insertion. The proof covers successful runs only.
+
+The [tagged memory proof](../../proofs/ConfidentialTokenMintTaggedMemory.lean)
+shows one map suffices between instructions. Each entry carries a field,
+exponent, point or digest. The history replay starts with fields alone and
+checks the final occupancy of every name targeted by a non-field write.
+Checked steps preserve existing values, so a cross-type conflict at any
+earlier step would survive to the final check. The theorem recovers every
+typed lookup, input tape and Impact group. Each modeled instruction still
+reads typed projections of the map. This argument relies on the occupancy
+check and does not prove the JSON decoder enforces uniqueness by itself.
+
+The history replay collects oracle responses using scalar map insertion, then
 runs the checked model with the collected responses. The
 [oracle proof](../../proofs/ConfidentialTokenMintOracleStep.lean) shows
 each successful step keeps its exact successor as the response table grows.

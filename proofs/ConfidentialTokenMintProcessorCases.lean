@@ -1,6 +1,6 @@
 import proofs.ConfidentialTokenMintInputCursors
 import proofs.ConfidentialTokenMintOracleStep
-import proofs.ConfidentialTokenMintRustPoint
+import proofs.ConfidentialTokenMintTaggedMemory
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -303,8 +303,8 @@ theorem collected_state_eq {ctx : EvalContext} {initial collected final : TypedS
     {rows : List Row} (widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true)
     (ran : fieldRun .insert ctx initial rows = some collected)
     (accepted : runFinished ctx initial rows = some final) : collected = final := by
-  have same := ConfidentialTokenMintRustPoint.accepted_finished widths accepted
-  rw [ConfidentialTokenMintRustPoint.accepted_run ran] at same
+  have same := ConfidentialTokenMintRustWrites.finished_ok widths accepted
+  rw [ConfidentialTokenMintRustWrites.run_ok (ConfidentialTokenMintRustPoint.accepted_run ran)] at same
   exact (finishTyped_exact_tapes same).1.symm
 
 private def oracleControls : IO Unit := do
@@ -316,15 +316,21 @@ private def oracleControls : IO Unit := do
       !consistent original digest && !consistent original {} do
     throw (IO.userError "mint oracle consistency controls failed")
 
-private def finished {initial : TypedState} {rows : List Row} (collected : Collected {} initial rows) :
+open ConfidentialTokenMintTaggedMemory in
+private def finished {initial : TypedState} {rows : List Row} (collected : Collected {} initial rows)
+    (start : ∀ k, emptyAux initial k) :
     IO { final : TypedState // runFinished (context collected.trace) initial rows = some final ∧
-      collected.state = final } := do
+      collected.state = final ∧
+      (packedRun (context collected.trace) (pack initial) rows).map unpack = some final } := do
   let ctx := context collected.trace
   if widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true then
     match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
     | some final =>
       have accepted := (checked_finished_eq ctx initial rows widths).symm.trans result
-      return ⟨final, accepted, collected_state_eq widths collected.ran accepted⟩
+      if checked : ConfidentialTokenMintTaggedMemory.check final rows = _root_.Bool.true then
+        return ⟨final, accepted, collected_state_eq widths collected.ran accepted,
+          packed_finished start widths accepted checked⟩
+      else throw (IO.userError "mint wire has more than one type")
     | none => throw (IO.userError "scalar mint processor run rejected")
   else throw (IO.userError "unsupported bit width in mint processor")
 
@@ -342,7 +348,7 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
     startCaseAdmission program recipientHi recipientLo amount publicTape privateTape activeTape names
   let collected ← collect sidecar {} initial program.rows
   let trace := collected.trace
-  let acceptedRun ← finished collected
+  let acceptedRun ← finished collected (fun _ => ⟨rfl, rfl, rfl⟩)
   let final := acceptedRun.val
   have _consumed := runFinished_observes acceptedRun.property.1
   let proofFields ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))
