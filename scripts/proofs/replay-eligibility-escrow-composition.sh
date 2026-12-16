@@ -56,6 +56,12 @@ lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
 bash scripts/proofs/check-eligibility-registry-native.sh "$scratch"
+for module in EscrowVault{Groups,Guards,Selector,Relation}; do
+  lean -D Elab.async=false -D warningAsError=true \
+    -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
+done
+lean -D warningAsError=true --run scripts/proofs/EscrowVaultCheck.lean \
+  "$scratch/artifacts/EscrowVault.release.zkir"
 python3 - "$repo/examples/EligibilityEscrowComposition.lean" \
   "$scratch/EligibilityEscrowCompositionMutation.lean" <<'PY'
 from pathlib import Path

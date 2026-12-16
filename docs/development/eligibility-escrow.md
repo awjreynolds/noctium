@@ -46,6 +46,19 @@ or authentication of the deployed contracts.
 
 ## Two-contract composition
 
+The [vault circuit proof](../../proofs/EscrowVaultRelation.lean) checks the
+105 instructions emitted for `EscrowVault.release`. For every satisfying
+assignment, the locked amount is positive, the previous credit is zero
+and both fit in 64 bits. The claim uses the registry address read by the
+vault, the [authorize selector](../../proofs/EscrowVaultSelector.lean)
+and the supplied hash of the opening, beneficiary and tag. The transcript
+clears the locked amount, credits the full balance and records the beneficiary.
+The [85 public fields](../../proofs/EscrowVaultGroups.lean) determine the
+two address limbs, low selector limb, commitment, funding, prior credit
+and beneficiary. The replay checks seven altered circuits. This result
+covers circuit soundness. It does not prove vault ledger execution or
+the existence of a full witness for every valid input.
+
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 
 The two-attempt pilot commits both owner states only on success. The first attempt sets `used` and credits 42. Replay refuses and retains both post-states. The `droppedCredit` mutation removes the credited write. A typed observer sees a public credit of 42 for the original and 0 for the mutation after one accepted request. This one-request prefix distinguishes the policies.
