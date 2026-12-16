@@ -238,7 +238,7 @@ noctium_witness_circuit debitBalance expose checkedCircuit where
   output nextC2Y : Native := disclose(jubjubY(nextC2))
 end
 
-noctium_witness_circuit approveEscrow where
+noctium_witness_circuit approveEscrow expose checkedCircuit where
   read private Wallet.accountSecret as accountSecret
   read private Wallet.encryptionSecret as encryptionSecret
   public accountId : Bytes32

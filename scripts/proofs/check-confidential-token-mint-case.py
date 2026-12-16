@@ -47,9 +47,9 @@ BASIS_FILE_SHA256 = {
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
     "examples/openzeppelin/ConfidentialToken.lean":
-        "0f8706d45ebfdd3c616f0129a8db831a00f1606b02c621f811464d6db3ae73ff",
+        "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
     "scripts/proofs/check-confidential-token-mint.py":
-        "34486c6561ef3478b64792075aad86230b2b16e1cc55ba00333e60a4090095ba",
+        "8751a5e3f9ab96954c504310258b99fe35fd8ffa4d5bbd2b205d3fe3ffb8c578",
     "scripts/proofs/replay-confidential-token-mint.sh":
         "39b930aae4738121388ff9a5bda87ac4468e9b02e9acc871a33558d060560e45",
     "scripts/proofs/run-native-assurance.py":
