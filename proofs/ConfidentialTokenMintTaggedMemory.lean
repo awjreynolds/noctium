@@ -1,9 +1,7 @@
 import proofs.ConfidentialTokenMintRustWrites
 
-/-! A finite cross-type check for the mint processor. Only names written
-by non-field rows need inspection when execution starts with fields alone.
-Since checked steps preserve every occupied slot, separation at the end
-suffices for each intermediate state. -/
+/-! A single tagged map at every instruction boundary. Since checked steps
+preserve occupied slots, final separation suffices for the entire replay. -/
 
 namespace OpenZeppelinPort.ConfidentialTokenMintTaggedMemory
 
@@ -13,108 +11,14 @@ open ConfidentialTokenMintProcessorTyped ConfidentialTokenMintProcessorWhole
 open ConfidentialTokenMintRustScalar ConfidentialTokenMintRustPoint
 open ConfidentialTokenMintBitProcessor ConfidentialTokenMintRustWrites
 
-def extra : Row → List String
-  | .fromCoordinates _ _ name | .mulGenerator _ name | .pointMul _ _ name
-  | .pointAdd _ _ name | .scalarFromNative _ name | .persistentHash _ _ name => [name]
-  | _ => []
-
 def emptyAux (s : TypedState) (k : String) : Prop :=
   s.exponent k = none ∧ s.point k = none ∧ s.digest k = none
-
-private theorem native_empty {s next : TypedState} {k dst : String} {v : Scalar}
-    (start : emptyAux s k) (ok : putNative s dst v = some next) : emptyAux next k := by
-  obtain ⟨_, _, hp, he, hd, _⟩ := ConfidentialTokenMintProcessorStepSound.putNative_frame ok
-  simpa [emptyAux, hp, he, hd] using start
-
-private theorem point_empty {s next : TypedState} {k dst : String} {p : Nat × Nat}
-    (start : emptyAux s k) (outside : k ∉ [dst]) (ok : putPoint s dst p = some next) :
-    emptyAux next k := by
-  obtain ⟨_, _, _, he, hd, frame⟩ := ConfidentialTokenMintProcessorStepSound.putPoint_frame ok
-  simpa [emptyAux, frame k (by simpa using outside), he, hd] using start
-
-private theorem step_empty {ctx : EvalContext} {s next : TypedState} {row : Row} {k : String}
-    (start : emptyAux s k) (outside : k ∉ extra row)
-    (ok : stepTyped ctx s row = some next) : emptyAux next k := by
-  cases row with
-  | scalar | guardedImpact =>
-    obtain ⟨_, _, result⟩ := Option.bind_eq_some_iff.mp ok
-    cases result
-    exact start
-  | intoCoordinates | bytesIntoNatives =>
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp ok
-    split at rest <;> try contradiction
-    obtain ⟨_, first, second⟩ := Option.bind_eq_some_iff.mp rest
-    exact native_empty (native_empty start first) second
-  | encode =>
-    obtain ⟨_, _, stored⟩ := Option.bind_eq_some_iff.mp ok
-    exact native_empty start stored
-  | scalarFromNative a dst =>
-    obtain ⟨_, _, stored⟩ := Option.bind_eq_some_iff.mp ok
-    unfold putExponent at stored
-    split at stored <;> try contradiction
-    cases stored
-    have ne : k ≠ dst := by simpa [extra] using outside
-    simpa [emptyAux, ne] using start
-  | persistentHash a b dst =>
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp rest
-    obtain ⟨_, _, stored⟩ := Option.bind_eq_some_iff.mp rest
-    split at stored <;> try contradiction
-    unfold putDigest at stored
-    split at stored <;> try contradiction
-    cases stored
-    have ne : k ≠ dst := by simpa [extra] using outside
-    simpa [emptyAux, ne] using start
-  | mulGenerator =>
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨_, _, stored⟩ := Option.bind_eq_some_iff.mp rest
-    split at stored <;> try contradiction
-    exact point_empty start outside stored
-  | fromCoordinates =>
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp rest
-    obtain ⟨_, _, stored⟩ := Option.bind_eq_some_iff.mp rest
-    split at stored <;> try contradiction
-    split at stored <;> try contradiction
-    exact point_empty start outside stored
-  | pointMul | pointAdd =>
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp rest
-    split at rest <;> try contradiction
-    obtain ⟨_, _, stored⟩ := Option.bind_eq_some_iff.mp rest
-    split at stored <;> try contradiction
-    exact point_empty start outside stored
-
-private theorem run_empty {ctx : EvalContext} {s final : TypedState} {rows : List Row} {k : String}
-    (start : emptyAux s k) (outside : k ∉ rows.flatMap extra)
-    (ok : runTyped ctx s rows = some final) : emptyAux final k := by
-  induction rows generalizing s with
-  | nil => cases ok; exact start
-  | cons row rows ih =>
-    simp only [List.flatMap_cons, List.mem_append, not_or] at outside
-    obtain ⟨_, first, rest⟩ := Option.bind_eq_some_iff.mp ok
-    exact ih (step_empty start outside.1 first) outside.2 rest
 
 def count (s : TypedState) (k : String) : Nat :=
   (s.scalar.memory k).isSome.toNat + (s.exponent k).isSome.toNat +
     (s.point k).isSome.toNat + (s.digest k).isSome.toNat
 
-def check (s : TypedState) (rows : List Row) : _root_.Bool :=
-  (rows.flatMap extra).all fun k => decide (count s k ≤ 1)
-
 def Separate (s : TypedState) : Prop := ∀ k, count s k ≤ 1
-
-theorem checked_separate {ctx : EvalContext} {s final : TypedState} {rows : List Row}
-    (start : ∀ k, emptyAux s k) (ok : runFinished ctx s rows = some final)
-    (checked : check final rows = _root_.Bool.true) : Separate final := by
-  obtain ⟨mid, ran, finished⟩ := Option.bind_eq_some_iff.mp ok
-  have same := (finishTyped_exact_tapes finished).1
-  subst mid
-  intro k
-  by_cases mem : k ∈ rows.flatMap extra
-  · exact of_decide_eq_true (List.all_eq_true.mp checked k mem)
-  obtain ⟨he, hp, hd⟩ := run_empty (start k) mem ran
-  cases h : final.scalar.memory k <;> simp [count, h, he, hp, hd]
 
 private theorem grows {α : Type} {x y : Option α} (ext : ∀ v, x = some v → y = some v) :
     x.isSome.toNat ≤ y.isSome.toNat := by
@@ -208,20 +112,13 @@ private theorem replay {ctx : EvalContext} {s final : TypedState} {rows : List R
     exact ih widths rest
 
 theorem packed_finished {ctx : EvalContext} {s final : TypedState} {rows : List Row}
-    (start : ∀ k, emptyAux s k) (allowed : rows.all supported = _root_.Bool.true)
+    (allowed : rows.all supported = _root_.Bool.true)
     (ok : runFinished ctx s rows = some final)
-    (checked : check final rows = _root_.Bool.true) :
+    (sep : Separate final) :
     (packedRun ctx (pack s) rows).map unpack = some final := by
-  have sep := checked_separate start ok checked
   obtain ⟨mid, ran, finished⟩ := Option.bind_eq_some_iff.mp ok
   have same := (finishTyped_exact_tapes finished).1
   subst mid
   rw [replay allowed ran sep, Option.map_some, unpack_pack final sep]
-
-theorem conflict (s : TypedState) (name : String) (v : Scalar) (p : Nat × Nat)
-    (field : s.scalar.memory name = some v) (point : s.point name = some p) :
-    check s [.fromCoordinates (.immediate zero) (.immediate one) name] = _root_.Bool.false := by
-  simp [check, extra, count, field, point]
-  omega
 
 end OpenZeppelinPort.ConfidentialTokenMintTaggedMemory

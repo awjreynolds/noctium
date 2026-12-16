@@ -190,13 +190,19 @@ writes with insertion. The proof covers successful runs only.
 
 The [tagged memory proof](../../proofs/ConfidentialTokenMintTaggedMemory.lean)
 shows one map suffices between instructions. Each entry carries a field,
-exponent, point or digest. The history replay starts with fields alone and
-checks the final occupancy of every name targeted by a non-field write.
-Checked steps preserve existing values, so a cross-type conflict at any
-earlier step would survive to the final check. The theorem recovers every
-typed lookup, input tape and Impact group. Each modeled instruction still
-reads typed projections of the map. This argument relies on the occupancy
-check and does not prove the JSON decoder enforces uniqueness by itself.
+exponent, point or digest. The [decoder proof](../../proofs/ConfidentialTokenMintDecoderSSA.lean)
+derives uniqueness of all destinations and header names from a successful
+JSON decode. Both outputs of a coordinate or digest split enter the same
+namespace. The [step proof](../../proofs/ConfidentialTokenMintWireStep.lean)
+shows each accepted instruction writes only declared destinations and
+keeps the four types separate.
+
+The history replay starts with the three header fields and no other
+bindings. For supported widths, the decoder and checked execution together
+imply the tagged replay recovers every typed lookup, input tape and Impact
+group. This removes the final occupancy scan. Instructions still read typed
+projections of the map. A caller supplying extra initial bindings would
+need a separate argument for those names.
 
 The history replay collects oracle responses using scalar map insertion, then
 runs the checked model with the collected responses. The

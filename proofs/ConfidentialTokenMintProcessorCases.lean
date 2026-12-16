@@ -1,6 +1,6 @@
 import proofs.ConfidentialTokenMintInputCursors
 import proofs.ConfidentialTokenMintOracleStep
-import proofs.ConfidentialTokenMintTaggedMemory
+import proofs.ConfidentialTokenMintDecoderSSA
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -317,24 +317,26 @@ private def oracleControls : IO Unit := do
     throw (IO.userError "mint oracle consistency controls failed")
 
 open ConfidentialTokenMintTaggedMemory in
-private def finished {initial : TypedState} {rows : List Row} (collected : Collected {} initial rows)
-    (start : ∀ k, emptyAux initial k) :
-    IO { final : TypedState // runFinished (context collected.trace) initial rows = some final ∧
+private def finished {initial : TypedState} {program : MintProgram} {artifact : Json}
+    (decoded : ConfidentialTokenMintRelation.decode artifact = .ok program)
+    (collected : Collected {} initial program.rows)
+    (start : Separate initial) (bound : ConfidentialTokenMintWireStep.Bound initial program.arguments) :
+    IO { final : TypedState // runFinished (context collected.trace) initial program.rows = some final ∧
       collected.state = final ∧
-      (packedRun (context collected.trace) (pack initial) rows).map unpack = some final } := do
+      (packedRun (context collected.trace) (pack initial) program.rows).map unpack = some final } := do
   let ctx := context collected.trace
+  let rows := program.rows
   if widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true then
     match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
     | some final =>
       have accepted := (checked_finished_eq ctx initial rows widths).symm.trans result
-      if checked : ConfidentialTokenMintTaggedMemory.check final rows = _root_.Bool.true then
-        return ⟨final, accepted, collected_state_eq widths collected.ran accepted,
-          packed_finished start widths accepted checked⟩
-      else throw (IO.userError "mint wire has more than one type")
+      return ⟨final, accepted, collected_state_eq widths collected.ran accepted,
+        ConfidentialTokenMintDecoderSSA.decoded_packed decoded start bound widths accepted⟩
     | none => throw (IO.userError "scalar mint processor run rejected")
   else throw (IO.userError "unsupported bit width in mint processor")
 
 private def runCaseChecked (sidecar : String) (program : MintProgram)
+    {artifact : Json} (decoded : ConfidentialTokenMintRelation.decode artifact = .ok program)
     (json : Json) (names : program.arguments = argumentNames) : IO Unit := do
   let header ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "headerInputs")))
   let [recipientHi, recipientLo, amount] := header
@@ -348,7 +350,17 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
     startCaseAdmission program recipientHi recipientLo amount publicTape privateTape activeTape names
   let collected ← collect sidecar {} initial program.rows
   let trace := collected.trace
-  let acceptedRun ← finished collected (fun _ => ⟨rfl, rfl, rfl⟩)
+  have start : ConfidentialTokenMintTaggedMemory.Separate initial := by
+    intro k
+    have aux : ConfidentialTokenMintTaggedMemory.emptyAux initial k := ⟨rfl, rfl, rfl⟩
+    cases h : initial.scalar.memory k <;>
+      simp [ConfidentialTokenMintTaggedMemory.count, h, aux.1, aux.2.1, aux.2.2]
+  have bound : ConfidentialTokenMintWireStep.Bound initial program.arguments := by
+    intro k outside
+    refine ⟨?_, rfl, rfl, rfl⟩
+    simp [names, argumentNames] at outside
+    simp [initial, startCase, outside.1, outside.2.1, outside.2.2]
+  let acceptedRun ← finished decoded collected start bound
   let final := acceptedRun.val
   have _consumed := runFinished_observes acceptedRun.property.1
   let proofFields ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))
@@ -401,21 +413,24 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
   requireRejected "extra active input" (runFinished ctx (replaceActive (activeTape ++ [activeHead])) program.rows)
   IO.println s!"Lean/Rust mint case: 317 rows, {proofFields.length} fields, {proofSkips.length} skips"
 
-def runCase (sidecar : String) (program : MintProgram) (json : Json) : IO Unit :=
+def runCase (sidecar : String) (program : MintProgram) {artifact : Json}
+    (decoded : ConfidentialTokenMintRelation.decode artifact = .ok program) (json : Json) : IO Unit :=
   if names : program.arguments = argumentNames then
-    runCaseChecked sidecar program json names
+    runCaseChecked sidecar program decoded json names
   else throw (IO.userError "mint argument names differ from pinned header")
 
 def run (sidecar : String) (zkirPath : System.FilePath)
     (casePaths : List System.FilePath) : IO Unit := do
   let artifact := (← IO.FS.readBinFile zkirPath).data.toList
   unless checkCoverage artifact do throw (IO.userError "mint artifact coverage failed")
-  let program ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree artifact))
-  unless casePaths.length == 4 do throw (IO.userError "expected four mint history cases")
-  oracleControls
-  ConfidentialTokenMintBitProcessor.controls (context {}) (startCase zero zero zero [] [] [])
-  for path in casePaths do
-    let json ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
-    runCase sidecar program json
+  match decoded : ConfidentialTokenMintRelation.decode (ArtifactBytes.tree artifact) with
+  | .error reason => throw (IO.userError reason)
+  | .ok program =>
+    unless casePaths.length == 4 do throw (IO.userError "expected four mint history cases")
+    oracleControls
+    ConfidentialTokenMintBitProcessor.controls (context {}) (startCase zero zero zero [] [] [])
+    for path in casePaths do
+      let json ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
+      runCase sidecar program decoded json
 
 end OpenZeppelinPort.ConfidentialTokenMintProcessorAgreement

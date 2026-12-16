@@ -68,10 +68,23 @@ private def atom (json : Json) : Except String Atom := do
     pure .bytes32
   | _ => throw "unknown mint hash atom"
 
-private def twoFields (ctx : Context) (row : Row) (x y : String) :
-    Except String (Row × Context) := do
-  let ctx ← defineWire ctx .field x
-  pure (row, ← defineWire ctx .field y)
+/-- All destinations, in insertion order, share the decoder's namespace. -/
+def Row.destinations : Row → List (String × Kind)
+  | .scalar (.input _ d) | .scalar (.add _ _ d) | .scalar (.mul _ _ d)
+  | .scalar (.lessThan _ _ _ d) | .scalar (.testEq _ _ d)
+  | .scalar (.select _ _ _ d) | .encode _ d => [(d, .field)]
+  | .fromCoordinates _ _ d | .mulGenerator _ d | .pointMul _ _ d
+  | .pointAdd _ _ d => [(d, .point)]
+  | .scalarFromNative _ d => [(d, .scalar)]
+  | .persistentHash _ _ d => [(d, .digest)]
+  | .intoCoordinates _ x y | .bytesIntoNatives _ x y => [(x, .field), (y, .field)]
+  | _ => []
+
+def defineAll (ctx : Context) : Context → Except String Context
+  | [] => pure ctx
+  | (name, kind) :: rest => do
+    let next ← defineWire ctx kind name
+    defineAll next rest
 
 private def twoNames (json : Json) : Except String (String × String) := do
   let #[a, b] ← arrayField json "outputs" | throw "expected exactly two output wires"
@@ -79,29 +92,26 @@ private def twoNames (json : Json) : Except String (String × String) := do
 
 /-- Only field-typed operands reach the ordinary scalar relation. The overloaded
 addition is resolved from the actual preceding SSA definitions. -/
-private def scalarRow (ctx : Context) (inst : Instruction) : Except String (Row × Context) := do
-  let result := fun (args : List Operand) (dst : String) => do
-    fieldOperands ctx args
-    pure (Row.scalar inst, ← defineWire ctx .field dst)
+private def scalarRow (ctx : Context) (inst : Instruction) : Except String Row := do
   let checkArgs := fun (args : List Operand) => do
     fieldOperands ctx args
-    pure (Row.scalar inst, ctx)
+    pure (Row.scalar inst)
   match inst with
-  | .input _ dst => result [] dst
+  | .input _ _ => checkArgs []
   | .bits a _ | .boolean a | .assert a => checkArgs [a]
   | .equal a b => checkArgs [a, b]
   | .add (.reference a) (.reference b) dst =>
     if ctx.lookup a == some .point then
       let _ ← readWire ctx .point b
-      pure (.pointAdd a b dst, ← defineWire ctx .point dst)
-    else result [.reference a, .reference b] dst
-  | .add a b dst | .mul a b dst | .lessThan a b _ dst | .testEq a b dst => result [a, b] dst
-  | .select bit a b dst => result [bit, a, b] dst
+      pure (.pointAdd a b dst)
+    else checkArgs [.reference a, .reference b]
+  | .add a b _ | .mul a b _ | .lessThan a b _ _ | .testEq a b _ => checkArgs [a, b]
+  | .select bit a b _ => checkArgs [bit, a, b]
   | .impact guard args => checkArgs (guard :: args)
   | .output [] => checkArgs []
   | _ => throw "instruction outside the mint scalar fragment"
 
-def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := do
+def parseRow (ctx : Context) (json : Json) : Except String Row := do
   let sourceWire := fun kind key => do readWire ctx kind (← stringField json key)
   let dst := stringField json "output"
   match ← stringField json "op" with
@@ -111,29 +121,29 @@ def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := 
       | throw "expected two Jubjub coordinates"
     fieldOperands ctx [x, y]
     let name ← dst
-    pure (.fromCoordinates x y name, ← defineWire ctx .point name)
+    pure (.fromCoordinates x y name)
   | "into_coordinates" =>
     exactFields json ["op", "point", "outputs"]
     let p ← sourceWire .point "point"
     let (x, y) ← twoNames json
-    twoFields ctx (.intoCoordinates p x y) x y
+    pure (.intoCoordinates p x y)
   | "jubjub_scalar_from_native" =>
     exactFields json ["op", "native", "output"]
     let value ← decodeOperandField json "native"
     fieldOperands ctx [value]
     let name ← dst
-    pure (.scalarFromNative value name, ← defineWire ctx .scalar name)
+    pure (.scalarFromNative value name)
   | "ec_mul_generator" =>
     exactFields json ["op", "scalar", "output"]
     let k ← sourceWire .scalar "scalar"
     let name ← dst
-    pure (.mulGenerator k name, ← defineWire ctx .point name)
+    pure (.mulGenerator k name)
   | "ec_mul" =>
     exactFields json ["op", "scalar", "a", "output"]
     let p ← sourceWire .point "a"
     let k ← sourceWire .scalar "scalar"
     let name ← dst
-    pure (.pointMul p k name, ← defineWire ctx .point name)
+    pure (.pointMul p k name)
   | "persistent_hash" =>
     exactFields json ["op", "alignment", "inputs", "output"]
     let atoms ← (← arrayField json "alignment").toList.mapM atom
@@ -142,18 +152,18 @@ def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := 
     ensure (!atoms.isEmpty && count == args.length) "mint hash alignment and operand count differ"
     fieldOperands ctx args
     let name ← dst
-    pure (.persistentHash atoms args name, ← defineWire ctx .digest name)
+    pure (.persistentHash atoms args name)
   | "bytes_into_natives" =>
     exactFields json ["op", "bytes", "outputs"]
     let source ← sourceWire .digest "bytes"
     let (lo, hi) ← twoNames json
-    twoFields ctx (.bytesIntoNatives source lo hi) lo hi
+    pure (.bytesIntoNatives source lo hi)
   | "encode" =>
     exactFields json ["op", "input", "outputs"]
     let k ← sourceWire .scalar "input"
     let #[v] ← arrayField json "outputs" | throw "expected one encoded scalar"
     let name ← v.getStr?
-    pure (.encode k name, ← defineWire ctx .field name)
+    pure (.encode k name)
   | "impact" =>
     match ← decodeOperandField json "guard" with
     | .immediate _ => scalarRow ctx (← decodeInstruction json)
@@ -161,9 +171,23 @@ def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := 
       exactFields json ["op", "guard", "inputs"]
       let args ← decodeOperands (← json.getObjVal? "inputs")
       fieldOperands ctx (.reference g :: args)
-      pure (.guardedImpact g args, ctx)
+      pure (.guardedImpact g args)
   | "copy" => throw "copy is outside the mint instruction set"
   | _ => scalarRow ctx (← decodeInstruction json)
+
+def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := do
+  let row ← parseRow ctx json
+  pure (row, ← defineAll ctx row.destinations)
+
+def decodeRows (ctx : Context) : List Json → Except String (List Row)
+  | [] => throw "missing terminal mint output"
+  | raw :: rest => do
+    let (row, next) ← decodeRow ctx raw
+    match row with
+    | .scalar (.output []) =>
+      ensure rest.isEmpty "unexpected row after mint output"
+      pure [row]
+    | _ => pure (row :: (← decodeRows next rest))
 
 /-- Use the existing scalar call decoder for the complete header and the
 original scalar instruction decoder for all ordinary field operations. -/
@@ -175,15 +199,9 @@ def decode (json : Json) : Except String MintProgram := do
   ensure (header.body.outputArity == 0 && header.body.communicationsCommitment &&
     header.arguments == ConfidentialTokenMintNativeSupply.supplyCall.arguments)
     "unexpected mint communication header"
-  let mut ctx := header.arguments.map fun name => (name, Kind.field)
-  let mut rows := []
-  for jsonRow in body do
-    let (row, next) ← decodeRow ctx jsonRow
-    if let .scalar (.output _) :: _ := rows then throw "unexpected row after mint output"
-    ctx := next
-    rows := row :: rows
-  let .scalar (.output []) :: _ := rows | throw "missing terminal mint output"
-  pure ⟨header.arguments, rows.reverse⟩
+  let ctx := header.arguments.map fun name => (name, Kind.field)
+  let rows ← decodeRows ctx body.toList
+  pure ⟨header.arguments, rows⟩
 
 /-- Select exactly the 15 ordered supply rows from the fully typed trace. -/
 def MintProgram.selected (program : MintProgram) : List Row :=
@@ -255,6 +273,8 @@ def run (zkirPath : System.FilePath) : IO Unit := do
       p.rows[188]? == some (.scalar (.add (.reference "%input_value") (.reference "%v108") "%v116"))
       do throw (IO.userError "mint addition overload mismatch")
   rejectChange json 5 "extra" .null "missing, unknown or mismatched native JSON fields"
+  rejectChange json 5 "output" (.str "%input_value") "invalid or repeated wire '%input_value'"
+  rejectChange json 6 "outputs" (.arr #[.str "%v1", .str "%v0"]) "invalid or repeated wire '%v0'"
   rejectChange json 6 "outputs" (.arr #[.str "%v1", .str "%v1"]) "invalid or repeated wire '%v1'"
   rejectChange json 89 "alignment" (.arr #[]) "mint hash alignment and operand count differ"
   rejectChange json 89 "alignment" (.arr #[Json.mkObj [("tag", .str "atom"),
@@ -277,6 +297,6 @@ def run (zkirPath : System.FilePath) : IO Unit := do
     throw (IO.userError "literal-zero Impact did not decode as an inactive scalar row")
   rejectChange json 262 "guard" (.str "0x02") "Impact literal guard must be zero or one"
   rejectChange json 316 "vals" (.arr #[.str "%input_value"]) "instruction outside the mint scalar fragment"
-  IO.println "mint ZKIR: 317 typed rows, 15 supply rows, 12 malformed rows rejected"
+  IO.println "mint ZKIR: 317 typed rows, 15 supply rows, 14 malformed rows rejected"
 
 end OpenZeppelinPort.ConfidentialTokenMintRelation
