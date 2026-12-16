@@ -222,7 +222,7 @@ fn check_provider_view(
     name: &str,
     expected: &str,
     events: &mut Vec<String>,
-) {
+) -> Json {
     assert_eq!(request["name"], name);
     let private = session.private_request().unwrap();
     for key in ["requestId", "attemptId", "name", "operation", "capability"] {
@@ -244,6 +244,7 @@ fn check_provider_view(
     }
     events.push(format!("witness:{name}"));
     assert_eq!(session.private_trace()["events"], json!(events));
+    private
 }
 
 fn check_selected_providers(
@@ -410,19 +411,41 @@ fn check_malformed_guards(source: &str) {
     }
 }
 
-// Observe public requests and terminal status separately from the private
-// provider view. The tail has already seen the write when its assertion fails.
-fn failing_branch(source: &str, choose: bool, amount: &str, tail: &str) -> Vec<Json> {
+#[derive(Debug, PartialEq)]
+struct CallbackObservation {
+    names: Vec<String>,
+    terminal: String,
+    staged: Option<String>,
+}
+
+// Collect observations from the session itself. Keep the complete public
+// messages for the separate comparison of different rejected replies.
+fn observe_branch(
+    source: &str,
+    choose: bool,
+    expected: &str,
+    amount: &str,
+    tail: &str,
+) -> (CallbackObservation, Vec<Json>) {
     let attempt = "a".repeat(64);
-    let (mut session, plan) = bound_session(source, "7", &attempt);
+    let (mut session, plan) = bound_session(source, expected, &attempt);
     let mut events = Vec::new();
     let mut public = Vec::new();
+    let mut names = Vec::new();
+    let mut staged = None;
     let mut previous_id = 0;
-    for (name, value) in provider_replies(choose, "7", amount, tail) {
+    for (name, value) in provider_replies(choose, expected, amount, tail) {
         let mut status = session.advance().unwrap();
         assert_eq!(status["status"], "need_host");
         let request = &status["request"];
-        check_provider_view(&mut session, request, name, "7", &mut events);
+        let private = check_provider_view(&mut session, request, name, expected, &mut events);
+        names.push(request["name"].as_str().unwrap().to_owned());
+        if request["name"] == "tail" {
+            let seen = private["invocationWrites"]["guarded/last"]["value"]
+                .as_str()
+                .unwrap();
+            assert!(staged.replace(seen.to_owned()).is_none());
+        }
         let resumed = session
             .resume_typed(reply(request, &attempt, value))
             .unwrap();
@@ -441,30 +464,71 @@ fn failing_branch(source: &str, choose: bool, amount: &str, tail: &str) -> Vec<J
             .remove("requestId");
         public.extend([status, resumed]);
     }
-    let failed = session.advance().unwrap();
+    let status = session.advance().unwrap();
     assert_eq!(session.private_trace()["events"], json!(events));
-    assert_eq!(
-        failed,
-        json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})
-    );
-    assert!(session.private_request().is_err());
-    assert!(
-        session
-            .private_completion(&binding(&plan)["nativeRelation"])
-            .is_err()
-    );
-    assert_eq!(session.advance().unwrap(), failed);
-    public.push(failed);
-    public
+    if amount == expected && tail == expected {
+        assert_eq!(status["status"], "completed");
+        assert_eq!(status["result"], expected);
+    } else {
+        assert_eq!(
+            status,
+            json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})
+        );
+        assert!(session.private_request().is_err());
+        assert!(
+            session
+                .private_completion(&binding(&plan)["nativeRelation"])
+                .is_err()
+        );
+        assert_eq!(session.advance().unwrap(), status);
+    }
+    let terminal = status["status"].as_str().unwrap().to_owned();
+    public.push(status);
+    (
+        CallbackObservation {
+            names,
+            terminal,
+            staged,
+        },
+        public,
+    )
 }
 
-fn check_guarded_failures(source: &str) {
+fn check_guarded_observations(source: &str) {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Phase {
+        Success,
+        Early,
+        Late,
+    }
+
+    let mut cases = Vec::new();
     for choose in [true, false] {
-        let early = failing_branch(source, choose, "6", "7");
-        let late = failing_branch(source, choose, "7", "6");
-        assert_eq!(early, failing_branch(source, choose, "8", "7"));
-        assert_eq!(late, failing_branch(source, choose, "7", "8"));
-        assert_ne!(early, late);
+        for expected in ["0", "7"] {
+            let success = observe_branch(source, choose, expected, expected, expected);
+            let early = observe_branch(source, choose, expected, "6", expected);
+            let late = observe_branch(source, choose, expected, expected, "6");
+            assert_eq!(
+                early,
+                observe_branch(source, choose, expected, "8", expected)
+            );
+            assert_eq!(
+                late,
+                observe_branch(source, choose, expected, expected, "8")
+            );
+            assert_ne!(early.1, late.1);
+            cases.push((choose, expected, Phase::Success, success.0));
+            cases.push((choose, expected, Phase::Early, early.0));
+            cases.push((choose, expected, Phase::Late, late.0));
+        }
+    }
+    // This projection excludes the public success result, request IDs and timing.
+    for (branch, x, phase, a) in &cases {
+        for (other_branch, y, other_phase, b) in &cases {
+            let same_path = branch == other_branch && phase == other_phase;
+            assert_eq!(a.names == b.names && a.terminal == b.terminal, same_path);
+            assert_eq!(a == b, same_path && (*phase == Phase::Early || x == y));
+        }
     }
 }
 
@@ -625,7 +689,7 @@ fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
             serde_json::from_str::<Json>(&relation)?
         );
         check_selected_providers(&source, &plan, relation.as_bytes(), |_, _, _| {});
-        check_guarded_failures(&source);
+        check_guarded_observations(&source);
         check_malformed_guards(&source);
     }
     Ok(())

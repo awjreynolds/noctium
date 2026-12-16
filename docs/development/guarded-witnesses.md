@@ -70,6 +70,31 @@ checks increasing IDs and uses each original ID for the reply before
 excluding IDs from comparison. This fixture gives no privacy guarantee
 against the tail provider, who already observed the staged value.
 
+## What each observer learns
+
+The [disclosure proofs](../../proofs/GuardedWitnessDisclosure.lean) compare
+two attempts with arbitrary field values and well-typed replies. Each row
+gives the exact condition for equal observations on the checked function.
+
+| Observation | When two observations match |
+| --- | --- |
+| Callback names in order and final success bit | Same branch and same outcome (amount rejected, tail rejected or completed) |
+| Those observations plus the pending write at each callback | Same branch and outcome, and either both stop at the amount check or both expect the same value |
+| A shared 22-field diagnostic statement admitted by the decoded circuit | Both complete and expect the same value |
+
+For example, with expected value 7, both successful branches admit the
+same statement. The second callback still identifies the branch. The
+statement includes the expected value directly in its first Impact group.
+The proof assumes a fixed return commitment function and zero binding.
+No assumption about commitment injectivity is needed.
+
+For each fresh compiler mode the Rust replay compares all 144 ordered
+pairs of 12 runs across both choices, expected values 0 and 7, and all
+three outcomes. The callback projections exclude return data, request
+IDs, reply contents and timing. The statement comparison excludes proof
+bytes, transaction headers and network activity. These results give no
+timing or cryptographic privacy guarantee.
+
 | Same in both builds | SHA-256 |
 | --- | --- |
 | Source | `ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66` |
