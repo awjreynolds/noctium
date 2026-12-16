@@ -385,10 +385,18 @@ pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.
 
 On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
-at `b2133a0ade96937d44d0bfc9f51f1ff4444d1085` verified four finalized receipts.
-The inclusion heights were 12 for token deployment, 15 for caller deployment,
-19 for registration and 24 for the two-call mint. The public report SHA-256 was
-`393cd59cc97b89e895a0bc5d4b00224d9bbcb5a94e59875183885b691d057750`.
+at `1308c45ceff83c50cea7bf732c09f896c4bf9462` verified four finalized receipts.
+The inclusion and finalization heights were 11 for token deployment, 14 for
+caller deployment, 18 for registration and 23 for the two-call mint.
+The public report SHA-256 was
+`1d5a7c82944422a7e2419fa88e1c95301d1c8cb4bbf0b0d2674121b74f6b7781`.
+The submitted slots shared intent ID
+`16d20021a7eeff8e621d81095af7e5b419a86a1f895129bb61bc4a49b705da11`.
+
+| Slot | Operation | Installed verifier SHA-256 |
+| --- | --- | --- |
+| 0 | `claimMint` | `e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1` |
+| 1 | `mint` | `0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633` |
 
 Before releasing their proofs, [both owners](../../scripts/proofs/native/funded_fields.rs)
 replayed their own instructions and skip positions. Lean reconstructed each

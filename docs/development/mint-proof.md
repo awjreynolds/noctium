@@ -167,15 +167,16 @@ unfunded transaction.
 
 ## Clean local network replay
 
-On 2026-12-16 the full checker passed in 12 minutes 9 seconds on a clean checkout of
-`b2133a0ade96937d44d0bfc9f51f1ff4444d1085`. The run rebuilt the source
+On 2026-12-16 the full checker passed on a clean checkout of
+`1308c45ceff83c50cea7bf732c09f896c4bf9462`. The run rebuilt the source
 proof, checked four K15 processor histories, emitted fresh artifacts and
 ran a disposable development network. The token and caller deployments
-entered the chain at heights 12 and 15. Registration followed at 19 and
-the linked caller and mint operation at 24. All four receipts passed
-finality and state checks. All five subprocesses exited
+finalized at heights 11 and 14. Registration followed at 18 and
+the linked caller and mint operation at 23. The observer checked
+the installed verifier keys against both authenticated bundles and
+the two final contract states. All five subprocesses exited
 successfully. The canonical public report SHA-256 was
-`393cd59cc97b89e895a0bc5d4b00224d9bbcb5a94e59875183885b691d057750`.
+`1d5a7c82944422a7e2419fa88e1c95301d1c8cb4bbf0b0d2674121b74f6b7781`.
 The report excludes raw receipts and private history payloads.
 
 On the qualified development host, run the following in a clean checkout
