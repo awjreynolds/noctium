@@ -46,20 +46,22 @@ BASIS_FILE_SHA256 = {
 # live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
+    "proofs/ConfidentialTokenClaimObservation.lean":
+        "2f4e715fabbfe9085a4a04ac09b7cf38fcc0ebac3d3e30822c610aa165e87670",
     "proofs/ConfidentialTokenClaimBinding.lean":
         "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
     "scripts/proofs/native/funded_fields.rs":
-        "ea08d12da79a070b2045670eb3f32a377ca2e26716b803de6976971bd9e9c4e5",
+        "cd6ed3c581d3cfbfb02536cde902f2d24236e54f99a19dc30a8fbe79bff47b7c",
     "scripts/proofs/native/linked.rs":
-        "575de21b4e7bd83c545cb7ca868ccf6604f060b0be6da9d7ebdc6c73213f229b",
+        "edbd02162d430e824f5298e944755c1642050189c7723b13ca96b4c91090732d",
     "scripts/proofs/native/harness.patch":
         "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "d576e46a016d97fc5c37139c5506abfed5b166f7394e2010146cd7f94d9f7593",
+        "9a0401c0b22d947c576d275838563722630c82a627a0c97e16b44520ab0fafc1",
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
-        "e513e84b281ad5f67258ceaad85eb269285bf8b1707ee88bdf4213ce27f3a83e",
+        "a93420afde840d54d0061c6a5fe213e16a3bf4040da6c50b3d3dfd810471ee72",
     "proofs/ConfidentialTokenClaimProcessor.lean":
         "2ef7b8f6e80732df7afd48a6a4526bd7e2c53e3f869f25489f0b5562a7132e18",
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
@@ -99,7 +101,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintComparison.lean":
         "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "57542982bfe243b15dcc5feb104e32d46d679aca442defa2828b10781e3e77bb",
+        "f615ac1cd94779978667dc80e5f9ba6140fbc154fa5648517b94d2933a9afac0",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }

@@ -150,8 +150,10 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     let (_, proved) = block_on(intent.prove(1, Local(&materials), costs))?;
     assert_eq!(proved.binding_commitment, intent.binding_commitment);
     let calls = proved.calls().collect::<Vec<_>>();
-    assert_eq!(calls.len(), 2);
-    assert!(calls[0].calls(calls[1]));
+    let [caller, mint] = calls.as_slice() else {
+        anyhow::bail!("expected a linked claimMint and mint pair");
+    };
+    let target = linked_mint_target(caller, mint)?;
 
     // The ledger hashes the common commitment together with each call's
     // address, entrypoint, costs and effects. Only the first field changes
@@ -169,13 +171,19 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         let ProofVersioned::V3(proof) = &call.proof else {
             anyhow::bail!("expected a v3 attached proof");
         };
-        let ProofVersioned::V3(swapped) = &calls[1 - index].proof else {
+        let other_call = if index == 0 { mint } else { caller };
+        let ProofVersioned::V3(swapped) = &other_call.proof else {
             anyhow::bail!("expected a v3 proof on the other call");
         };
         let statement = call.public_inputs(proved.binding_commitment.into())?;
         let other_statement = call.public_inputs(other.binding_commitment.into())?;
-        assert_ne!(statement[0], other_statement[0]);
-        assert_eq!(statement[1..], other_statement[1..]);
+        let (Some((binding, fields)), Some((other_binding, other_fields))) =
+            (statement.split_first(), other_statement.split_first())
+        else {
+            anyhow::bail!("missing linked call binding");
+        };
+        assert_ne!(binding, other_binding);
+        assert_eq!(fields, other_fields);
         slot.verifier
             .verify(&slot.verifier_params, proof, statement.iter().copied())?;
         assert!(
@@ -215,6 +223,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         );
         LinkedMintCase {
             index,
+            target,
             instructions: slot.circuit.instructions.len(),
             preimage,
             guaranteed: before.guaranteed_transcript.as_deref(),
@@ -243,10 +252,22 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn linked_mint_target<P: ledger::structure::ProofKind<Db>>(
+    caller: &ledger::structure::ContractCall<P, Db>,
+    mint: &ledger::structure::ContractCall<P, Db>,
+) -> anyhow::Result<([u8; 32], Fr)> {
+    anyhow::ensure!(
+        caller.entry_point.0 == b"claimMint" && mint.entry_point.0 == b"mint" && caller.calls(mint),
+        "unexpected linked mint target"
+    );
+    Ok((mint.address.0.0, mint.communication_commitment))
+}
+
 // Use the original, unpadded transcript and the header from the proved call.
 // The execution-only preimage has diagnostic binding and opening placeholders.
 struct LinkedMintCase<'a> {
     index: usize,
+    target: ([u8; 32], Fr),
     instructions: usize,
     preimage: &'a transient_crypto::proofs::ProofPreimage,
     guaranteed: Option<&'a onchain_runtime::transcript::Transcript<Db>>,
@@ -294,6 +315,7 @@ impl LinkedMintCase<'_> {
 
         let Self {
             index,
+            target: (mint_address, mint_commitment),
             instructions,
             preimage,
             guaranteed,
@@ -372,7 +394,7 @@ impl LinkedMintCase<'_> {
             "linked proof schedule differs from verified ledger fields"
         );
         if let Some(dir) = case_dir {
-            let case = json!({
+            let mut case = json!({
                 "headerInputs": fields(&preimage.inputs),
                 "bindingInput": hex::encode(binding.as_le_bytes()),
                 "communicationsCommitment": hex::encode(commitment.as_le_bytes()),
@@ -391,6 +413,10 @@ impl LinkedMintCase<'_> {
                 "guaranteed": guaranteed.map(metadata).transpose()?,
                 "fallible": fallible.map(metadata).transpose()?,
             });
+            if index == 0 {
+                case["mintAddress"] = Json::String(hex::encode(mint_address));
+                case["mintCommitment"] = Json::String(hex::encode(mint_commitment.as_le_bytes()));
+            }
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]

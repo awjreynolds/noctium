@@ -1,6 +1,6 @@
 import proofs.ConfidentialTokenMintProcessorCases
 import proofs.ConfidentialTokenMintProcessorStatement
-import proofs.ConfidentialTokenClaimBinding
+import proofs.ConfidentialTokenClaimObservation
 
 /-! Replay each verified call and reconstruct both public header fields.
 Read the private case only inside the replay's temporary directory. -/
@@ -79,6 +79,19 @@ private def checkCaller (sidecar : String) (zkir : ArtifactBytes.Bytes) (json : 
       [binding, comm] ++ final.groups.flatten == verified do
     throw (IO.userError "caller processor differs from verified statement")
   let bump := fun x : Scalar => scalar (x.val + 1)
+  let destination ← IO.ofExcept (bytes (← IO.ofExcept (json.getObjVal? "mintAddress")))
+  let expectedDigest ← IO.ofExcept (field (← IO.ofExcept (json.getObjVal? "mintCommitment")))
+  let matchesTarget := ConfidentialTokenClaimObservation.matchesMint pub final.groups
+  unless digest == expectedDigest && matchesTarget destination expectedDigest do
+    throw (IO.userError "caller route, selector or commitment differs from mint")
+  let first :: rest := destination | throw (IO.userError "empty mint address")
+  let claim ← needed final.groups[7]? "missing claim"
+  let selector ← needed claim[9]? "missing selector"
+  let changed := final.groups.set 7 (claim.set 9 (bump selector))
+  if matchesTarget ((first ^^^ 1) :: rest) expectedDigest ||
+      matchesTarget destination (bump expectedDigest) ||
+      ConfidentialTokenClaimObservation.matchesMint pub changed destination expectedDigest then
+    throw (IO.userError "changed public claim accepted")
   let acceptsCase := fun p w d => (run p w d).any (fun s => s.groups == expected && s.skips == activity)
   if acceptsCase pub (priv.set 33 (bump (scalar req.value))) digest ||
       acceptsCase pub (priv.set 1 (scalar 256)) digest || acceptsCase pub priv (bump digest) ||

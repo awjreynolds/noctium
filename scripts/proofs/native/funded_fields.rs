@@ -12,6 +12,10 @@ fn check_funded_mint_fields(
     let Some(checker) = std::env::var_os("NOCTIUM_MINT_FIELD_CHECKER") else {
         return Ok(());
     };
+    let [caller, mint] = draft.calls() else {
+        anyhow::bail!("expected a funded claimMint and mint pair");
+    };
+    let target = linked_mint_target(caller, mint)?;
     let linked = draft
         .calls()
         .get(index)
@@ -27,6 +31,7 @@ fn check_funded_mint_fields(
     let execution = call.execution;
     let case = LinkedMintCase {
         index,
+        target,
         instructions: call.circuit.instructions.len(),
         preimage: &execution.preimage,
         guaranteed: execution.guaranteed.as_ref(),
@@ -35,7 +40,9 @@ fn check_funded_mint_fields(
         entry_point: &linked.entry_point.0,
         parent,
         costs,
-        binding: statement[0],
+        binding: *statement
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("missing funded binding"))?,
         commitment: offer.commitment(),
         opening: call.communication_commitment_rand,
         statement: &statement,

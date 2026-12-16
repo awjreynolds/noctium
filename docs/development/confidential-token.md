@@ -362,6 +362,14 @@ operands with the mint opening and three arguments. The
 why this comparison detects a different opening, recipient or amount.
 The funded test below never sends private operands between owners.
 
+Both tests check the [public claim](../../proofs/ConfidentialTokenClaimObservation.lean).
+Lean decodes the route read and the claim from the caller's Impact groups.
+The route must match the second call's address, the selector must name
+`mint` and the commitment must match the second call's public commitment.
+The offline test uses the attached call. The funded owner uses the frozen
+draft. Changing the target, selector or commitment fails the check.
+The address comparison does not authenticate a deployment or verifier key.
+
 The replay removes the temporary files on exit. The native serializers,
 JSON exchange and cryptographic sidecar remain trusted. See the
 [accepted mint theorem](mint-proof.md#one-accepted-processor-run) for the
