@@ -371,19 +371,19 @@ pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.
 
 On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
-at `ae46cd30ddf989af5f3f37a1890e0838542e0eca` finalized token deployment at
-height 12, caller deployment at 15, registration at 19 and the two-call
-mint at 25. The public report SHA-256 was
-`4e99fd410cfafdb678a740868265c3dd570690b1d80653260346fc4e75937e9f`.
+at `b2133a0ade96937d44d0bfc9f51f1ff4444d1085` verified four finalized receipts.
+The inclusion heights were 12 for token deployment, 15 for caller deployment,
+19 for registration and 24 for the two-call mint. The public report SHA-256 was
+`393cd59cc97b89e895a0bc5d4b00224d9bbcb5a94e59875183885b691d057750`.
 
-Before releasing its proof, the [mint owner](../../scripts/proofs/native/funded_fields.rs)
-replayed the 317 rows and 75 skip positions. Lean reconstructed the
-binding and commitment and compared all 300 fields with the frozen draft.
-The coordinator compared the attached mint's public fields with the same
+Before releasing their proofs, [both owners](../../scripts/proofs/native/funded_fields.rs)
+replayed their own instructions and skip positions. Lean reconstructed each
+binding and commitment and compared all 43 caller fields and 300 mint fields
+with the frozen draft. The coordinator compared both attached calls with the same
 draft before submission. The receipt check then bound the submitted
 transaction to both finalized states. The receipt alone does not expose
-the private inputs or reconstruct the vector. The owner removed its
-temporary case before returning the proof.
+the private inputs or reconstruct either vector. Each owner removed its
+temporary case before returning its proof.
 
 The 2026-11-22 run used Ledger 9.1.0.1 and ZKIR 3.2.1 on the development genesis
 `823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d`.

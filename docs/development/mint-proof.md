@@ -107,8 +107,8 @@ an absent epoch from a stored zero. It also requires the matching key,
 bounded prior balance, curve model and successful preview and serialization.
 The [linked replay](confidential-token.md#offline-proofs-for-one-linked-intent)
 tests one native execution. The [funded replay](confidential-token.md#funded-cross-contract-mint-on-localnet)
-also matches the mint owner's reconstruction against a draft and the
-attached call in a transaction finalized on the local development network.
+matches each owner's reconstruction against the frozen draft and both
+attached calls in a transaction finalized on the local development network.
 General Rust equivalence and public deployment remain separate obligations.
 
 ## Offline verification
@@ -146,14 +146,15 @@ unfunded transaction.
 
 ## Clean local network replay
 
-On 2026-12-15 the full checker passed on a clean checkout of
-`a4cd69986f51c97709594de86655ddddc52d9cd5`. The run rebuilt the source
+On 2026-12-16 the full checker passed in 12 minutes 9 seconds on a clean checkout of
+`b2133a0ade96937d44d0bfc9f51f1ff4444d1085`. The run rebuilt the source
 proof, checked four K15 processor histories, emitted fresh artifacts and
 ran a disposable development network. The token and caller deployments
-finalized at heights 11 and 14. Registration finalized at 18, followed by
-the linked caller and mint operation at 22. All five subprocesses exited
+entered the chain at heights 12 and 15. Registration followed at 19 and
+the linked caller and mint operation at 24. All four receipts passed
+finality and state checks. All five subprocesses exited
 successfully. The canonical public report SHA-256 was
-`c7749118a34be5e51006774ddf1f76710aff7352d39fb4650c7b377d95a0a951`.
+`393cd59cc97b89e895a0bc5d4b00224d9bbcb5a94e59875183885b691d057750`.
 The report excludes raw receipts and private history payloads.
 
 On the qualified development host, run the following in a clean checkout
