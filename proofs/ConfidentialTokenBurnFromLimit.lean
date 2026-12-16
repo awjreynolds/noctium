@@ -30,7 +30,7 @@ private theorem limit_shape :
   unfold limitSteps limitTail limitTrace readAndSubtract burnFromEscrow
   with_unfolding_all rfl
 
-private theorem narrow {ctx : EvalContext} {env : EvalEnv} {amount n : Nat}
+theorem narrow {ctx : EvalContext} {env : EvalEnv} {amount n : Nat}
     (input : env.lookup "$helper19" = some (.uint (2 ^ 248 - 1) amount))
     (evaluated : (Expr.cast (.uint uint128Max)
       (.ref "$helper19" : Expr (.uint (2 ^ 248 - 1)))).eval ctx env = .ok n) :

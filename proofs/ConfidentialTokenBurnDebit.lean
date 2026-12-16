@@ -99,6 +99,39 @@ private theorem sub_amount {ctx : EvalContext} {env : EvalEnv}
 
 variable {G : Type} {ctx : EvalContext}
 
+/-- Both burn circuits compare decryption with the same generator encoding.
+Their key names and the conversion of the amount to a native field differ. -/
+theorem decrypt_checked_points (model : TransferJubjubModel ctx G) (env amountEnv : EvalEnv)
+    (a b keyName : String) (one two : Nat × Nat) (secret amount : Nat)
+    (secretSmall : secret < Jubjub.scalarOrder) (small : amount < Jubjub.scalarOrder)
+    (oneAt : env.lookup a = some (.jubjubPoint one.1 one.2))
+    (twoAt : env.lookup b = some (.jubjubPoint two.1 two.2))
+    (secretAt : env.lookup keyName = some (.jubjubScalar secret))
+    (field : Expr .native)
+    (convert : ∀ n, field.eval ctx amountEnv = .ok n → n = amount)
+    (p : Nat × Nat)
+    (pointRun : (Expr.jubjubAdd (.ref b)
+      (.jubjubNeg (.jubjubMul (.ref a) (.ref keyName)))).eval ctx env = .ok p)
+    (expected : (Expr.jubjubMulGenerator (.jubjubScalarFromNative field)).eval ctx amountEnv =
+      .ok p) :
+    model.base.decrypt secret one two = model.base.encode amount := by
+  obtain ⟨q, opposite, qRead, negRead, add⟩ := add_ok pointRun
+  obtain ⟨shared, mulRead, neg⟩ := neg_ok negRead
+  obtain ⟨r, k, rRead, kRead, mul⟩ := mul_ok mulRead
+  have qEq := refPoint (q := two) qRead twoAt
+  have rEq := refPoint (q := one) rRead oneAt
+  have kEq := refScalar kRead secretAt
+  subst q r k
+  obtain ⟨s, sRead, gen⟩ := mulGen_ok expected
+  obtain ⟨native, nRead, reduced⟩ := scalar_ok sRead
+  have nEq := convert native nRead
+  subst native s
+  rw [Nat.mod_eq_of_lt small] at gen
+  change _ = model.base.group.scale amount model.base.generator
+  rw [← model.base.generatorMul small gen, model.base.pointAdd add, model.pointNeg neg,
+    model.base.pointMul secretSmall mul]
+  rfl
+
 private theorem decrypt_equality (model : TransferJubjubModel ctx G) (env amountEnv : EvalEnv)
     (a b name : String) (one two : Nat × Nat) (secret amount : Nat)
     (secretSmall : secret < Jubjub.scalarOrder) (amountSmall : amount < 2 ^ 248)
@@ -109,25 +142,10 @@ private theorem decrypt_equality (model : TransferJubjubModel ctx G) (env amount
     (p : Nat × Nat) (pointRun : (decryptExpr a b).eval ctx env = .ok p)
     (expected : (encodingExpr name).eval ctx amountEnv = .ok p) :
     model.base.decrypt secret one two = model.base.encode amount := by
-  unfold decryptExpr at pointRun
-  unfold encodingExpr at expected
-  obtain ⟨q, opposite, qRead, negRead, add⟩ := add_ok pointRun
-  obtain ⟨shared, mulRead, neg⟩ := neg_ok negRead
-  obtain ⟨r, k, rRead, kRead, mul⟩ := mul_ok mulRead
-  have qEq := refPoint (q := two) qRead twoAt
-  have rEq := refPoint (q := one) rRead oneAt
-  have kEq := refScalar kRead secretAt
-  subst q r k
-  obtain ⟨s, sRead, gen⟩ := mulGen_ok expected
-  obtain ⟨native, nRead, reduced⟩ := scalar_ok sRead
-  have nEq := value_cast_wide_native nRead amountAt
-  subst native s
-  have small := Nat.lt_trans amountSmall (by decide : 2 ^ 248 < Jubjub.scalarOrder)
-  rw [Nat.mod_eq_of_lt small] at gen
-  change _ = model.base.group.scale amount model.base.generator
-  rw [← model.base.generatorMul small gen, model.base.pointAdd add, model.pointNeg neg,
-    model.base.pointMul secretSmall mul]
-  rfl
+  exact decrypt_checked_points model env amountEnv a b "$helper18" one two secret amount
+    secretSmall (Nat.lt_trans amountSmall (by decide : 2 ^ 248 < Jubjub.scalarOrder))
+    oneAt twoAt secretAt (.cast .native (.ref name : Expr (.uint (2 ^ 248 - 1))))
+    (fun _ h => value_cast_wide_native h amountAt) p pointRun expected
 
 /-- Both ciphertexts use one key. The private before-balance is read from
 the actual witness input, and the burn amount is the same UInt128 used

@@ -56,7 +56,7 @@ theorem unshadowed {ctx : EvalContext} {steps : List Step}
     have missingName : (name == step.name) = Bool.false := by simp [Ne.symm fresh.1]
     simpa [List.lookup_cons, missingName] using ih fresh.2 tail
 
-private theorem scalar_lookup {ctx : EvalContext} {env base : EvalEnv} {secret : List Nat}
+theorem scalar_lookup {ctx : EvalContext} {env base : EvalEnv} {secret : List Nat}
     {digest : List Nat}
     (input : base.lookup "$helper11" = env.lookup "$helper11")
     (href : (Expr.ref "$helper11" : Expr (.bytes 32)).eval ctx base = .ok secret) :
