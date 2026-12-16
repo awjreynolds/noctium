@@ -1043,6 +1043,36 @@ skipped values. An exhausted counter prevents a successful read. These
 rejections hold for arbitrary supplied outputs. They do not establish
 general soundness for arbitrary satisfying circuit assignments.
 
+### Delegated burn native comparison
+
+The [Rust driver](../../scripts/proofs/native/burn_from.rs) checks each native
+execution against fresh ZKIR. For synthetic test accounts it also computes
+the hash and Jubjub operations with Midnight primitives and checks the
+resulting ciphertexts and owner memo against the actual escrow record.
+The [Lean replay](../../scripts/proofs/BurnFromNative.lean) uses those finite
+oracle tables to run the source entrypoint, construct the witness and
+execute the decoded Impact plan. An unlisted oracle call fails.
+
+| Amount burned | Escrow before and after | Supply before and after | Counter | Active groups | Active fields |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 5 to 5 | 12 to 12 | 1 | 93 | 430 |
+| 2 | 5 to 3 | 12 to 10 | 1 | 93 | 430 |
+| 3, following 2 | 3 to 0 | 10 to 7 | 2 | 84 | 393 |
+| 5 | 5 to 0 | 12 to 7 | 1 | 93 | 430 |
+
+Every case compares 39 public and 98 private input values, all 93 activity
+positions, the active groups and their field order, the caller, the updated
+counter, supply and eleven escrow fields. The second call consumes the first
+call’s updated ledger and read trace. Each immediate retry fails in the model.
+Eight negative checks substitute escrow, private inputs, public inputs,
+active groups, the skip schedule or caller, or remove hash or negation support.
+
+The fixture contains synthetic inputs only. The replay creates the file in
+its private scratch directory and removes the directory on exit. The source
+uses placeholders for unrelated state. The comparison covers four observed
+cases, not all possible oracle inputs, the entire Rust ledger or proof
+verification. The Lean successor theorem still assumes common oracles.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 

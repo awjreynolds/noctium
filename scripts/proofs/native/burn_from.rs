@@ -47,6 +47,13 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
     assert_eq!(decrypt_owner_memo(memo, owner_scalar, 64), 5);
     assert_eq!(view("totalSupply", None, &state)["supply"], "12");
 
+    let mut fixture = std::env::var_os("NOCTIUM_BURN_FROM_FIXTURE").map(|path| {
+        let initial = escrow_record(&plan, &state, &owner, &spender);
+        (
+            path,
+            burn_fixture::Trace::new(owner, spender, owner_pk, spender_pk, initial),
+        )
+    });
     let seed = [0x39; 32];
     let inputs = |amount, epoch| {
         collect_native_inputs_result(
@@ -79,6 +86,9 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
         let execution = execute(&plan, &args, &state)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(execution.returns_json()["caller"], bytes(&spender));
+        if let Some((_, trace)) = &mut fixture {
+            trace.record(&plan, &state, &args, &execution)?;
+        }
         let after = &execution.after.state;
         let (spent, owned, memo) = escrow(after);
         assert_eq!(decrypt_small(spent, spender_scalar, 64), 5 - amount);
@@ -197,6 +207,9 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
             let final_run = execute(&plan, &second, after)?;
             assert_eq!(check(&final_run, &circuit)?, final_run.activity_schedule);
             assert_eq!(final_run.returns_json()["caller"], bytes(&spender));
+            if let Some((_, trace)) = &mut fixture {
+                trace.record(&plan, after, &second, &final_run)?;
+            }
             let end = &final_run.after.state;
             let (spent_end, owned_end, memo_end) = escrow(end);
             assert_eq!(decrypt_small(spent_end, spender_scalar, 64), 0);
@@ -209,9 +222,249 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
             );
             assert_rejects_spend_overspend(&plan, &circuit, &second, after, 4);
             let mut stale = second.clone();
-            assert_eq!(stale.insert("$helper18".into(), json!("5")), Some(json!("3")));
+            assert_eq!(
+                stale.insert("$helper18".into(), json!("5")),
+                Some(json!("3"))
+            );
             reject(&execute(&plan, &stale, after)?, "stale pre-burn allowance");
         }
     }
+    if let Some((path, trace)) = fixture {
+        serde_json::to_writer(std::fs::File::create_new(path)?, &trace)?;
+    }
     Ok(())
+}
+
+// Finite Midnight oracle calls for the Lean replay of this synthetic history.
+// No provider logs or arbitrary witness inputs enter the export.
+mod burn_fixture {
+    use super::*;
+    use transient_crypto::curve::EmbeddedGroupAffine as Point;
+    use transient_crypto::repr::FieldRepr;
+
+    type Pair = [String; 2];
+
+    #[derive(Default, serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub(super) struct Trace {
+        owner: [u8; 32],
+        spender: [u8; 32],
+        owner_key: Pair,
+        spender_key: Pair,
+        initial: Vec<String>,
+        cases: Vec<Json>,
+        hashes: BTreeSet<(Vec<u8>, [u8; 32])>,
+        generator: BTreeSet<(String, Pair)>,
+        mul: BTreeSet<(Pair, String, Pair)>,
+        add: BTreeSet<(Pair, Pair, Pair)>,
+        neg: BTreeSet<(Pair, Pair)>,
+        points: BTreeSet<Pair>,
+    }
+
+    fn pair(p: Point) -> Pair {
+        coordinates(p).map(field_decimal)
+    }
+
+    fn decimal(n: EmbeddedFr) -> String {
+        field_decimal(Fr::try_from(n).expect("Jubjub scalar fits Native"))
+    }
+
+    impl Trace {
+        pub(super) fn new(
+            owner: [u8; 32],
+            spender: [u8; 32],
+            owner_pk: Point,
+            spender_pk: Point,
+            initial: Vec<Fr>,
+        ) -> Self {
+            assert_eq!(initial.len(), 11);
+            Self {
+                owner,
+                spender,
+                owner_key: pair(owner_pk),
+                spender_key: pair(spender_pk),
+                initial: initial.into_iter().map(field_decimal).collect(),
+                ..Self::default()
+            }
+        }
+
+        fn hash(&mut self, parts: &[&[u8]]) -> [u8; 32] {
+            let input = parts.concat();
+            let digest = base_crypto::hash::persistent_hash(&input).0;
+            self.hashes.insert((input, digest));
+            digest
+        }
+
+        fn scalar(&mut self, parts: &[&[u8]]) -> EmbeddedFr {
+            EmbeddedFr::from_le_bytes(&self.hash(parts)[..31]).unwrap()
+        }
+
+        fn point(&mut self, p: Point) -> Pair {
+            let [x, y] = coordinates(p);
+            assert_eq!(Point::new(x, y), Some(p));
+            let result = [x, y].map(field_decimal);
+            self.points.insert(result.clone());
+            result
+        }
+
+        fn generator(&mut self, n: EmbeddedFr) -> Point {
+            let p = Point::generator() * n;
+            let out = self.point(p);
+            self.generator.insert((decimal(n), out));
+            p
+        }
+
+        fn mul(&mut self, p: Point, n: EmbeddedFr) -> Point {
+            let result = p * n;
+            let out = self.point(result);
+            self.mul.insert((pair(p), decimal(n), out));
+            result
+        }
+
+        fn add(&mut self, a: Point, b: Point) -> Point {
+            let result = a + b;
+            let out = self.point(result);
+            self.add.insert((pair(a), pair(b), out));
+            result
+        }
+
+        fn neg(&mut self, p: Point) -> Point {
+            let result = -p;
+            let out = self.point(result);
+            self.neg.insert((pair(p), out));
+            result
+        }
+
+        fn check_opening(&mut self, ct: Ciphertext, secret: EmbeddedFr, amount: u64) {
+            let shared = self.mul(ct.c1, secret);
+            let inverse = self.neg(shared);
+            let plain = self.add(ct.c2, inverse);
+            assert_eq!(plain, self.generator(EmbeddedFr::from(amount)));
+        }
+
+        fn debit(&mut self, ct: Ciphertext, pk: Point, amount: Point, r: EmbeddedFr) -> Ciphertext {
+            let mask = self.generator(r);
+            let inverse = self.neg(mask);
+            let c1 = self.add(ct.c1, inverse);
+            let shared = self.mul(pk, r);
+            let masked = self.add(amount, shared);
+            let negative = self.neg(masked);
+            let c2 = self.add(ct.c2, negative);
+            Ciphertext { c1, c2 }
+        }
+
+        pub(super) fn record(
+            &mut self,
+            plan: &Plan,
+            before: &ChargedState<Db>,
+            args: &BTreeMap<String, Json>,
+            execution: &noctium_runtime::Execution,
+        ) -> anyhow::Result<()> {
+            let number = |name: &str| -> anyhow::Result<u64> {
+                Ok(args[name]
+                    .as_str()
+                    .ok_or_else(|| anyhow::anyhow!("missing {name}"))?
+                    .parse()?)
+            };
+            let octets = |name: &str| -> serde_json::Result<[u8; 32]> {
+                serde_json::from_value(args[name]["values"].clone())
+            };
+            let owner = octets("fromAddress")?;
+            let spender = octets("spenderId")?;
+            let amount = number("value")?;
+            let epoch = number("spendEpoch")?;
+            let balance = number("$helper18")?;
+            let seed = octets("$helper21")?;
+            let identity = octets("$helper9")?;
+            let opening = octets("$helper11")?;
+            anyhow::ensure!(identity == [18; 32] && opening == [8; 32]);
+            anyhow::ensure!(owner == self.owner && spender == self.spender);
+            anyhow::ensure!(self.hash(&[&identity]) == spender);
+            let secret = self.scalar(&[&tag("ElGamal:secretToScalar"), &opening]);
+            let spender_pk = self.generator(secret);
+            let key = map_record(plan, before, "encryptionKeys", &owner);
+            let owner_pk = point_from_coordinates(key[0], key[1]);
+            assert_eq!(self.point(owner_pk), self.owner_key);
+            assert_eq!(pair(spender_pk), self.spender_key);
+            assert_record(
+                plan,
+                before,
+                "encryptionKeys",
+                &spender,
+                &coordinates(spender_pk),
+            );
+            let (spent, owned, prior_memo) =
+                escrow_ciphertexts(&escrow_record(plan, before, &owner, &spender));
+            for p in [spent.c1, spent.c2, owned.c1, owned.c2, prior_memo.ephemeral] {
+                self.point(p);
+            }
+            let epoch_bytes = Fr::from(epoch).as_le_bytes();
+            let [spender_r, owner_r, memo_r] = [
+                "spend_escrow_spender",
+                "spend_escrow_owner",
+                "spend_owner_memo",
+            ]
+            .map(|label| self.scalar(&[&seed, &tag(label), &owner, &spender, &epoch_bytes]));
+            self.check_opening(spent, secret, balance);
+            let value = self.generator(EmbeddedFr::from(amount));
+            let spent = self.debit(spent, spender_pk, value, spender_r);
+            let owned = self.debit(owned, owner_pk, value, owner_r);
+            let ephemeral = self.generator(memo_r);
+            let shared = self.mul(owner_pk, memo_r);
+            let [x, y] = coordinates(shared);
+            let first = self.hash(&[&x.as_le_bytes(), &y.as_le_bytes()]);
+            let digest = self.hash(&[&first, &tag("OZ_CFT_escrow_owner_v1")]);
+            let remaining = balance
+                .checked_sub(amount)
+                .ok_or_else(|| anyhow::anyhow!("negative escrow"))?;
+            let memo = Memo {
+                ephemeral,
+                amount: Fr::from(remaining) + Fr::from_le_bytes(&digest[..31]).unwrap(),
+            };
+            self.check_opening(spent, secret, remaining);
+            let after = &execution.after.state;
+            assert_escrow(plan, after, &owner, &spender, spent, owned, memo);
+            let record: Vec<_> = escrow_record(plan, after, &owner, &spender)
+                .into_iter()
+                .map(field_decimal)
+                .collect();
+            let supply: u64 = view("totalSupply", None, after)["supply"]
+                .as_str()
+                .unwrap()
+                .parse()?;
+            let caller: [u8; 32] =
+                serde_json::from_value(execution.returns_json()["caller"]["values"].clone())?;
+            // Only the deterministic test identities, amounts and seeds above
+            // enter these temporary tapes. Never collect an external preimage.
+            let fields = |values: &[Fr]| {
+                values
+                    .iter()
+                    .copied()
+                    .map(field_decimal)
+                    .collect::<Vec<_>>()
+            };
+            let groups: Vec<Vec<Fr>> = execution
+                .program
+                .iter()
+                .map(|op| {
+                    let mut group = Vec::new();
+                    op.field_repr(&mut group);
+                    group
+                })
+                .collect();
+            assert!(groups
+                .iter()
+                .flatten()
+                .eq(execution.preimage.public_transcript_inputs.iter()));
+            self.cases.push(json!({
+                "activeGroups":groups.iter().map(|g| fields(g)).collect::<Vec<_>>(),
+                "skips":execution.activity_schedule,
+                "publicTape":fields(&execution.preimage.public_transcript_outputs),
+                "privateTape":fields(&execution.preimage.private_transcript),
+                "amount":amount, "epoch":epoch, "balance":balance, "seed":seed,
+                "after":record, "supply":supply, "caller":caller
+            }));
+            Ok(())
+        }
+    }
 }

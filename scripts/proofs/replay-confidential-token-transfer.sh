@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
-unset LEAN_PATH LEAN_SRC_PATH NOCTIUM_TRANSFER_RESULT
+unset LEAN_PATH LEAN_SRC_PATH NOCTIUM_TRANSFER_RESULT NOCTIUM_BURN_FROM_FIXTURE
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -598,4 +598,6 @@ run_case confidential_token_transfer_native_observation --ignored
 run_case confidential_token_registration_pending_sweep_and_transfer_use_native_relations
 run_case direct_burn_checks_spendable_amount_against_larger_supply
 run_case approval_initializes_both_escrow_copies
-run_case delegated_burn_checks_spender_escrow_and_supply
+NOCTIUM_BURN_FROM_FIXTURE="$scratch/burn-from.json" \
+  run_case delegated_burn_checks_spender_escrow_and_supply
+isolated_lean --run scripts/proofs/BurnFromNative.lean "$scratch/burn-from.json" "$scratch/artifacts"
