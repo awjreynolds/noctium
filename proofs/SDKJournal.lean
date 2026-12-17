@@ -178,6 +178,87 @@ theorem two_run (s t : Store) (q r : Request)
   rw [revision] at base
   simp only [revision, base]
 
+/-- The alternate run uses an injective renaming of opaque digests. This
+preserves equality tests across retries without assuming equal private writes.
+The operation schedule, acceptance, transaction, namespace and base stay fixed. -/
+def renameIdentity (f : String → String) (i : Identity) : Identity :=
+  {i with digest := f i.digest}
+
+def renameReceipt (f : String → String) (r : Receipt) : Receipt :=
+  {r with identity := renameIdentity f r.identity}
+
+def aligned (f : String → String) (s t : Store) : Prop :=
+  s.revision = t.revision ∧ ∀ k, t.cache k = (s.cache k).map (renameReceipt f)
+
+def paired (f : String → String) (q r : Request) : Prop :=
+  r.identity = renameIdentity f q.identity ∧ r.space = q.space ∧ r.accepted = q.accepted
+
+private theorem same_identity (f : String → String) (inj : ∀ x y, f x = f y → x = y)
+    (a b : Identity) : renameIdentity f a = renameIdentity f b ↔ a = b := by
+  cases a
+  cases b
+  simp [renameIdentity]
+  grind
+
+private theorem record_aligned (f : String → String) (s t : Store) (q r : Request)
+    (stores : aligned f s t) (requests : paired f q r) (commit : Bool) :
+    aligned f (record s q commit).store (record t r commit).store := by
+  obtain ⟨rev, cache⟩ := stores
+  obtain ⟨ident, space, _⟩ := requests
+  constructor
+  · simp [record, rev, space]
+  · intro k
+    simp [record, cache, rev, space, ident, renameIdentity]
+    split <;> rfl
+
+theorem aligned_step (f : String → String) (inj : ∀ x y, f x = f y → x = y)
+    (s t : Store) (q r : Request) (stores : aligned f s t) (requests : paired f q r) :
+    observe (exchange s q) = observe (exchange t r) ∧
+    aligned f (exchange s q).store (exchange t r).store := by
+  have key : r.identity.attempt = q.identity.attempt := by rw [requests.1]; rfl
+  have base : r.identity.base = q.identity.base := by rw [requests.1]; rfl
+  have rev := stores.1
+  have cache := stores.2 q.identity.attempt
+  have space := requests.2.1
+  have accepted := requests.2.2
+  constructor
+  · apply two_run
+    · unfold lookup
+      rw [key, cache]
+      cases s.cache q.identity.attempt with
+      | none => rfl
+      | some old =>
+        simp [requests.1, renameReceipt, same_identity f inj]
+    · exact accepted.symm
+    · rw [rev, space]
+    · rw [base, rev, space]
+  · unfold exchange
+    rw [key, cache]
+    cases s.cache q.identity.attempt with
+    | some old => exact stores
+    | none =>
+      simp only [Option.map_none, accepted, base, rev, space]
+      (repeat' split) <;> first | exact stores | exact record_aligned f s t q r stores requests _
+
+def observations (s : Store) : List Request → List (Option (Bool × Nat))
+  | [] => []
+  | q :: qs => observe (exchange s q) :: observations (exchange s q).store qs
+
+inductive PairedHistory (f : String → String) : List Request → List Request → Prop where
+  | nil : PairedHistory f [] []
+  | cons {q r qs rs} : paired f q r → PairedHistory f qs rs → PairedHistory f (q :: qs) (r :: rs)
+
+theorem history_two_run (f : String → String) (inj : ∀ x y, f x = f y → x = y)
+    (s t : Store) (qs rs : List Request) (stores : aligned f s t)
+    (requests : PairedHistory f qs rs) :
+    observations s qs = observations t rs ∧ aligned f (run s qs) (run t rs) := by
+  induction requests generalizing s t with
+  | nil => exact ⟨rfl, stores⟩
+  | cons pair _ ih =>
+    obtain ⟨head, next⟩ := aligned_step f inj _ _ _ _ stores pair
+    obtain ⟨tail, last⟩ := ih _ _ next
+    exact ⟨by simp only [observations, head, tail], last⟩
+
 theorem crossed_rejected (s : Store) (q : Request) (old : Receipt)
     (cached : s.cache q.identity.attempt = some old)
     (crossed : old.identity ≠ q.identity) :
@@ -212,6 +293,19 @@ example :
     observe (exchange s {b with identity := {b.identity with base := "r2"}}) = none ∧
     (run s [a, b]).revision "fixture" = 2 ∧
     (run s [a, b]).applied = [(c.space, c.writes), (a.space, a.writes)] := by
+  decide
+
+/-- A secret-dependent acceptance guard changes the observer. -/
+example :
+    let a := fixture "a" "r0" "value"
+    observations empty [a] ≠ observations empty [{a with accepted := false}] := by
+  decide
+
+/-- Collapsing distinct digests turns a crossed request into a cached hit. -/
+example :
+    let a := fixture "a" "r0" "first"
+    let b := {a with identity := {a.identity with digest := "different"}}
+    observations empty [a, b] ≠ observations empty [a, a] := by
   decide
 
 end Noctium.SDKJournal

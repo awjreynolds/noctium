@@ -33,6 +33,7 @@ shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_wi
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$work/compiled"
 node sdk/typescript/test/check-operation.mjs "$work" "$fixture/bundle"
+python3 -B sdk/typescript/test/check-replay-evidence.py "$work/operation.json"
 cp "$work/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
   "$sdk/test/proof/recover.ts" "$sdk/test/proof/app.ts" "$work/"
 shasum -a 256 "$work"/*.ts
@@ -65,4 +66,4 @@ JS
   --noEmit "$work"/*.ts
 "$sdk/node_modules/.bin/esbuild" "$work/recover.ts" "$work/app.ts" --bundle --format=esm --platform=node --out-extension:.js=.mjs --outdir="$work"
 "$sdk/node_modules/.bin/esbuild" "$work"/*.ts --bundle --splitting --format=esm --platform=browser --outdir="$web"
-python3 sdk/typescript/test/localnet.py "$work"
+python3 -B sdk/typescript/test/localnet.py "$work"

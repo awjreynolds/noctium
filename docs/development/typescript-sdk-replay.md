@@ -72,6 +72,7 @@ run the following from the repository root after building the compiler.
     --emit ledger --emit witness --emit control --bindings typescript \
     --output "$work/compiled"
   node sdk/typescript/test/check-operation.mjs "$work" "$NOCTIUM_REPLAY_FIXTURE/bundle"
+  python3 -B sdk/typescript/test/check-replay-evidence.py "$work/operation.json"
   cat "$work/operation.json"
 )
 ```
@@ -98,6 +99,32 @@ receipt after a successful read. The newer callback changes the contract
 address. The original reply arrives last. The caller must see
 `invalid_reply`, then `uncertain`, with zero subsequent cell requests.
 This check runs locally inside each worker without another submission.
+
+## Journal observer and shared results
+
+The [journal proof](../../proofs/SDKJournal.lean) covers the sequence of
+refusals, conflicts, commits and returned revisions. In `history_two_run`,
+two runs start with equal revisions and corresponding cached receipts.
+Each pair of requests shares the attempt ID, transaction, namespace, base
+revision and acceptance decision. One injective renaming relates the opaque
+digests across the entire history. The private writes and their counts
+may differ. Lean proves equal observations and preserves the relation on
+revisions and caches after every paired history. Counterexamples show how
+a different acceptance decision or a collapsed digest changes the result.
+
+This observer excludes scheduling, timing, provider traffic, storage contents
+and the cryptographic construction of the digest. The model assumes atomic
+persistence and authenticated requests. The host tests exercise those
+boundaries separately.
+
+The [replay reporter](../../sdk/typescript/test/replay_evidence.py) checks
+the exact development operation record before exposing any of its fields.
+It accepts canonical positive 64-bit decimal heights and checks the fixture's
+commit and recovery outcomes. Both scenarios must pass before the first
+result prints. Only the two JSON results are intended for sharing. Local
+build logs and subprocess diagnostics fall outside this projection.
+The offline tests inject extra private fields, malformed heights, changed
+scope, wrong artifact digests and inconsistent commit evidence.
 
 ## Tested inputs
 
