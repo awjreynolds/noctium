@@ -40,6 +40,41 @@ state pins. A retry must preserve the private revision. Only the application
 journal handles private values. The evidence excludes private data, transaction
 bodies, wallet material, recovery bytes and provider arguments.
 
+## Operation identity
+
+The [offline check](../../sdk/typescript/test/operation-profile.mjs) pins the
+compiler registry and the K7 bundle manifest independently. The compile step
+includes host control plans to match the original fixture. Removing only the
+four TypeScript binding rows must reproduce the complete K7 metadata as JSON.
+The check verifies each ABI 1 binding file against its registry digest.
+For ScalarWitness.claim the fresh circuit, Impact plan, witness binding and
+witness control bytes must also match the bundle. The Lean source and Ledger
+9 target must match their manifest entries.
+
+Each result carries a versioned `operationProfile` with scope
+`development-replay`. The runner compares both hosts' manifest pins and the
+browser plan pin with the record. PairWitness.claim, PairCallArguments.claim
+and PairCaller.forward appear in the registry but have no transaction evidence
+from this replay. The record grants no release approval or proof of privacy.
+
+To check identity and the ten rejection cases without starting a ledger,
+run the following from the repository root after building the compiler.
+
+```sh
+(
+  set -eu
+  mkdir -p build/experiments
+  work=$(mktemp -d "$PWD/build/experiments/sdk-profile.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  .lake/build/bin/noctium compile tests/WitnessSource.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --emit witness --emit control --bindings typescript \
+    --output "$work/compiled"
+  node sdk/typescript/test/check-operation.mjs "$work" "$NOCTIUM_REPLAY_FIXTURE/bundle"
+  cat "$work/operation.json"
+)
+```
+
 ## Recovery and read access
 
 A recovery source supplies the expected contract address, transaction ID,

@@ -22,6 +22,7 @@ def replay(args, **env):
     return json.loads(result.stdout)
 
 
+operation = json.loads((work / "operation.json").read_bytes())
 for drop in (False, True):
     (work / "web/mode.json").write_text(json.dumps({"dropAck": drop}))
     with disposable_node("noctium-sdk-native-") as endpoint:
@@ -47,6 +48,8 @@ for drop in (False, True):
     if not (
         digest == "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
         and node["profile"] == "midnight-ledger-9-zkir-3.2.1"
+        and node["fixture"]["manifestSha256"] == browser["manifestSha256"] == operation["manifestSha256"]
+        and browser["planSha256"] == operation["planSha256"]
         and node["lostSubmissionAcknowledgementRecovered"] == drop and node["privateCommitted"]
         and node["recoveredInFreshProcess"] and browser["dropAck"] == drop
         and node["retryCommit"]["privateRevision"] == node["privateRevisionAfterCommit"]
@@ -55,7 +58,7 @@ for drop in (False, True):
     ):
         raise RuntimeError("cross-host recovery or finality mismatch")
     print(json.dumps({
-        "profile": node["profile"], "manifestSha256": node["fixture"]["manifestSha256"],
+        "operationProfile": operation, "profile": node["profile"], "manifestSha256": node["fixture"]["manifestSha256"],
         "nodeFinalizedHeight": node["callReceipt"]["finalizedHeight"],
         "browserFinalizedHeight": browser["finalizedHeight"], "contractStateSha256": digest,
         "recovered": True, "privateCommitsPerCall": 1, "droppedAcknowledgement": drop,

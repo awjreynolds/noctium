@@ -31,7 +31,8 @@ cp "$package"/web/noctium_witness* "$web/"
 shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_witness_bg.wasm"
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --bindings typescript --output "$work/compiled"
+  --emit ledger --emit witness --emit control --bindings typescript --output "$work/compiled"
+node sdk/typescript/test/check-operation.mjs "$work" "$fixture/bundle"
 cp "$work/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
   "$sdk/test/proof/recover.ts" "$sdk/test/proof/app.ts" "$work/"
 shasum -a 256 "$work"/*.ts

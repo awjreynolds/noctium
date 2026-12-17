@@ -115,7 +115,8 @@ async function resume(descriptor, journal) {
       state.values["cache/last"]?.value === "14" && journal.casCounts.created === expected, "duplicate commit")
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")
-    return {passed: true, finalizedHeight: String(receipt.finalizedHeight), digest,
+    return {passed: true, manifestSha256: k7.trustedManifestSha256, planSha256,
+      finalizedHeight: String(receipt.finalizedHeight), digest,
       recovered: true, privateCommits: Number(state.revision), staleRejected: checked, dropAck}
   } finally { client.free() }
 }
