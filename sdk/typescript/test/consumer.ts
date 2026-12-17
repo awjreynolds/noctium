@@ -1,0 +1,30 @@
+// Type-only stand-in for the compiler output until #2670. Both projects compile this exact file.
+import { connect, uint } from "../src/index.js"
+import type { Client, HostInfo, Invocation, Witness } from "../src/index.js"
+
+type Inputs = Invocation<{expected: bigint}, {seed: bigint}, {
+  lookup: Witness<{seed: bigint}, bigint>
+  cache: Witness<Record<string, never>, bigint>
+}>
+type Scalar<C extends "read" | "prove"> = Client<Inputs, void, {total: bigint}, void, C>
+declare const host: HostInfo
+declare const ops: Scalar<"prove" | "read">
+const binding = {contract: "TypedWitness.ScalarWitness", entrypoint: "claim", profile: "midnight-ledger-9-zkir-3.2.1"}
+const client = connect(host, binding, ["prove", "read"], ops)
+const input: Inputs = {
+  public: { expected: uint(7n, 256n) },
+  private: { seed: 7n },
+  witnesses: { lookup: async ({seed}) => seed, cache: async () => 1n }
+}
+const controller = new AbortController()
+const verified = await client.prove(input, {signal: controller.signal})
+const intent: Uint8Array = verified.publicIntent
+const total: bigint = (await client.read()).total
+// @ts-expect-error UInt replies are bigint, never strings
+const wrong: Inputs["witnesses"]["lookup"] = async () => "7"
+// @ts-expect-error the proof client cannot submit
+await client.submit(input)
+// @ts-expect-error private inputs must not appear in the public input type
+input.public.seed
+// @ts-expect-error ordinary JS numbers are not typed scalar arguments
+await client.prove({...input, public: {expected: 7}})
