@@ -2722,7 +2722,10 @@ pub(crate) mod tests {
         }
     }
     fn runtime(attempt: char, address: &str, value: &str) -> host::Runtime {
-        let context = serde_json::from_value(serde_json::json!({"protocolVersion":1,"namespace":"test","baseRevision":"r0","attemptId":attempt.to_string().repeat(64),"capabilities":[{"id":"store","namespace":"test","keyPrefix":"claims/","operations":[host::STAGE,host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"})).unwrap();
+        runtime_at(attempt, address, value, "r0")
+    }
+    fn runtime_at(attempt: char, address: &str, value: &str, base: &str) -> host::Runtime {
+        let context = serde_json::from_value(serde_json::json!({"protocolVersion":1,"namespace":"test","baseRevision":base,"attemptId":attempt.to_string().repeat(64),"capabilities":[{"id":"store","namespace":"test","keyPrefix":"claims/","operations":[host::STAGE,host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"})).unwrap();
         let mut runtime =
             host::Runtime::new(context, &BTreeMap::new(), address.into(), "claim".into()).unwrap();
         runtime
@@ -3765,6 +3768,42 @@ pub(crate) mod tests {
             assert_eq!(
                 store.private_value("test", "claims/used").unwrap().unwrap()["value"],
                 "42"
+            );
+            // Advance the namespace after both the commit and the conflict.
+            // A new store handle must replay the original outcome and revision.
+            let mut rc = runtime_at('c', &address, "44", "r1");
+            let mut c = SubmissionAttempt::new(bound(), &"c".repeat(64), &mut rc).unwrap();
+            c.submit_once(&mut rc, &chain, &store).await.unwrap();
+            assert!(store.compare_exchange(c.record()).await.is_err());
+            c.observe_once(&mut rc, &chain, &store).await.unwrap();
+            assert!(
+                c.commit_private(&mut rc, &store, 4)
+                    .await
+                    .unwrap()
+                    .committed
+            );
+            drop(store);
+            let store = DirectoryJournal::new(&root, Duration::from_millis(100)).unwrap();
+            for (record, committed) in [(a.record(), true), (b.record(), false)] {
+                for field in ["transactionId", "journalDigest", "baseRevision"] {
+                    let mut crossed: RecoveryRecord =
+                        serde_json::from_slice(&record.private_bytes().unwrap()).unwrap();
+                    match field {
+                        "transactionId" => crossed.identity.transaction_id = "f".repeat(64),
+                        "journalDigest" => crossed.identity.journal_digest = "f".repeat(64),
+                        _ => crossed.identity.base_revision = "r2".into(),
+                    }
+                    assert!(store.compare_exchange(&crossed).await.is_err());
+                }
+                let replay = store.compare_exchange(record).await.unwrap();
+                assert!(replay.identity == *record.identity());
+                assert_eq!(replay.committed, committed);
+                assert_eq!(replay.revision, "r1");
+            }
+            assert_eq!(store.revision("test").unwrap(), "r2");
+            assert_eq!(
+                store.private_value("test", "claims/used").unwrap().unwrap()["value"],
+                "44"
             );
             #[cfg(unix)]
             {
