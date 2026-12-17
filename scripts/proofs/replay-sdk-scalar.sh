@@ -21,10 +21,13 @@ bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 (
   export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarObserver; do
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarObserver SDKScalarControl; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
+  cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
+    runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
   policy=Noctium.SDKScalarVerification
   exporter=$(lake env which leanexport)
   "$exporter" proofs.SDKScalarPolicy -- Noctium.Verification.FunctionalObligation \

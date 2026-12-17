@@ -400,3 +400,35 @@ both [four-run projections](typescript-sdk-replay.md#receipt-identity-across-res
 requires all gates and exits 1 for policy review, processor, host and
 deployment. The Foundation registry still contains only PrivateClaim.claim
 and BoundedScalars.apply.
+
+### Scalar provider and staged-write observations
+
+The same replay compiles a [closed Lean model](../../proofs/SDKScalarControl.lean)
+for the generated control program. The [artifact check](../../scripts/proofs/SDKScalarControl.lean)
+compares the embedded binding bytes with the witness file and its decoded
+relation with the ZKIR file. It rejects seven changes to stages, assertions,
+routes and lookup arguments. This supplemental check has a separate axiom
+scan. The four exported proof roles above do not include host execution.
+
+The private provider sees three reads of `cache/last` and two lookups with
+the private seed. Public request metadata includes parameter names and
+types. For successful runs the private request traces agree exactly when
+the seeds agree. The final staged writes agree exactly when the public
+expected values agree. A mismatched read leaves its request pending and
+retains the staged one. A failed lookup assertion after all five replies
+drops the invocation writes. With valid replies the second stage replaces
+one with the result. The model proves completion agrees with acceptance in
+the decoded native model under its stated operand and successor conditions.
+
+Run the focused [Rust host cases](../../runtime/tests/witness_host.rs) with
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test witness_host scalar
+```
+
+The 3.2.1 case checks each pending retry, the separation of argument
+schemas from private values and a repeated success notification after the
+last write. The case invokes the host directly. The localnet replay
+separately exercises the full application. Neither proves the Rust
+interpreter equivalent to Lean for every input.
