@@ -1,0 +1,85 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { approvals, transact } from "../dist/transaction.js"
+
+const profile = "midnight-ledger-9-zkir-3.2.1"
+const attemptId = "a".repeat(64)
+const transactionId = "b".repeat(64)
+const contractAddress = "c".repeat(64)
+const event = "Call"
+const receipt = {
+  transactionId, contractAddress, event, finalizedHeight: "9007199254740993",
+  finalizedHash: "d".repeat(64), contractStateSha256: "e".repeat(64)
+}
+function driver(overrides = {}) {
+  const calls = []
+  return {
+    calls, profile, attemptId, event, contractAddress,
+    async checkpoint(id) { calls.push("checkpoint"); assert.equal(id, transactionId) },
+    async wait() { assert.fail("unexpected poll") },
+    async step(command) {
+      calls.push(command)
+      const phase = {prepare: "Prepared", submit: "Submitted", restore: "Uncertain",
+        observe: "AwaitingCas", commit: "Committed", cancel: "Cancelled"}[command]
+      return {
+        profile, attemptId, transactionId, event, contractAddress, phase,
+        abiVersion: 1, status: "step_done", durableAcknowledged: true,
+        ...(["observe", "commit"].includes(command) && {receipt}),
+        ...(command === "commit" && {privateCommitted: true, privateAcknowledged: true}),
+        ...overrides[command]
+      }
+    }
+  }
+}
+
+test("approval binds one Rust request and rejects replay or crossed profile", async () => {
+  let count = 0
+  const approve = approvals(profile, attemptId, async request => {
+    assert.deepEqual(Object.keys(request).sort(), ["attemptId", "capability", "operation", "profile", "requestId"])
+    count++
+    return true
+  })
+  const request = {operation: "approval.sign.v1", capability: "wallet", profile, requestId: "9007199254740993"}
+  assert.equal(await approve({...request, privateData: "hidden"}), true)
+  for (const crossed of [request, {...request, requestId: "2", profile: "other"},
+    {...request, requestId: "18446744073709551616"}, {...request, requestId: "07"}])
+    await assert.rejects(approve(crossed), {code: "invalid_reply"})
+  assert.equal(count, 1)
+  assert.equal(await approvals(profile, attemptId, async () => "yes")(request), false)
+})
+
+test("persist recovery identity before submit and return only acknowledged finality", async () => {
+  const io = driver()
+  const verified = await transact(io)
+  assert.deepEqual(io.calls, ["prepare", "checkpoint", "submit", "observe", "commit"])
+  assert.equal(verified.finalizedHeight, 9007199254740993n)
+  assert.equal(verified.attemptId, attemptId)
+  for (const commit of [{privateAcknowledged: false}, {privateCommitted: false}, {durableAcknowledged: false}])
+    await assert.rejects(transact(driver({commit})), {code: "uncertain", attemptId})
+})
+
+test("lost acknowledgement reloads and observes without a second submit", async () => {
+  const io = driver({submit: {phase: "Uncertain"}})
+  await assert.rejects(transact(io), {code: "uncertain", attemptId})
+  assert.deepEqual(io.calls, ["prepare", "checkpoint", "submit"])
+  const fresh = driver()
+  assert.equal((await transact(fresh, transactionId)).transactionId, transactionId)
+  assert.deepEqual(fresh.calls, ["restore", "observe", "commit"])
+})
+
+test("crossed identities and partial receipts never reach private commit", async () => {
+  for (const observe of [{attemptId: "0".repeat(64)}, {durableAcknowledged: false},
+    {receipt: {...receipt, transactionId: "0".repeat(64)}}, {receipt: {...receipt, outcome: "partialSuccess"}},
+    {receipt: {...receipt, contractAddress: "other"}}, {phase: "Submitted"}]) {
+    const io = driver({observe})
+    await assert.rejects(transact(io), {code: "uncertain", attemptId})
+    assert.equal(io.calls.includes("commit"), false)
+  }
+})
+
+test("a failed checkpoint cancels before broadcast and redacts provider details", async () => {
+  const io = driver()
+  io.checkpoint = async () => { throw Error("private state") }
+  await assert.rejects(transact(io), {code: "provider_failed", message: "provider_failed"})
+  assert.deepEqual(io.calls, ["prepare", "cancel"])
+})

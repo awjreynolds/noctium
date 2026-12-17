@@ -146,6 +146,9 @@ export function openNoctium({ addonPath, runtimePath }) {
     recoveryContext() { return native.clientRecoveryContext(this.active()); }
     sealedTransaction() { return native.clientTransaction(this.active()); }
     finalizedState() { return native.clientReceiptState(this.active()); }
+    receiptCell(request, plan) {
+      return native.ledgerCell(buffer(request, 'request'), buffer(plan, 'plan'), this.finalizedState());
+    }
     takeState() { return new State(native.stateTake(this.active())); }
     #respond(pending, makeReply) {
       const metadata = correlation(pending);

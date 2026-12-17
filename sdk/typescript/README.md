@@ -126,3 +126,36 @@ Run `sdk/typescript/test/installed.sh` from the repository root to pack,
 install offline in two temporary projects, verify identical source hashes,
 check the tarball file list and run both proofs. Pass a local tarball path
 as the first argument to test an existing build. No registry upload occurs.
+
+## Transaction driver qualification
+
+Run `sdk/typescript/test/localnet.sh` from the repository root after the
+toolchain setup above. Set NOCTIUM_REPLAY_FIXTURE, NOCTIUM_REPLAY_PARAMETERS
+and CHROME to absolute paths for the K7 fixture, Ledger 9 funding parameter
+cache and Chrome executable. Use Docker with the pinned development node and
+relay images already present and loopback port 39944 free. The script builds
+the native runtime, addon, WASM and Rust development provider. Each run
+creates two separate development ledgers and discards them after testing.
+
+The worker adapters drive the Rust client through preparation, submission,
+observation and commit. Funding and signing need separate positive decisions.
+Rust assigns the transaction ID after both decisions. Each pending approval
+uses the attempt ID, request ID, capability, operation and profile. The Node
+adapter resolves requests through opaque Rust service tokens. The browser
+passes correlated replies to BrowserClient.complete for validation. Only the
+trusted application journal handles private writes and recovery context.
+The development wallet uses a public test seed. No custom JavaScript wallet
+or production signing provider qualifies through this check.
+
+After preparation, each adapter saves a recovery context before broadcasting.
+The test discards the submission acknowledgement, then restores the original
+transaction in another process or worker. The recovery path only observes and
+commits. A full finalized receipt matching the attempt, transaction, contract
+and event must precede private commit. A second recovery checks idempotence.
+Both hosts use the same generated client to read total from the finalized
+receipt. The checked cell getter takes pins for the Impact plan and state.
+The browser also exercises stale IndexedDB revisions and receipt mismatches.
+
+The transaction adapters are internal qualification code. The private package
+currently exports proof hosts. The assurance gate in issue 98 and full
+installed transaction replay in issue 2675 are separate requirements.

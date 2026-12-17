@@ -45,12 +45,14 @@ admission, pending request binding, explicit signing entropy, private result
 copying, consumed handles, and retry after a failed detach. A real
 witness-to-finalized-receipt replay is an opt-in local qualification. Set
 NOCTIUM_REPLAY_ADDON, NOCTIUM_REPLAY_RUNTIME, NOCTIUM_REPLAY_FIXTURE,
-NOCTIUM_REPLAY_PARAMETERS and NOCTIUM_REPLAY_ENDPOINT, then run
+NOCTIUM_REPLAY_PARAMETERS, NOCTIUM_REPLAY_APP and NOCTIUM_REPLAY_ENDPOINT, then run
 tests/localnet-replay.mjs. The endpoint must use 127.0.0.1. The script checks
 the pinned fixture, exercises an altered artifact rejection, then recovers an
 interrupted submission in a fresh Node process and verifies the finalized
 receipt and exact state bytes. It does not run in the package's default test
-command.
+command. Use `sdk/typescript/test/localnet.sh` from the repository root to
+generate the recovery module, set NOCTIUM_REPLAY_APP and run both adapters
+against disposable nodes.
 
 ## Prove a generated call on Node 24
 

@@ -434,10 +434,20 @@ static napi_value proof_resume(napi_env env, napi_callback_info info) {
   return code ? status_error(env, code) : take_result(env, token, false);
 }
 
+static napi_value ledger_cell(napi_env env, napi_callback_info info) {
+  napi_value values[3]; uint64_t token = 0; Bytes request, plan, state;
+  if (!args(env, info, 3, values) || !bytes(env, values[0], &request) ||
+      !bytes(env, values[1], &plan) || !bytes(env, values[2], &state)) return nullptr;
+  auto fn = SYM(noctium_ledger_cell_get); if (!fn) return nullptr;
+  auto code = fn(request.data, request.length, plan.data, plan.length,
+                 state.data, state.length, &token);
+  return code ? status_error(env, code) : take_result(env, token, false);
+}
+
 #define EXPORT(name, callback) {name, nullptr, callback, nullptr, nullptr, nullptr, napi_default, nullptr}
 static napi_value initialize(napi_env env, napi_value exports) {
   napi_property_descriptor methods[] = {
-    EXPORT("loadRuntime", load_runtime),
+    EXPORT("loadRuntime", load_runtime), EXPORT("ledgerCell", ledger_cell),
     EXPORT("contextBegin", context_begin), EXPORT("contextFree", context_free),
     EXPORT("controlBegin", control_begin), EXPORT("controlFree", control_free),
     EXPORT("controlAdvance", control_read<false>), EXPORT("controlPrivate", control_read<true>),
