@@ -666,8 +666,36 @@ def operation_paths(values: list[str], label: str) -> dict[str, Path]:
     return paths
 
 
+def strict_gaps(evidence: dict[str, Any]) -> list[str]:
+    """Report each outstanding role and requirement against the reviewed inventory."""
+    profile, raw, _ = profile_data()
+    if evidence["profileSha256"] != hashlib.sha256(raw).hexdigest():
+        raise ValueError("strict-v1: profile changed during review")
+    expected = [item["operation"] for item in profile["operations"]]
+    if [item["operation"] for item in evidence["operations"]] != expected:
+        raise ValueError("strict-v1: incomplete or duplicated operation registry")
+    target = profile["targetProfile"]["name"]
+    prefix = f"strict-v1 {profile['name']} {target}"
+    gaps = []
+    for operation in evidence["operations"]:
+        name = operation["operation"]
+        rows = operation["assuranceRoles"]
+        if [row["role"] for row in rows] != [spec["name"] for spec in profile["assuranceRoles"]]:
+            raise ValueError(f"{prefix} {name}: regenerate the complete ordered role inventory")
+        for spec, row in zip(profile["assuranceRoles"], rows):
+            role = spec["name"]
+            accepted = "checked-within-admitted-fragment" if role == "privacy" else "checked"
+            if row["status"] != accepted or not row.get("dischargeEvidence"):
+                gaps.append(f"{prefix} {name} {role}: {spec['repairAction']}")
+        for item in profile["openRequirements"]:
+            gaps.append(f"{prefix} {name} foundation/{item['name']}: {item['requiredEvidence']}")
+    return gaps
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--policy", choices=("source-v1", "strict-v1"),
+                        help="strict-v1 also requires all assurance roles and Foundation requirements")
     parser.add_argument("--report", action="append", default=[], metavar="OPERATION=PATH",
                         help="source audit JSON; repeat once for every profile operation")
     parser.add_argument("--artifacts", action="append", default=[], metavar="OPERATION=DIR",
@@ -680,6 +708,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.validate_profile:
+            if args.policy or args.report or args.artifacts or args.json_output:
+                raise ValueError("profile validation cannot replace an evidence review")
             profile_data()
             return 0
         if not args.report or not args.artifacts:
@@ -687,16 +717,19 @@ def main() -> int:
         reports = operation_paths(args.report, "reports")
         artifact_dirs = operation_paths(args.artifacts, "artifact_dirs")
         evidence = run_profile(reports, artifact_dirs)
+        gaps = strict_gaps(evidence) if args.policy == "strict-v1" else []
         if args.json_output is not None:
             args.json_output.write_text(render_json(evidence), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr)
-        return 1
+        return 2 if args.policy else 1
     if args.format == "json":
         print(render_json(evidence), end="")
     else:
         print(render_text(evidence), end="")
-    return 0
+    for gap in gaps:
+        print(gap, file=sys.stderr)
+    return 1 if gaps else 0
 
 
 if __name__ == "__main__":

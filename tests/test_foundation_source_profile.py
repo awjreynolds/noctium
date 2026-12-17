@@ -212,6 +212,55 @@ class FoundationSourceProfileTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), PROFILE.render_text(evidence))
         self.assertEqual(json_path.read_text(encoding="utf-8"), PROFILE.render_json(evidence))
 
+    def test_strict_policy_emits_the_same_evidence_and_all_repairs(self):
+        reports, artifacts = self.inputs()
+        args = [str(SCRIPT), "--format", "json"]
+        for name in reversed(reports):
+            args.extend(["--report", f"{name}={reports[name]}", "--artifacts", f"{name}={artifacts[name]}"])
+        outputs = []
+        for policy, expected in [("source-v1", 0), ("strict-v1", 1)]:
+            out, err = io.StringIO(), io.StringIO()
+            with patch.object(sys, "argv", args + ["--policy", policy]), redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(PROFILE.main(), expected)
+            outputs.append(out.getvalue())
+            if expected == 0:
+                self.assertEqual(err.getvalue(), "")
+                continue
+            lines = err.getvalue().splitlines()
+            self.assertEqual(len(lines), 18)
+            for name in reports:
+                prefix = f"strict-v1 foundation-source-v1 midnight-ledger-9-zkir-3.2.1 {name} "
+                for spec in self.profile["assuranceRoles"]:
+                    if spec["name"] not in ("source-policy", "privacy", "artifact-bytes"):
+                        self.assertIn(prefix + spec["name"] + ": " + spec["repairAction"], lines)
+                for item in self.profile["openRequirements"]:
+                    self.assertIn(prefix + "foundation/" + item["name"] + ": " + item["requiredEvidence"], lines)
+        self.assertEqual(outputs[0], outputs[1])
+
+    def test_strict_policy_rejects_incomplete_inventory_and_missing_discharge(self):
+        evidence = PROFILE.run_profile(*self.inputs())
+        for key in ("operations", "assuranceRoles"):
+            for mutation in ("remove", "duplicate", "swap"):
+                altered = copy.deepcopy(evidence)
+                items = altered[key] if key == "operations" else altered["operations"][0][key]
+                if mutation == "remove":
+                    items.pop()
+                elif mutation == "duplicate":
+                    items.append(items[0])
+                else:
+                    items.reverse()
+                with self.subTest(key=key, mutation=mutation), self.assertRaisesRegex(ValueError, "strict-v1"):
+                    PROFILE.strict_gaps(altered)
+        evidence["operations"][0]["assuranceRoles"][0]["dischargeEvidence"] = None
+        self.assertTrue(any("PrivateClaim.claim source-policy:" in gap for gap in PROFILE.strict_gaps(evidence)))
+
+    def test_strict_policy_cannot_run_as_validation_only(self):
+        args = [str(SCRIPT), "--validate-profile", "--policy", "strict-v1"]
+        err = io.StringIO()
+        with patch.object(sys, "argv", args), redirect_stderr(err):
+            self.assertEqual(PROFILE.main(), 2)
+        self.assertIn("cannot replace", err.getvalue())
+
     def test_cli_validates_pinned_profile_before_replay(self):
         arguments = ["check-foundation-source-profile.py", "--validate-profile"]
         with patch.object(sys, "argv", arguments):

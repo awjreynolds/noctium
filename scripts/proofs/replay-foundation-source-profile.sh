@@ -5,6 +5,11 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 export PYTHONDONTWRITEBYTECODE=1
 
+if [[ $# -gt 1 || ( ${1-source-v1} != source-v1 && ${1-source-v1} != strict-v1 ) ]]; then
+  echo "usage: $0 [source-v1|strict-v1]" >&2
+  exit 1
+fi
+readonly review_policy=${1-source-v1}
 profile=profiles/foundation-source-v1.json
 python3 scripts/proofs/check-foundation-source-profile.py --validate-profile
 profile_data="$(python3 - "$profile" <<'PY'
@@ -76,5 +81,5 @@ while IFS=$'\t' read -r operation report_kind source_file proof_source proof_mod
 done < <(printf '%s\n' "$profile_data" | sed -n '3,$p')
 
 python3 scripts/proofs/check-foundation-source-profile.py "${profile_args[@]}" \
-  --json-output "$scratch/$profile_name.json" \
+  --policy "$review_policy" --json-output "$scratch/$profile_name.json" \
   --format text | tee "$scratch/$profile_name.txt"

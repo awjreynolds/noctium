@@ -166,6 +166,41 @@ To exercise both policies against the two freshly generated reports, run
 python3 -B tests/check-retained-proof-profiles.py --private "$private" --bounded "$bounded"
 ```
 
+### Apply the policy during fresh compilation
+
+The [source replay](../../scripts/proofs/replay-foundation-source-profile.sh)
+checks both kernel exports and fresh ledger artifacts. The default source
+workflow requires the pinned source and artifact evidence. To require every
+assurance role and Foundation prerequisite in CI, run
+
+```sh
+bash scripts/proofs/replay-foundation-source-profile.sh strict-v1
+```
+
+The source report still describes the checked evidence when strict review
+fails. Treat every nonzero status as a failed gate. Each outstanding role
+names the operation, policy, target and repair. The current two operations
+each lack five assurance roles and four broader requirements. These overlap.
+A source proof does not establish the native operation or deployment.
+
+### Check the generated SDK inventory
+
+[The binding workflow](../../tests/typescript-bindings.sh) checks a separate
+identity profile for WitnessSource and ConstructorPreflight. A
+[Lean reader](../../scripts/proofs/SDKOperationRegistry.lean) visits the
+selected contracts directly. The [manifest checker](../../scripts/proofs/check-sdk-operation-registry.py)
+compares all five entrypoints and the explicit constructor against the
+declarations. It checks the constructor initializers against the Impact
+plan, then binds each callable operation to its own circuit file, plan and
+ABI 1 TypeScript module. PairWitness.claim and PairCallArguments.claim
+share a circuit but require distinct bindings.
+
+The report pin covers the source, manifest, target and emitted files for
+both fixtures. The workflow checks missing or extra entries, a wrong Lean
+declaration, changed circuit, omitted constructor, changed initialization,
+invalid ABI and crossed bindings. The identity profile adds no proof roles
+to Foundation and grants no SDK release approval.
+
 ## Eligibility registry in a two-contract build
 
 Run the [author exercise](proof-registration.md#author-exercise-with-the-eligibility-registry)
