@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include "noctium_native.h"
+#include "noctium_control.h"
 
 // The caller selects one native library explicitly. Keep it loaded for the
 // process lifetime so no Node handle outlives its function pointers.
@@ -125,12 +126,19 @@ static napi_value load_runtime(napi_env env, napi_callback_info info) {
 }
 
 // Native tokens have separate ordinary and private copy/free families.
-static napi_value take_result(napi_env env, uint64_t token, bool private_result) {
-  auto length_fn = private_result ? SYM(noctium_native_private_length)
+static napi_value take_result(napi_env env, uint64_t token, bool private_result,
+                              bool control = false) {
+  auto length_fn = control ? (private_result ? SYM(noctium_control_private_length)
+                                             : SYM(noctium_control_result_length))
+                           : private_result ? SYM(noctium_native_private_length)
                                   : SYM(noctium_native_result_length);
-  auto copy_fn = private_result ? SYM(noctium_native_private_copy)
+  auto copy_fn = control ? (private_result ? SYM(noctium_control_private_copy)
+                                           : SYM(noctium_control_result_copy))
+                         : private_result ? SYM(noctium_native_private_copy)
                                 : SYM(noctium_native_result_copy);
-  auto free_fn = private_result ? SYM(noctium_native_private_free)
+  auto free_fn = control ? (private_result ? SYM(noctium_control_private_free)
+                                           : SYM(noctium_control_result_free))
+                         : private_result ? SYM(noctium_native_private_free)
                                 : SYM(noctium_native_result_free);
   if (!length_fn || !copy_fn || !free_fn) return nullptr;
   size_t length = 0;
@@ -352,10 +360,91 @@ static napi_value localnet_private_value(napi_env env, napi_callback_info info) 
   return take_result(env, token, true);
 }
 
+// Proof-only ABI. Control and native result tokens belong to separate registries.
+HANDLE_FREE(context_free, noctium_native_target_context_free)
+HANDLE_FREE(control_free, noctium_control_free)
+HANDLE_FREE(proof_free, noctium_native_free)
+HANDLE_RESULT(proof_advance, noctium_native_advance, false)
+HANDLE_TOKEN(proof_request, noctium_native_private_request)
+
+static napi_value context_begin(napi_env env, napi_callback_info info) {
+  napi_value values[4]; Bytes descriptor, state, srs, coins;
+  if (!args(env, info, 4, values) || !bytes(env, values[0], &descriptor) ||
+      !bytes(env, values[1], &state) || !bytes(env, values[2], &srs) ||
+      !bytes(env, values[3], &coins)) return nullptr;
+  auto fn = SYM(noctium_native_witness_target_begin);
+  auto release = SYM(noctium_native_target_context_free);
+  if (!fn || !release) return nullptr;
+  uint64_t target = 0, token = 0;
+  auto code = fn(descriptor.data, descriptor.length, state.data, state.length,
+                 srs.data, srs.length, coins.data, coins.length, &target, &token);
+  if (code) return status_error(env, code);
+  if (!take_result(env, token, false)) { release(target); return nullptr; }
+  return bigint(env, target);
+}
+static napi_value control_begin(napi_env env, napi_callback_info info) {
+  napi_value values[3]; uint64_t target, control = 0; Bytes plan, begin;
+  if (!args(env, info, 3, values) || !handle(env, values[0], &target) ||
+      !bytes(env, values[1], &plan) || !bytes(env, values[2], &begin)) return nullptr;
+  auto fn = SYM(noctium_control_begin_from_native_target); if (!fn) return nullptr;
+  auto code = fn(target, plan.data, plan.length, begin.data, begin.length, &control);
+  return code ? status_error(env, code) : bigint(env, control);
+}
+template<bool Private>
+static napi_value control_read(napi_env env, napi_callback_info info) {
+  napi_value value; uint64_t control, token = 0;
+  if (!args(env, info, 1, &value) || !handle(env, value, &control)) return nullptr;
+  auto fn = Private ? SYM(noctium_control_private_request) : SYM(noctium_control_advance);
+  if (!fn) return nullptr;
+  auto code = fn(control, &token);
+  return code ? status_error(env, code) : take_result(env, token, Private, true);
+}
+static napi_value control_resume(napi_env env, napi_callback_info info) {
+  napi_value values[2]; uint64_t control, token = 0; Bytes reply;
+  if (!args(env, info, 2, values) || !handle(env, values[0], &control) ||
+      !bytes(env, values[1], &reply)) return nullptr;
+  auto fn = SYM(noctium_control_resume_typed); if (!fn) return nullptr;
+  auto code = fn(control, reply.data, reply.length, &token);
+  return code ? status_error(env, code) : take_result(env, token, false, true);
+}
+static napi_value proof_begin(napi_env env, napi_callback_info info) {
+  napi_value values[5]; uint64_t target, control, proof = 0; Bytes descriptor, srs, coins;
+  if (!args(env, info, 5, values) || !bytes(env, values[0], &descriptor) ||
+      !handle(env, values[1], &target) || !handle(env, values[2], &control) ||
+      !bytes(env, values[3], &srs) || !bytes(env, values[4], &coins)) return nullptr;
+  auto fn = SYM(noctium_native_begin_from_witness); if (!fn) return nullptr;
+  auto code = fn(descriptor.data, descriptor.length, target, control,
+                 srs.data, srs.length, coins.data, coins.length, &proof);
+  return code ? status_error(env, code) : bigint(env, proof);
+}
+static napi_value local_prove(napi_env env, napi_callback_info info) {
+  napi_value values[2]; uint64_t request, token = 0; Bytes coins;
+  if (!args(env, info, 2, values) || !handle(env, values[0], &request) ||
+      !bytes(env, values[1], &coins)) return nullptr;
+  auto fn = SYM(noctium_native_local_prove); if (!fn) return nullptr;
+  auto code = fn(request, coins.data, coins.length, &token);
+  return code ? status_error(env, code) : take_result(env, token, false);
+}
+static napi_value proof_resume(napi_env env, napi_callback_info info) {
+  napi_value values[3]; uint64_t proof, token = 0; Bytes meta, reply;
+  if (!args(env, info, 3, values) || !handle(env, values[0], &proof) ||
+      !bytes(env, values[1], &meta) || !bytes(env, values[2], &reply)) return nullptr;
+  auto fn = SYM(noctium_native_resume); if (!fn) return nullptr;
+  auto code = fn(proof, meta.data, meta.length, reply.data, reply.length, &token);
+  return code ? status_error(env, code) : take_result(env, token, false);
+}
+
 #define EXPORT(name, callback) {name, nullptr, callback, nullptr, nullptr, nullptr, napi_default, nullptr}
 static napi_value initialize(napi_env env, napi_value exports) {
   napi_property_descriptor methods[] = {
     EXPORT("loadRuntime", load_runtime),
+    EXPORT("contextBegin", context_begin), EXPORT("contextFree", context_free),
+    EXPORT("controlBegin", control_begin), EXPORT("controlFree", control_free),
+    EXPORT("controlAdvance", control_read<false>), EXPORT("controlPrivate", control_read<true>),
+    EXPORT("controlResume", control_resume), EXPORT("proofBegin", proof_begin),
+    EXPORT("proofAdvance", proof_advance), EXPORT("proofRequest", proof_request),
+    EXPORT("localProve", local_prove), EXPORT("proofResume", proof_resume),
+    EXPORT("proofFree", proof_free),
     EXPORT("targetBegin", target_begin), EXPORT("targetRestore", target_restore),
     EXPORT("targetFree", target_free), EXPORT("deploymentStart", deployment_start),
     EXPORT("stateTake", state_take), EXPORT("stateFree", state_free),

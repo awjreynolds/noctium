@@ -51,3 +51,41 @@ the pinned fixture, exercises an altered artifact rejection, then recovers an
 interrupted submission in a fresh Node process and verifies the finalized
 receipt and exact state bytes. It does not run in the package's default test
 command.
+
+## Prove a generated call on Node 24
+
+Import `openProofHost` from `@noctium/node/proof`. Supply the generated binding,
+absolute paths to the addon, Rust library, bundle and SRS, independent manifest
+and SRS pins, the initial state and the authorized provider context. See
+[ProofOptions](proof.d.mts) and the [K7 replay](tests/proof-replay.mjs).
+Pass the returned host and transport to the
+[portable caller](../typescript/test/proof/app.ts). Always await `close()`
+in a finally block.
+
+The proof adapter supports typed witness calls without ledger returns. Each
+attempt runs on a dedicated worker. The worker authenticates the bundle before
+requesting witness values. Native handles, staged writes and proof material
+stay there. Only the requested arguments and correlation fields go to host
+callbacks. The result exposes the verified public intent. No signing, funding,
+submission or private state commit occurs.
+
+The host admits two live workers. Abort rejects the caller and drops late
+replies. A synchronous Rust call already running finishes before cleanup.
+Closing the host waits for all workers to release their handles and exit.
+
+From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute root of
+the K7 replay fixture used by localnet-replay.mjs. Set NOCTIUM_RUNTIME to the
+absolute path of the library built below, using the platform library suffix.
+
+```sh
+lake build noctium
+npm ci --prefix sdk/typescript
+cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+sdk/node/tests/proof-replay.sh
+```
+
+The replay generates a fresh Lean client, compiles the shared caller under
+strict TypeScript, checks callback ordering and main thread progress, rejects
+tampering and stale replies, and exercises cancellation beyond the registry
+capacity. The test runs offline with the fixture and library in place.
