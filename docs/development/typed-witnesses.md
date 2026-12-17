@@ -597,3 +597,49 @@ Native checker, prover, C++ and ledger tests complement those source facts. They
 The Lean recorder now admits scoped branches whose arms fall through. Each selected arm shares the tape and private journal with the continuation. Local bindings stay inside the arm. The eligibility check visits both arms, including nested branches. An early return inside an arm, a loop or a ledger statement still fails admission.
 
 Both replay APIs compile through the hosted witness path. The ordinary helper compiler keeps its guarded-witness restriction. Replay evaluates each guard using the original inputs and earlier result leaves. Active calls consume consecutive tape entries. Inactive calls supply typed defaults without consuming entries. A failed run validates the recorded prefix and yields no circuit inputs. The recording and replay theorem above still assumes successful validation and the admitted host boundary. [The guarded replay](guarded-witnesses.md#provider-order-and-staged-values) checks one concrete mapping from dynamic calls to native inputs.
+
+## SDK store retries
+
+The [SDKJournal model](../../proofs/SDKJournal.lean) covers the receipt cache
+used by the [directory store](../../runtime/src/localnet_store.rs) and
+[IndexedDB journal](../../sdk/web/tests/browser-localnet.ts). Both retain
+conflicts as well as commits. The earlier JournalReplay model covers
+retained commits. The SDK model also compares the base revision on retry.
+
+For a fresh attempt, `fresh_write_iff` requires durable acceptance of the
+same record, a matching namespace revision and room to advance a 64-bit
+counter. A premature request or exhausted matching revision leaves the store
+unchanged. A stale base returns a conflict and records the current revision.
+The model treats digest verification and durable acceptance as host inputs.
+
+`applied_once` and `stale_conflict` cover arbitrary intervening requests.
+A retry with the original identity returns the original revision and outcome
+without changing any later state. `crossed_rejected` requires the same attempt
+key and a different identity. Changing the transaction ID, journal digest or
+base revision then produces no reply and no write.
+
+The observer in `two_run` sees refusal or a commit flag and revision.
+Two runs agree when their cache lookup results, acceptance flags, namespace
+revisions and base-match decisions agree. The write lists and digests need
+not agree. The theorem excludes identifiers, storage contents, errors beyond
+refusal, timing, logs and network traffic. The model assumes digest binding,
+atomic storage and retained receipts. It does not establish a refinement
+from Rust or IndexedDB to Lean.
+
+The [native test](../../runtime/src/client.rs) uses a test chain and real
+directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)
+uses synthetic records and real IndexedDB. Both commit at r1, record a
+conflict against r0, then commit another value at r2. After reopening the
+store, each test crosses three identity fields separately for both attempts.
+The six rejections preserve the r2 value. The correct retries return the
+original r1 commit and conflict. These storage checks complement the
+[localnet replay](typescript-sdk-replay.md).
+
+Run from the repository root with CHROME set to the browser executable.
+The command needs Lean, Rust and the private SDK package described in the
+[SDK guide](../../sdk/typescript/README.md#install-the-private-proof-sdk).
+
+```sh
+npm ci --prefix sdk/typescript --ignore-scripts
+sdk/typescript/test/journal.sh build/packages/noctium-sdk-0.1.0.tgz
+```

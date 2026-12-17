@@ -36,4 +36,5 @@ export NOCTIUM_RUNTIME="$CARGO_TARGET_DIR/debug/libnoctium_runtime.$suffix"
 sdk/node/tests/proof-replay.sh
 sdk/web/tests/proof-replay.sh
 sdk/typescript/test/installed.sh "${package[0]}"
+sdk/typescript/test/journal.sh "${package[0]}"
 sdk/typescript/test/localnet.sh "${package[0]}"

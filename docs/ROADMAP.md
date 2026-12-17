@@ -48,11 +48,11 @@ Lending and embedded targets are proposed pilots. Choose their economic assumpti
 
 ## One TypeScript client for Node.js and browsers (G5)
 
-The [unified SDK plan](https://github.com/awjreynolds/noctium/issues/2668) gives a server and a browser the same contract imports, typed calls and error handling. The Lean compiler will generate the client from the checked contract. Host setup supplies wallet, network and storage providers. The application needs no platform checks.
+The [unified SDK](https://github.com/awjreynolds/noctium/issues/2668) now runs the same strict TypeScript client on Node 24 and Chrome. [Lean generates the types and codecs](development/portable-artifacts.md#generate-typescript-from-lean) from the checked contract. Host setup supplies wallet, network and storage providers. Renaming a Lean input breaks the stale caller during type checking.
 
-1. Define the [shared asynchronous API](https://github.com/awjreynolds/noctium/issues/2669). Add [TypeScript binding generation](https://github.com/awjreynolds/noctium/issues/2670) alongside Rust. A change to a Lean field must surface in TypeScript type checking.
-2. Adapt the [Node.js native binding](https://github.com/awjreynolds/noctium/issues/2671) and [browser WASM worker](https://github.com/awjreynolds/noctium/issues/2672) to the same API. Both use the Rust runtime. Test [transaction recovery](https://github.com/awjreynolds/noctium/issues/2673) and [clean package installs](https://github.com/awjreynolds/noctium/issues/2674).
-3. [Run one unchanged application](https://github.com/awjreynolds/noctium/issues/2675) on Node.js and Chrome. Generate bindings once from [WitnessSource.lean](../tests/WitnessSource.lean). On each host, deploy on an isolated Ledger 9 network, call `TypedWitness.ScalarWitness.claim` and check the public statement and final ledger value. Drop a submission acknowledgement, restart the host and verify exactly one private commit. Reject crossed replies and altered artifacts.
+The [Ledger 9 development replay](development/typescript-sdk-replay.md) used one private package and one generated ScalarWitness.claim binding. All four runs finalized at height 8 with the same ledger state and one private commit each. Both hosts recovered the original transaction after a lost acknowledgement. The package exports proof hosts. The transaction drivers run inside trusted development workers.
+
+The [journal model](development/typed-witnesses.md#sdk-store-retries) covers commit and conflict retries under an explicit observer. [Transaction assurance](https://github.com/awjreynolds/noctium/issues/2673) still depends on the wider private-state work in [#98](https://github.com/awjreynolds/noctium/issues/98). [Qualification](https://github.com/awjreynolds/noctium/issues/2675) also requires an approved operation profile under [#95](https://github.com/awjreynolds/noctium/issues/95).
 
 ## Outstanding evidence
 
