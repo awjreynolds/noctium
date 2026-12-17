@@ -53,6 +53,38 @@ channel imply no secrecy for the others.
 | journal.finality | The local host issues compare-and-swap only with authorized evidence matching the frozen journal. Rejection and cancellation discard pending state. | [Lifecycle and correlation](../../proofs/JournalLifecycle.lean) |
 | sdk.private-store | Store callers see refusal, conflict or commit and revision. Paired histories require corresponding digests, identical schedules and acceptance decisions. | [Retry and history proofs](../../proofs/SDKJournal.lean) |
 | sdk.caller-failure | A recovery caller sees the outcome class and read permission. Crossed targets fail. Late callbacks leave the latest decision unchanged. | [Recovery](../../proofs/SDKRecovery.lean) |
+| mint.membership-guard | The chain observer's memo presence guard must match the selected operation. Substituting the epoch guard at operation 33 fails even where the two presence bits agree. | [Decoded guard check](../../proofs/ConfidentialTokenMintRelease.lean) |
+| journal.execution-retry | A repeated success in the prepared phase preserves the frozen journal and emits no effect. A new digest fails. | [Prepared retry](../../proofs/JournalLifecycle.lean) |
+| sdk.precommit | A store receives a fresh write only for a correlated, durable observation and an accepted request with a fresh attempt and current revision. Lost write acknowledgements leave a cached receipt. | [Authorization and retries](../../proofs/SDKFinality.lean) |
+| sdk.commit-reply | The caller sees uncertainty after a missing or inconsistent commit receipt, even when the native host already reported a private commit. A recovery reply for a different target grants no read. | [Commit and recovery](../../proofs/SDKFinality.lean) |
+
+## Compare the journal with Rust
+
+Run the [lifecycle comparison](../../scripts/proofs/replay-journal-lifecycle.sh)
+with the pinned Lean and Rust toolchains.
+
+```sh
+bash scripts/proofs/replay-journal-lifecycle.sh
+lake env lean --run tests/HostCasCorrelation.lean
+cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test host_protocol
+```
+
+The [Lean generator](../../scripts/proofs/JournalLifecycleReplay.lean) starts
+from a staged write. It reaches all 11 phases through 21 histories. Each
+history receives 37 independent probes. The [Rust reader](../../scripts/proofs/replay-journal-lifecycle.rs)
+rebuilds each history with the runtime lifecycle implementation. The 777
+comparisons cover the effect or refusal, phase, transaction binding,
+persistence and acceptance flags. Four negative controls alter the retry
+effect, compare-and-swap request, crossed attempt and conflict outcome.
+The separate host ABI test and Lean test consume the same 15 redacted
+compare-and-swap cases.
+
+Rust receives no digest in an execution-success notification. The comparison
+uses the original digest and keeps journal construction outside this
+projection. Lean separately checks digest equality on retry. The comparison
+uses one granted namespace and canonical identities. It groups Rust errors
+as refusals and does not establish equivalence for arbitrary traces.
 
 ## Negative cases and assumptions
 

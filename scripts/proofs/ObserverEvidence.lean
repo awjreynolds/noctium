@@ -1,4 +1,5 @@
 import proofs.ObserverPolicy
+import proofs.SDKFinality
 import Lean
 
 open Lean Noctium OpenZeppelinPort
@@ -57,7 +58,20 @@ run_cmd do
       ``SDKJournal.stale_conflict, ``SDKJournal.before_acceptance]),
     ("sdk.caller-failure", [
       ``SDKRecovery.crossed_two_run, ``SDKRecovery.ready_iff, ``SDKRecovery.late_sequence,
-      ``SDKRecovery.immutable_pin])]
+      ``SDKRecovery.immutable_pin]),
+    ("journal.execution-retry", [``Witness.JournalLifecycle.prepared_retry_iff]),
+    ("sdk.precommit", [
+      ``SDKFinality.applied_iff, ``SDKFinality.submitted_status_is_not_accepted,
+      ``SDKFinality.crossed_observation_refuses_transition,
+      ``SDKFinality.unaccepted_request_refuses_transition,
+      ``SDKFinality.authorized_commit_retries_once, ``SDKFinality.dropped_ack_then_retry,
+      ``SDKFinality.stale_store_revision_conflicts_without_writing]),
+    ("sdk.commit-reply", [
+      ``SDKFinality.post_commit_iff,
+      ``SDKFinality.finality_mismatch_reports_invalid_after_private_commit,
+      ``SDKFinality.missing_commit_receipt_reports_invalid_after_private_commit,
+      ``SDKFinality.crossed_recovery_is_refused]),
+    ("mint.membership-guard", [``ConfidentialTokenMintRelease.crossed_guard_rejected])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

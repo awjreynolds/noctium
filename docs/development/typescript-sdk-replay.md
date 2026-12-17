@@ -108,6 +108,23 @@ reads. Only the latest uncancelled completion matching all identifiers
 restores access. The first valid result fixes the block hash, height and
 state digest for the lifetime of this transport.
 
+The [finality model](../../proofs/SDKFinality.lean) separates a durable
+observation from the later commit response. The store checks the attempt,
+transaction, authenticated namespace and digest before applying a fresh
+write. A retry after a lost store acknowledgement returns the cached
+receipt. The live lost-acknowledgement run drops a submission response,
+a different failure point.
+
+A commit response with changed finality leaves the exposed attempt
+uncertain. The caller has no evidence of rollback. The
+[driver tests](../../sdk/typescript/test/transaction.test.mjs) distinguish
+this outcome from rejection and conflict on both fresh and restored calls.
+The model assumes atomic persistence, retained receipts, authenticated
+request digests and decoded finality. In particular, a new recovery
+transport has no previous pin. Equality with a previous commit receipt
+requires separate evidence. The model includes a counterexample where
+the first recovery accepts a different snapshot for the same target.
+
 The [Lean recovery model](../../proofs/SDKRecovery.lean) checks these
 decisions after receipt authentication. `ready_iff` states the conditions
 for success. `immutable_pin` protects the first accepted snapshot.

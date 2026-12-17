@@ -16,7 +16,7 @@ lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCas
 mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
 for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
-    proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery; do
+    proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery proofs/SDKFinality; do
   isolated_lean -o "$scratch/oleans/$module.olean" "$module.lean"
 done
 isolated_lean -DwarningAsError=true -o "$scratch/oleans/proofs/ObserverPolicy.olean" proofs/ObserverPolicy.lean
@@ -30,7 +30,7 @@ import sys
 
 data = Path(sys.argv[1]).read_bytes()
 actual = hashlib.sha256(data).hexdigest()
-if actual != "fe84e5d2b230ea8b8b1a1d655c42f1693724e1a1778c91bf7fff0dd8be6c5ceb":
+if actual != "f1940c283c1fd40075c725cf938edb994fe497b9efde39edfd5519400da95073":
     raise SystemExit(f"Observer report changed ({actual}). Review channels, propositions and axioms.")
 sys.stdout.buffer.write(data)
 PYTHON
