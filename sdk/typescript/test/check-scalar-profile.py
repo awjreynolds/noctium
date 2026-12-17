@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SCALAR = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar.py"))
 RECORD = ROOT / "docs/development/sdk-scalar-localnet-2026-12-17.json"
 REPLAY_PIN = "4a5d65e4ff215597e214799d7febb32ee684f77e6fa90dfd56cd61ab2842a257"
-REPORT_PIN = "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5"
+VERIFY = runpy.run_path(str(ROOT / "scripts/proofs/verify-proof-profile.py"))
+REPORT_PIN = VERIFY["PINS"][SCALAR["OP"]][0]
 require = SCALAR["require"]
 
 
@@ -54,4 +55,6 @@ def compare(report, records):
 
 
 if __name__ == "__main__":
-    print(json.dumps(check(Path(sys.argv[1]).read_bytes(), RECORD.read_bytes()), sort_keys=True))
+    directory = Path(sys.argv[1])
+    VERIFY["verify"](SCALAR["OP"], directory)
+    print(json.dumps(check((directory / "proof-profile.json").read_bytes(), RECORD.read_bytes()), sort_keys=True))

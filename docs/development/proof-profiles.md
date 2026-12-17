@@ -376,3 +376,18 @@ the intended Midnight interpretation. The report leaves independent policy
 review, upstream synthesis and processor correspondence, provider traffic,
 storage, timing, proof metadata and deployed identity open. The Foundation
 strict policy still runs separately.
+
+To review a saved report without Lean or a running chain, use the same
+directory for both commands.
+
+```sh
+python3 -B sdk/typescript/test/check-scalar-profile.py build/experiments/scalar-audit
+python3 -B scripts/proofs/verify-proof-profile.py --operation TypedWitness.ScalarWitness.claim \
+  --report-dir build/experiments/scalar-audit --require-all
+```
+
+The first command checks both report files, local sources, the target and
+the [four-run projection](sdk-scalar-localnet-2026-12-17.json). The second
+requires all gates and exits 1 for policy review, processor, host and
+deployment. The Foundation registry still contains only PrivateClaim.claim
+and BoundedScalars.apply.

@@ -39,5 +39,5 @@ bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
     > "$scratch/native-proofs.ndjson"
 )
 python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$1"
-python3 -B sdk/typescript/test/check-scalar-profile.py "$1/proof-profile.json"
+python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"

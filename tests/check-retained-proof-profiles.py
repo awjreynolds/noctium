@@ -1,4 +1,4 @@
-"""Local integration checks against both fresh replay directories."""
+"""Local integration checks against fresh Foundation and optional SDK replay directories."""
 import argparse
 import json
 from pathlib import Path
@@ -139,8 +139,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private", type=Path, required=True)
     parser.add_argument("--bounded", type=Path, required=True)
+    parser.add_argument("--scalar", type=Path)
     args = parser.parse_args()
     foundation(args.private, args.bounded)
     with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as tmp:
         exercise("PrivateClaim.claim", args.private, args.bounded, Path(tmp))
         exercise("BoundedScalars.apply", args.bounded, args.private, Path(tmp))
+        if args.scalar:
+            exercise("TypedWitness.ScalarWitness.claim", args.scalar, args.private, Path(tmp))
+            check("TypedWitness.ScalarWitness.claim", args.scalar, 0,
+                  "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")
