@@ -577,6 +577,9 @@ impl DevelopmentFunding<'_> {
 
 #[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
 mod tests {
+    mod replay_identity;
+    mod replay_journal;
+
     use super::*;
     use crate::{
         Instruction,
@@ -830,30 +833,9 @@ mod tests {
             "node deployment receipt state differs from retained receipt state"
         );
 
-        let attempt_id = reference.transaction_id().to_owned();
-        let context = serde_json::from_value(json!({
-            "protocolVersion": 1,
-            "namespace": "receipt-replay",
-            "baseRevision": "receipt-replay",
-            "attemptId": attempt_id,
-            "capabilities": [{
-                "id": "store",
-                "namespace": "receipt-replay",
-                "keyPrefix": "receipt-2665/",
-                "operations": [crate::host::CAS]
-            }],
-            "operations": [],
-            "providers": [],
-            "commitCapability": "store"
-        }))?;
-        let mut runtime = crate::host::Runtime::new(
-            context,
-            &BTreeMap::new(),
-            reference.contract_address().to_owned(),
-            "receipt-replay-deployment".into(),
-        )?;
-        runtime.execution_finished(true)?;
-        let attempt = SubmissionAttempt::new(bound.clone(), &attempt_id, &mut runtime)?;
+        let mut runtime =
+            replay_journal::runtime(&bound, "receipt-replay-deployment", "receipt-replay")?;
+        let attempt = SubmissionAttempt::new(bound.clone(), bound.transaction_id(), &mut runtime)?;
         let target = target.restore_deployment(&attempt, ttl, &mut OsRng)?;
         ensure!(
             target.contract_address() == receipt.contract_address,
@@ -939,6 +921,7 @@ mod tests {
         pre_state: &[u8],
         receipt: &FinalizedReceipt,
         node: &Node,
+        journal: Option<&Value>,
     ) -> Result<serde_json::Value> {
         bound.check_receipt(receipt)?;
         let directory = root.join(name);
@@ -963,9 +946,11 @@ mod tests {
             .map(|(address, state)| (address.clone(), artifacts::digest(state)))
             .collect::<BTreeMap<_, _>>();
         let network_policy = retained_network_policy(bound.policy());
-        let record = serde_json::json!({
+        let observation = replay_identity::check(node, bound, receipt, name)?;
+        let mut record = serde_json::json!({
             "schemaVersion": 1,
             "step": name,
+            "verifiedObservation": observation,
             "networkPolicy": network_policy,
             "chain": receipt.chain,
             "runtimeCodeHash": runtime_code_hash,
@@ -992,6 +977,9 @@ mod tests {
                 "secondaryStates": secondary_state_sha256
             }
         });
+        if let Some(journal) = journal {
+            record["clientJournal"] = journal.clone();
+        }
         write_private_artifact(
             &directory,
             "receipt.json",
@@ -1025,7 +1013,7 @@ mod tests {
         node: &Node,
         bound: &BoundTransaction,
         receipt: &FinalizedReceipt,
-    ) -> Result<()> {
+    ) -> Result<Value> {
         receipt_block_hashes_match_node(node, receipt)?;
         let mut changed_transaction = receipt.clone();
         changed_transaction.transaction_id = "0".repeat(64);
@@ -1062,7 +1050,7 @@ mod tests {
             bound.check_receipt(&changed_state).is_err(),
             "receipt accepted a changed charged state"
         );
-        Ok(())
+        Ok(json!(["transactionId", "inclusionBlock", "finalizationBlock", "chargedState"]))
     }
 
     fn assert_zswap_leaf(
@@ -2125,8 +2113,8 @@ mod tests {
             };
             let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| *candidate == policy;
             let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
-            let (deploy, deployed) = if let Some((bound, receipt)) = resumed_deployment {
-                (bound, receipt)
+            let (deploy, deployed, deployment_journal) = if let Some((bound, receipt)) = resumed_deployment {
+                (bound, receipt, None)
             } else {
                 let (_, deploy) = target
                     .deployment_intent()
@@ -2150,10 +2138,11 @@ mod tests {
                 )
                 .await
                 .context("fund the receive deployment")?;
-                let deployed = finalize(&node, &deploy)
-                    .await
-                    .context("finalize the receive deployment")?;
-                (deploy, deployed)
+                let (deployed, journal) =
+                    replay_journal::finalize(&node, &deploy, "deploy", replay_directory.as_deref())
+                        .await
+                        .context("finalize the receive deployment")?;
+                (deploy, deployed, journal)
             };
             if let Some(directory) = &replay_directory {
                 retained_receipt_steps.push(retain_receipt_step(
@@ -2163,6 +2152,7 @@ mod tests {
                     &[],
                     &deployed,
                     &node,
+                    deployment_journal.as_ref(),
                 )?);
             }
             let deployment_entry = if nested { "initializeOwners" } else { "tip" };
@@ -2230,9 +2220,14 @@ mod tests {
                 )
                 .await
                 .context("fund the owner initializer")?;
-                let receipt = finalize(&node, &bound)
-                    .await
-                    .context("finalize the owner initializer")?;
+                let (receipt, initialization_journal) = replay_journal::finalize(
+                    &node,
+                    &bound,
+                    "initializeOwners",
+                    replay_directory.as_deref(),
+                )
+                .await
+                .context("finalize the owner initializer")?;
                 if let Some(directory) = &replay_directory {
                     retained_receipt_steps.push(retain_receipt_step(
                         directory,
@@ -2241,6 +2236,7 @@ mod tests {
                         &deployed.contract_state,
                         &receipt,
                         &node,
+                        initialization_journal.as_ref(),
                     )?);
                 }
                 if deep_map || deep_set_only || deep_list_only {
@@ -2423,9 +2419,10 @@ mod tests {
                 )
                 .await
                 .context("fund the shielded mint and write")?;
-            let receipt = finalize(&node, &bound)
-                .await
-                .context("finalize the shielded mint and write")?;
+            let (receipt, first_journal) =
+                replay_journal::finalize(&node, &bound, "tip", replay_directory.as_deref())
+                    .await
+                    .context("finalize the shielded mint and write")?;
             if let Some(directory) = replay_directory.as_ref().filter(|_| !deep_list_only) {
                 retained_receipt_steps.push(retain_receipt_step(
                     directory,
@@ -2434,6 +2431,7 @@ mod tests {
                     &before_funded_call,
                     &receipt,
                     &node,
+                    first_journal.as_ref(),
                 )?);
             }
             if deep_list_only {
@@ -2599,6 +2597,7 @@ mod tests {
                     .contains_key(&commitment)
             );
             let mut replacement_inclusion = None;
+            let mut rejected_changes = BTreeMap::new();
             let mut last_deep_list_call: Option<(BoundTransaction, FinalizedReceipt, Vec<u8>)> = None;
             if deep_list_only {
                 last_deep_list_call = Some((bound.clone(), receipt.clone(), before_funded_call.clone()));
@@ -2631,23 +2630,34 @@ mod tests {
                     )
                     .await
                     .context("fund the replacement shielded mint and write")?;
-                let replacement_receipt = finalize(&node, &replacement_bound)
-                    .await
-                    .context("finalize the replacement shielded mint and write")?;
+                let (replacement_receipt, second_journal) = replay_journal::finalize(
+                    &node,
+                    &replacement_bound,
+                    "tip",
+                    replay_directory.as_deref(),
+                )
+                .await
+                .context("finalize the replacement shielded mint and write")?;
                 if deep_list_only {
-                    let later_receipt = node
-                        .finalized_receipt(&bound)?
-                        .context("first call receipt disappeared after the second finalized call")?;
+                    let later_receipt = replay_journal::reobserve_first_call(
+                        &node,
+                        &bound,
+                        replay_directory.as_deref(),
+                    )
+                    .await?;
                     ensure!(
                         later_receipt.height == receipt.height
-                            && later_receipt.block_hash == receipt.block_hash,
+                            && later_receipt.block_hash == receipt.block_hash
+                            && later_receipt.extrinsic_hash == receipt.extrinsic_hash
+                            && later_receipt.extrinsic_index == receipt.extrinsic_index,
                         "later first-call receipt changed its inclusion identity"
                     );
                     ensure!(
                         later_receipt.finalized_height > later_receipt.height,
                         "later first-call receipt does not have a finalization head beyond inclusion"
                     );
-                    reject_altered_receipts(&node, &bound, &later_receipt)?;
+                    rejected_changes.insert("firstCall",
+                        reject_altered_receipts(&node, &bound, &later_receipt)?);
                     if let Some(directory) = &replay_directory {
                         retained_receipt_steps.push(retain_receipt_step(
                             directory,
@@ -2656,6 +2666,7 @@ mod tests {
                             &before_funded_call,
                             &later_receipt,
                             &node,
+                            first_journal.as_ref(),
                         )?);
                     }
                 }
@@ -2667,10 +2678,12 @@ mod tests {
                         &receipt.contract_state,
                         &replacement_receipt,
                         &node,
+                        second_journal.as_ref(),
                     )?);
                 }
                 if deep_list_only {
-                    reject_altered_receipts(&node, &replacement_bound, &replacement_receipt)?;
+                    rejected_changes.insert("secondCall",
+                        reject_altered_receipts(&node, &replacement_bound, &replacement_receipt)?);
                     last_deep_list_call = Some((
                         replacement_bound.clone(),
                         replacement_receipt.clone(),
@@ -2757,6 +2770,7 @@ mod tests {
                         .is_err(),
                         "replay accepted an altered Zswap leaf commitment"
                     );
+                    rejected_changes.insert("replay", json!(["zswapLeafCommitment"]));
                 }
                 ensure!(
                     replacement_finalized
@@ -2946,8 +2960,16 @@ mod tests {
                     "cold replay charged ledger root differs from the finalized node root"
                 );
                 let (runtime_code_hash, metadata_sha256) = fresh_node.runtime_fingerprint();
+                let software_version = replay_directory.as_ref().and_then(|_| {
+                    let result = fresh_node.rpc.call("system_version", json!([])).ok()?;
+                    let version = result.as_str()?;
+                    (!version.is_empty() && version.len() <= 128 && !version.contains(char::is_control))
+                        .then(|| version.to_owned())
+                });
                 let replay_evidence = serde_json::json!({
                     "freshNodeConnection": true,
+                    "nodeSoftwareVersion": software_version,
+                    "rejectedChanges": rejected_changes,
                     "cacheWasEmptyAtReplayStart": true,
                     "replayedFromGenesis": true,
                     "chain": replayed.chain,
