@@ -221,7 +221,7 @@ async function runRecovery(scratch) {
     const { recoverClaim } = await import(requiredAbsolute('NOCTIUM_REPLAY_APP'));
     const plan = await readFile(join(requiredAbsolute('NOCTIUM_REPLAY_FIXTURE'), 'bundle/plan/entrypoint.impact.json'));
     const receipt = await recoverClaim({
-      attemptId: identity.attemptId, transactionId: identity.transactionId, planSha256,
+      attemptId: identity.attemptId, transactionId: identity.transactionId, contractAddress: publicInfo.contractAddress, planSha256,
       recover: restored.recover, readCell: request => readJson(client.receiptCell(jsonBytes(request), plan)),
     });
     assert.equal(receipt.transactionId, identity.transactionId);

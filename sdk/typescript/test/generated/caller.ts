@@ -83,7 +83,7 @@ const contractStateSha256 = "d".repeat(64)
 const reads: string[] = []
 const restored = inspect.client({...host, binding: inspect.binding, capabilities: ["recover", "read"]},
   ["recover", "read"], recoveryTransport(inspect.schema.state, {
-    attemptId, transactionId, planSha256,
+    attemptId, transactionId, contractAddress: "f".repeat(64), planSha256,
     async recover(id) {
       check(id === transactionId)
       return {attemptId, transactionId, contractStateSha256, finalizedHeight: 8n,

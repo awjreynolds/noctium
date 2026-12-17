@@ -40,6 +40,29 @@ state pins. A retry must preserve the private revision. Only the application
 journal handles private values. The evidence excludes private data, transaction
 bodies, wallet material, recovery bytes and provider arguments.
 
+## Recovery and read access
+
+A recovery source supplies the expected contract address, transaction ID,
+attempt ID and plan digest. Starting a new recovery immediately disables
+reads. Only the latest uncancelled completion matching all identifiers
+restores access. The first valid result fixes the block hash, height and
+state digest for the lifetime of this transport.
+
+The [Lean recovery model](../../proofs/SDKRecovery.lean) checks these
+decisions after receipt authentication. `ready_iff` states the conditions
+for success. `immutable_pin` protects the first accepted snapshot.
+`late_sequence` covers any number of earlier completions in arbitrary
+order. `crossed_two_run` observes the error class and read permission for
+two mismatched targets. The model assumes fresh tokens and one settlement
+per callback. It excludes timing, provider errors and host storage. Rust
+checks plan and snapshot digests when reading each cell.
+
+Both hosts replay a pair of synthetic callbacks using the real finalized
+receipt after a successful read. The newer callback changes the contract
+address. The original reply arrives last. The caller must see
+`invalid_reply`, then `uncertain`, with zero subsequent cell requests.
+This check runs locally inside each worker without another submission.
+
 ## Tested inputs
 
 The local build used macOS arm64, Node 24.14.1, npm 11.11.0, TypeScript

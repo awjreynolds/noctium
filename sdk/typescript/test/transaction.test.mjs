@@ -89,8 +89,8 @@ test("receipt reads require matching recovery and reject malformed cells", async
   let crossed = false
   let count = 0
   const source = {
-    attemptId, transactionId, planSha256: "f".repeat(64),
-    async recover() { return {...receipt, attemptId: crossed ? transactionId : attemptId} },
+    attemptId, transactionId, contractAddress, planSha256: "f".repeat(64),
+    async recover() { return {...receipt, finalizedHeight: 8n, attemptId: crossed ? transactionId : attemptId} },
     readCell() { count++; return {abiVersion: 2, kind: "cell", value: "1"} }
   }
   const state = record({amount: integer(256n)})
@@ -104,4 +104,49 @@ test("receipt reads require matching recovery and reject malformed cells", async
   await assert.rejects(transport.recover(attemptId), {code: "invalid_reply"})
   await assert.rejects(transport.read(), {code: "unavailable_capability"})
   assert.equal(count, 1)
+})
+
+async function recoveryFixture(recover) {
+  const {record, integer, recoveryTransport} = await import("../dist/index.js")
+  return recoveryTransport(record({amount: integer(256n)}), {
+    attemptId, transactionId, contractAddress, planSha256: "f".repeat(64), recover,
+    readCell() { return {abiVersion: 1, kind: "cell", value: "14"} }
+  })
+}
+const finalized = {attemptId, transactionId, contractAddress, finalizedHeight: 8n,
+  finalizedHash: receipt.finalizedHash, contractStateSha256: receipt.contractStateSha256}
+
+test("a delayed completion cannot reopen reads after a newer failed recovery", async () => {
+  const delayed = Promise.withResolvers()
+  let count = 0
+  const transport = await recoveryFixture(async () =>
+    ++count === 1 ? delayed.promise : {...finalized, transactionId: attemptId})
+  const older = transport.recover(attemptId)
+  await assert.rejects(transport.recover(attemptId), {code: "invalid_reply"})
+  delayed.resolve(finalized)
+  await assert.rejects(older, {code: "uncertain", attemptId})
+  await assert.rejects(transport.read(), {code: "unavailable_capability"})
+})
+
+test("recovery rejects crossed addresses and changing finalized state", async () => {
+  for (const patch of [{contractAddress: attemptId}, {contractStateSha256: attemptId},
+    {finalizedHeight: 9n}, {finalizedHash: transactionId}]) {
+    let current = {...finalized}
+    const transport = await recoveryFixture(async () => current)
+    const first = await transport.recover(attemptId)
+    Object.assign(current, patch)
+    await assert.rejects(transport.recover(attemptId), {code: "invalid_reply"})
+    assert.deepEqual(first, finalized)
+    await assert.rejects(transport.read(), {code: "unavailable_capability"})
+  }
+  const other = await recoveryFixture(async () => ({...finalized, contractAddress: attemptId}))
+  await assert.rejects(other.recover(attemptId), {code: "invalid_reply"})
+})
+
+test("abort during recovery suppresses late success and keeps the attempt recoverable", async () => {
+  const controller = new AbortController()
+  const transport = await recoveryFixture(async () => { controller.abort(); return finalized })
+  await assert.rejects(transport.recover(attemptId, {signal: controller.signal}), {code: "uncertain", attemptId})
+  await assert.rejects(transport.read(), {code: "unavailable_capability"})
+  assert.deepEqual(await transport.recover(attemptId), finalized)
 })
