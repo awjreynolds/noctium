@@ -396,7 +396,7 @@ python3 -B scripts/proofs/verify-proof-profile.py --operation TypedWitness.Scala
 ```
 
 The first command checks both report files, local sources, the target and
-the [four-run projection](sdk-scalar-localnet-2026-12-17.json). The second
+both [four-run projections](typescript-sdk-replay.md#receipt-identity-across-restarts). The second
 requires all gates and exits 1 for policy review, processor, host and
 deployment. The Foundation registry still contains only PrivateClaim.claim
 and BoundedScalars.apply.

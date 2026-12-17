@@ -4,7 +4,7 @@ import {browserAttempt, proveTransaction} from "./transaction.mjs"
 import {binding} from "./TypedWitness.ScalarWitness.claim.js"
 import {recoverClaim} from "./recover.js"
 import {runFresh} from "./app.js"
-import {k7, planSha256} from "./k7.mjs"
+import {k7, planSha256, receiptIdentity} from "./k7.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -26,7 +26,7 @@ async function begin(descriptor, journal) {
   let proved
   try {
     let preparedInputs
-    await runFresh(async prepare => {
+    const scenario = await runFresh(async prepare => {
       await prepare({async prove(call) {
         check(JSON.stringify(call.public) === '{"expected":"14"}', "public projection")
         preparedInputs = JSON.stringify([call.public, call.private])
@@ -75,6 +75,7 @@ async function begin(descriptor, journal) {
         }
       }
     }, attemptId, dropAck)
+    if (!dropAck) await journal.saveTransaction("acknowledged", receiptIdentity(scenario.receipt))
     return {restart: true}
   } finally { proved?.free() }
 }
@@ -106,12 +107,15 @@ async function resume(descriptor, journal) {
       attemptId, transactionId, contractAddress, planSha256, recover: attempt.recover,
       readCell: request => decode(client.receiptCell(encode(request), plan))
     })
+    const acknowledged = await journal.read("acknowledged")
+    check(dropAck ? acknowledged === undefined : acknowledged === receiptIdentity(receipt),
+      "recovery changed acknowledged finality")
     const expected = dropAck ? 1 : 0
     check(checked === dropAck && journal.casCounts.created === expected, "wrong recovery CAS count")
     await journal.rejectMismatchedReceipt(attemptId)
     const retry = await attempt.recover(transactionId)
     const state = await journal.read("state/noctium")
-    check(retry.transactionId === transactionId && state?.revision === 1n &&
+    check(receiptIdentity(retry) === receiptIdentity(receipt) && state?.revision === 1n &&
       state.values["cache/last"]?.value === "14" && journal.casCounts.created === expected, "duplicate commit")
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")

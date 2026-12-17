@@ -240,3 +240,26 @@ inventory, source, binding, plan, target and manifest. The final step rejects
 changed outcomes, crossed artifact hashes and reordered proof roles. This
 offline comparison neither starts a chain nor authenticates the original
 receipts. The evidence covers development runs only.
+
+### Receipt identity across restarts
+
+A [second set of four live runs](sdk-scalar-recovery-2026-12-17.json)
+used the same tarball, application, recovery code and generated module.
+The [Node process](../../sdk/node/tests/localnet-replay.mjs) and
+[browser worker](../../sdk/web/tests/transaction-replay.mjs) compared
+attempt ID, transaction ID, contract address, finalized height, block hash
+and contract state digest within each run. After normal submission each
+host compared the acknowledged receipt with recovery in a fresh process
+or worker. After a lost acknowledgement the first recovery supplied the
+initial receipt. Both paths checked the repeated recovery against the
+first one. The test retained no individual transaction IDs in the public
+projection.
+
+| Submission | Node finalized height | Chrome finalized height | Private commits per call |
+| --- | ---: | ---: | ---: |
+| Normal | 9 | 9 | 1 |
+| Lost acknowledgement | 8 | 8 | 1 |
+
+Each ledger returned total 14 and the same state digest as the first set.
+The offline checker pins each set separately. Fresh ledgers need positive
+finalized heights and matching effects. Heights vary with block production.

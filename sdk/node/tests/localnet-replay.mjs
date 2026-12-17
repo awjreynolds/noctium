@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cp, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planSha256 } from './k7.mjs';
+import { planSha256, receiptIdentity } from './k7.mjs';
 import { nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
@@ -259,6 +259,7 @@ async function runRecovery(scratch) {
       recoveredInFreshProcess: true,
       phase: committed.phase,
       receipt: committed.receipt,
+      recoveredIdentity: receiptIdentity(receipt),
       finalizedStateBytes: finalizedState.length,
       finalizedStateSha256: digest(finalizedState),
       privateCommitted: committed.privateCommitted,
@@ -510,6 +511,10 @@ async function runQualification() {
     target.close();
     target = null;
     assert.equal(recovered.recoveredInFreshProcess, true);
+    if (!dropAck) {
+      assert.ok(receiptIdentity(scenario.receipt) === recovered.recoveredIdentity,
+        'recovery changed acknowledged finality');
+    }
     assert.equal(recovered.phase, 'Committed');
     assert.equal(recovered.finalizedStateSha256, STATE_SHA256);
     assert.equal(recovered.privateRevisionAfterCommit, 'r2');

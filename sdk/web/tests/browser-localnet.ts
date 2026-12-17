@@ -101,7 +101,7 @@ export class Journal {
         return this.access("readonly", async store => await result(store.get(key)) as T | undefined)
     }
 
-    async saveTransaction(key: "deployment" | "checkpoint", record: unknown) {
+    async saveTransaction(key: "deployment" | "checkpoint" | "acknowledged", record: unknown) {
         await this.access("readwrite", async store => { await result(store.add(record, key)) })
     }
 

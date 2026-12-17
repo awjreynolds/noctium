@@ -1,4 +1,4 @@
-"""Compare the reviewed four-run projection to the fresh kernel replay report."""
+"""Compare both reviewed four-run projections to the fresh kernel replay report."""
 import hashlib
 import json
 from pathlib import Path
@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SCALAR = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar.py"))
 RECORD = ROOT / "docs/development/sdk-scalar-localnet-2026-12-17.json"
 REPLAY_PIN = "4a5d65e4ff215597e214799d7febb32ee684f77e6fa90dfd56cd61ab2842a257"
+RECOVERY = ROOT / "docs/development/sdk-scalar-recovery-2026-12-17.json"
+RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef"
 VERIFY = runpy.run_path(str(ROOT / "scripts/proofs/verify-proof-profile.py"))
 REPORT_PIN = VERIFY["PINS"][SCALAR["OP"]][0]
 require = SCALAR["require"]
@@ -20,16 +22,20 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def check(report_bytes, record_bytes):
+def check(report_bytes, record_bytes, recovery_bytes):
     require(sha(record_bytes) == REPLAY_PIN, "unreviewed localnet projection")
+    require(sha(recovery_bytes) == RECOVERY_PIN, "unreviewed recovery projection")
     require(sha(report_bytes) == REPORT_PIN, "unreviewed proof profile")
-    compare(json.loads(report_bytes), json.loads(record_bytes))
+    report = json.loads(report_bytes)
+    compare(report, json.loads(record_bytes))
+    compare(report, json.loads(recovery_bytes), normal_height="9")
     return {"scope": "development-replay", "operation": SCALAR["OP"],
             "proofProfileSha256": REPORT_PIN, "localnetProjectionSha256": REPLAY_PIN,
+            "recoveryProjectionSha256": RECOVERY_PIN,
             "registrySha256": SCALAR["SDK"]["registry_pin"], "releaseApproved": False}
 
 
-def compare(report, records):
+def compare(report, records, normal_height="8"):
     require(len(records) == 2, "expected normal and dropped acknowledgement scenarios")
     for record, drop in zip(records, (False, True)):
         op = record["operationProfile"]
@@ -38,7 +44,7 @@ def compare(report, records):
         require(record["profile"] == PROFILE == report["profile"]["name"] and
                 record["manifestSha256"] == op["manifestSha256"] and record["recovered"] is True and
                 record["droppedAcknowledgement"] is drop and record["privateCommitsPerCall"] == 1 and
-                record["nodeFinalizedHeight"] == record["browserFinalizedHeight"] == "8" and
+                record["nodeFinalizedHeight"] == record["browserFinalizedHeight"] == ("8" if drop else normal_height) and
                 record["contractStateSha256"] == STATE, "wrong localnet outcome")
         require(report["operation"] == op["operation"] == SCALAR["OP"] and
                 report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
@@ -57,4 +63,5 @@ def compare(report, records):
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
     VERIFY["verify"](SCALAR["OP"], directory)
-    print(json.dumps(check((directory / "proof-profile.json").read_bytes(), RECORD.read_bytes()), sort_keys=True))
+    print(json.dumps(check((directory / "proof-profile.json").read_bytes(), RECORD.read_bytes(),
+                           RECOVERY.read_bytes()), sort_keys=True))

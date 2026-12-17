@@ -11,9 +11,15 @@ checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")
 
 class Profile(unittest.TestCase):
     def test_join(self):
-        result = checker["check"](profile, record)
+        result = checker["check"](profile, record, recovery)
         self.assertIs(result["releaseApproved"], False)
         self.assertEqual(result["scope"], "development-replay")
+
+    def test_crossed_run(self):
+        with self.assertRaisesRegex(ValueError, "recovery projection"):
+            checker["check"](profile, record, record)
+        with self.assertRaisesRegex(ValueError, "wrong localnet outcome"):
+            checker["compare"](json.loads(profile), json.loads(recovery))
 
     def test_changed_run(self):
         original = json.loads(record)
@@ -23,7 +29,7 @@ class Profile(unittest.TestCase):
             changed = deepcopy(original)
             changed[1][field] = value
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "localnet projection"):
-                checker["check"](profile, (json.dumps(changed, indent=2) + "\n").encode())
+                checker["check"](profile, (json.dumps(changed, indent=2) + "\n").encode(), recovery)
 
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "wrong localnet outcome"):
                 checker["compare"](json.loads(profile), changed)
@@ -59,10 +65,11 @@ class Profile(unittest.TestCase):
             else:
                 changed["gates"][-1].update(status="checked", repairAction=None)
             with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "proof profile"):
-                checker["check"](render(changed).encode(), record)
+                checker["check"](render(changed).encode(), record, recovery)
 
 
 if __name__ == "__main__":
     profile = Path(sys.argv.pop(1)).read_bytes()
     record = checker["RECORD"].read_bytes()
+    recovery = checker["RECOVERY"].read_bytes()
     unittest.main()
