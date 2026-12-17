@@ -77,6 +77,33 @@ test("crossed identities and partial receipts never reach private commit", async
   }
 })
 
+test("an inconsistent commit reply leaves the exposed attempt uncertain", async () => {
+  for (const recoveredId of [undefined, transactionId]) {
+    for (const changed of [undefined, {...receipt, finalizedHeight: "9007199254740992"},
+      {...receipt, finalizedHash: attemptId}, {...receipt, contractStateSha256: attemptId},
+      {...receipt, transactionId: attemptId}, {...receipt, contractAddress: "other"},
+      {...receipt, event: "Deploy"}, {...receipt, outcome: "partialSuccess"}]) {
+      const io = driver({commit: {receipt: changed}})
+      const phases = []
+      await assert.rejects(transact(io, recoveredId, {onProgress: progress => phases.push(progress.phase)}),
+        {code: "uncertain", attemptId})
+      assert.deepEqual(io.calls, recoveredId ? ["restore", "observe", "commit"] :
+        ["prepare", "checkpoint", "submit", "observe", "commit"])
+      assert.deepEqual(phases, recoveredId ? ["Accepted"] : ["Prepared", "Submitted", "Accepted"])
+    }
+  }
+})
+
+test("terminal native decisions stay distinct from uncertain finality", async () => {
+  for (const phase of ["Conflicted", "Rejected"]) {
+    for (const command of ["observe", "commit"]) {
+      const io = driver({[command]: {phase}})
+      await assert.rejects(transact(io, transactionId), {code: phase.toLowerCase(), attemptId})
+      assert.equal(io.calls.at(-1), command)
+    }
+  }
+})
+
 test("a failed checkpoint cancels before broadcast and redacts provider details", async () => {
   const io = driver()
   io.checkpoint = async () => { throw Error("private state") }
