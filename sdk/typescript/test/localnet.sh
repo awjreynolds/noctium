@@ -62,8 +62,7 @@ writeFileSync(join(web, "bundle/manifest.json"), manifest)
 JS
 "$sdk/node_modules/.bin/tsc" --strict --target ES2022 --module ES2022 --moduleResolution bundler \
   --lib ES2022,ESNext.Disposable,WebWorker "$web/browser-localnet.ts"
-"$sdk/node_modules/.bin/tsc" --strict --target ES2022 --module ESNext --moduleResolution bundler \
-  --noEmit "$work"/*.ts
-"$sdk/node_modules/.bin/esbuild" "$work/recover.ts" "$work/app.ts" --bundle --format=esm --platform=node --out-extension:.js=.mjs --outdir="$work"
-"$sdk/node_modules/.bin/esbuild" "$work"/*.ts --bundle --splitting --format=esm --platform=browser --outdir="$web"
+"$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+  --target ES2022 --module ESNext --moduleResolution bundler --noEmit "$work"/*.ts
+node "$sdk/test/shared-client.mjs" "$work"
 python3 -B sdk/typescript/test/localnet.py "$work"

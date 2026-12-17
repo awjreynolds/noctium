@@ -1,4 +1,4 @@
-import { bytes, connect, SdkError, uint } from "./index.js"
+import { protocolVersions, bytes, connect, SdkError, uint } from "./index.js"
 import type { Binding, Capability, Client, Connected, HostInfo, Invocation, Operations, Options, Receipt, Request, Witness } from "./index.js"
 
 export interface Codec<T> {
@@ -198,7 +198,7 @@ export interface RecoverySource {
   readonly planSha256: string
   recover(transactionId: string, options?: Options): Promise<Receipt>
   readCell(request: {
-    abiVersion: 1, name: string, keys: readonly [], planSha256: string, stateSha256: string
+    abiVersion: typeof protocolVersions.abiVersion, name: string, keys: readonly [], planSha256: string, stateSha256: string
   }): unknown
 }
 
@@ -240,10 +240,10 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
       if (options?.signal?.aborted) throw new SdkError("cancelled")
       return Object.fromEntries(state.names.map(name => {
         let cell: unknown
-        try { cell = source.readCell({abiVersion: 1, name, keys: [], planSha256, stateSha256: pin}) }
+        try { cell = source.readCell({abiVersion: protocolVersions.abiVersion, name, keys: [], planSha256, stateSha256: pin}) }
         catch { throw new SdkError("provider_failed") }
         if (!cell || typeof cell !== "object" || !("kind" in cell) || cell.kind !== "cell" ||
-            !("abiVersion" in cell) || cell.abiVersion !== 1 || !("value" in cell))
+            !("abiVersion" in cell) || cell.abiVersion !== protocolVersions.abiVersion || !("value" in cell))
           throw new SdkError("invalid_reply")
         return [name, cell.value]
       }))

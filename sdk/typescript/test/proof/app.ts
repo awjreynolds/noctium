@@ -1,3 +1,4 @@
+import { protocolVersions } from "@noctium/sdk"
 import type { HostInfo, Options, Transport, Receipt } from "@noctium/sdk"
 import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
@@ -23,7 +24,7 @@ type Prepare = (transport: Transport<"prove">) => Promise<void>
 type Open = (prepare: Prepare) => Promise<Transport<"transact">>
 
 export async function runFresh(open: Open, attemptId: string, dropAck: boolean) {
-  const host: HostInfo = {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2,
+  const host: HostInfo = {...protocolVersions,
     binding, capabilities: ["transact", "prove"]}
   const calls: string[] = []
   const input = claimInput(calls)
