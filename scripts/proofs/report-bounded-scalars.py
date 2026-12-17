@@ -19,9 +19,9 @@ OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
 PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
-OPERATION_PIN = "a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5"
+OPERATION_PIN = "d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8"
 # Captured from the checked operation declarations and accepted wrapper export.
-OPERATION_PROOF_EXPORT_PIN = "5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6"
+OPERATION_PROOF_EXPORT_PIN = "a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859"
 OPERATION_ROLE_PROPOSITION_SHA256 = {
     "operation-soundness": "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f",
     "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",
@@ -336,6 +336,11 @@ def main() -> None:
         work = Path(temp)
         subprocess.run(["bash", "tests/scalars/replay-bounded-scalars.sh", "--report-inputs", work],
                        cwd=ROOT, check=True)
+        subprocess.run(["lake", "build", "Noctium.Verification.GenericStateEncoding",
+                        "Noctium.Backend.NativeProducer", "Noctium.Verification.ArtifactBytes"],
+                       cwd=ROOT, check=True)
+        subprocess.run(["lake", "env", "lean", "-DwarningAsError=true",
+                        "proofs/BoundedScalarsModelReview.lean"], cwd=ROOT, check=True)
         artifacts = work / "artifacts"
         identity = bind(artifacts, ROOT / SOURCE["TARGET_PROFILE"])
         source_path = work / "source.json"

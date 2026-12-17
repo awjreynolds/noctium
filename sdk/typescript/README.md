@@ -183,8 +183,9 @@ the plan and finalized state hashes. The generated codec decodes the result.
 The transport rejects reads before recovery or after a crossed receipt.
 
 Keep one recovery transport per attempt. Each recovery clears read access
-until the latest request succeeds. A superseded or cancelled completion
-returns `uncertain` with the attempt ID. Retry the same attempt without
+until the latest request succeeds. A successful provider reply arriving
+after supersession or cancellation returns `uncertain` with the attempt ID.
+A rejected provider promise preserves the provider error. Retry the same attempt without
 submitting again. The first validated receipt pins the contract address,
 height, block hash and state digest for subsequent recoveries. A changed
 receipt returns `invalid_reply` and leaves reads disabled.

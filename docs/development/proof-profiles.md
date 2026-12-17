@@ -148,6 +148,24 @@ the affected operation and required evidence. A retained record alone cannot
 discharge an open Foundation requirement. Both policies exclude constructors,
 generic operations, generated operations and aliases.
 
+The offline verifier also knows the separate mint profile. Its presence
+does not change the two required Foundation records. Submitting a third
+record, including a valid mint report, fails the Foundation review. A
+missing reviewed pin for either required operation also fails.
+
+Add `--format markdown` to either policy command to read the checked
+propositions, assumptions, observer, exclusions and remaining requirements.
+The JSON output includes each full verified record under `records[].evidence`.
+Both views use the same policy result. Exit status 0 means the selected
+policy passed, 1 means required evidence is missing and 2 means the
+inputs failed validation. Use the strict policy for a release check.
+
+To exercise both policies against the two freshly generated reports, run
+
+```sh
+python3 -B tests/check-retained-proof-profiles.py --private "$private" --bounded "$bounded"
+```
+
 ## Eligibility registry in a two-contract build
 
 Run the [author exercise](proof-registration.md#author-exercise-with-the-eligibility-registry)
@@ -215,8 +233,16 @@ change CI.
 
 ## Verified BoundedScalars snapshot
 
-A fresh full report ran with the code from
-`ada1574c0290916e5e5cb44ab7b5217c0956c802`. The shared profile contains four
+On 17 December 2026 we replayed the reviewed baseline at `ada1574c` and
+the Lean model at `c1bfd3f5`. All four files matched byte for byte after
+replacing only the operation model and wrapper export digests. The model
+adds a bounded parser and an assertion update helper. The constructor JSON
+panic location also moved. The remaining differences concern generated
+binder names and reducibility hints. The audit runs
+[`BoundedScalarsModelReview.lean`](../../proofs/BoundedScalarsModelReview.lean)
+to check the original byte limit and assertion updates starting from an
+empty list. The equivalence excludes arbitrary duplicate initial lists.
+The shared profile contains four
 roles. Each role has the exact axiom closure `[propext, Classical.choice,
 Quot.sound]`.
 
@@ -224,8 +250,8 @@ Quot.sound]`.
 | --- | --- | --- | --- | --- |
 | `functional` | `Noctium.BoundedScalarsVerification.functional` | `686224e5e672bdeca2008ea8f9a4cb77889362d2419d41e76ed8a4766ab6ec5f` | `f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
 | `privacy` | `Noctium.BoundedScalarsVerification.privacy` | `eae82866076eb4e52f13c35e1fdb2a5fa46ba5f93a3b557a353eab34b00a3577` | `f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
-| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5` | `5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6` |
-| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5` | `5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6` |
+| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8` | `a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859` |
+| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8` | `a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859` |
 
 The operation rows name the audited wrapper declarations. Each wrapper has the
 original theorem's type and a proof term referring to that theorem. The
@@ -248,10 +274,10 @@ The four output files have the following SHA-256 digests.
 
 | Output | SHA-256 |
 | --- | --- |
-| `report.json` | `ee3529e15aa9b0f30f321bd2b6b64ece43486c914208ffc3bb599d4d99ed9328` |
-| `report.md` | `6bba1fde84b4083144811263bbda346a74afdac5efca312207fae0ec25fce076` |
-| `proof-profile.json` | `0a691d42c6f2224253fed4577cc9ed0c437366c4e13380e34208035066dc0107` |
-| `proof-profile.md` | `d8aa65332d2c446eb4dd02801dae154cd7142448e91d14b7d936265e1760a841` |
+| `report.json` | `3d95b9294790504fed157fd503e10907aa0467eca75e1fa687420eb7dda89402` |
+| `report.md` | `ea7b3255775e8a85c1e3ef5d10494404c41d45bfc674bd6e8e7941b24e5819da` |
+| `proof-profile.json` | `b51e8782cb0e4d1d6461e986d5e2071ca36796887e63ff5d6110783c1c311125` |
+| `proof-profile.md` | `b556d8de861fa48243f95b24fc60bc0060b1f5b40f57ae625a3460d1a1dad75f` |
 
 On 16 December 2026 the sequential replay took about 448 seconds. The
 parallel replay took 210 seconds on the same 48 GiB Mac. All four files
