@@ -138,11 +138,25 @@ type Methods<C extends Capability> = (typeof methods)[C][number]
 export type Client<Input, Result, State, Constructor, C extends Capability> =
   Readonly<Pick<Operations<Input, Result, State, Constructor>, Methods<C>>>
 
+// An array's element type lists possible capabilities. Only a fixed tuple slot
+// with a single literal guarantees a method exists after negotiation.
+type Contains<C extends readonly Capability[], K extends Capability> =
+  C extends readonly [infer First, ...infer Rest extends Capability[]]
+    ? [First] extends [K] ? true : Contains<Rest, K>
+    : false
+
+type Guaranteed<C extends readonly Capability[]> = {
+  [K in Capability]: [Contains<C, K>] extends [true] ? K : never
+}[Capability]
+
+type Connected<I, R, S, D, C extends readonly Capability[]> =
+  Client<I, R, S, D, Guaranteed<C>> & Partial<Client<I, R, S, D, C[number]>>
+
 /** Bind only the requested methods. Keep credentials and adapter internals off the client. */
 export function connect<I, R, S, D, const C extends readonly Capability[]>(
   host: HostInfo, binding: Binding, capabilities: C,
   operations: Client<I, R, S, D, NoInfer<C[number]>>
-): Client<I, R, S, D, C[number]> {
+): Connected<I, R, S, D, C> {
   negotiate(host, binding, capabilities)
   const selected: Partial<Operations<I, R, S, D>> = {}
   for (const capability of capabilities) {
@@ -152,5 +166,5 @@ export function connect<I, R, S, D, const C extends readonly Capability[]>(
       Object.assign(selected, { [key]: method.bind(operations) })
     }
   }
-  return Object.freeze(selected) as Client<I, R, S, D, C[number]>
+  return Object.freeze(selected) as Connected<I, R, S, D, C>
 }

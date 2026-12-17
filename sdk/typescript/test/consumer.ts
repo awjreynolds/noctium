@@ -1,6 +1,6 @@
 // Type-only stand-in for the compiler output until #2670. Both projects compile this exact file.
 import { connect, uint } from "../src/index.js"
-import type { Client, HostInfo, Invocation, Witness } from "../src/index.js"
+import type { Capability, Client, HostInfo, Invocation, Witness } from "../src/index.js"
 
 type Inputs = Invocation<{expected: bigint}, {seed: bigint}, {
   lookup: Witness<{seed: bigint}, bigint>
@@ -28,3 +28,14 @@ await client.submit(input)
 input.public.seed
 // @ts-expect-error ordinary JS numbers are not typed scalar arguments
 await client.prove({...input, public: {expected: 7}})
+
+declare const allOps: Client<Inputs, void, {total: bigint}, void, Capability>
+const enabled: Capability[] = ["read"]
+const dynamic = connect(host, binding, enabled, allOps)
+// @ts-expect-error an array of possible capabilities does not guarantee submission
+await dynamic.submit(input)
+if (dynamic.read) await dynamic.read()
+declare const mode: "read" | "prove"
+const conditional = connect(host, binding, [mode], ops)
+// @ts-expect-error one of two capabilities is insufficient to guarantee proving
+await conditional.prove(input)
