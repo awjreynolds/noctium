@@ -72,14 +72,34 @@ impl Command {
         };
         if let Some(suffix) = suffix {
             match suffix {
-                "tx" if matches!(kind, CommandKind::Bind | CommandKind::Persist | CommandKind::Submit
-                    | CommandKind::Uncertain | CommandKind::Accept | CommandKind::Partial
-                    | CommandKind::Reject | CommandKind::Commit | CommandKind::Conflict) => {
+                "tx" if matches!(
+                    kind,
+                    CommandKind::Bind
+                        | CommandKind::Persist
+                        | CommandKind::Submit
+                        | CommandKind::Uncertain
+                        | CommandKind::Accept
+                        | CommandKind::Partial
+                        | CommandKind::Reject
+                        | CommandKind::Commit
+                        | CommandKind::Conflict
+                ) =>
+                {
                     command.other_transaction = true
                 }
-                "attempt" if matches!(kind, CommandKind::Persist | CommandKind::Submit
-                    | CommandKind::Uncertain | CommandKind::Accept | CommandKind::Partial
-                    | CommandKind::Reject | CommandKind::Commit | CommandKind::Conflict) => {
+                "attempt"
+                    if matches!(
+                        kind,
+                        CommandKind::Persist
+                            | CommandKind::Submit
+                            | CommandKind::Uncertain
+                            | CommandKind::Accept
+                            | CommandKind::Partial
+                            | CommandKind::Reject
+                            | CommandKind::Commit
+                            | CommandKind::Conflict
+                    ) =>
+                {
                     command.other_attempt = true
                 }
                 "base" if matches!(kind, CommandKind::Commit | CommandKind::Conflict) => {
@@ -136,12 +156,30 @@ impl Command {
             CommandKind::Failure => Event::ExecutionFailed,
             CommandKind::Cancel => Event::Cancel,
             CommandKind::Bind => Event::Bind { transaction_id },
-            CommandKind::Persist => Event::Persisted { transaction_id, attempt_id },
-            CommandKind::Submit => Event::Submitted { transaction_id, attempt_id },
-            CommandKind::Uncertain => Event::Uncertain { transaction_id, attempt_id },
-            CommandKind::Accept => Event::Accepted { transaction_id, attempt_id },
-            CommandKind::Partial => Event::PartiallyAccepted { transaction_id, attempt_id },
-            CommandKind::Reject => Event::Rejected { transaction_id, attempt_id },
+            CommandKind::Persist => Event::Persisted {
+                transaction_id,
+                attempt_id,
+            },
+            CommandKind::Submit => Event::Submitted {
+                transaction_id,
+                attempt_id,
+            },
+            CommandKind::Uncertain => Event::Uncertain {
+                transaction_id,
+                attempt_id,
+            },
+            CommandKind::Accept => Event::Accepted {
+                transaction_id,
+                attempt_id,
+            },
+            CommandKind::Partial => Event::PartiallyAccepted {
+                transaction_id,
+                attempt_id,
+            },
+            CommandKind::Reject => Event::Rejected {
+                transaction_id,
+                attempt_id,
+            },
             CommandKind::Commit => Event::CasCommitted {
                 transaction_id,
                 attempt_id,
@@ -224,7 +262,10 @@ impl Trace {
         };
         let probe = Command::parse(fields[1])?;
         let effect = fields[2].to_owned();
-        if !matches!(effect.as_str(), "None" | "DropJournal" | "RequestCas" | "Invalid") {
+        if !matches!(
+            effect.as_str(),
+            "None" | "DropJournal" | "RequestCas" | "Invalid"
+        ) {
             return Err(format!("unknown expected effect {effect:?}"));
         }
         let phase = fields[3].to_owned();
@@ -247,7 +288,9 @@ fn parse_bool(value: &str, name: &str) -> Result<bool, String> {
     match value {
         "true" => Ok(true),
         "false" => Ok(false),
-        _ => Err(format!("{name} must be lowercase true or false, got {value:?}")),
+        _ => Err(format!(
+            "{name} must be lowercase true or false, got {value:?}"
+        )),
     }
 }
 
@@ -264,18 +307,28 @@ fn effect_name(result: &Result<Effect, lifecycle::Error>) -> &'static str {
     }
 }
 
-fn apply_step(model: &mut Lifecycle, command: Command, line_number: usize) -> Result<&'static str, String> {
+fn apply_step(
+    model: &mut Lifecycle,
+    command: Command,
+    line_number: usize,
+) -> Result<&'static str, String> {
     if !model.invariant() {
-        return Err(format!("line {line_number}: invariant failed before step {command:?}"));
+        return Err(format!(
+            "line {line_number}: invariant failed before step {command:?}"
+        ));
     }
     let before = Snapshot::of(model);
     let result = model.apply(command.event());
     let effect = effect_name(&result);
     if effect == "Invalid" && Snapshot::of(model) != before {
-        return Err(format!("line {line_number}: invalid step {command:?} mutated lifecycle state"));
+        return Err(format!(
+            "line {line_number}: invalid step {command:?} mutated lifecycle state"
+        ));
     }
     if !model.invariant() {
-        return Err(format!("line {line_number}: invariant failed after step {command:?}"));
+        return Err(format!(
+            "line {line_number}: invariant failed after step {command:?}"
+        ));
     }
     if result.is_ok() {
         if command.kind == CommandKind::Bind {
@@ -311,7 +364,9 @@ fn check_trace(trace: Trace, line_number: usize) -> Result<(), String> {
     for command in trace.prefix {
         let effect = apply_step(&mut model, command, line_number)?;
         if effect == "Invalid" {
-            return Err(format!("line {line_number}: prefix command {command:?} was rejected"));
+            return Err(format!(
+                "line {line_number}: prefix command {command:?} was rejected"
+            ));
         }
     }
 
@@ -360,8 +415,16 @@ fn run() -> Result<usize, String> {
             return Err(format!("line {line_number}: blank input line"));
         }
         let trace = Trace::parse(line).map_err(|error| format!("line {line_number}: {error}"))?;
-        let prefix = line.split_whitespace().next().unwrap_or_default().to_owned();
-        let probe = line.split_whitespace().nth(1).unwrap_or_default().to_owned();
+        let prefix = line
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let probe = line
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_default()
+            .to_owned();
         if !seen.insert((prefix, probe)) {
             return Err(format!("line {line_number}: duplicate prefix/probe case"));
         }
