@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto"
 import assert from "node:assert/strict"
 import {appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
@@ -35,6 +36,15 @@ try {
     assert.throws(() => reviewOperation(scratch, bundle), message)
     cpSync(join(compiled, file), join(scratch, file))
   }
+  const altered = join(scratch, "altered-bundle")
+  const manifest = readFileSync(join(bundle, "manifest.json"))
+  assert.equal(createHash("sha256").update(manifest).digest("hex"), record.manifestSha256)
+  for (const {path} of JSON.parse(manifest).entries) {
+    cpSync(join(bundle, path), join(altered, path))
+  }
+  writeFileSync(join(altered, "manifest.json"), manifest)
+  appendFileSync(join(altered, "keys/entrypoint.verifier"), " ")
+  assert.throws(() => reviewOperation(compiled, altered), /wrong bundle verifierKey/)
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

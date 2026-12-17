@@ -18,8 +18,11 @@ export function reviewOperation(compiled, bundle) {
   const manifest = JSON.parse(checked(join(bundle, "manifest.json"), k7.trustedManifestSha256, "manifest"))
   const entries = new Map(manifest.entries.map(row => [row.role, row]))
   if (entries.size !== manifest.entries.length) throw Error("duplicate bundle role")
-  const metadata = entries.get("metadata")
-  const pinned = JSON.parse(checked(join(bundle, metadata.path), metadata.sha256, "bundle registry"))
+  let pinned
+  for (const row of manifest.entries) {
+    const bytes = checked(join(bundle, row.path), row.sha256, "bundle " + row.role)
+    if (row.role === "metadata") pinned = JSON.parse(bytes)
+  }
   const fresh = JSON.parse(checked(join(compiled, "noctium.json"), metadataSha256, "compiler registry"))
   const bindings = fresh.artifacts.filter(row => row.role === "typescriptBinding")
   fresh.artifacts = fresh.artifacts.filter(row => row.role !== "typescriptBinding")

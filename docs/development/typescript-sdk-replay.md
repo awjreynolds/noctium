@@ -43,7 +43,8 @@ bodies, wallet material, recovery bytes and provider arguments.
 ## Operation identity
 
 The [offline check](../../sdk/typescript/test/operation-profile.mjs) pins the
-compiler registry and the K7 bundle manifest independently. The compile step
+compiler registry and the K7 bundle manifest independently. It verifies all
+twelve payloads against the pinned manifest. The compile step
 includes host control plans to match the original fixture. Removing only the
 four TypeScript binding rows must reproduce the complete K7 metadata as JSON.
 The check verifies each ABI 1 binding file against its registry digest.
@@ -57,7 +58,7 @@ browser plan pin with the record. PairWitness.claim, PairCallArguments.claim
 and PairCaller.forward appear in the registry but have no transaction evidence
 from this replay. The record grants no release approval or proof of privacy.
 
-To check identity and the ten rejection cases without starting a ledger,
+To check identity and the eleven rejection cases without starting a ledger,
 run the following from the repository root after building the compiler.
 
 ```sh
