@@ -57,3 +57,72 @@ Generated codecs must reject unsupported shapes, invalid lengths and out-of-rang
 values. Keep public and private inputs separate. Export only explicit public
 results and ledger fields. A private input never becomes public by inclusion in
 a TypeScript object.
+
+## Install the private proof SDK
+
+Build one tarball per operating system and CPU. The Node addon targets the
+build machine. npm checks the platform during installation. The browser
+worker uses portable WASM. Build and test the package from the repository
+root with Node 24, a C++17 compiler, Lean, Rust 1.100.0 with
+wasm32-unknown-unknown, wasm-bindgen 0.2.130 and WebAssembly-capable clang
+and llvm-ar on PATH.
+
+```sh
+lake build noctium
+npm ci --prefix sdk/typescript
+node sdk/typescript/pack.mjs
+npm install --ignore-scripts /absolute/path/to/build/packages/noctium-sdk-0.1.0.tgz
+```
+
+Run the install command in your application directory. The tarball contains
+the SDK, declarations, a native addon, proof workers and WASM assets. Build
+the Rust shared library separately with the same profile as your contract.
+
+```sh
+cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+```
+
+| Consumer | Host resolution | Required setup |
+| --- | --- | --- |
+| Node 24 ESM, NodeNext | node | Absolute runtime library, bundle directory and SRS paths. The packaged addon loads by default. |
+| Chrome, ES2022 ESM | browser | Module workers, secure randomness, manifest and ordered payload bytes, SRS bytes. Use TypeScript Bundler resolution with customConditions set to browser. |
+
+The replay targets Ledger 9 with ZKIR 3.2.1 and typed witness protocol 2.
+The native build script supports macOS and Linux. Qualify each target on its
+own platform. The proof hosts currently support witness entrypoints without
+ledger returns. The wider API and mapping tables describe planned operations.
+
+Generate your entrypoint with `--bindings typescript --emit ledger --emit witness`.
+Keep the generated module in the application. Supply the manifest and proof
+parameter SHA-256 pins independently of the downloaded assets. Configure
+the initial state, TTL, proof size parameter k and authorized host context
+outside the generated module. Inject private provider callbacks per call.
+Both projects use the same imports and invocation.
+
+```ts
+import { openProofHost, type ProofOptions } from "@noctium/sdk/host"
+import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
+
+export async function prove(options: Omit<ProofOptions, "binding">, input: Input) {
+  const adapter = openProofHost({...options, binding})
+  try {
+    return await client(adapter.host, ["prove"], adapter.transport).prove(input)
+  } finally {
+    await adapter.close()
+  }
+}
+```
+
+For esbuild, bundle as browser ESM. Copy the files resolved from
+`@noctium/sdk/proof-worker.mjs`, `@noctium/sdk/noctium_witness.js` and
+`@noctium/sdk/noctium_witness_bg.wasm` beside the output module using their
+original names. Serve over HTTPS or loopback with JavaScript and WASM MIME
+types. The worker resolves both runtime files relative to its own URL.
+
+Set NOCTIUM_REPLAY_FIXTURE to the K7 fixture directory, NOCTIUM_RUNTIME to
+the absolute shared library path and CHROME to the browser executable.
+Run `sdk/typescript/test/installed.sh` from the repository root to pack,
+install offline in two temporary projects, verify identical source hashes,
+check the tarball file list and run both proofs. Pass a local tarball path
+as the first argument to test an existing build. No registry upload occurs.

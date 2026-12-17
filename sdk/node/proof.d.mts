@@ -2,7 +2,7 @@ import type { Binding, HostInfo, Transport } from "../typescript/dist/index.js"
 
 export interface ProofOptions {
   readonly binding: Binding
-  readonly addonPath: string
+  readonly addonPath?: string
   readonly runtimePath: string
   readonly bundleDirectory: string
   readonly srsPath: string

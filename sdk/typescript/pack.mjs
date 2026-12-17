@@ -1,0 +1,48 @@
+// Stage an explicit public file list. Never recurse into a checkout or fixture.
+import { execFileSync } from "node:child_process"
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import pkg from "./package.json" with {type: "json"}
+
+const repo = fileURLToPath(new URL("../../", import.meta.url))
+const destination = resolve(process.argv[2] ?? join(repo, "build/packages"))
+mkdirSync(destination, {recursive: true})
+const scratch = join(repo, "build/experiments")
+mkdirSync(scratch, {recursive: true})
+const stage = mkdtempSync(join(scratch, "sdk-pack."))
+const run = (command, ...args) => execFileSync(command, args, {cwd: repo, stdio: "inherit"})
+function copy(source, target) {
+  const out = join(stage, target)
+  mkdirSync(dirname(out), {recursive: true})
+  copyFileSync(join(repo, source), out)
+}
+
+try {
+  run("npm", "test", "--prefix", "sdk/typescript")
+  run("bash", "sdk/node/build.sh", join(stage, "node/noctium_node.node"))
+  run("bash", "sdk/web/package.sh", join(stage, "web"))
+  copy("LICENSE", "LICENSE")
+  copy("sdk/typescript/README.md", "README.md")
+  for (const name of ["index.js", "binding.js", "index.d.ts", "binding.d.ts"])
+    copy("sdk/typescript/dist/" + name, "typescript/dist/" + name)
+  for (const host of ["node", "web"])
+    for (const file of ["proof.mjs", "proof.d.mts", "proof-worker.mjs"])
+      copy("sdk/" + host + "/" + file, host + "/" + file)
+  const adapter = host => ({types: "./" + host + "/proof.d.mts", default: "./" + host + "/proof.mjs"})
+  const manifest = {
+    name: pkg.name, version: pkg.version, private: true, type: "module", license: "MIT",
+    os: [process.platform], cpu: [process.arch], engines: {node: ">=24"},
+    exports: {
+      ".": {types: "./typescript/dist/index.d.ts", default: "./typescript/dist/index.js"},
+      "./host": {browser: adapter("web"), node: adapter("node"), default: adapter("web")},
+      "./proof-worker.mjs": "./web/proof-worker.mjs",
+      "./noctium_witness.js": "./web/noctium_witness.js",
+      "./noctium_witness_bg.wasm": "./web/noctium_witness_bg.wasm"
+    }
+  }
+  writeFileSync(join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n")
+  run("npm", "pack", stage, "--ignore-scripts", "--pack-destination", destination)
+} finally {
+  rmSync(stage, {recursive: true, force: true})
+}

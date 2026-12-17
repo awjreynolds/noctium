@@ -1,10 +1,12 @@
 import { Worker } from "node:worker_threads"
 import { randomBytes } from "node:crypto"
+import { fileURLToPath } from "node:url"
 import { isAbsolute } from "node:path"
 import { SdkError } from "../typescript/dist/index.js"
 
 export function openProofHost(options) {
   const config = structuredClone(options)
+  config.addonPath ??= fileURLToPath(new URL("./noctium_node.node", import.meta.url))
   for (const path of [config.addonPath, config.runtimePath, config.srsPath, config.bundleDirectory])
     if (!isAbsolute(path)) throw new SdkError("invalid_value")
   const host = Object.freeze({
