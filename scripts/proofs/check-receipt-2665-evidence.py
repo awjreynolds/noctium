@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""Build or verify the sanitized report for the pinned #2665 localnet run.
+
+The raw replay artifacts stay in the caller's private build directory. This
+script reads them only to validate byte counts, hashes and state continuity.
+The manifest hash is fixed. It writes a new public report or checks that report.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+from typing import Any, BinaryIO
+
+
+STEPS = ("deployment", "initialization", "first-call", "second-call")
+EVENTS = ("Deploy", "Call", "Call", "Call")
+ARTIFACTS = (
+    ("sealed-transaction.bin", "sealedTransaction"),
+    ("pre-state.bin", "preState"),
+    ("bound-predicted-state.bin", "boundPredictedState"),
+    ("receipt-state.bin", "receiptState"),
+)
+EXPECTED_MANIFEST_SHA256 = "6e90235825688dcdfc13deabce78e9b0ab783c3ffaeebc857427b7782da53051"
+RESUMED_REPLAY_BASE = "420cb19bcdfaa38d256af42451ce8f77b53c5056"
+REPORT_SERIALIZATION_FIX = "66e9259695c446b5b121b4b8bdb82e8772b57aba"
+NEGATIVE_CONTROL_NAMES = (
+    "changed transaction ID",
+    "changed inclusion block hash",
+    "changed finalized block hash",
+    "changed charged state",
+    "changed Zswap commitment",
+)
+
+
+class EvidenceError(Exception):
+    """A retained artifact or report failed a bounded evidence check."""
+
+
+def require(condition: bool, code: str) -> None:
+    if not condition:
+        raise EvidenceError(code)
+
+
+def parse_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate_json_key")
+        result[key] = value
+    return result
+
+
+def open_regular(
+    path: Path, code: str, expected_mode: int | None = 0o600
+) -> tuple[BinaryIO, os.stat_result]:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as error:
+        raise EvidenceError(code) from error
+    try:
+        info = os.fstat(descriptor)
+        require(stat.S_ISREG(info.st_mode), code)
+        if expected_mode is not None:
+            require(stat.S_IMODE(info.st_mode) == expected_mode, "unexpected_artifact_permissions")
+        return os.fdopen(descriptor, "rb"), info
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
+def safe_json(path: Path, code: str, expected_mode: int | None = 0o600) -> dict[str, Any]:
+    try:
+        content = private_bytes(path, code, expected_mode)
+        value = json.loads(content.decode("utf-8"), object_pairs_hook=parse_object)
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise EvidenceError(code) from error
+    require(isinstance(value, dict), code)
+    return value
+
+
+def safe_directory(path: Path, code: str) -> None:
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise EvidenceError(code) from error
+    require(stat.S_ISDIR(info.st_mode), code)
+    require(stat.S_IMODE(info.st_mode) == 0o700, "unexpected_directory_permissions")
+
+
+def private_bytes(path: Path, code: str, expected_mode: int | None = 0o600) -> bytes:
+    stream, info = open_regular(path, code, expected_mode)
+    try:
+        with stream:
+            content = stream.read()
+    except OSError as error:
+        raise EvidenceError(code) from error
+    require(len(content) == info.st_size, "artifact_changed_while_reading")
+    return content
+
+
+def build_report(evidence: Path, original_deployment: Path) -> dict[str, Any]:
+    safe_directory(evidence, "evidence_root_unavailable")
+    manifest_path = evidence / "run-manifest.json"
+    manifest_bytes = private_bytes(manifest_path, "run_manifest_invalid")
+    manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+    require(manifest_sha == EXPECTED_MANIFEST_SHA256, "run_manifest_pin_mismatch")
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"), object_pairs_hook=parse_object)
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise EvidenceError("run_manifest_invalid") from error
+    require(isinstance(manifest, dict), "run_manifest_invalid")
+    require(manifest.get("schemaVersion") == 1
+            and manifest.get("scope") == "funded two-call receipt and cold charged-state replay",
+            "run_manifest_scope_mismatch")
+    manifest_records = manifest.get("receiptSteps")
+    require(isinstance(manifest_records, list) and len(manifest_records) == len(STEPS),
+            "run_manifest_receipts_invalid")
+    fresh = manifest.get("freshReplay")
+    require(isinstance(fresh, dict), "run_manifest_fresh_replay_invalid")
+
+    records: list[dict[str, Any]] = []
+    artifact_rows: list[dict[str, Any]] = []
+    state_bytes: dict[tuple[str, str], bytes] = {}
+
+    for step, event, manifest_record in zip(STEPS, EVENTS, manifest_records, strict=True):
+        directory = evidence / step
+        safe_directory(directory, "receipt_step_directory_invalid")
+        record = safe_json(directory / "receipt.json", "receipt_record_invalid")
+        require(report_matches(record, manifest_record), "receipt_record_differs_from_pinned_manifest")
+        require(record.get("schemaVersion") == 1 and record.get("step") == step,
+                "receipt_record_identity_mismatch")
+        require(record.get("event") == event, "receipt_event_order_mismatch")
+        policy = record.get("networkPolicy")
+        require(isinstance(policy, dict), "receipt_network_policy_missing")
+        require(isinstance(policy.get("maxDust"), str), "max_dust_must_be_decimal_text")
+        require(record.get("chain") == {key: value for key, value in policy.items() if key != "maxDust"},
+                "receipt_chain_policy_mismatch")
+        if records:
+            require(record.get("contractAddress") == records[0]["contractAddress"],
+                    "contract_address_changed_between_receipts")
+        require(isinstance(record.get("transactionId"), str) and len(record["transactionId"]) == 64,
+                "transaction_id_malformed")
+        require(isinstance(record.get("intentId"), str) and len(record["intentId"]) == 64,
+                "intent_id_malformed")
+
+        files = record.get("files")
+        require(isinstance(files, dict), "receipt_artifact_index_missing")
+        artifact_report: dict[str, dict[str, Any]] = {}
+        for filename, key in ARTIFACTS:
+            path = directory / filename
+            content = private_bytes(path, "receipt_artifact_unavailable")
+            actual_sha, actual_size = hashlib.sha256(content).hexdigest(), len(content)
+            described = files.get(key)
+            require(isinstance(described, dict), "receipt_artifact_index_invalid")
+            require(described.get("name") == filename and described.get("bytes") == actual_size,
+                    "receipt_artifact_size_mismatch")
+            require(described.get("sha256") == actual_sha, "receipt_artifact_digest_mismatch")
+            artifact_report[key] = {"bytes": actual_size, "sha256": actual_sha}
+            if key in ("boundPredictedState", "receiptState", "preState"):
+                state_bytes[(step, key)] = content
+
+        require(state_bytes[(step, "boundPredictedState")] == state_bytes[(step, "receiptState")],
+                "predicted_state_differs_from_receipt")
+        records.append(record)
+        artifact_rows.append(artifact_report)
+
+    require(len({record["transactionId"] for record in records}) == len(STEPS),
+            "receipt_transaction_ids_not_unique")
+    require(all(record["networkPolicy"] == records[0]["networkPolicy"] for record in records),
+            "receipt_network_policies_differ")
+    for previous, following in zip(STEPS, STEPS[1:]):
+        require(state_bytes[(previous, "receiptState")] == state_bytes[(following, "preState")],
+                "receipt_state_chain_discontinuous")
+
+    safe_directory(original_deployment, "original_deployment_directory_unavailable")
+    original_transaction = private_bytes(original_deployment / "sealed-transaction.bin",
+                                         "original_deployment_transaction_unavailable")
+    original_digest, original_size = hashlib.sha256(original_transaction).hexdigest(), len(original_transaction)
+    resumed = records[0]["files"]["sealedTransaction"]
+    require(original_digest == resumed["sha256"] and original_size == resumed["bytes"],
+            "resumed_deployment_transaction_changed")
+
+    fresh_record = safe_json(evidence / "fresh-replay.json", "fresh_replay_record_invalid")
+    require(report_matches(fresh_record, fresh), "fresh_replay_differs_from_pinned_manifest")
+    final = records[-1]
+    final_state = final["files"]["receiptState"]["sha256"]
+    final_block = final["finalization"]["blockHash"]
+    chain = final["chain"]
+    require(fresh.get("freshNodeConnection") is True and fresh.get("cacheWasEmptyAtReplayStart") is True
+            and fresh.get("replayedFromGenesis") is True, "fresh_replay_not_cold_from_genesis")
+    require(fresh.get("finalizedHeight") == fresh.get("receiptFinalizedHeight")
+            == final["finalization"]["height"], "fresh_replay_height_mismatch")
+    require(fresh.get("finalizedBlockHash") == fresh.get("receiptFinalizedBlockHash") == final_block,
+            "fresh_replay_block_mismatch")
+    require(fresh.get("contractAddress") == final["contractAddress"], "fresh_replay_contract_mismatch")
+    require(fresh.get("chain") == chain, "fresh_replay_chain_mismatch")
+    require(fresh.get("runtimeCodeHash") == final["runtimeCodeHash"], "fresh_replay_runtime_mismatch")
+    require(fresh.get("metadataSha256") == final["metadataSha256"], "fresh_replay_metadata_mismatch")
+    require(fresh.get("receiptStateSha256") == fresh.get("replayedChargedContractStateSha256") == final_state,
+            "fresh_replay_contract_state_mismatch")
+    require(fresh.get("nodeLedgerStateRootSha256") == fresh.get("replayedLedgerStateRootSha256"),
+            "fresh_replay_ledger_root_mismatch")
+    require(fresh.get("nativeStoredLedgerRootMatchedRuntime") is True
+            and fresh.get("bothZswapLeavesBelongToContract") is True,
+            "fresh_replay_root_or_leaf_check_failed")
+    require(isinstance(fresh.get("firstOutputIndex"), int)
+            and isinstance(fresh.get("secondOutputIndex"), int)
+            and fresh["firstOutputIndex"] != fresh["secondOutputIndex"], "zswap_leaf_indices_invalid")
+    for key in ("firstOutputCommitment", "secondOutputCommitment"):
+        value = fresh.get(key)
+        require(isinstance(value, str) and len(value) == 64, "zswap_commitment_invalid")
+
+    require(manifest.get("chainPolicy") == records[0]["networkPolicy"], "run_manifest_policy_mismatch")
+
+    policy = records[0]["networkPolicy"]
+    steps = []
+    for record, artifacts in zip(records, artifact_rows, strict=True):
+        steps.append({
+            "step": record["step"],
+            "event": record["event"],
+            "transactionId": record["transactionId"],
+            "intentId": record["intentId"],
+            "contractAddress": record["contractAddress"],
+            "inclusion": record["inclusion"],
+            "finalization": record["finalization"],
+            "runtimeCodeSha256": record["runtimeCodeHash"],
+            "metadataSha256": record["metadataSha256"],
+            "artifacts": artifacts,
+            "boundPredictionMatchesReceipt": True,
+        })
+
+    return {
+        "schemaVersion": 1,
+        "issue": "awjreynolds/noctium#2665",
+        "classification": "development evidence",
+        "sourceEvidence": {
+            "runManifestSha256": manifest_sha,
+            "replayHarnessBaseCommit": RESUMED_REPLAY_BASE,
+            "captureSourceCommitRecorded": False,
+            "reportSerializationRepairCommit": REPORT_SERIALIZATION_FIX,
+        },
+        "environmentPins": {
+            "qualificationTarget": "Ledger 9.1.0.1 / ZKIR 3.2.1",
+            "contractProfile": policy["profile"],
+            "networkId": policy["networkId"],
+            "genesisHash": policy["genesis"],
+            "runtimeSpecVersion": policy["specVersion"],
+            "transactionVersion": policy["transactionVersion"],
+            "runtimeCodeSha256": final["runtimeCodeHash"],
+            "metadataSha256": final["metadataSha256"],
+            "rustToolchain": "1.100.0",
+            "cargoFeatures": ["zkir-321", "localnet"],
+            "cargoOffline": True,
+            "cargoLocked": True,
+            "nodeSoftwareVersionRecorded": False,
+        },
+        "receipts": {
+            "networkPolicy": policy,
+            "steps": steps,
+            "transactionCount": len(records),
+            "uniqueTransactionIds": True,
+            "stateContinuity": True,
+            "resumedDeploymentMatchesOriginal": True,
+        },
+        "coldReplay": {
+            "freshNodeConnection": True,
+            "emptyCacheAtReplayStart": True,
+            "replayedFromGenesis": True,
+            "finalizedHeight": fresh["finalizedHeight"],
+            "finalizedBlockHash": fresh["finalizedBlockHash"],
+            "chargedContractStateSha256": fresh["replayedChargedContractStateSha256"],
+            "nodeLedgerStateRootSha256": fresh["nodeLedgerStateRootSha256"],
+            "replayedLedgerStateRootSha256": fresh["replayedLedgerStateRootSha256"],
+            "nativeStoredLedgerRootMatchedRuntime": True,
+            "zswapLeaves": [
+                {"index": fresh["firstOutputIndex"], "commitment": fresh["firstOutputCommitment"],
+                 "belongsToContract": True},
+                {"index": fresh["secondOutputIndex"], "commitment": fresh["secondOutputCommitment"],
+                 "belongsToContract": True},
+            ],
+        },
+        "negativeChecks": {
+            "coverage": "source-only, not a retained run-specific result",
+            "sourcePath": "runtime/src/localnet/shielded_receive.rs",
+            "harnessBaseCommit": RESUMED_REPLAY_BASE,
+            "assertions": list(NEGATIVE_CONTROL_NAMES),
+            "captureSourceCommitRecorded": False,
+            "perAssertionResultFileRetained": False,
+        },
+        "privacy": {
+            "rawTransactionsPublished": False,
+            "rawStatesPublished": False,
+            "privateJournalPublished": False,
+            "onlyArtifactHashesAndByteCountsPublished": True,
+        },
+        "reproduction": {
+            "artifactCheckCommand": "python3 scripts/proofs/check-receipt-2665-evidence.py "
+                "--evidence-dir \"$NOCTIUM_RECEIPT_EVIDENCE_DIR\" "
+                "--check docs/development/receipt-2665-replay.json",
+            "freshLocalnetCommand": [
+                "Set NOCTIUM_RECEIVE_NODE to the pinned localnet loopback RPC endpoint.",
+                "Set NOCTIUM_RECEIVE_PARAMETER_CACHE to the local native parameter cache.",
+                "Set NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_BUNDLES to the deep List bundle directory.",
+                "Set NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_MANIFESTS to a JSON object mapping "
+                "initializeOwners and tip to their independently reviewed manifest SHA-256 digests.",
+                "Unset NOCTIUM_RECEIPT_REPLAY_RESUME_DIR and the funded Map options for a fresh deployment.",
+                "Set NOCTIUM_RECEIPT_REPLAY_DIR to a new direct child of build/experiments.",
+                "cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml "
+                "--no-default-features --features zkir-321,localnet --lib "
+                "localnet::shielded_receive::tests::funded_shielded_receive_localnet "
+                "-- --exact --ignored --nocapture",
+            ],
+        },
+        "limitations": [
+            "The retained receipt schema has no transaction author field.",
+            "The retained receipt records Deploy or Call events, not ordered per-call outcomes.",
+            "No client journal is present in the retained public replay evidence.",
+            "The node software version is not recorded in the run manifest.",
+            "Negative-control assertions have no separate per-assertion result file.",
+            "The localnet RPC supplies finality and canonical-chain observations. This report is not an independent consensus proof.",
+        ],
+        "serializationHistory": {
+            "initialAttempt": "The first report serialization failed because maxDust exceeded serde_json's supported integer range.",
+            "repair": "The retained policy encodes maxDust as a decimal string. The pinned manifest validates this representation.",
+            "logStatus": "The retained original-run.log is from the earlier failed serialization attempt, not a successful test transcript.",
+        },
+    }
+
+
+def report_matches(actual: dict[str, Any], expected: dict[str, Any]) -> bool:
+    # JSON booleans must stay distinct from integer flags and version numbers.
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def check_report(report_path: Path, expected: dict[str, Any]) -> None:
+    actual = safe_json(report_path, "sanitized_report_unavailable", expected_mode=None)
+    require(report_matches(actual, expected), "sanitized_report_mismatch")
+    for path, replacement in (
+        (("schemaVersion",), True),
+        (("receipts", "steps", 0, "transactionId"), "0" * 64),
+        (("receipts", "steps", 0, "inclusion", "blockHash"), "0" * 64),
+        (("receipts", "steps", 0, "finalization", "blockHash"), "0" * 64),
+        (("receipts", "steps", 3, "artifacts", "receiptState", "sha256"), "0" * 64),
+        (("coldReplay", "zswapLeaves", 0, "commitment"), "0" * 64),
+    ):
+        altered = copy.deepcopy(actual)
+        parent: Any = altered
+        for key in path[:-1]:
+            parent = parent[key]
+        parent[path[-1]] = replacement
+        require(not report_matches(altered, expected), "mutated_report_control_failed")
+    print("PASS: sanitized report matches the locally retained receipt and replay evidence")
+    print("PASS: altered transaction, block, state and Zswap fields fail the pinned report comparison")
+
+
+def write_report(path: Path, report: dict[str, Any]) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(path, flags, 0o644)
+    except OSError as error:
+        raise EvidenceError("report_output_must_be_new_regular_file") from error
+    payload = (json.dumps(report, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+    except OSError as error:
+        raise EvidenceError("report_write_failed") from error
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evidence-dir", type=Path, required=True,
+                        help="private retained replay directory; raw artifacts are not printed")
+    parser.add_argument("--original-deployment-dir", type=Path,
+                        help="private retained deployment source, defaults to the sibling replay")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write", type=Path, help="write a sanitized report to this path")
+    mode.add_argument("--check", type=Path, help="verify a sanitized report at this path")
+    args = parser.parse_args()
+
+    evidence = args.evidence_dir.absolute()
+    original = args.original_deployment_dir.absolute() if args.original_deployment_dir else (
+        evidence.parent / "receipt-2665-funded-replay" / "deployment"
+    )
+    try:
+        report = build_report(evidence, original)
+        if args.write:
+            write_report(args.write, report)
+            print("WROTE: sanitized receipt evidence report")
+        else:
+            check_report(args.check, report)
+    except EvidenceError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+    except OSError:
+        print("FAIL: evidence report I/O error", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

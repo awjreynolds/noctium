@@ -1,0 +1,265 @@
+{
+  "classification": "development evidence",
+  "coldReplay": {
+    "chargedContractStateSha256": "82ca8d2ca5d2b16c89be487131abf8e830dbef0f1ed626e4efba401e98afdddc",
+    "emptyCacheAtReplayStart": true,
+    "finalizedBlockHash": "696b37995e516bcd6f20cc51a96d81ee8b4ebb17057a0c80f73b1f8065965d1f",
+    "finalizedHeight": 376,
+    "freshNodeConnection": true,
+    "nativeStoredLedgerRootMatchedRuntime": true,
+    "nodeLedgerStateRootSha256": "9c7b88f8cd49bd537b4855418d46e89e237abaca021b5ad10196193442b09752",
+    "replayedFromGenesis": true,
+    "replayedLedgerStateRootSha256": "9c7b88f8cd49bd537b4855418d46e89e237abaca021b5ad10196193442b09752",
+    "zswapLeaves": [
+      {
+        "belongsToContract": true,
+        "commitment": "80ffddf4f36222492d5cd85978db2d6d2e37c789a811e603cddb01576363d1e8",
+        "index": 28
+      },
+      {
+        "belongsToContract": true,
+        "commitment": "456b8c35684226acffa8c2347118b66e4af81bcdd6e213344bdb16f6a5028011",
+        "index": 29
+      }
+    ]
+  },
+  "environmentPins": {
+    "cargoFeatures": [
+      "zkir-321",
+      "localnet"
+    ],
+    "cargoLocked": true,
+    "cargoOffline": true,
+    "contractProfile": "midnight-ledger-9-zkir-3.2.1",
+    "genesisHash": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
+    "networkId": "undeployed",
+    "nodeSoftwareVersionRecorded": false,
+    "qualificationTarget": "Ledger 9.1.0.1 / ZKIR 3.2.1",
+    "runtimeCodeSha256": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+    "runtimeSpecVersion": 2001100,
+    "rustToolchain": "1.100.0",
+    "transactionVersion": 4
+  },
+  "issue": "awjreynolds/noctium#2665",
+  "limitations": [
+    "The retained receipt schema has no transaction author field.",
+    "The retained receipt records Deploy or Call events, not ordered per-call outcomes.",
+    "No client journal is present in the retained public replay evidence.",
+    "The node software version is not recorded in the run manifest.",
+    "Negative-control assertions have no separate per-assertion result file.",
+    "The localnet RPC supplies finality and canonical-chain observations. This report is not an independent consensus proof."
+  ],
+  "negativeChecks": {
+    "assertions": [
+      "changed transaction ID",
+      "changed inclusion block hash",
+      "changed finalized block hash",
+      "changed charged state",
+      "changed Zswap commitment"
+    ],
+    "captureSourceCommitRecorded": false,
+    "coverage": "source-only, not a retained run-specific result",
+    "harnessBaseCommit": "420cb19bcdfaa38d256af42451ce8f77b53c5056",
+    "perAssertionResultFileRetained": false,
+    "sourcePath": "runtime/src/localnet/shielded_receive.rs"
+  },
+  "privacy": {
+    "onlyArtifactHashesAndByteCountsPublished": true,
+    "privateJournalPublished": false,
+    "rawStatesPublished": false,
+    "rawTransactionsPublished": false
+  },
+  "receipts": {
+    "networkPolicy": {
+      "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+      "maxDust": "10000000000000000000000",
+      "networkId": "undeployed",
+      "profile": "midnight-ledger-9-zkir-3.2.1",
+      "specVersion": 2001100,
+      "transactionVersion": 4
+    },
+    "resumedDeploymentMatchesOriginal": true,
+    "stateContinuity": true,
+    "steps": [
+      {
+        "artifacts": {
+          "boundPredictedState": {
+            "bytes": 3698,
+            "sha256": "9c9df7359e85b6ada907fb7eec62b6a431e7b31ad91cbcc0e6f28875dd15961d"
+          },
+          "preState": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "receiptState": {
+            "bytes": 3698,
+            "sha256": "9c9df7359e85b6ada907fb7eec62b6a431e7b31ad91cbcc0e6f28875dd15961d"
+          },
+          "sealedTransaction": {
+            "bytes": 7174,
+            "sha256": "3ab3812f04f0def4ab8783c1a67969f0a2746813be794a1d4addd5b8f0952ce3"
+          }
+        },
+        "boundPredictionMatchesReceipt": true,
+        "contractAddress": "2b441c4831717e87ccca89413ec5625999b318c985caeed3c06960632a9ae0ad",
+        "event": "Deploy",
+        "finalization": {
+          "blockHash": "6908f628cca07c3666ca798d83dd994f2b417bccc3b7f602f78c37eea744f747",
+          "height": 365
+        },
+        "inclusion": {
+          "blockHash": "f33d48d302e472b062d925f8e6332362ba4ed3f72689ac0f97a7c5712a7cd297",
+          "extrinsicHash": "f31e9e70f65d9ad645e8d9fa93313223644ea7335656d808abae30196f9924d7",
+          "extrinsicIndex": 4,
+          "height": 5
+        },
+        "intentId": "f611122885f3225ff225e770e89614d2aae3120e7fcb1e1bca3dba55b338a020",
+        "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
+        "runtimeCodeSha256": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+        "step": "deployment",
+        "transactionId": "3ab3812f04f0def4ab8783c1a67969f0a2746813be794a1d4addd5b8f0952ce3"
+      },
+      {
+        "artifacts": {
+          "boundPredictedState": {
+            "bytes": 4548,
+            "sha256": "efe6c44ab8748f281c3ac9188773e223903d5994c01ad0ce1e5a11533f1deb36"
+          },
+          "preState": {
+            "bytes": 3698,
+            "sha256": "9c9df7359e85b6ada907fb7eec62b6a431e7b31ad91cbcc0e6f28875dd15961d"
+          },
+          "receiptState": {
+            "bytes": 4548,
+            "sha256": "efe6c44ab8748f281c3ac9188773e223903d5994c01ad0ce1e5a11533f1deb36"
+          },
+          "sealedTransaction": {
+            "bytes": 8319,
+            "sha256": "535f6fc8ae0fe75b759c1f31867242f299071c25a3d015597938b4442bdd9d5c"
+          }
+        },
+        "boundPredictionMatchesReceipt": true,
+        "contractAddress": "2b441c4831717e87ccca89413ec5625999b318c985caeed3c06960632a9ae0ad",
+        "event": "Call",
+        "finalization": {
+          "blockHash": "ead03adbaaf76855629f08ad77d8b283dd67c375e7c82025551f93716e42b6fe",
+          "height": 369
+        },
+        "inclusion": {
+          "blockHash": "ead03adbaaf76855629f08ad77d8b283dd67c375e7c82025551f93716e42b6fe",
+          "extrinsicHash": "d41bd7fce92a963ce7a62ea8aaf0a54f7ff684791ae9fee0d228d373027c196c",
+          "extrinsicIndex": 4,
+          "height": 369
+        },
+        "intentId": "476c56c9529e6feecafd1dbbe68af09717e357ebd235cfa6a20a3966c8d68544",
+        "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
+        "runtimeCodeSha256": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+        "step": "initialization",
+        "transactionId": "535f6fc8ae0fe75b759c1f31867242f299071c25a3d015597938b4442bdd9d5c"
+      },
+      {
+        "artifacts": {
+          "boundPredictedState": {
+            "bytes": 5528,
+            "sha256": "51e975740b3b0238cb9e1507f77f0cf8d59256b61d2ba957a3aab5ca7da5fb1f"
+          },
+          "preState": {
+            "bytes": 4548,
+            "sha256": "efe6c44ab8748f281c3ac9188773e223903d5994c01ad0ce1e5a11533f1deb36"
+          },
+          "receiptState": {
+            "bytes": 5528,
+            "sha256": "51e975740b3b0238cb9e1507f77f0cf8d59256b61d2ba957a3aab5ca7da5fb1f"
+          },
+          "sealedTransaction": {
+            "bytes": 15504,
+            "sha256": "9f4ccf30b1a596d42eadf72dfc96ec2c81a189d10e48d81021a47a89b9b9e293"
+          }
+        },
+        "boundPredictionMatchesReceipt": true,
+        "contractAddress": "2b441c4831717e87ccca89413ec5625999b318c985caeed3c06960632a9ae0ad",
+        "event": "Call",
+        "finalization": {
+          "blockHash": "696b37995e516bcd6f20cc51a96d81ee8b4ebb17057a0c80f73b1f8065965d1f",
+          "height": 376
+        },
+        "inclusion": {
+          "blockHash": "8c6f37306930bede0546b0dba53b46486a7892f9cc7f429b9a8aa78c46c9e83b",
+          "extrinsicHash": "ccca0508e01b32f680cc438bbc2be0569be49be810063c37ce5b9a1cf0daa825",
+          "extrinsicIndex": 4,
+          "height": 373
+        },
+        "intentId": "80df4a978a03e690382068886a0891821121c2417b7311d5ab317ea7854de861",
+        "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
+        "runtimeCodeSha256": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+        "step": "first-call",
+        "transactionId": "9f4ccf30b1a596d42eadf72dfc96ec2c81a189d10e48d81021a47a89b9b9e293"
+      },
+      {
+        "artifacts": {
+          "boundPredictedState": {
+            "bytes": 4975,
+            "sha256": "82ca8d2ca5d2b16c89be487131abf8e830dbef0f1ed626e4efba401e98afdddc"
+          },
+          "preState": {
+            "bytes": 5528,
+            "sha256": "51e975740b3b0238cb9e1507f77f0cf8d59256b61d2ba957a3aab5ca7da5fb1f"
+          },
+          "receiptState": {
+            "bytes": 4975,
+            "sha256": "82ca8d2ca5d2b16c89be487131abf8e830dbef0f1ed626e4efba401e98afdddc"
+          },
+          "sealedTransaction": {
+            "bytes": 15504,
+            "sha256": "6039abeb81629b2918b50cf1ad9a35909f725951f3f5adb621f1b92262e875ee"
+          }
+        },
+        "boundPredictionMatchesReceipt": true,
+        "contractAddress": "2b441c4831717e87ccca89413ec5625999b318c985caeed3c06960632a9ae0ad",
+        "event": "Call",
+        "finalization": {
+          "blockHash": "696b37995e516bcd6f20cc51a96d81ee8b4ebb17057a0c80f73b1f8065965d1f",
+          "height": 376
+        },
+        "inclusion": {
+          "blockHash": "696b37995e516bcd6f20cc51a96d81ee8b4ebb17057a0c80f73b1f8065965d1f",
+          "extrinsicHash": "b851c2b92d73c24120aedb56ea5ae56c01c48ad64977a7459aeb7176c087790c",
+          "extrinsicIndex": 4,
+          "height": 376
+        },
+        "intentId": "75026b9477002662be03c7cb95725205e363bbab8dceb030d8faf9c0f4c249a9",
+        "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
+        "runtimeCodeSha256": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+        "step": "second-call",
+        "transactionId": "6039abeb81629b2918b50cf1ad9a35909f725951f3f5adb621f1b92262e875ee"
+      }
+    ],
+    "transactionCount": 4,
+    "uniqueTransactionIds": true
+  },
+  "reproduction": {
+    "artifactCheckCommand": "python3 scripts/proofs/check-receipt-2665-evidence.py --evidence-dir \"$NOCTIUM_RECEIPT_EVIDENCE_DIR\" --check docs/development/receipt-2665-replay.json",
+    "freshLocalnetCommand": [
+      "Set NOCTIUM_RECEIVE_NODE to the pinned localnet loopback RPC endpoint.",
+      "Set NOCTIUM_RECEIVE_PARAMETER_CACHE to the local native parameter cache.",
+      "Set NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_BUNDLES to the deep List bundle directory.",
+      "Set NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_MANIFESTS to a JSON object mapping initializeOwners and tip to their independently reviewed manifest SHA-256 digests.",
+      "Unset NOCTIUM_RECEIPT_REPLAY_RESUME_DIR and the funded Map options for a fresh deployment.",
+      "Set NOCTIUM_RECEIPT_REPLAY_DIR to a new direct child of build/experiments.",
+      "cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321,localnet --lib localnet::shielded_receive::tests::funded_shielded_receive_localnet -- --exact --ignored --nocapture"
+    ]
+  },
+  "schemaVersion": 1,
+  "serializationHistory": {
+    "initialAttempt": "The first report serialization failed because maxDust exceeded serde_json's supported integer range.",
+    "logStatus": "The retained original-run.log is from the earlier failed serialization attempt, not a successful test transcript.",
+    "repair": "The retained policy encodes maxDust as a decimal string. The pinned manifest validates this representation."
+  },
+  "sourceEvidence": {
+    "captureSourceCommitRecorded": false,
+    "replayHarnessBaseCommit": "420cb19bcdfaa38d256af42451ce8f77b53c5056",
+    "reportSerializationRepairCommit": "66e9259695c446b5b121b4b8bdb82e8772b57aba",
+    "runManifestSha256": "6e90235825688dcdfc13deabce78e9b0ab783c3ffaeebc857427b7782da53051"
+  }
+}

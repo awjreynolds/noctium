@@ -68,7 +68,7 @@ The [offline check](../../runtime/tests/four_parent_qualified_coin_list.rs) rebu
 
 With the same second-call value, forcing zero garbage collection steps in a separate `ChargedState::update` reproduces the divergent digest `d801b2b2…`. One step still differs. Two steps match the finalized state `e61e6501…`. The earlier sealed-block replay reported no match across budgets 0 through 200. This check starts from a reconstructed query state. The difference leaves the historical replay budget unresolved. The test supplies the recorded indices. The original receipt supplies the independent Zswap leaf observations. Keep exact state and ledger-root checks.
 
-A separate temporary test at `b432bba5` passed both reconstructed states through `SubmissionAttempt::observe_once` with a synthetic read-only adapter. The client rejected 11 changes per call, including swapped states, a changed transaction ID and mismatched finality. The divergent state failed `check_receipt_detailed` with `PrimaryState`. The adapter supplied placeholder intent IDs and extrinsic details. The original bound prediction, signed transaction and canonical block data are unavailable, so [#791](https://github.com/awjreynolds/noctium/issues/791) is closed for that historical observation. [#2665](https://github.com/awjreynolds/noctium/issues/2665) owns a fresh four-transaction replay that matches the second finalized receipt's charged contract state and ledger root from genesis. That evidence remains local on an unmerged branch.
+A separate temporary test at `b432bba5` passed both reconstructed states through `SubmissionAttempt::observe_once` with a synthetic read-only adapter. The client rejected 11 changes per call, including swapped states, a changed transaction ID and mismatched finality. The divergent state failed `check_receipt_detailed` with `PrimaryState`. The adapter supplied placeholder intent IDs and extrinsic details. The original bound prediction, signed transaction and canonical block data are unavailable, so [#791](https://github.com/awjreynolds/noctium/issues/791) is closed for that historical observation.
 
 Run from the repository root with a built compiler, cached Cargo dependencies and the receipt's public K14 parameters. The test derives K10 locally and checks both parameter digests.
 
@@ -82,6 +82,32 @@ cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 --test four_parent_qualified_coin_list \
   funded_four_parent_charge_boundary -- --ignored --exact
 ```
+
+### Fresh funded receipt replay for #2665
+
+The [sanitized replay report](receipt-2665-replay.json) records four unique transactions for deployment, initialization and two calls. It pins every retained transaction, state, inclusion block and finalization block by digest. The cold replay from genesis matched the final receipt's charged contract state, ledger root and both contract-owned Zswap leaves. The manifest digest is `6e90235825688dcdfc13deabce78e9b0ab783c3ffaeebc857427b7782da53051`.
+
+The recorded target is Ledger 9.1.0.1 / ZKIR 3.2.1, profile `midnight-ledger-9-zkir-3.2.1`, Rust 1.100.0, network `undeployed`, runtime spec 2001100 and transaction version 4. The report carries the runtime-code and metadata hashes. It distinguishes the localnet target from the node binary version, which the run manifest does not record.
+
+The harness source covers rejection of changed transaction IDs, inclusion and finalization block hashes, charged state and Zswap commitment. The capture source commit and run-specific negative-control results were not retained. The initial report attempt failed because JSON serialization could not represent the `maxDust` integer. The implementation now records that policy value as decimal text. The retained `original-run.log` is the earlier failed attempt, not a passing localnet transcript.
+
+This is development evidence. The retained receipt has no author field or ordered call outcomes, and the replay evidence has no client journal. Raw sealed transactions, states and private journal material stay local. The report publishes only metadata, artifact sizes and hashes. For a fresh deployment, export the variables below. Use the deep List bundles for a contract with only `pot` and `deepCoinLists`. Supply the two independently reviewed manifest SHA-256 digests as a JSON object with string keys `initializeOwners` and `tip`. A fresh deployment needs no prior transaction.
+
+```sh
+: "${NOCTIUM_RECEIVE_NODE:?set to the pinned localnet loopback RPC}"
+: "${NOCTIUM_RECEIVE_PARAMETER_CACHE:?set to the local native parameter cache}"
+: "${NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_BUNDLES:?set to the private bundle directory}"
+: "${NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_MANIFESTS:?set to a JSON object mapping initializeOwners and tip to digests}"
+unset NOCTIUM_RECEIPT_REPLAY_RESUME_DIR NOCTIUM_FUNDED_MAP_OVERWRITE
+unset NOCTIUM_FUNDED_TWO_PARENT_MAP NOCTIUM_FUNDED_SIX_PARENT_MAP
+: "${NOCTIUM_RECEIPT_REPLAY_DIR:?set to a new direct child of build/experiments}"
+cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321,localnet --lib \
+  localnet::shielded_receive::tests::funded_shielded_receive_localnet \
+  -- --exact --ignored --nocapture
+```
+
+Set `NOCTIUM_RECEIPT_EVIDENCE_DIR` to the local retained evidence directory, then run `python3 scripts/proofs/check-receipt-2665-evidence.py --evidence-dir "$NOCTIUM_RECEIPT_EVIDENCE_DIR" --check docs/development/receipt-2665-replay.json`. The checker accepts only the pinned historical manifest and reads private artifacts only to verify their hashes, sizes and state continuity. A later localnet run has different transaction and block identities, so it needs a separate evidence review and pin.
 
 ## Standalone example
 
