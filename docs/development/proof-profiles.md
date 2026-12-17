@@ -195,6 +195,15 @@ plan, then binds each callable operation to its own circuit file, plan and
 ABI 1 TypeScript module. PairWitness.claim and PairCallArguments.claim
 share a circuit but require distinct bindings.
 
+The Lean reader also proves the exact ConstructorPreflight initializer
+expressions for any evaluation context with modulus above 65535. The
+amount expression returns the supplied seed from 0 through 65535 and
+rejects larger natural numbers. The spent expression returns false.
+The generated TypeScript test checks the decimal wire format and round
+trip for all 65,536 seeds, plus invalid inputs. These checks cover Lean
+expression evaluation and the SDK codec. Native deployment and ledger
+state transitions fall outside this proof.
+
 The report pin covers the source, manifest, target and emitted files for
 both fixtures. The workflow checks missing or extra entries, a wrong Lean
 declaration, changed circuit, omitted constructor, changed initialization,
