@@ -21,14 +21,16 @@ async function run() {
   const config = {...k7, binding, manifest, payloads, srs: await asset("./srs")}
   const bad = structuredClone(config)
   bad.payloads[entries.findIndex(e => e.role === "witnessControl")][0] ^= 1
-  const mismatch = openProofHost(bad)
   const events = []
-  try {
-    await runClaim(mismatch.host, mismatch.transport, {onProgress: e => events.push(e.kind)})
-    throw Error("tampering accepted")
-  } catch (error) {
-    check(error.code === "artifact_mismatch" && !events.length, "tampering check failed")
-  } finally { await mismatch.close() }
+  for (const invalid of [bad, {...config, trustedManifestSha256: "0".repeat(64)}]) {
+    const mismatch = openProofHost(invalid)
+    try {
+      await runClaim(mismatch.host, mismatch.transport, {onProgress: e => events.push(e.kind)})
+      throw Error("tampering accepted")
+    } catch (error) {
+      check(error.code === "artifact_mismatch" && !events.length, "tampering check failed")
+    } finally { await mismatch.close() }
+  }
 
   const worker = new Worker("./proof-worker.mjs", {type: "module"})
   function send(message) {

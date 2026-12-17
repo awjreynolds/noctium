@@ -29,6 +29,7 @@ const scratch = await mkdtemp(resolve("build/experiments/tamper."))
 try {
   await cp(config.bundleDirectory, join(scratch, "bundle"), {recursive: true})
   await appendFile(join(scratch, "bundle/witness/entrypoint.control.json"), " ")
+  await rejectBeforeCallback({...config, trustedManifestSha256: "0".repeat(64)})
   await rejectBeforeCallback({...config, bundleDirectory: join(scratch, "bundle")})
   await rejectBeforeCallback({...config, binding: {...binding, contract: "Other"}})
 } finally { await rm(scratch, {recursive: true, force: true}) }

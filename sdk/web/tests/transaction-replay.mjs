@@ -3,7 +3,7 @@ import {Journal, providerReply} from "./browser-localnet.js"
 import {browserAttempt, proveTransaction} from "./transaction.mjs"
 import {binding} from "./TypedWitness.ScalarWitness.claim.js"
 import {recoverClaim} from "./recover.js"
-import {runClaim} from "./app.js"
+import {runFresh} from "./app.js"
 import {k7} from "./k7.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
@@ -16,7 +16,7 @@ async function asset(path) {
   check(response.ok, "missing asset")
   return new Uint8Array(await response.arrayBuffer())
 }
-const host = {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, binding, capabilities: ["prove"]}
+const dropAck = (await (await fetch("./mode.json")).json()).dropAck
 async function begin(descriptor, journal) {
   const manifest = await asset("./bundle/manifest.json")
   const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
@@ -25,41 +25,57 @@ async function begin(descriptor, journal) {
     ttl: Math.floor(Date.now() / 1000) + 1800, hostContext: {...k7.hostContext, attemptId}}
   let proved
   try {
-    const {calls, verified} = await runClaim(host, {async prove(call) {
-      proved = await proveTransaction(AuthenticatedWitness, config, call)
-      return {publicIntent: proved.publicIntent(), result: null}
-    }})
-    check(verified.publicIntent.length && calls.join() === "cache,cache,lookup,cache,lookup", "wrong proof")
-    const deployId = id()
-    const setup = encode({hostContext: {
-      protocolVersion: 1, namespace: "deployment", baseRevision: "r0", attemptId: deployId,
-      capabilities: [{id: "setup", namespace: "deployment", keyPrefix: "cache/",
-        operations: ["private_state.compare_exchange.v1"]}],
-      operations: [], providers: [], commitCapability: "setup"
-    }, stages: []})
-    const deploy = proved.startDeploymentClient(descriptor, setup)
-    const contractAddress = decode(deploy.status()).contractAddress
-    const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
-      approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
-    try {
-      await browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
-        checkpoint: async record => journal.saveTransaction("deployment", record)}).submit()
-    } finally { deploy.free() }
-    const call = proved.startCallClient(descriptor)
-    try {
-      const options = {...common, client: call, event: "Call", attemptId,
-        checkpoint: async record => journal.saveTransaction("checkpoint", record)}
-      const refused = browserAttempt({...options, approve: async req => req.operation === "funding.native.v1"})
-      await refused.submit().then(() => check(false, "approval bypass"), error =>
-        check(error.code === "signing_refused", "wrong refusal"))
-      check(!await journal.read("attempt/" + attemptId), "refusal persisted")
-      const sending = browserAttempt({...options, dropSubmitAcknowledgement: true})
-      await sending.submit().then(() => check(false, "ack retained"), error =>
-        check(error.code === "uncertain" && error.attemptId === attemptId, "wrong uncertainty"))
-      check(decode(call.status()).phase === "Uncertain" && call.detachable(), "missing durable uncertainty")
-      check(!await journal.read("state/noctium"), "early commit")
-      return {restart: true}
-    } finally { call.free() }
+    let preparedInputs
+    await runFresh(async prepare => {
+      await prepare({async prove(call) {
+        check(JSON.stringify(call.public) === '{"expected":"14"}', "public projection")
+        preparedInputs = JSON.stringify([call.public, call.private])
+        proved = await proveTransaction(AuthenticatedWitness, config, call)
+        return {publicIntent: proved.publicIntent(), result: null}
+      }})
+      const deployId = id()
+      const setup = encode({hostContext: {
+        protocolVersion: 1, namespace: "deployment", baseRevision: "r0", attemptId: deployId,
+        capabilities: [{id: "setup", namespace: "deployment", keyPrefix: "cache/",
+          operations: ["private_state.compare_exchange.v1"]}],
+        operations: [], providers: [], commitCapability: "setup"
+      }, stages: []})
+      const deploy = proved.startDeploymentClient(descriptor, setup)
+      const contractAddress = decode(deploy.status()).contractAddress
+      const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
+        approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
+      return {
+        async deploy(args) {
+          check(Object.keys(args).length === 0, "unexpected constructor arguments")
+          try {
+            return await browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
+              checkpoint: async record => journal.saveTransaction("deployment", record)}).submit()
+          } finally { deploy.free() }
+        },
+        async submit(input) {
+          check(preparedInputs === JSON.stringify([input.public, input.private]), "crossed inputs")
+          preparedInputs = undefined
+          const call = proved.startCallClient(descriptor)
+          try {
+            const options = {...common, client: call, event: "Call", attemptId,
+              checkpoint: async record => journal.saveTransaction("checkpoint", record)}
+            const refused = browserAttempt({...options, approve: async req => req.operation === "funding.native.v1"})
+            await refused.submit().then(() => check(false, "approval bypass"), error =>
+              check(error.code === "signing_refused", "wrong refusal"))
+            check(!await journal.read("attempt/" + attemptId), "refusal persisted")
+            const sending = browserAttempt({...options, dropSubmitAcknowledgement: dropAck})
+            try {
+              return {receipt: await sending.submit(), result: null}
+            } catch (error) {
+              check(decode(call.status()).phase === "Uncertain" && call.detachable(), "missing durable uncertainty")
+              check(!await journal.read("state/noctium"), "early commit")
+              throw error
+            }
+          } finally { call.free() }
+        }
+      }
+    }, attemptId, dropAck)
+    return {restart: true}
   } finally { proved?.free() }
 }
 
@@ -88,16 +104,17 @@ async function resume(descriptor, journal) {
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
     const receipt = await recoverClaim(attemptId, transactionId, attempt.recover,
       request => client.receiptCell(request, plan))
-    check(checked && journal.casCounts.created === 1, "missing CAS")
+    const expected = dropAck ? 1 : 0
+    check(checked === dropAck && journal.casCounts.created === expected, "wrong recovery CAS count")
     await journal.rejectMismatchedReceipt(attemptId)
     const retry = await attempt.recover(transactionId)
     const state = await journal.read("state/noctium")
     check(retry.transactionId === transactionId && state?.revision === 1n &&
-      state.values["cache/last"]?.value === "14" && journal.casCounts.created === 1, "duplicate commit")
+      state.values["cache/last"]?.value === "14" && journal.casCounts.created === expected, "duplicate commit")
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")
     return {passed: true, finalizedHeight: String(receipt.finalizedHeight), digest,
-      recovered: true, privateCommits: journal.casCounts.created, staleRejected: checked}
+      recovered: true, privateCommits: Number(state.revision), staleRejected: checked, dropAck}
   } finally { client.free() }
 }
 

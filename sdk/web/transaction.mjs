@@ -1,5 +1,5 @@
-import { approvals, transact } from "./sdk/transaction.js"
-import { SdkError } from "./sdk/index.js"
+import { approvals, transact } from "../typescript/dist/transaction.js"
+import { SdkError } from "../typescript/dist/index.js"
 
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const encode = value => new TextEncoder().encode(JSON.stringify(value))

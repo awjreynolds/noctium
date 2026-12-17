@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { cp, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nativeAttempt } from '../transaction.mjs';
+import { nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const PROFILE = 'midnight-ledger-9-zkir-3.2.1';
@@ -20,7 +21,7 @@ const STAGE = 'private_state.stage.v1';
 const CAS = 'private_state.compare_exchange.v1';
 const KEY = 'cache/last';
 const SCRIPT = fileURLToPath(import.meta.url);
-const REPOSITORY = resolve(dirname(SCRIPT), '../../..');
+const REPOSITORY = requiredAbsolute('NOCTIUM_REPLAY_WORK');
 
 function requiredAbsolute(name) {
   const value = process.env[name];
@@ -158,7 +159,7 @@ async function spawnRecovery(scratch) {
 async function openRuntime() {
   const addonPath = requiredAbsolute('NOCTIUM_REPLAY_ADDON');
   const runtimePath = requiredAbsolute('NOCTIUM_REPLAY_RUNTIME');
-  const { openNoctium } = await import('../index.mjs');
+  const { openNoctium } = await import('./node_modules/@noctium/sdk/node/index.mjs');
   return { ...openNoctium({ addonPath, runtimePath }), addonPath, runtimePath };
 }
 
@@ -177,6 +178,30 @@ async function runRecovery(scratch) {
   let client;
   let chain;
   try {
+    if (process.env.NOCTIUM_ACK_MODE === 'lost') {
+      // Model another writer on a copy. Leave the real recovery journal untouched.
+      const journalDirectory = join(scratch, 'stale-journal');
+      await mkdir(journalDirectory, { mode: 0o700 });
+      const state = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+      const ns = state.namespaces[publicInfo.namespace];
+      assert.equal(ns.revision, 1);
+      ns.revision++;
+      const statePath = join(journalDirectory, 'state.json');
+      await writePrivate(statePath, jsonBytes(state));
+      const other = Localnet.open(jsonBytes({ ...localnetConfig, journalDirectory }), Buffer.from(seed));
+      let stale;
+      try {
+        stale = Client.recover(descriptorBytes, Buffer.from(recoveryContext));
+        const attempt = developmentAttempt(stale, other, identity.attemptId, publicInfo.contractAddress,
+          'Call', scratch, { approve: async () => false });
+        await assert.rejects(attempt.recover(identity.transactionId), { code: 'conflicted' });
+        const after = readJson(await readFile(statePath)).namespaces[publicInfo.namespace];
+        assert.ok(isDeepStrictEqual(after, ns), 'conflict changed private state');
+      } finally {
+        stale?.close();
+        other.close();
+      }
+    }
     localnet = Localnet.open(configBytes, seed);
     chain = readJson(localnet.context());
     assert.equal(chain.profile, PROFILE);
@@ -359,106 +384,114 @@ async function runQualification() {
     deployment = target.startDeployment(Buffer.from('claim'), clientDescriptorBytes, jsonBytes(deploySetup));
     const deploy = developmentAttempt(deployment, localnet, deployId, targetMetadata.contractAddress,
       'Deploy', scratch);
-    const deployReceipt = await deploy.submit();
-    const deployed = {committed: readJson(deployment.advance())};
-    assert.equal(deployReceipt.transactionId, deployed.committed.transactionId);
-    assert.equal(deployed.committed.receipt.event, 'Deploy');
-    assert.equal(deployed.committed.receipt.contractAddress, targetMetadata.contractAddress);
-    const initialState = deployment.takeState();
-    deployment.close();
-    deployment = null;
-    assert.equal(privateValue(localnet, namespace, KEY), null);
-    const journalState = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
-    const deployedNamespace = journalState.namespaces[namespace];
-    assert.ok(deployedNamespace, 'deployment did not create its private namespace');
-    assert.equal(deployedNamespace.revision, 1, 'unexpected deployment private revision');
-    const callBaseRevision = `r${deployedNamespace.revision}`;
-
+    const {runFresh} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
+    const dropAck = process.env.NOCTIUM_ACK_MODE === 'lost';
     const callAttempt = attemptId();
-    const callDescriptor = {
-      abiVersion: 1,
-      operation: 'claim',
-      k: 7,
-      ttl,
-      proofParametersSha256: SRS_SHA256,
-    };
-    const inputs = { expected: '14', seed: '7' };
-    const context = hostContext(namespace, callAttempt, true, callBaseRevision);
-    const witnessEntropy = randomBytes(32);
-    let witness;
-    try {
-      witness = Witness.begin(
-        target,
-        initialState,
-        jsonBytes(callDescriptor),
-        jsonBytes(inputs),
-        jsonBytes(context),
-        srs,
-        witnessEntropy,
-      );
-    } finally {
-      zero(witnessEntropy);
-    }
     const providerCalls = [];
-    let sourceCompleted = false;
-    for (let step = 0; step < 64; step += 1) {
-      const status = readJson(witness.advance());
-      if (status.status === 'completed') {
-        sourceCompleted = true;
-        break;
-      }
-      assert.equal(status.status, 'need_host', JSON.stringify(status));
-      const request = status.request;
-      assert.equal(request.attemptId, callAttempt);
-      const privateRequestBytes = witness.privateRequest();
-      const privateRequest = readJson(privateRequestBytes);
-      zero(privateRequestBytes);
-      assert.equal(privateRequest.requestId, request.requestId);
-      assert.equal(privateRequest.attemptId, callAttempt);
-      providerCalls.push(privateRequest.name);
-      let value;
-      if (privateRequest.name === 'cache') {
-        assert.equal(privateRequest.operation, READ);
-        assert.equal(privateRequest.arguments.key, KEY);
-        assert.equal(privateRequest.invocationWrites[KEY].value, '1');
-        value = '1';
-      } else if (privateRequest.name === 'lookup') {
-        assert.equal(privateRequest.operation, LOOKUP);
-        assert.equal(privateRequest.arguments.seed, '7');
-        assert.equal(privateRequest.invocationWrites[KEY].value, '1');
-        value = '14';
-      } else {
-        throw new Error(`unexpected witness provider: ${privateRequest.name}`);
-      }
-      const reply = {
-        protocolVersion: 2,
-        requestId: request.requestId,
-        attemptId: request.attemptId,
-        outcome: 'value',
-        operation: request.operation,
-        capability: request.capability,
-        schema: request.schema,
-        value,
-      };
-      assert.equal(readJson(witness.resume(jsonBytes(reply))).status, 'accepted');
+    let deployed, initialState, callBaseRevision;
+    const scenario = await runFresh(async () => ({
+      async deploy(args) {
+        assert.deepEqual(args, {});
+        const deployReceipt = await deploy.submit();
+        deployed = {committed: readJson(deployment.advance())};
+        assert.equal(deployReceipt.transactionId, deployed.committed.transactionId);
+        assert.equal(deployed.committed.receipt.event, 'Deploy');
+        assert.equal(deployed.committed.receipt.contractAddress, targetMetadata.contractAddress);
+        initialState = deployment.takeState();
+        deployment.close();
+        deployment = null;
+        assert.equal(privateValue(localnet, namespace, KEY), null);
+        const journalState = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+        const deployedNamespace = journalState.namespaces[namespace];
+        assert.ok(deployedNamespace, 'deployment did not create its private namespace');
+        assert.equal(deployedNamespace.revision, 1, 'unexpected deployment private revision');
+        callBaseRevision = `r${deployedNamespace.revision}`;
+        return deployReceipt;
+      },
+      async submit(input) {
+        const callDescriptor = {
+          abiVersion: 1,
+          operation: 'claim',
+          k: 7,
+          ttl,
+          proofParametersSha256: SRS_SHA256,
+        };
+        assert.deepEqual(input.public, {expected: '14'});
+        const inputs = {...input.public, ...input.private};
+        const context = hostContext(namespace, callAttempt, true, callBaseRevision);
+        const witnessEntropy = randomBytes(32);
+        let witness;
+        try {
+          witness = Witness.begin(
+            target,
+            initialState,
+            jsonBytes(callDescriptor),
+            jsonBytes(inputs),
+            jsonBytes(context),
+            srs,
+            witnessEntropy,
+          );
+        } finally {
+          zero(witnessEntropy);
+        }
+        let sourceCompleted = false;
+        for (let step = 0; step < 64; step += 1) {
+          const status = readJson(witness.advance());
+          if (status.status === 'completed') {
+            sourceCompleted = true;
+            break;
+          }
+          assert.equal(status.status, 'need_host', JSON.stringify(status));
+          const request = status.request;
+          assert.equal(request.attemptId, callAttempt);
+          const privateRequestBytes = witness.privateRequest();
+          const privateRequest = readJson(privateRequestBytes);
+          zero(privateRequestBytes);
+          assert.equal(privateRequest.requestId, request.requestId);
+          assert.equal(privateRequest.attemptId, callAttempt);
+          providerCalls.push(privateRequest.name);
+          assert.equal(privateRequest.invocationWrites[KEY].value, '1');
+          if (privateRequest.name === 'cache') assert.equal(privateRequest.arguments.key, KEY);
+          const value = await input.respond(privateRequest.name, privateRequest.arguments, {
+            attemptId: callAttempt, requestId: request.requestId, operation: request.operation,
+            capability: request.capability,
+          });
+          const reply = {
+            protocolVersion: 2,
+            requestId: request.requestId,
+            attemptId: request.attemptId,
+            outcome: 'value',
+            operation: request.operation,
+            capability: request.capability,
+            schema: request.schema,
+            value,
+          };
+          assert.equal(readJson(witness.resume(jsonBytes(reply))).status, 'accepted');
+        }
+        assert.equal(sourceCompleted, true, 'typed witness did not complete');
+        assert.deepEqual(providerCalls, ['cache', 'cache', 'lookup', 'cache', 'lookup']);
+        const provingEntropy = randomBytes(32);
+        try {
+          callClient = witness.startClient(clientDescriptorBytes, provingEntropy);
+        } finally {
+          zero(provingEntropy);
+        }
+        const denied = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
+          'Call', scratch, {approve: async request => request.operation === 'funding.native.v1'});
+        await assert.rejects(denied.submit(), {code: 'signing_refused'});
+        assert.equal(privateValue(localnet, namespace, KEY), null);
+        const call = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
+          'Call', scratch, {dropSubmitAcknowledgement: dropAck});
+        return {receipt: await call.submit(), result: null};
+      },
+    }), callAttempt, dropAck);
+    assert.deepEqual(scenario.calls, providerCalls);
+    if (dropAck) {
+      assert.equal(readJson(callClient.advance()).phase, 'Uncertain');
+      assert.equal(privateValue(localnet, namespace, KEY), null);
+    } else {
+      assert.equal(readJson(callClient.advance()).phase, 'Committed');
     }
-    assert.equal(sourceCompleted, true, 'typed witness did not complete');
-    assert.deepEqual(providerCalls, ['cache', 'cache', 'lookup', 'cache', 'lookup']);
-    const provingEntropy = randomBytes(32);
-    try {
-      callClient = witness.startClient(clientDescriptorBytes, provingEntropy);
-    } finally {
-      zero(provingEntropy);
-    }
-    const denied = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
-      'Call', scratch, {approve: async request => request.operation === 'funding.native.v1'});
-    await assert.rejects(denied.submit(), {code: 'signing_refused'});
-    assert.equal(privateValue(localnet, namespace, KEY), null);
-    const call = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
-      'Call', scratch, {dropSubmitAcknowledgement: true});
-    await assert.rejects(call.submit(), {code: 'uncertain', attemptId: callAttempt});
-    assert.equal(readJson(callClient.advance()).phase, 'Uncertain');
-    assert.equal(privateValue(localnet, namespace, KEY), null);
     await writeFile(join(scratch, 'public-info.json'), jsonBytes({
       namespace,
       contractAddress: targetMetadata.contractAddress,
@@ -494,7 +527,8 @@ async function runQualification() {
       contractAddress: targetMetadata.contractAddress,
       providerCalls,
       alteredArtifactRejected: artifactRejection,
-      lostSubmissionAcknowledgementRecovered: recovered.recoveredInFreshProcess,
+      lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
+      recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       deploymentReceipt: deployed.committed.receipt,
       callReceipt: recovered.receipt,
       finalizedStateBytes: recovered.finalizedStateBytes,

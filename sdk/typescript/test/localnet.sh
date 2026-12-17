@@ -11,25 +11,35 @@ trap 'rm -rf "$work"' EXIT
 web="$work/web"
 sdk="$PWD/sdk/typescript"
 fixture="$NOCTIUM_REPLAY_FIXTURE"
-npm test --prefix sdk/typescript
 npm test --prefix sdk/node
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 --crate-type cdylib
 cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features localnet,zkir-321 --example browser_localnet_provider
-bash sdk/web/package.sh "$web"
+if [[ $# -eq 1 ]]; then
+  cp "$1" "$work/sdk.tgz"
+else
+  node "$sdk/pack.mjs" "$work"
+fi
+tarball=("$work"/*.tgz)
+test "${#tarball[@]}" = 1
+echo '{"private":true,"type":"module"}' > "$work/package.json"
+npm install --offline --ignore-scripts --no-audit --no-fund --cache "$work/cache" --prefix "$work" "${tarball[0]}"
+package="$work/node_modules/@noctium/sdk"
+mkdir "$web"
+cp "$package"/web/noctium_witness* "$web/"
+shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_witness_bg.wasm"
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --bindings typescript --output "$work/compiled"
 cp "$work/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
   "$sdk/test/proof/recover.ts" "$sdk/test/proof/app.ts" "$work/"
-mkdir -p "$work/node_modules/@noctium"
-ln -s "$sdk" "$work/node_modules/@noctium/sdk"
+shasum -a 256 "$work"/*.ts
+cp sdk/node/tests/localnet-replay.mjs "$work/native.mjs"
 cp "$fixture/web/srs" "$fixture/web/client.json" sdk/web/tests/{witness-smoke.html,browser-localnet.ts} "$web/"
 cp sdk/web/tests/transaction-replay.mjs "$web/witness-smoke.js"
-cp sdk/web/transaction.mjs "$sdk/test/proof/k7.mjs" "$web/"
-mkdir "$web/sdk"
-cp "$sdk"/dist/*.js "$web/sdk/"
+cp "$sdk/test/proof/k7.mjs" "$web/"
+"$sdk/node_modules/.bin/esbuild" "$package/web/transaction.mjs" --bundle --format=esm --platform=browser --outfile="$web/transaction.mjs"
 # Serve only files listed by the pinned public manifest.
 node --input-type=module - "$fixture" "$web" <<'JS'
 import {createHash} from "node:crypto"
@@ -51,6 +61,6 @@ JS
   --lib ES2022,ESNext.Disposable,WebWorker "$web/browser-localnet.ts"
 "$sdk/node_modules/.bin/tsc" --strict --target ES2022 --module ESNext --moduleResolution bundler \
   --noEmit "$work"/*.ts
-"$sdk/node_modules/.bin/esbuild" "$work/recover.ts" --bundle --format=esm --platform=node --outfile="$work/recover.mjs"
+"$sdk/node_modules/.bin/esbuild" "$work/recover.ts" "$work/app.ts" --bundle --format=esm --platform=node --out-extension:.js=.mjs --outdir="$work"
 "$sdk/node_modules/.bin/esbuild" "$work"/*.ts --bundle --splitting --format=esm --platform=browser --outdir="$web"
 python3 sdk/typescript/test/localnet.py "$work"

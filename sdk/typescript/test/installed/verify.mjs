@@ -12,9 +12,10 @@ const expected = [
   "package.json", "README.md", "LICENSE", "web/LICENSE",
   "typescript/dist/index.js", "typescript/dist/binding.js",
   "typescript/dist/index.d.ts", "typescript/dist/binding.d.ts",
+  "typescript/dist/transaction.js", "typescript/dist/transaction.d.ts", "node/index.mjs",
   "node/noctium_node.node", "web/noctium_witness.js", "web/noctium_witness.d.ts",
   "web/noctium_witness_bg.wasm", "web/noctium_witness_bg.wasm.d.ts",
-  ...["node", "web"].flatMap(dir => ["proof.mjs", "proof.d.mts", "proof-worker.mjs"].map(f => dir + "/" + f))
+  ...["node", "web"].flatMap(dir => ["proof.mjs", "proof.d.mts", "proof-worker.mjs", "transaction.mjs"].map(f => dir + "/" + f))
 ]
 assert.deepEqual(files.sort(), expected.map(f => "package/" + f).sort())
 for (const name of ["app.ts", "consumer.ts", "TypedWitness.ScalarWitness.claim.ts"]) {
