@@ -160,3 +160,24 @@ The transaction adapters are internal qualification code. The private package
 exports proof hosts. The transaction tests load worker code from the same
 installation. Issues 95 and 98 track the assurance work required before a
 release support claim.
+
+Use the generated state schema when reading a recovered call. The host
+provides a RecoverySource with the expected attempt ID, transaction ID,
+pinned plan digest and callbacks for recovery and authenticated cell reads.
+Keep the Rust client alive until the read completes.
+
+```ts
+import { recoveryTransport, type HostInfo, type RecoverySource } from "@noctium/sdk"
+import { client, schema } from "./TypedWitness.ScalarWitness.claim.js"
+
+export async function restoredState(host: HostInfo, source: RecoverySource) {
+  const transport = recoveryTransport(schema.state, source)
+  const app = client(host, ["recover", "read"], transport)
+  await app.recover(source.attemptId)
+  return app.read()
+}
+```
+
+The transport requests each cell by its Lean name. The Rust getter validates
+the plan and finalized state hashes. The generated codec decodes the result.
+The transport rejects reads before recovery or after a crossed receipt.

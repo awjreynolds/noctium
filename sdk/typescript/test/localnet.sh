@@ -38,7 +38,8 @@ shasum -a 256 "$work"/*.ts
 cp sdk/node/tests/localnet-replay.mjs "$work/native.mjs"
 cp "$fixture/web/srs" "$fixture/web/client.json" sdk/web/tests/{witness-smoke.html,browser-localnet.ts} "$web/"
 cp sdk/web/tests/transaction-replay.mjs "$web/witness-smoke.js"
-cp "$sdk/test/proof/k7.mjs" "$web/"
+cp "$sdk/test/proof/k7.mjs" "$work/"
+cp "$work/k7.mjs" "$web/"
 "$sdk/node_modules/.bin/esbuild" "$package/web/transaction.mjs" --bundle --format=esm --platform=browser --outfile="$web/transaction.mjs"
 # Serve only files listed by the pinned public manifest.
 node --input-type=module - "$fixture" "$web" <<'JS'

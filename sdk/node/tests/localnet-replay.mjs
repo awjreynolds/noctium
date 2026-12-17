@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cp, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { planSha256 } from './k7.mjs';
 import { nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
@@ -219,8 +220,10 @@ async function runRecovery(scratch) {
       'Call', scratch, {approve: async () => { throw Error('unexpected recovery approval'); }});
     const { recoverClaim } = await import(requiredAbsolute('NOCTIUM_REPLAY_APP'));
     const plan = await readFile(join(requiredAbsolute('NOCTIUM_REPLAY_FIXTURE'), 'bundle/plan/entrypoint.impact.json'));
-    const receipt = await recoverClaim(identity.attemptId, identity.transactionId,
-      restored.recover, request => client.receiptCell(Buffer.from(request), plan));
+    const receipt = await recoverClaim({
+      attemptId: identity.attemptId, transactionId: identity.transactionId, planSha256,
+      recover: restored.recover, readCell: request => readJson(client.receiptCell(jsonBytes(request), plan)),
+    });
     assert.equal(receipt.transactionId, identity.transactionId);
     const committed = readJson(client.advance());
     assert.equal(committed.phase, 'Committed');

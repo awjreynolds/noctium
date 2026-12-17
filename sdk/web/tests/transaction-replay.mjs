@@ -4,7 +4,7 @@ import {browserAttempt, proveTransaction} from "./transaction.mjs"
 import {binding} from "./TypedWitness.ScalarWitness.claim.js"
 import {recoverClaim} from "./recover.js"
 import {runFresh} from "./app.js"
-import {k7} from "./k7.mjs"
+import {k7, planSha256} from "./k7.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -102,8 +102,10 @@ async function resume(descriptor, journal) {
       }}
     })
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
-    const receipt = await recoverClaim(attemptId, transactionId, attempt.recover,
-      request => client.receiptCell(request, plan))
+    const receipt = await recoverClaim({
+      attemptId, transactionId, planSha256, recover: attempt.recover,
+      readCell: request => decode(client.receiptCell(encode(request), plan))
+    })
     const expected = dropAck ? 1 : 0
     check(checked === dropAck && journal.casCounts.created === expected, "wrong recovery CAS count")
     await journal.rejectMismatchedReceipt(attemptId)

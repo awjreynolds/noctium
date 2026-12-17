@@ -1,7 +1,7 @@
 import * as scalar from "./TypedWitness.ScalarWitness.claim.js"
 import * as pair from "./TypedWitness.PairWitness.claim.js"
 import * as inspect from "./ConstructorPreflight.inspect.js"
-import { SdkError, type HostInfo } from "@noctium/sdk"
+import { recoveryTransport, SdkError, type HostInfo } from "@noctium/sdk"
 
 function check(ok: boolean): asserts ok { if (!ok) throw Error("binding check failed") }
 async function invalid(action: () => unknown) {
@@ -75,3 +75,26 @@ if (false) {
   // @ts-expect-error private arguments stay out of the public projection
   input.public.seed
 }
+
+const attemptId = "a".repeat(64)
+const transactionId = "b".repeat(64)
+const planSha256 = "c".repeat(64)
+const contractStateSha256 = "d".repeat(64)
+const reads: string[] = []
+const restored = inspect.client({...host, binding: inspect.binding, capabilities: ["recover", "read"]},
+  ["recover", "read"], recoveryTransport(inspect.schema.state, {
+    attemptId, transactionId, planSha256,
+    async recover(id) {
+      check(id === transactionId)
+      return {attemptId, transactionId, contractStateSha256, finalizedHeight: 8n,
+        finalizedHash: "e".repeat(64), contractAddress: "f".repeat(64)}
+    },
+    readCell(request) {
+      check(request.stateSha256 === contractStateSha256 && request.planSha256 === planSha256)
+      reads.push(request.name)
+      return {abiVersion: 1, kind: "cell", value: request.name === "initialAmount" ? "23" : true}
+    }
+  }))
+await restored.recover(attemptId)
+const view = await restored.read()
+check(view.initialAmount === 23n && view.spent && reads.sort().join() === "initialAmount,spent")

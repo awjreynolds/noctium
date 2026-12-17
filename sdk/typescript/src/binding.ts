@@ -1,5 +1,5 @@
 import { bytes, connect, SdkError, uint } from "./index.js"
-import type { Binding, Capability, Client, Connected, HostInfo, Invocation, Operations, Request, Witness } from "./index.js"
+import type { Binding, Capability, Client, Connected, HostInfo, Invocation, Operations, Options, Receipt, Request, Witness } from "./index.js"
 
 export interface Codec<T> {
   encode(value: T): unknown
@@ -49,7 +49,11 @@ export function fixedBytes(length: number): Codec<Uint8Array> {
 }
 
 // Project only declared keys. An input object may also carry private properties.
-export function record<F extends Fields>(fields: F): Codec<Values<F>> {
+export interface RecordCodec<T> extends Codec<T> {
+  readonly names: readonly string[]
+}
+
+export function record<F extends Fields>(fields: F): RecordCodec<Values<F>> {
   const entries = Object.entries(fields)
   function project(raw: unknown, direction: "encode" | "decode") {
     const value = object(raw)
@@ -59,6 +63,7 @@ export function record<F extends Fields>(fields: F): Codec<Values<F>> {
     }))
   }
   return {
+    names: Object.freeze(entries.map(([key]) => key)),
     encode: input => project(input, "encode"),
     decode: raw => project(raw, "decode") as Values<F>
   }
@@ -183,5 +188,49 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
       recover(id, options) { return raw.recover!(id, options) }
     }
     return connect<I, R, State, D, C>(host, binding, capabilities, operations)
+  }
+}
+
+export interface RecoverySource {
+  readonly attemptId: string
+  readonly transactionId: string
+  readonly planSha256: string
+  recover(transactionId: string, options?: Options): Promise<Receipt>
+  readCell(request: {
+    abiVersion: 1, name: string, keys: readonly [], planSha256: string, stateSha256: string
+  }): unknown
+}
+
+/** Use the generated cell list and the state authenticated by the restored Rust client. */
+export function recoveryTransport(state: RecordCodec<unknown>, source: RecoverySource): Transport<"recover" | "read"> {
+  const {attemptId, transactionId, planSha256} = source
+  const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
+  if (![attemptId, transactionId, planSha256].every(digest)) invalid()
+  let stateSha256: string | undefined
+  return {
+    async recover(id, options) {
+      stateSha256 = undefined
+      if (id !== attemptId) invalid()
+      if (options?.signal?.aborted) throw new SdkError("uncertain", attemptId)
+      const receipt = await source.recover(transactionId, options)
+      if (receipt.attemptId !== attemptId || receipt.transactionId !== transactionId ||
+          !digest(receipt.contractStateSha256)) throw new SdkError("invalid_reply")
+      stateSha256 = receipt.contractStateSha256
+      return receipt
+    },
+    async read(options) {
+      const pin = stateSha256
+      if (!pin) throw new SdkError("unavailable_capability")
+      if (options?.signal?.aborted) throw new SdkError("cancelled")
+      return Object.fromEntries(state.names.map(name => {
+        let cell: unknown
+        try { cell = source.readCell({abiVersion: 1, name, keys: [], planSha256, stateSha256: pin}) }
+        catch { throw new SdkError("provider_failed") }
+        if (!cell || typeof cell !== "object" || !("kind" in cell) || cell.kind !== "cell" ||
+            !("abiVersion" in cell) || cell.abiVersion !== 1 || !("value" in cell))
+          throw new SdkError("invalid_reply")
+        return [name, cell.value]
+      }))
+    }
   }
 }

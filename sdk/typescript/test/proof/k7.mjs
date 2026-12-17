@@ -1,3 +1,4 @@
+export const planSha256 = "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
 const namespace = "noctium"
 const read = "private_state.read.v1"
 const lookup = "noctium.lookup.v1"

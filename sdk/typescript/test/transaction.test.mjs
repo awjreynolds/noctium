@@ -83,3 +83,25 @@ test("a failed checkpoint cancels before broadcast and redacts provider details"
   await assert.rejects(transact(io), {code: "provider_failed", message: "provider_failed"})
   assert.deepEqual(io.calls, ["prepare", "cancel"])
 })
+
+test("receipt reads require matching recovery and reject malformed cells", async () => {
+  const { record, integer, recoveryTransport } = await import("../dist/index.js")
+  let crossed = false
+  let count = 0
+  const source = {
+    attemptId, transactionId, planSha256: "f".repeat(64),
+    async recover() { return {...receipt, attemptId: crossed ? transactionId : attemptId} },
+    readCell() { count++; return {abiVersion: 2, kind: "cell", value: "1"} }
+  }
+  const state = record({amount: integer(256n)})
+  assert.throws(() => recoveryTransport(state, {...source, planSha256: ""}), {code: "invalid_value"})
+  const transport = recoveryTransport(state, source)
+  await assert.rejects(transport.read(), {code: "unavailable_capability"})
+  await assert.rejects(transport.recover(transactionId), {code: "invalid_value"})
+  await transport.recover(attemptId)
+  await assert.rejects(transport.read(), {code: "invalid_reply"})
+  crossed = true
+  await assert.rejects(transport.recover(attemptId), {code: "invalid_reply"})
+  await assert.rejects(transport.read(), {code: "unavailable_capability"})
+  assert.equal(count, 1)
+})

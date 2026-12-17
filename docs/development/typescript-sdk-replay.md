@@ -56,9 +56,9 @@ build. Rebuilds on other machines need fresh evidence.
 | K7 SRS | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
 | Generated module | `3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d` |
 | Shared application | `f839fdea3b445ecc7235cf7fc84b359652e1716eccd6c0fc6602c07bbd2509b9` |
-| Shared recovery | `3a721de84058443d2c4f97da858cb0425f423ec2c07c3d622e3674cdf3576eba` |
-| Installed tarball | `454c89ac13079701dd50f52cf44974794bd3646db6c4bdaebbc1f8210acc2738` |
-| Node addon | `94b36df255bf2082064b9b8d9ef3f66fbcb8b8f51f7c27879a62358c619e79d7` |
+| Shared recovery | `6b0d49323faf348ccdca02a928d07796c1c44fd4652ef0b54b281cc88079c64f` |
+| Installed tarball | `f2fcf6db846c4bdb61eecae2af483971d59ae98b0eb32e5d77fe6d8f2d410dc6` |
+| Node addon | `2e7a8a40ae6b1d38e4ee2cbe19eb64025531ededd4ad2716044574de172df29c` |
 | Native library | `701f7e300ecff0271fa6d64d8c2567fe70c0901d2d23b09c965b01a54500edbc` |
 | WASM | `baceaaf6f726caaa737dddc5975debcf3f5b1171162a156aa8d7db584c3889d8` |
 
@@ -68,7 +68,10 @@ The two clean installs ran the same proof client and dispatched cache,
 cache, lookup, cache, lookup in order. Both returned a verified 4,126-byte
 public projection. Missing native components and damaged WASM produced
 `unavailable_capability`. The generation check rejected stale callers
-after a Lean entrypoint rename.
+after a Lean input rename. A second generated schema, ConstructorPreflight,
+read initialAmount and spent through an in-memory provider. The installed
+ScalarWitness check uses the same SDK helper against authenticated Rust
+cell reads. Both derive the field list from the generated state codec.
 
 The localnet tests use internal worker adapters from the installed package.
 The public host export covers proof execution. The transaction harness
@@ -83,5 +86,5 @@ uses a typed total of 14 and the full finalized state digest
 
 | Submission | Node finalized height | Chrome finalized height | Private commits per call |
 | --- | ---: | ---: | ---: |
-| Normal | 7 | 8 | 1 |
+| Normal | 8 | 8 | 1 |
 | Lost acknowledgement | 8 | 8 | 1 |
