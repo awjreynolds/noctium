@@ -34,6 +34,23 @@ run_cmd do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
       throwError "unapproved axiom {name} in constructorInitializers"
 
+/-- Reduce the registered entrypoint in the kernel, including both nested
+lookups. A successful host evaluation alone would miss an opaque declaration. -/
+private def scalarCall (second : Nat) :=
+  let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
+  let ep := TypedWitness.ScalarWitness.entrypoints[0]'(by decide)
+  ep.run ctx [("expected", .uint 255 14), ("seed", .uint 255 3),
+    ("$helper3", .uint 255 1), ("$helper6", .uint 255 1), ("$helper9", .uint 255 14),
+    ("$helper12", .uint 255 1), ("$helper15", .uint 255 second)]
+    {cells := [("total", .uint 255 255)]}
+
+example : scalarCall 14 =
+    .ok ([("result", .uint 255 14)], {cells := [("total", .uint 255 14)]}) := by
+  with_unfolding_all rfl
+
+example : scalarCall 13 = .error "helper assertion failed" := by
+  with_unfolding_all rfl
+
 open Lean
 
 private def row (decl : Name) (contract : Contract) : Json :=

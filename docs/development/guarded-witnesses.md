@@ -132,17 +132,15 @@ headers and general equivalence with the native verifier.
 
 ## Source and ledger agreement
 
-The explicit program form now supports the same opt-in circuit exposure
-as authored witness declarations.
+Direct program declarations quote the checked circuit by default.
+The explicit spelling below also works.
 
 ```lean
 noctium_witness_circuit guardedWitnessValues from guardedWitnessProgram entry "claim" expose checkedCircuit
 ```
 
-The frontend quotes the checked circuit so Lean can reduce the actual
-entrypoint during a proof. Omitting the option keeps the previous
-elaboration. Enabling the option on this fixture left the relation, plan,
-binding, host control and manifest byte-for-byte unchanged.
+Lean reduces the actual entrypoint during a proof. Authored witness
+bodies using `where` still require `expose checkedCircuit` for this behavior.
 
 For any canonical expected value and prior total, the
 [operation proof](../../proofs/GuardedWitnessOperation.lean) compares the

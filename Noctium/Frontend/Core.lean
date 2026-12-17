@@ -8646,8 +8646,10 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       unless option.getId == `checkedCircuit do
         throwErrorAt option "expected 'checkedCircuit' after 'expose'"
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
+    -- Direct program declarations already have a checked circuit. Quote it once
+    -- so proofs reduce the same value without evaluating the host compiler.
     registerWitnessCircuit name sourceName exportName.getString
-      (useCheckedCircuitValue := exposure.isSome)
+      (useCheckedCircuitValue := Bool.true)
   | _ => throwUnsupportedSyntax
 
 @[command_elab genericWitnessCircuitCommand] unsafe def elabGenericWitnessCircuit :

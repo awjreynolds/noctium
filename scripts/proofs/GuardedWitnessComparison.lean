@@ -14,8 +14,11 @@ open Lean Backend
 section
 open scoped Noctium
 
--- Keep the default explicit-program form available without proof exposure.
+-- Both spellings expose the same circuit apart from the declaration name.
 noctium_witness_circuit defaultClaim from guardedWitnessProgram entry "claim"
+
+example : {defaultClaim with name := guardedWitnessValues.name} = guardedWitnessValues := by
+  with_unfolding_all rfl
 
 /-- error: expected 'checkedCircuit' after 'expose' -/
 #guard_msgs in

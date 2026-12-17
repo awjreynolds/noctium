@@ -416,7 +416,7 @@ Register a circuit with:
 noctium_witness_circuit scalarRelation from scalarProgram entry "scalar"
 ```
 
-The registered circuit also works inside the existing `noctium_contract` declaration. The source program stays available to the compiler for fresh type and disclosure checks.
+This direct program form stores the checked circuit as a Lean value. Proofs reduce the circuit without rerunning the witness compiler. The registered circuit also works inside the existing `noctium_contract` declaration. The source program stays available to the compiler for fresh type and disclosure checks.
 
 ```sh
 lake exe noctium compile tests/WitnessSource.lean --output /tmp/noctium-witnesses
