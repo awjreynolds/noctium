@@ -103,7 +103,7 @@ async function resume(descriptor, journal) {
     })
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
     const receipt = await recoverClaim({
-      attemptId, transactionId, planSha256, recover: attempt.recover,
+      attemptId, transactionId, contractAddress, planSha256, recover: attempt.recover,
       readCell: request => decode(client.receiptCell(encode(request), plan))
     })
     const expected = dropAck ? 1 : 0

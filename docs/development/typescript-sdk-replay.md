@@ -40,8 +40,32 @@ state pins. A retry must preserve the private revision. Only the application
 journal handles private values. The evidence excludes private data, transaction
 bodies, wallet material, recovery bytes and provider arguments.
 
+## Recovery and read access
+
+A recovery source supplies the expected contract address, transaction ID,
+attempt ID and plan digest. Starting a new recovery immediately disables
+reads. Only the latest uncancelled completion matching all identifiers
+restores access. The first valid result fixes the block hash, height and
+state digest for the lifetime of this transport.
+
+The [Lean recovery model](../../proofs/SDKRecovery.lean) checks these
+decisions after receipt authentication. `ready_iff` states the conditions
+for success. `immutable_pin` protects the first accepted snapshot.
+`late_sequence` covers any number of earlier completions in arbitrary
+order. `crossed_two_run` observes the error class and read permission for
+two mismatched targets. The model assumes fresh tokens and one settlement
+per callback. It excludes timing, provider errors and host storage. Rust
+checks plan and snapshot digests when reading each cell.
+
+Both hosts replay a pair of synthetic callbacks using the real finalized
+receipt after a successful read. The newer callback changes the contract
+address. The original reply arrives last. The caller must see
+`invalid_reply`, then `uncertain`, with zero subsequent cell requests.
+This check runs locally inside each worker without another submission.
+
 ## Tested inputs
 
+The tested archive used the SDK at `e1f6d1dd`, before the README clarification.
 The local build used macOS arm64, Node 24.14.1, npm 11.11.0, TypeScript
 5.9.3, esbuild 0.28.2, Chrome 159.0.8154.107, Lean 4.35.0, Rust 1.100.0
 and wasm-bindgen 0.2.130. The target was midnight-ledger-9-zkir-3.2.1,
@@ -56,9 +80,9 @@ build. Rebuilds on other machines need fresh evidence.
 | K7 SRS | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
 | Generated module | `3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d` |
 | Shared application | `f839fdea3b445ecc7235cf7fc84b359652e1716eccd6c0fc6602c07bbd2509b9` |
-| Shared recovery | `6b0d49323faf348ccdca02a928d07796c1c44fd4652ef0b54b281cc88079c64f` |
-| Installed tarball | `f2fcf6db846c4bdb61eecae2af483971d59ae98b0eb32e5d77fe6d8f2d410dc6` |
-| Node addon | `2e7a8a40ae6b1d38e4ee2cbe19eb64025531ededd4ad2716044574de172df29c` |
+| Shared recovery | `21956084497ede1902c5c54e0975b1ad0e113b46f7e16e2b86790d7a6d4bf93a` |
+| Installed tarball | `ba27350dfe5492108276a16e307354e42384ef29bc4bb2b26d1be75e960d5d7e` |
+| Node addon | `8c2cc976eda01cea7ba3625e435fe1804b5c745b9bb17620902642c31d545639` |
 | Native library | `701f7e300ecff0271fa6d64d8c2567fe70c0901d2d23b09c965b01a54500edbc` |
 | WASM | `baceaaf6f726caaa737dddc5975debcf3f5b1171162a156aa8d7db584c3889d8` |
 

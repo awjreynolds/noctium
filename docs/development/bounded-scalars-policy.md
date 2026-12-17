@@ -109,7 +109,7 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5 \
+  --trusted-model-sha256 d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8 \
   --output-dir build/experiments/bounded-replay
 ```
 

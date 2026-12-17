@@ -74,9 +74,9 @@ def exercise(operation, directory, other, scratch):
 
 
 def foundation(private, bounded):
-    def run(policy, status, *records):
+    def run(policy, status, *records, output="json"):
         command = [sys.executable, "-B", str(CLI.with_name("review-foundation-records.py")),
-                   "--policy", policy]
+                   "--policy", policy, "--format", output]
         for record in records:
             command.extend(["--record", record])
         result = subprocess.run(command, capture_output=True, text=True)
@@ -87,6 +87,33 @@ def foundation(private, bounded):
     claim = f"PrivateClaim.claim={private}"
     apply = f"BoundedScalars.apply={bounded}"
     source = run("source-v1", 0, claim, apply)
+    # A registered but unrelated report must neither be required nor accepted.
+    mint = f"OpenZeppelinPort.ConfidentialToken.mint={private}"
+    run("source-v1", 2, claim, apply, mint)
+    review_cli = runpy.run_path(str(CLI.with_name("review-foundation-records.py")))
+    del review_cli["RECORD"]["PINS"]["PrivateClaim.claim"]
+    try:
+        review_cli["review"]([claim, apply], "source-v1")
+    except ValueError as error:
+        if "missing reviewed report pins" not in str(error) or "PrivateClaim.claim" not in str(error):
+            raise
+    else:
+        raise AssertionError("accepted an unpinned required operation")
+    for policy, code in [("source-v1", 0), ("strict-v1", 1)]:
+        result = json.loads(run(policy, code, claim, apply).stdout)
+        text = run(policy, code, claim, apply, output="markdown").stdout
+        if run(policy, code, apply, claim, output="markdown").stdout != text:
+            raise AssertionError("Markdown depends on submission order")
+        for entry in result["records"]:
+            operation = entry["operation"]
+            directory = {"PrivateClaim.claim": private, "BoundedScalars.apply": bounded}[operation]
+            if entry["evidence"] != VERIFY["verify"](operation, directory):
+                raise AssertionError("review changed the operation evidence")
+            for role in entry["evidence"]["roles"]:
+                if role["proofDeclaration"] not in text or role["proposition"] not in text:
+                    raise AssertionError("missing checked proposition")
+            if any(gap not in text for gap in entry["unmet"]):
+                raise AssertionError("Markdown omitted a required gap")
     if run("source-v1", 0, apply, claim).stdout != source.stdout:
         raise AssertionError("review depends on argument order")
     for records in [(claim,), (apply,), (claim, claim, apply), (claim, apply, f"alias={private}"),

@@ -170,7 +170,7 @@ class ProofProfileV1Tests(unittest.TestCase):
         self.assertEqual(proposition_pins["operation-completeness"],
                          "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3")
         self.assertEqual(bounded["OPERATION_PROOF_EXPORT_PIN"],
-                         "5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6")
+                         "a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859")
         inspected = operation_checker["parse_role_inspection"](
             operation_checker["SOUND"],
             f"{operation_checker['SOUND']} : checked proposition\n"

@@ -163,7 +163,7 @@ release support claim.
 
 Use the generated state schema when reading a recovered call. The host
 provides a RecoverySource with the expected attempt ID, transaction ID,
-pinned plan digest and callbacks for recovery and authenticated cell reads.
+contract address, pinned plan digest and callbacks for recovery and authenticated cell reads.
 Keep the Rust client alive until the read completes.
 
 ```ts
@@ -181,3 +181,11 @@ export async function restoredState(host: HostInfo, source: RecoverySource) {
 The transport requests each cell by its Lean name. The Rust getter validates
 the plan and finalized state hashes. The generated codec decodes the result.
 The transport rejects reads before recovery or after a crossed receipt.
+
+Keep one recovery transport per attempt. Each recovery clears read access
+until the latest request succeeds. A successful provider reply arriving
+after supersession or cancellation returns `uncertain` with the attempt ID.
+A rejected provider promise preserves the provider error. Retry the same attempt without
+submitting again. The first validated receipt pins the contract address,
+height, block hash and state digest for subsequent recoveries. A changed
+receipt returns `invalid_reply` and leaves reads disabled.

@@ -194,6 +194,7 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
 export interface RecoverySource {
   readonly attemptId: string
   readonly transactionId: string
+  readonly contractAddress: string
   readonly planSha256: string
   recover(transactionId: string, options?: Options): Promise<Receipt>
   readCell(request: {
@@ -203,20 +204,35 @@ export interface RecoverySource {
 
 /** Use the generated cell list and the state authenticated by the restored Rust client. */
 export function recoveryTransport(state: RecordCodec<unknown>, source: RecoverySource): Transport<"recover" | "read"> {
-  const {attemptId, transactionId, planSha256} = source
+  const {attemptId, transactionId, contractAddress, planSha256} = source
   const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
-  if (![attemptId, transactionId, planSha256].every(digest)) invalid()
+  if (![attemptId, transactionId, planSha256].every(digest) ||
+      typeof contractAddress !== "string" || !contractAddress) invalid()
   let stateSha256: string | undefined
+  let finalized: Receipt | undefined
+  let latest: symbol | undefined
   return {
     async recover(id, options) {
+      const current = latest = Symbol()
       stateSha256 = undefined
       if (id !== attemptId) invalid()
-      if (options?.signal?.aborted) throw new SdkError("uncertain", attemptId)
-      const receipt = await source.recover(transactionId, options)
-      if (receipt.attemptId !== attemptId || receipt.transactionId !== transactionId ||
-          !digest(receipt.contractStateSha256)) throw new SdkError("invalid_reply")
-      stateSha256 = receipt.contractStateSha256
-      return receipt
+      const uncertain = () => new SdkError("uncertain", attemptId)
+      if (options?.signal?.aborted) throw uncertain()
+      const reply = await source.recover(transactionId, options)
+      if (current !== latest || options?.signal?.aborted) throw uncertain()
+      if (!reply || reply.attemptId !== attemptId || reply.transactionId !== transactionId ||
+          reply.contractAddress !== contractAddress) throw new SdkError("invalid_reply")
+      const {finalizedHeight, finalizedHash, contractStateSha256} = reply
+      if (!digest(contractStateSha256) || !digest(finalizedHash) || typeof finalizedHeight !== "bigint" ||
+          finalizedHeight < 0n || finalizedHeight >= 1n << 64n ||
+          (finalized && (finalized.contractStateSha256 !== contractStateSha256 ||
+            finalized.finalizedHash !== finalizedHash || finalized.finalizedHeight !== finalizedHeight)))
+        throw new SdkError("invalid_reply")
+      if (current !== latest || options?.signal?.aborted) throw uncertain()
+      finalized ??= Object.freeze({attemptId, transactionId, contractAddress,
+        finalizedHeight, finalizedHash, contractStateSha256})
+      stateSha256 = contractStateSha256
+      return finalized
     },
     async read(options) {
       const pin = stateSha256

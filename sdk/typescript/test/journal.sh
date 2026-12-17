@@ -8,6 +8,7 @@ mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/journal.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 lean -DwarningAsError=true proofs/SDKJournal.lean
+lean -DwarningAsError=true proofs/SDKRecovery.lean
 test_name=client::tests::directory_journal_restart_stale_writer_conflict_and_private_permissions
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$test_name" -- --exact --color never \
