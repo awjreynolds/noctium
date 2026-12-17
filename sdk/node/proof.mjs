@@ -2,7 +2,7 @@ import { Worker } from "node:worker_threads"
 import { randomBytes } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { isAbsolute } from "node:path"
-import { SdkError } from "../typescript/dist/index.js"
+import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 export function openProofHost(options) {
   const config = structuredClone(options)
@@ -10,7 +10,7 @@ export function openProofHost(options) {
   for (const path of [config.addonPath, config.runtimePath, config.srsPath, config.bundleDirectory])
     if (!isAbsolute(path)) throw new SdkError("invalid_value")
   const host = Object.freeze({
-    sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2,
+    ...protocolVersions,
     capabilities: Object.freeze(["prove"]), binding: Object.freeze(config.binding)
   })
   let closed = false

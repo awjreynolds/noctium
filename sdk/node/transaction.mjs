@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { isMainThread } from "node:worker_threads"
 import { approvals, transact } from "../typescript/dist/transaction.js"
-import { SdkError } from "../typescript/dist/index.js"
+import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
 // Neither approval callbacks nor the checkpoint store return checked client replies.
@@ -16,7 +16,7 @@ export function nativeAttempt({client, localnet, profile, attemptId, contractAdd
     for (let i = 0; i < 2048; i++) {
       const request = JSON.parse(pending.toString("utf8"))
       if (request.status !== "need_host") return request
-      if (request.profile !== profile || request.abiVersion !== 1) throw new SdkError("invalid_reply")
+      if (request.profile !== profile || request.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
       const {operation} = request
       const sign = operation === "approval.sign.v1"
       const fund = operation === "funding.native.v1"

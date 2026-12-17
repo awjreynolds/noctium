@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { bytes, connect, SdkError, uint } from "../dist/index.js"
+import { bytes, connect, protocolVersions, SdkError, uint } from "../dist/index.js"
 
 const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
 const host = {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, binding, capabilities: ["read", "prove"]}
@@ -41,4 +41,9 @@ test("byte validation returns a private copy, including for Node Buffers", () =>
   assert.deepEqual(copy, Uint8Array.of(1, 2))
   fails("invalid_value", () => bytes(copy, 3))
   fails("invalid_value", () => bytes(new Uint8Array(new SharedArrayBuffer(2)), 2))
+})
+
+test("both adapters share immutable negotiated versions", () => {
+  assert.deepEqual(protocolVersions, {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2})
+  assert.throws(() => { protocolVersions.abiVersion = 99 }, TypeError)
 })

@@ -1,9 +1,9 @@
-import { SdkError } from "@noctium/sdk"
+import { protocolVersions, SdkError } from "@noctium/sdk"
 
 export function openProofHost(options) {
   const config = structuredClone(options)
   const host = Object.freeze({
-    sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2,
+    ...protocolVersions,
     capabilities: Object.freeze(["prove"]), binding: Object.freeze(config.binding)
   })
   const active = new Set()

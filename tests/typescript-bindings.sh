@@ -36,6 +36,11 @@ test -d "$scratch/rust/bindings/rust"
 mkdir -p "$scratch/node_modules/@noctium" "$scratch/src"
 ln -s "$sdk" "$scratch/node_modules/@noctium/sdk"
 echo '{"type":"module"}' > "$scratch/package.json"
+# Run the same reviewed client check in the source workflow before packaging.
+mkdir "$scratch/web"
+cp "$sdk/test/proof/app.ts" "$sdk/test/proof/recover.ts" \
+  "$scratch/first/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" "$scratch/"
+node "$sdk/test/shared-client.mjs" "$scratch"
 cp "$sdk/test/generated/caller.ts" "$scratch/src/"
 for dir in first ctor; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"

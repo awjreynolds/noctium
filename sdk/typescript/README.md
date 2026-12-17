@@ -158,7 +158,10 @@ The browser also exercises stale IndexedDB revisions and receipt mismatches.
 
 The transaction adapters are internal qualification code. The private package
 exports proof hosts. The transaction tests load worker code from the same
-installation. Issues 95 and 98 track the assurance work required before a
+installation. The replay builds one platform-neutral ES module graph from
+the shared application, recovery code and generated binding. Node imports
+the same files Chrome receives. The SDK exports a frozen protocolVersions
+object for the host descriptors. Issues 95 and 98 track the assurance work required before a
 release support claim.
 
 Use the generated state schema when reading a recovered call. The host

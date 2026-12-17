@@ -35,9 +35,9 @@ for drop in (False, True):
             NOCTIUM_REPLAY_RUNTIME=str(target / f"libnoctium_runtime.{suffix}"),
             NOCTIUM_REPLAY_ADDON=str(work / "node_modules/@noctium/sdk/node/noctium_node.node"),
             NOCTIUM_REPLAY_WORK=str(work),
-            NOCTIUM_FRESH_APP=str(work / "app.mjs"),
+            NOCTIUM_FRESH_APP=str(work / "web/app.js"),
             NOCTIUM_ACK_MODE="lost" if drop else "normal",
-            NOCTIUM_REPLAY_APP=str(work / "recover.mjs"),
+            NOCTIUM_REPLAY_APP=str(work / "web/recover.js"),
         )
 
     with disposable_node("noctium-sdk-web-") as endpoint:

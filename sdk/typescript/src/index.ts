@@ -1,5 +1,7 @@
 /** Portable SDK surface. Host adapters own native handles, encodings and private journals. */
 export const sdkVersion = 1 as const
+/** Versions supported by this SDK build. Negotiation still checks the supplied host. */
+export const protocolVersions = Object.freeze({sdkVersion, abiVersion: 1, witnessProtocolVersion: 2} as const)
 
 export type ErrorCode =
   | "unsupported_version" | "unavailable_capability" | "invalid_value"
@@ -40,8 +42,8 @@ export interface HostInfo {
 
 /** Check the selected transport before dispatch. Rust separately authenticates artifacts. */
 export function negotiate(host: HostInfo, binding: Binding, required: readonly Capability[]): void {
-  if (host.sdkVersion !== sdkVersion || host.abiVersion !== 1 ||
-      host.witnessProtocolVersion !== 2) throw new SdkError("unsupported_version")
+  if (host.sdkVersion !== sdkVersion || host.abiVersion !== protocolVersions.abiVersion ||
+      host.witnessProtocolVersion !== protocolVersions.witnessProtocolVersion) throw new SdkError("unsupported_version")
   for (const key of ["profile", "contract", "entrypoint"] as const) {
     if (!binding[key] || host.binding[key] !== binding[key]) throw new SdkError("artifact_mismatch")
   }

@@ -1,4 +1,4 @@
-import { SdkError } from "./index.js"
+import { protocolVersions, SdkError } from "./index.js"
 import type { ApprovalRequest, HostProviders, Options, Phase, Receipt } from "./index.js"
 
 // Internal to trusted adapters. Only a Rust client supplies status and receipt data.
@@ -85,7 +85,7 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
   const progress = (phase: Phase) => options.onProgress?.({kind: "transaction", phase, attemptId})
   async function step(command: Command) {
     const status = await driver.step(command)
-    if (status.abiVersion !== 1 || status.profile !== profile || status.status !== "step_done" ||
+    if (status.abiVersion !== protocolVersions.abiVersion || status.profile !== profile || status.status !== "step_done" ||
         status.attemptId !== attemptId || status.event !== event || status.contractAddress !== contractAddress ||
         !digest(status.transactionId) || (transactionId !== undefined && status.transactionId !== transactionId))
       invalid()

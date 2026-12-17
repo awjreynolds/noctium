@@ -1,5 +1,5 @@
 import { approvals, transact } from "../typescript/dist/transaction.js"
-import { SdkError } from "../typescript/dist/index.js"
+import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
@@ -20,7 +20,7 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
         continue
       }
       const request = decode(metadata)
-      if (request.profile !== profile || request.abiVersion !== 1) throw new SdkError("invalid_reply")
+      if (request.profile !== profile || request.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
       const {operation, requestId} = request
       const privateBytes = request.hasPrivateArguments ? client.privateRequest() : new Uint8Array()
       try {
@@ -69,10 +69,10 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
 export async function proveTransaction(Witness, config, call) {
   const {binding, manifest, payloads, srs, trustedManifestSha256, proofParametersSha256,
     k, ttl, state, hostContext} = config
-  const descriptor = encode({abiVersion: 1, profile: binding.profile, trustedManifestSha256,
+  const descriptor = encode({abiVersion: protocolVersions.abiVersion, profile: binding.profile, trustedManifestSha256,
     proofParametersSha256, k, ttl})
   const initial = encode({state})
-  const begin = encode({abiVersion: 1, hostContext, inputs: {...call.public, ...call.private}})
+  const begin = encode({abiVersion: protocolVersions.abiVersion, hostContext, inputs: {...call.public, ...call.private}})
   let witness
   try {
     witness = new Witness(descriptor, manifest, payloads, srs, initial, begin)
