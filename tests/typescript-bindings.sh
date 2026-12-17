@@ -16,6 +16,7 @@ for out in first second; do
 done
 diff -r "$scratch/first/bindings" "$scratch/second/bindings"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
+bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 python3 -B tests/check-sdk-operation-registry.py "$scratch"
 if compile examples/PrivateClaim.lean unsupported --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
   echo "unsupported map accepted" >&2

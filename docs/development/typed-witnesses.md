@@ -643,3 +643,29 @@ The command needs Lean, Rust and the private SDK package described in the
 npm ci --prefix sdk/typescript --ignore-scripts
 sdk/typescript/test/journal.sh build/packages/noctium-sdk-0.1.0.tgz
 ```
+
+## ScalarWitness.claim circuit and ledger checks
+
+Run `bash tests/typescript-bindings.sh` after building `noctium` and installing
+the TypeScript SDK development dependencies. The [Lean check](../../scripts/proofs/SDKScalarNative.lean)
+reads the same ZKIR and Impact files as the pinned SDK inventory. It checks
+30 instructions and five ordered ledger operations. The rejection cases remove
+a lookup assertion, widen the seed, cross the two lookup slots, change a guard,
+malform an operand, replace the write or reorder public operations.
+
+[SDKScalarRelation.sound](../../proofs/SDKScalarRelation.lean) starts from an
+arbitrary satisfying assignment. For a public expected value x the private
+fields must be [seed, 1, 1, x, 1, x]. Both seed and x fit UInt8. The converse
+constructs an assignment for every such pair. The ledger CALL has no circuit
+return fields. The public transcript carries the write.
+
+[SDKScalarImpact.accepted_iff](../../proofs/SDKScalarImpact.lean) assumes the
+checked relation and matching plan, a single prior field cell, and UInt8
+operands for the public input and proposed result. The two operands start
+independent. Agreement on the five transcript groups forces both to equal x.
+The decoded plan replaces the cell with x and records the read. All five
+operations are active.
+
+This check covers the Lean models of the decoded files. The JSON reader,
+upstream synthesis, Rust execution, provider behavior, keys and finality
+fall outside the theorem.
