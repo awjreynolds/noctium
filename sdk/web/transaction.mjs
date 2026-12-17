@@ -1,0 +1,107 @@
+import { approvals, transact } from "../typescript/dist/transaction.js"
+import { SdkError } from "../typescript/dist/index.js"
+
+const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
+const encode = value => new TextEncoder().encode(JSON.stringify(value))
+
+// The worker owns the BrowserClient. The journal stays on the application's origin.
+// Rust decodes and checks each service reply against the pending request.
+export function browserAttempt({client, profile, attemptId, contractAddress, event,
+  approve, checkpoint, journal, provider, dropSubmitAcknowledgement = false}) {
+  const decide = approvals(profile, attemptId, approve)
+  let dropped = false
+  async function step(command) {
+    if (command !== "restore") client.command(command)
+    for (let i = 0; i < 2048; i++) {
+      const status = decode(client.poll())
+      const metadata = client.request()
+      if (!metadata.byteLength) {
+        if (!status.busy) return status
+        continue
+      }
+      const request = decode(metadata)
+      if (request.profile !== profile || request.abiVersion !== 1) throw new SdkError("invalid_reply")
+      const {operation, requestId} = request
+      const privateBytes = request.hasPrivateArguments ? client.privateRequest() : new Uint8Array()
+      try {
+        let reply
+        if (["journal.load.v1", "journal.persist.v1", "private_state.compare_exchange.v1"].includes(operation)) {
+          reply = await journal.reply(request, privateBytes)
+        } else {
+          const approval = operation === "funding.native.v1" || operation === "approval.sign.v1"
+          if (approval && (command !== "prepare" || !await decide(request))) {
+            client.complete(requestId, encode({kind: "failure"}))
+            client.poll()
+            throw new SdkError("signing_refused")
+          }
+          if (operation === "chain.submit.v1" && command !== "submit") throw new SdkError("invalid_reply")
+          const transaction = client.transactionRequest()
+          reply = await provider(operation, transaction.length ? decode(transaction) : undefined,
+            privateBytes, approval)
+          if (dropSubmitAcknowledgement && operation === "chain.submit.v1" && !dropped) {
+            dropped = true
+            reply = {kind: "failure"}
+          }
+        }
+        const wire = encode(reply)
+        try { client.complete(requestId, wire) } finally { wire.fill(0) }
+      } finally { privateBytes.fill(0) }
+    }
+    throw new SdkError("provider_failed")
+  }
+  const driver = {
+    profile, attemptId, contractAddress, event, step,
+    wait: () => new Promise(resolve => setTimeout(resolve, 500)),
+    async checkpoint(transactionId) {
+      const context = client.recoveryContext()
+      try { await checkpoint({attemptId, transactionId, contractAddress, event, context}) }
+      finally { context.fill(0) }
+    }
+  }
+  return {
+    submit: options => transact(driver, undefined, options),
+    recover: (transactionId, options) => transact(driver, transactionId, options)
+  }
+}
+
+// Prepare a fresh deployment and call on one authenticated WASM target.
+// The returned proved call stays in the same worker until both clients are created.
+export async function proveTransaction(Witness, config, call) {
+  const {binding, manifest, payloads, srs, trustedManifestSha256, proofParametersSha256,
+    k, ttl, state, hostContext} = config
+  const descriptor = encode({abiVersion: 1, profile: binding.profile, trustedManifestSha256,
+    proofParametersSha256, k, ttl})
+  const initial = encode({state})
+  const begin = encode({abiVersion: 1, hostContext, inputs: {...call.public, ...call.private}})
+  let witness
+  try {
+    witness = new Witness(descriptor, manifest, payloads, srs, initial, begin)
+    const index = decode(manifest).entries.findIndex(row => row.role === "plan")
+    const plan = decode(payloads[index])
+    if (plan.contractName !== binding.contract || plan.entrypoint !== binding.entrypoint)
+      throw new SdkError("artifact_mismatch")
+    if (plan.returns?.length) throw new SdkError("unavailable_capability")
+    for (;;) {
+      const status = decode(witness.advance())
+      if (status.status === "completed") break
+      if (status.status !== "need_host") throw new SdkError("invalid_reply")
+      const {requestId, attemptId, name, operation, capability, schema} = status.request
+      const bytes = witness.privateRequest()
+      try {
+        const hidden = decode(bytes)
+        if (attemptId !== hostContext.attemptId || hidden.attemptId !== attemptId ||
+            hidden.requestId !== requestId || hidden.name !== name) throw new SdkError("invalid_reply")
+        const value = await call.respond(name, hidden.arguments, {attemptId, requestId, operation, capability})
+        const reply = encode({protocolVersion: 2, outcome: "value", value, attemptId, requestId,
+          operation, capability, schema})
+        try { witness.resume(reply) } finally { reply.fill(0) }
+      } finally { bytes.fill(0) }
+    }
+    const proof = witness.prepareProof()
+    try { return await proof.proveLocally() } finally { proof.free() }
+  } finally {
+    witness?.free()
+    initial.fill(0)
+    begin.fill(0)
+  }
+}

@@ -1,0 +1,133 @@
+import Lean
+
+namespace Noctium.TypeScriptBinding
+open Lean
+
+private def str (j : Json) (key : String) : Except String String := do
+  (← j.getObjVal? key).getStr?
+
+private def rows (j : Json) (key : String) : Except String (Array Json) := do
+  (← j.getObjVal? key).getArr?
+
+private def quoteName (name : String) : String := (Json.str name).compress
+
+private def checkName (seen : Array String) (name : String) : Except String Unit := do
+  if name.isEmpty || (name.toList.head?.any Char.isDigit) || name == "__proto__" || seen.contains name ||
+      !name.toList.all (fun c => c.isAlphanum || c == '_') then
+    throw s!"unsupported or ambiguous name '{name}'"
+
+private def fields (items : Array Json) (render : Json → Except String String) :
+    Except String String := do
+  let mut names := #[]
+  let mut parts := #[]
+  for item in items do
+    let name ← str item "name"
+    checkName names name
+    names := names.push name
+    parts := parts.push (quoteName name ++ ": " ++ (← render item))
+  return "{" ++ String.intercalate ", " parts.toList ++ "}"
+
+private def uintCodec (bound : Nat) : Except String String := do
+  if bound == 0 then throw "empty integer range"
+  return s!"sdk.integer({bound}n)"
+
+private partial def layoutCodec (layout : Json) : Except String String := do
+  match ← str layout "kind" with
+  | "struct" =>
+    let obj ← fields (← rows layout "fields") fun field => do
+      layoutCodec (← field.getObjVal? "layout")
+    return "sdk.structure(" ++ quoteName (← str layout "id") ++ ", " ++ obj ++ ")"
+  | "scalar" =>
+    let leaf ← layout.getObjVal? "leaf"
+    match ← str leaf "kind" with
+    | "bool" => return "sdk.structBoolean"
+    | "uint" =>
+      let some maximum := (← str leaf "maximum").toNat? | throw "invalid unsigned maximum"
+      return s!"sdk.structInteger({maximum}n)"
+    | kind => throw s!"unsupported scalar '{kind}'"
+  | kind => throw s!"unsupported layout '{kind}'"
+
+private def parameter (token tag : String) : Option Nat := do
+  guard (token.startsWith tag && token.endsWith ">")
+  ((token.drop tag.length).dropEnd 1).toString.toNat?
+
+private def codec (types : Array Json) (token : String) : Except String String := do
+  if token == "Bool" then return "sdk.boolean"
+  if token == "Native" then return "sdk.nativeField"
+  if let some n := parameter token "UIntRange<" then return ← uintCodec n
+  if let some n := parameter token "Bytes<" then return s!"sdk.fixedBytes({n})"
+  if token.startsWith "Aggregate:" then
+    let found := types.filter fun t => (str t "id").toOption == some (token.drop 10).toString
+    unless found.size == 1 do throw s!"ambiguous or unknown type '{token}'"
+    return ← layoutCodec (← (← found[0]!.getObjVal? "schema").getObjVal? "layout")
+  throw s!"unsupported type '{token}'"
+
+private def record (types items : Array Json) : Except String String := do
+  let obj ← fields items fun item => do codec types (← str item "type")
+  return "sdk.record(" ++ obj ++ ")"
+
+/-- Emit the source interface. Never expose lowered helper inputs or private returns. -/
+def generate (profile : String) (plan : Json) (control : Option Json) : Except String String := do
+  let circuit ← plan.getObjVal? "circuit"
+  if (plan.getObjVal? "returnViews").isOk || (control.isNone && (circuit.getObjVal? "inputViews").isOk) then
+    throw "unsupported aggregate circuit views"
+  let types ← match control with
+    | some c => rows c "types"
+    | none => pure #[]
+  let inputs ← rows (control.getD circuit) "inputs"
+  let mut names := #[]
+  let mut pub := #[]
+  let mut priv := #[]
+  for input in inputs do
+    let name ← str input "name"
+    checkName names name
+    names := names.push name
+    match ← str input "visibility" with
+    | "public" => pub := pub.push input
+    | "private" => priv := priv.push input
+    | _ => throw "unknown input visibility"
+  let witnesses ← match control with
+    | some c => rows c "witnesses"
+    | none => pure #[]
+  let providers ← fields witnesses fun w => do
+    let args ← record types (← rows w "parameters")
+    let result ← codec types (← str w "resultType")
+    let op := quoteName (← str w "operation")
+    let cap := quoteName (← str w "capability")
+    return s!"sdk.provider({op}, {cap}, {args}, {result})"
+  let params ← match (plan.getObjVal? "constructor").toOption with
+    | some ctor => do
+      if (ctor.getObjVal? "witness").isOk then throw "unsupported constructor witness"
+      rows ctor "parameters"
+    | none => pure #[]
+  let state ← fields (← rows plan "state") fun item => do
+    let kind ← item.getObjVal? "kind"
+    let .ok token := str kind "cell" | throw s!"unsupported ledger kind '{kind.compress}'"
+    codec types token
+  let returns ← match (plan.getObjVal? "returns").toOption with
+    | some value => value.getArr?
+    | none => pure #[]
+  for item in returns do
+    unless (← str item "visibility") == "public" do throw "unsupported non-public return"
+  let result ← if returns.isEmpty then pure "sdk.noResult" else record types returns
+  let binding := Json.mkObj [("profile", .str profile), ("contract", ← plan.getObjVal? "contractName"),
+    ("entrypoint", ← plan.getObjVal? "entrypoint")]
+  return String.intercalate "\n" [
+    "// Generated by Noctium. TypeScript binding ABI 1.",
+    "import * as sdk from \"@noctium/sdk\"",
+    "export const binding = " ++ binding.compress ++ " as const",
+    "export const schema = {",
+    "  public: " ++ (← record types pub) ++ ",",
+    "  private: " ++ (← record types priv) ++ ",",
+    "  witnesses: " ++ providers ++ ",",
+    "  constructor: " ++ (← record types params) ++ ",",
+    "  state: sdk.record(" ++ state ++ "),",
+    "  result: " ++ result,
+    "} as const",
+    "export type Input = sdk.InputOf<typeof schema>",
+    "export type State = sdk.ValueOf<typeof schema.state>",
+    "export type Constructor = sdk.ValueOf<typeof schema.constructor>",
+    "export type Result = sdk.ValueOf<typeof schema.result>",
+    "export const client = sdk.entrypoint(binding, schema)"]
+
+end Noctium.TypeScriptBinding

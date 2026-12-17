@@ -1048,7 +1048,14 @@ fn validate_compiler_inventory(metadata: &Value, plan: &Value, payloads: &Payloa
             .as_str()
             .ok_or_else(|| error("unsupported_schema", "artifact inventory lacks file name"))?;
         let role = row["role"].as_str().unwrap_or_default();
-        if role == "rustBinding" {
+        if role == "typescriptBinding" {
+            only_fields(row, &["file", "role", "sha256", "abiVersion"])?;
+            require(
+                row["abiVersion"] == 1 && hex_length(row["sha256"].as_str().unwrap_or_default(), 64),
+                "unsupported_schema",
+                "TypeScript binding requires ABI 1 and lowercase SHA-256",
+            )?;
+        } else if role == "rustBinding" {
             only_fields(row, &["file", "role", "sha256"])?;
             if let Some(value) = row.get("sha256") {
                 let sha256 = value.as_str().ok_or_else(|| {
@@ -1067,7 +1074,9 @@ fn validate_compiler_inventory(metadata: &Value, plan: &Value, payloads: &Payloa
         } else {
             only_fields(row, &["file", "role"])?;
         }
-        let name = if role == "rustBinding" {
+        let name = if role == "typescriptBinding" {
+            file.strip_prefix("bindings/typescript/").unwrap_or_default()
+        } else if role == "rustBinding" {
             file.strip_prefix("bindings/rust/").unwrap_or_default()
         } else {
             file
@@ -1080,6 +1089,7 @@ fn validate_compiler_inventory(metadata: &Value, plan: &Value, payloads: &Payloa
             "specialization" => file.ends_with(".specialization.json"),
             "observations" => file.ends_with(".observations.json"),
             "rustBinding" => name.ends_with(".rs"),
+            "typescriptBinding" => name.ends_with(".ts"),
             _ => false,
         };
         require(
@@ -2212,6 +2222,33 @@ fn retain_payloads(
 mod plan_profile_and_relation_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn typescript_inventory_requires_version_digest_and_single_file() {
+        let row = json!({
+            "file": "bindings/typescript/Example.apply.ts",
+            "role": "typescriptBinding", "abiVersion": 1, "sha256": "a".repeat(64)
+        });
+        let check = |rows: Value| {
+            validate_compiler_inventory(
+                &json!({"schemaVersion": 2, "artifacts": rows}),
+                &json!({}),
+                &Payloads::new(),
+            )
+        };
+        check(json!([row])).unwrap();
+        assert!(check(json!([row, row])).is_err());
+        for (key, value) in [
+            ("file", json!("bindings/typescript/../x.ts")),
+            ("file", json!("bindings/typescript/x.js")),
+            ("abiVersion", json!(2)),
+            ("sha256", json!("A".repeat(64))),
+        ] {
+            let mut bad = row.clone();
+            bad[key] = value;
+            assert!(check(json!([bad])).is_err());
+        }
+    }
 
     fn relation() -> Value {
         json!({

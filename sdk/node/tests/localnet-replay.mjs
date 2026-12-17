@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { cp, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
+import { planSha256 } from './k7.mjs';
+import { nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const PROFILE = 'midnight-ledger-9-zkir-3.2.1';
@@ -20,7 +22,7 @@ const STAGE = 'private_state.stage.v1';
 const CAS = 'private_state.compare_exchange.v1';
 const KEY = 'cache/last';
 const SCRIPT = fileURLToPath(import.meta.url);
-const REPOSITORY = resolve(dirname(SCRIPT), '../../..');
+const REPOSITORY = requiredAbsolute('NOCTIUM_REPLAY_WORK');
 
 function requiredAbsolute(name) {
   const value = process.env[name];
@@ -111,77 +113,19 @@ function privateValue(localnet, namespace, key) {
   }
 }
 
-function entropyFor(operation) {
-  return operation === 'funding.native.v1' || operation === 'approval.sign.v1'
-    ? randomBytes(32)
-    : Buffer.alloc(0);
-}
-
-function resolveHost(client, pending, localnet) {
-  const operation = parseStatus(pending).operation;
-  const entropy = entropyFor(operation);
-  try {
-    return client.resolve(pending, localnet, {
-      approveSigning: operation === 'approval.sign.v1',
-      entropy,
-    });
-  } finally {
-    zero(entropy);
-  }
-}
-
-function drive(client, statusBytes, localnet, limit = 2048) {
-  let current = statusBytes;
-  for (let step = 0; step < limit; step += 1) {
-    const status = parseStatus(current);
-    if (status.status !== 'need_host') return status;
-    current = resolveHost(client, current, localnet);
-  }
-  throw new Error('client exceeded the host request bound');
-}
-
-function command(client, name, localnet) {
-  return drive(client, client.command(name), localnet);
-}
-
-function commandWithDroppedSubmitAck(client, localnet) {
-  let current = client.command('submit');
-  for (let step = 0; step < 2048; step += 1) {
-    const status = parseStatus(current);
-    if (status.status !== 'need_host') return status;
-    if (status.operation === 'chain.submit.v1') {
-      current = client.resolveWithDroppedSubmitAcknowledgement(current, localnet);
-    } else {
-      current = resolveHost(client, current, localnet);
-    }
-  }
-  throw new Error('submit exceeded the host request bound');
-}
-
-async function observeReceipt(client, localnet) {
-  for (let attempt = 0; attempt < 240; attempt += 1) {
-    const status = command(client, 'observe', localnet);
-    if (status.receipt) return status;
-    await delay(500);
-  }
-  throw new Error('timed out waiting for a finalized receipt');
-}
-
-async function finalize(client, localnet, dropSubmitAck = false) {
-  assert.equal(command(client, 'prepare', localnet).status, 'step_done');
-  const submitted = dropSubmitAck
-    ? commandWithDroppedSubmitAck(client, localnet)
-    : command(client, 'submit', localnet);
-  if (dropSubmitAck) {
-    assert.equal(submitted.phase, 'Uncertain');
-    return { submitted, observed: null, committed: null };
-  }
-  assert.equal(submitted.status, 'step_done');
-  const observed = await observeReceipt(client, localnet);
-  const committed = command(client, 'commit', localnet);
-  assert.equal(committed.phase, 'Committed');
-  assert.equal(committed.privateCommitted, true);
-  return { submitted, observed, committed };
+function developmentAttempt(client, localnet, attemptId, contractAddress, event, scratch, options = {}) {
+  return nativeAttempt({
+    client, localnet, profile: PROFILE, attemptId, contractAddress, event,
+    approve: async request => {
+      assert.equal(request.attemptId, attemptId);
+      return request.operation === 'funding.native.v1' || request.operation === 'approval.sign.v1';
+    },
+    async checkpoint({ context, transactionId }) {
+      await writePrivate(join(scratch, event + '-recovery.bin'), context);
+      await writePrivate(join(scratch, event + '-identity.json'), jsonBytes({attemptId, transactionId}));
+    },
+    ...options,
+  });
 }
 
 async function writePrivate(path, bytes) {
@@ -216,7 +160,7 @@ async function spawnRecovery(scratch) {
 async function openRuntime() {
   const addonPath = requiredAbsolute('NOCTIUM_REPLAY_ADDON');
   const runtimePath = requiredAbsolute('NOCTIUM_REPLAY_RUNTIME');
-  const { openNoctium } = await import('../index.mjs');
+  const { openNoctium } = await import('./node_modules/@noctium/sdk/node/index.mjs');
   return { ...openNoctium({ addonPath, runtimePath }), addonPath, runtimePath };
 }
 
@@ -226,7 +170,8 @@ async function runRecovery(scratch) {
   const localnetConfig = readJson(configBytes);
   const descriptorBytes = await readFile(join(scratch, 'client-descriptor.json'));
   const publicInfo = readJson(await readFile(join(scratch, 'public-info.json')));
-  const contextPath = join(scratch, 'recovery-context.bin');
+  const contextPath = join(scratch, 'Call-recovery.bin');
+  const identity = readJson(await readFile(join(scratch, 'Call-identity.json')));
   const recoveryContext = await readFile(contextPath);
   const seed = Buffer.alloc(32);
   seed[31] = 1;
@@ -234,6 +179,30 @@ async function runRecovery(scratch) {
   let client;
   let chain;
   try {
+    if (process.env.NOCTIUM_ACK_MODE === 'lost') {
+      // Model another writer on a copy. Leave the real recovery journal untouched.
+      const journalDirectory = join(scratch, 'stale-journal');
+      await mkdir(journalDirectory, { mode: 0o700 });
+      const state = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+      const ns = state.namespaces[publicInfo.namespace];
+      assert.equal(ns.revision, 1);
+      ns.revision++;
+      const statePath = join(journalDirectory, 'state.json');
+      await writePrivate(statePath, jsonBytes(state));
+      const other = Localnet.open(jsonBytes({ ...localnetConfig, journalDirectory }), Buffer.from(seed));
+      let stale;
+      try {
+        stale = Client.recover(descriptorBytes, Buffer.from(recoveryContext));
+        const attempt = developmentAttempt(stale, other, identity.attemptId, publicInfo.contractAddress,
+          'Call', scratch, { approve: async () => false });
+        await assert.rejects(attempt.recover(identity.transactionId), { code: 'conflicted' });
+        const after = readJson(await readFile(statePath)).namespaces[publicInfo.namespace];
+        assert.ok(isDeepStrictEqual(after, ns), 'conflict changed private state');
+      } finally {
+        stale?.close();
+        other.close();
+      }
+    }
     localnet = Localnet.open(configBytes, seed);
     chain = readJson(localnet.context());
     assert.equal(chain.profile, PROFILE);
@@ -245,13 +214,18 @@ async function runRecovery(scratch) {
   } finally {
     zero(seed);
     zero(recoveryContext);
-    await rm(contextPath, { force: true });
   }
   try {
-    const reloaded = drive(client, client.advance(), localnet);
-    assert.ok(['step_done', 'ready'].includes(reloaded.status), JSON.stringify(reloaded));
-    const observed = await observeReceipt(client, localnet);
-    const committed = command(client, 'commit', localnet);
+    const restored = developmentAttempt(client, localnet, identity.attemptId, publicInfo.contractAddress,
+      'Call', scratch, {approve: async () => { throw Error('unexpected recovery approval'); }});
+    const { recoverClaim } = await import(requiredAbsolute('NOCTIUM_REPLAY_APP'));
+    const plan = await readFile(join(requiredAbsolute('NOCTIUM_REPLAY_FIXTURE'), 'bundle/plan/entrypoint.impact.json'));
+    const receipt = await recoverClaim({
+      attemptId: identity.attemptId, transactionId: identity.transactionId, planSha256,
+      recover: restored.recover, readCell: request => readJson(client.receiptCell(jsonBytes(request), plan)),
+    });
+    assert.equal(receipt.transactionId, identity.transactionId);
+    const committed = readJson(client.advance());
     assert.equal(committed.phase, 'Committed');
     assert.equal(committed.privateCommitted, true);
     assert.equal(committed.receipt.event, 'Call');
@@ -267,8 +241,10 @@ async function runRecovery(scratch) {
     const privateBytes = localnet.privateValue(publicInfo.namespace, KEY);
     const privateValue = readJson(privateBytes);
     zero(privateBytes);
-    assert.equal(privateValue.value, '14');
-    const retriedCommit = command(client, 'commit', localnet);
+    assert.ok(privateValue.value === '14', 'private write mismatch');
+    const repeated = await restored.recover(identity.transactionId);
+    assert.deepEqual(repeated, receipt);
+    const retriedCommit = readJson(client.advance());
     assert.equal(retriedCommit.phase, 'Committed');
     assert.equal(retriedCommit.privateCommitted, true);
     assert.deepEqual(retriedCommit.receipt, committed.receipt);
@@ -278,22 +254,19 @@ async function runRecovery(scratch) {
     const retriedPrivateBytes = localnet.privateValue(publicInfo.namespace, KEY);
     const retriedPrivateValue = readJson(retriedPrivateBytes);
     zero(retriedPrivateBytes);
-    assert.equal(retriedPrivateValue.value, '14');
+    assert.ok(retriedPrivateValue.value === '14', 'private retry mismatch');
     return {
       recoveredInFreshProcess: true,
       phase: committed.phase,
       receipt: committed.receipt,
-      observedReceipt: observed.receipt,
       finalizedStateBytes: finalizedState.length,
       finalizedStateSha256: digest(finalizedState),
-      privateValue: privateValue.value,
       privateCommitted: committed.privateCommitted,
       privateRevisionAfterCommit: `r${revisionAfterCommit}`,
       retryCommit: {
         phase: retriedCommit.phase,
         privateCommitted: retriedCommit.privateCommitted,
         privateRevision: `r${revisionAfterRetry}`,
-        privateValue: retriedPrivateValue.value,
       },
       chainHeightAtRecovery: chain.height,
     };
@@ -412,105 +385,115 @@ async function runQualification() {
       stages: [],
     };
     deployment = target.startDeployment(Buffer.from('claim'), clientDescriptorBytes, jsonBytes(deploySetup));
-    const deployed = await finalize(deployment, localnet);
-    assert.equal(deployed.committed.receipt.event, 'Deploy');
-    assert.equal(deployed.committed.receipt.contractAddress, targetMetadata.contractAddress);
-    const initialState = deployment.takeState();
-    deployment.close();
-    deployment = null;
-    assert.equal(privateValue(localnet, namespace, KEY), null);
-    const journalState = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
-    const deployedNamespace = journalState.namespaces[namespace];
-    assert.ok(deployedNamespace, 'deployment did not create its private namespace');
-    assert.equal(deployedNamespace.revision, 1, 'unexpected deployment private revision');
-    const callBaseRevision = `r${deployedNamespace.revision}`;
-
+    const deploy = developmentAttempt(deployment, localnet, deployId, targetMetadata.contractAddress,
+      'Deploy', scratch);
+    const {runFresh} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
+    const dropAck = process.env.NOCTIUM_ACK_MODE === 'lost';
     const callAttempt = attemptId();
-    const callDescriptor = {
-      abiVersion: 1,
-      operation: 'claim',
-      k: 7,
-      ttl,
-      proofParametersSha256: SRS_SHA256,
-    };
-    const inputs = { expected: '14', seed: '7' };
-    const context = hostContext(namespace, callAttempt, true, callBaseRevision);
-    const witnessEntropy = randomBytes(32);
-    let witness;
-    try {
-      witness = Witness.begin(
-        target,
-        initialState,
-        jsonBytes(callDescriptor),
-        jsonBytes(inputs),
-        jsonBytes(context),
-        srs,
-        witnessEntropy,
-      );
-    } finally {
-      zero(witnessEntropy);
-    }
     const providerCalls = [];
-    let sourceCompleted = false;
-    for (let step = 0; step < 64; step += 1) {
-      const status = readJson(witness.advance());
-      if (status.status === 'completed') {
-        sourceCompleted = true;
-        break;
-      }
-      assert.equal(status.status, 'need_host', JSON.stringify(status));
-      const request = status.request;
-      assert.equal(request.attemptId, callAttempt);
-      const privateRequestBytes = witness.privateRequest();
-      const privateRequest = readJson(privateRequestBytes);
-      zero(privateRequestBytes);
-      assert.equal(privateRequest.requestId, request.requestId);
-      assert.equal(privateRequest.attemptId, callAttempt);
-      providerCalls.push(privateRequest.name);
-      let value;
-      if (privateRequest.name === 'cache') {
-        assert.equal(privateRequest.operation, READ);
-        assert.equal(privateRequest.arguments.key, KEY);
-        assert.equal(privateRequest.invocationWrites[KEY].value, '1');
-        value = '1';
-      } else if (privateRequest.name === 'lookup') {
-        assert.equal(privateRequest.operation, LOOKUP);
-        assert.equal(privateRequest.arguments.seed, '7');
-        assert.equal(privateRequest.invocationWrites[KEY].value, '1');
-        value = '14';
-      } else {
-        throw new Error(`unexpected witness provider: ${privateRequest.name}`);
-      }
-      const reply = {
-        protocolVersion: 2,
-        requestId: request.requestId,
-        attemptId: request.attemptId,
-        outcome: 'value',
-        operation: request.operation,
-        capability: request.capability,
-        schema: request.schema,
-        value,
-      };
-      assert.equal(readJson(witness.resume(jsonBytes(reply))).status, 'accepted');
-    }
-    assert.equal(sourceCompleted, true, 'typed witness did not complete');
-    assert.deepEqual(providerCalls, ['cache', 'cache', 'lookup', 'cache', 'lookup']);
-    const provingEntropy = randomBytes(32);
-    try {
-      callClient = witness.startClient(clientDescriptorBytes, provingEntropy);
-    } finally {
-      zero(provingEntropy);
-    }
-    const prepared = command(callClient, 'prepare', localnet);
-    assert.equal(prepared.status, 'step_done');
-    const uncertain = commandWithDroppedSubmitAck(callClient, localnet);
-    assert.equal(uncertain.phase, 'Uncertain');
-    assert.equal(privateValue(localnet, namespace, KEY), null);
-    const recoveryContext = callClient.recoveryContext();
-    try {
-      await writePrivate(join(scratch, 'recovery-context.bin'), recoveryContext);
-    } finally {
-      zero(recoveryContext);
+    let deployed, initialState, callBaseRevision;
+    const scenario = await runFresh(async () => ({
+      async deploy(args) {
+        assert.deepEqual(args, {});
+        const deployReceipt = await deploy.submit();
+        deployed = {committed: readJson(deployment.advance())};
+        assert.equal(deployReceipt.transactionId, deployed.committed.transactionId);
+        assert.equal(deployed.committed.receipt.event, 'Deploy');
+        assert.equal(deployed.committed.receipt.contractAddress, targetMetadata.contractAddress);
+        initialState = deployment.takeState();
+        deployment.close();
+        deployment = null;
+        assert.equal(privateValue(localnet, namespace, KEY), null);
+        const journalState = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+        const deployedNamespace = journalState.namespaces[namespace];
+        assert.ok(deployedNamespace, 'deployment did not create its private namespace');
+        assert.equal(deployedNamespace.revision, 1, 'unexpected deployment private revision');
+        callBaseRevision = `r${deployedNamespace.revision}`;
+        return deployReceipt;
+      },
+      async submit(input) {
+        const callDescriptor = {
+          abiVersion: 1,
+          operation: 'claim',
+          k: 7,
+          ttl,
+          proofParametersSha256: SRS_SHA256,
+        };
+        assert.deepEqual(input.public, {expected: '14'});
+        const inputs = {...input.public, ...input.private};
+        const context = hostContext(namespace, callAttempt, true, callBaseRevision);
+        const witnessEntropy = randomBytes(32);
+        let witness;
+        try {
+          witness = Witness.begin(
+            target,
+            initialState,
+            jsonBytes(callDescriptor),
+            jsonBytes(inputs),
+            jsonBytes(context),
+            srs,
+            witnessEntropy,
+          );
+        } finally {
+          zero(witnessEntropy);
+        }
+        let sourceCompleted = false;
+        for (let step = 0; step < 64; step += 1) {
+          const status = readJson(witness.advance());
+          if (status.status === 'completed') {
+            sourceCompleted = true;
+            break;
+          }
+          assert.equal(status.status, 'need_host', JSON.stringify(status));
+          const request = status.request;
+          assert.equal(request.attemptId, callAttempt);
+          const privateRequestBytes = witness.privateRequest();
+          const privateRequest = readJson(privateRequestBytes);
+          zero(privateRequestBytes);
+          assert.equal(privateRequest.requestId, request.requestId);
+          assert.equal(privateRequest.attemptId, callAttempt);
+          providerCalls.push(privateRequest.name);
+          assert.equal(privateRequest.invocationWrites[KEY].value, '1');
+          if (privateRequest.name === 'cache') assert.equal(privateRequest.arguments.key, KEY);
+          const value = await input.respond(privateRequest.name, privateRequest.arguments, {
+            attemptId: callAttempt, requestId: request.requestId, operation: request.operation,
+            capability: request.capability,
+          });
+          const reply = {
+            protocolVersion: 2,
+            requestId: request.requestId,
+            attemptId: request.attemptId,
+            outcome: 'value',
+            operation: request.operation,
+            capability: request.capability,
+            schema: request.schema,
+            value,
+          };
+          assert.equal(readJson(witness.resume(jsonBytes(reply))).status, 'accepted');
+        }
+        assert.equal(sourceCompleted, true, 'typed witness did not complete');
+        assert.deepEqual(providerCalls, ['cache', 'cache', 'lookup', 'cache', 'lookup']);
+        const provingEntropy = randomBytes(32);
+        try {
+          callClient = witness.startClient(clientDescriptorBytes, provingEntropy);
+        } finally {
+          zero(provingEntropy);
+        }
+        const denied = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
+          'Call', scratch, {approve: async request => request.operation === 'funding.native.v1'});
+        await assert.rejects(denied.submit(), {code: 'signing_refused'});
+        assert.equal(privateValue(localnet, namespace, KEY), null);
+        const call = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
+          'Call', scratch, {dropSubmitAcknowledgement: dropAck});
+        return {receipt: await call.submit(), result: null};
+      },
+    }), callAttempt, dropAck);
+    assert.deepEqual(scenario.calls, providerCalls);
+    if (dropAck) {
+      assert.equal(readJson(callClient.advance()).phase, 'Uncertain');
+      assert.equal(privateValue(localnet, namespace, KEY), null);
+    } else {
+      assert.equal(readJson(callClient.advance()).phase, 'Committed');
     }
     await writeFile(join(scratch, 'public-info.json'), jsonBytes({
       namespace,
@@ -528,13 +511,11 @@ async function runQualification() {
     target = null;
     assert.equal(recovered.recoveredInFreshProcess, true);
     assert.equal(recovered.phase, 'Committed');
-    assert.equal(recovered.privateValue, '14');
     assert.equal(recovered.finalizedStateSha256, STATE_SHA256);
     assert.equal(recovered.privateRevisionAfterCommit, 'r2');
     assert.equal(recovered.retryCommit.phase, 'Committed');
     assert.equal(recovered.retryCommit.privateCommitted, true);
     assert.equal(recovered.retryCommit.privateRevision, 'r2');
-    assert.equal(recovered.retryCommit.privateValue, '14');
     return {
       profile: PROFILE,
       genesis: GENESIS,
@@ -546,16 +527,15 @@ async function runQualification() {
         runtimeSha256: digest(await readFile(runtimePath)),
       },
       startHeight: startContext.height,
-      namespace,
       contractAddress: targetMetadata.contractAddress,
       providerCalls,
       alteredArtifactRejected: artifactRejection,
-      lostSubmissionAcknowledgementRecovered: recovered.recoveredInFreshProcess,
+      lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
+      recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       deploymentReceipt: deployed.committed.receipt,
       callReceipt: recovered.receipt,
       finalizedStateBytes: recovered.finalizedStateBytes,
       finalizedStateSha256: recovered.finalizedStateSha256,
-      privateValue: recovered.privateValue,
       privateCommitted: recovered.privateCommitted,
       privateRevisionAfterCommit: recovered.privateRevisionAfterCommit,
       retryCommit: recovered.retryCommit,
@@ -582,8 +562,9 @@ if (isMainThread) {
   const scratch = process.argv[3];
   const worker = new Worker(new URL(import.meta.url), { workerData: { mode, scratch } });
   worker.once('message', (message) => {
-    if (message.ok) process.stdout.write(`${JSON.stringify(message.result)}\n`);
-    else {
+    if (message.ok) {
+      process.stdout.write(`${JSON.stringify(message.result)}\n`);
+    } else {
       process.stderr.write(`${message.error}\n`);
       process.exitCode = 1;
     }

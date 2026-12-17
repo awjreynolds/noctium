@@ -61,7 +61,7 @@ function result<T>(request: IDBRequest<T>) {
     })
 }
 
-class Journal {
+export class Journal {
     private constructor(private db: IDBDatabase) {}
 
     readonly casCounts = { created: 0, cached: 0 }
@@ -99,6 +99,10 @@ class Journal {
 
     read<T>(key: string): Promise<T | undefined> {
         return this.access("readonly", async store => await result(store.get(key)) as T | undefined)
+    }
+
+    async saveTransaction(key: "deployment" | "checkpoint", record: unknown) {
+        await this.access("readwrite", async store => { await result(store.add(record, key)) })
     }
 
     async checkpoint(checkpoint: Checkpoint) {
@@ -241,7 +245,7 @@ type DriveOptions = {
     transaction?: (operation: string, transaction: Transaction) => Promise<void>,
 }
 
-async function providerReply(operation: string, transaction?: Transaction, bytes?: Uint8Array, approval = false) {
+export async function providerReply(operation: string, transaction?: Transaction, bytes?: Uint8Array, approval = false) {
     const response = await fetch("./provider", {
         method: "POST",
         mode: "same-origin",

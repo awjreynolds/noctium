@@ -1,0 +1,90 @@
+# Ledger 9 TypeScript SDK replay
+
+This development check covers the ScalarWitness.claim fixture. Issues
+[#95](https://github.com/awjreynolds/noctium/issues/95) and
+[#98](https://github.com/awjreynolds/noctium/issues/98) still govern release
+assurance and private-state evidence. The replay carries no release approval.
+
+## Run the check
+
+From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute K7
+fixture directory containing the pinned bundle, web/srs and web/client.json.
+Set NOCTIUM_REPLAY_PARAMETERS to the development funding parameter cache and
+CHROME to the Chrome executable. Install the tools listed in the
+[SDK guide](../../sdk/typescript/README.md#install-the-private-proof-sdk).
+Keep loopback port 39944 free and load the development node and relay images
+pinned by [the disposable node helper](../../scripts/proofs/replay-bounded-scalars-finality.py).
+The helper starts a private Docker network with a loopback RPC relay. Each
+scenario uses the public development wallet on its own new ledger.
+
+```sh
+sdk/typescript/test/qualify.sh
+```
+
+The command builds Lean, checks type errors, builds the package and runs
+proof and transaction tests. The installed transaction check generates one
+[Lean contract](../../tests/WitnessSource.lean) module. Both workers compile
+the same [client](../../sdk/typescript/test/proof/app.ts) and
+[recovery code](../../sdk/typescript/test/proof/recover.ts) against one
+installation. Only host setup and providers differ. The WASM driver retains
+a proved call to start its deployment. The stateful Node driver uses the
+finalized deployment state as the input to the call proof.
+
+The worker checks the public input projection and dispatches five typed
+witness requests. The development provider refuses the first signing request.
+The next preparation receives approval. Each host submits normally and on a
+separate ledger loses the call submission acknowledgement. A new process or
+worker reloads the attempt, observes the original transaction and checks
+the finalized receipt and state. The typed cell read checks the plan and
+state pins. A retry must preserve the private revision. Only the application
+journal handles private values. The evidence excludes private data, transaction
+bodies, wallet material, recovery bytes and provider arguments.
+
+## Tested inputs
+
+The local build used macOS arm64, Node 24.14.1, npm 11.11.0, TypeScript
+5.9.3, esbuild 0.28.2, Chrome 159.0.8154.107, Lean 4.35.0, Rust 1.100.0
+and wasm-bindgen 0.2.130. The target was midnight-ledger-9-zkir-3.2.1,
+binding and runtime ABI 1, witness protocol 2. Binary hashes identify one
+build. Rebuilds on other machines need fresh evidence.
+
+| Input | SHA-256 |
+| --- | --- |
+| Ledger target | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
+| Lean source | `2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8` |
+| Manifest | `700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc` |
+| K7 SRS | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
+| Generated module | `3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d` |
+| Shared application | `f839fdea3b445ecc7235cf7fc84b359652e1716eccd6c0fc6602c07bbd2509b9` |
+| Shared recovery | `6b0d49323faf348ccdca02a928d07796c1c44fd4652ef0b54b281cc88079c64f` |
+| Installed tarball | `f2fcf6db846c4bdb61eecae2af483971d59ae98b0eb32e5d77fe6d8f2d410dc6` |
+| Node addon | `2e7a8a40ae6b1d38e4ee2cbe19eb64025531ededd4ad2716044574de172df29c` |
+| Native library | `701f7e300ecff0271fa6d64d8c2567fe70c0901d2d23b09c965b01a54500edbc` |
+| WASM | `baceaaf6f726caaa737dddc5975debcf3f5b1171162a156aa8d7db584c3889d8` |
+
+## Local results on 17 December 2026
+
+The two clean installs ran the same proof client and dispatched cache,
+cache, lookup, cache, lookup in order. Both returned a verified 4,126-byte
+public projection. Missing native components and damaged WASM produced
+`unavailable_capability`. The generation check rejected stale callers
+after a Lean input rename. A second generated schema, ConstructorPreflight,
+read initialAmount and spent through an in-memory provider. The installed
+ScalarWitness check uses the same SDK helper against authenticated Rust
+cell reads. Both derive the field list from the generated state codec.
+
+The localnet tests use internal worker adapters from the installed package.
+The public host export covers proof execution. The transaction harness
+supplies the development providers. The Node recovery test advances the
+private revision in a separate journal copy, expects a conflict and checks
+the copy for private changes. Recovery continues from the untouched journal.
+The browser checks a stale IndexedDB revision and an altered receipt.
+
+Each height below belongs to a different development chain. The comparison
+uses a typed total of 14 and the full finalized state digest
+`f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600`.
+
+| Submission | Node finalized height | Chrome finalized height | Private commits per call |
+| --- | ---: | ---: | ---: |
+| Normal | 8 | 8 | 1 |
+| Lost acknowledgement | 8 | 8 | 1 |

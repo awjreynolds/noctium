@@ -1,0 +1,12 @@
+import { join } from "node:path"
+import { check } from "./consumer.js"
+import { k7 } from "./k7.mjs"
+
+const root = process.env.NOCTIUM_REPLAY_FIXTURE
+const config = {
+  ...k7, runtimePath: process.env.NOCTIUM_RUNTIME,
+  bundleDirectory: join(root, "bundle"), srsPath: join(root, "web/srs")
+}
+console.log(await check({...config, addonPath: join(root, "missing.node")}, true))
+console.log(await check({...config, runtimePath: join(root, "missing.dylib")}, true))
+console.log(await check(config))

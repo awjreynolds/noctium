@@ -162,6 +162,41 @@ impl BrowserClient {
         bytes(&state, MAX_BYTES)
     }
 
+    /// Decode one root cell from the Rust client's verified receipt snapshot.
+    #[wasm_bindgen(js_name = receiptCell)]
+    pub fn receipt_cell(
+        &self,
+        request: &Uint8Array,
+        plan: &Uint8Array,
+    ) -> Result<Uint8Array, JsValue> {
+        use noctium_runtime::{collection_ffi, native_ffi};
+        let request = input(request, MAX_DESCRIPTOR)?;
+        let plan = input(plan, MAX_BYTES)?;
+        let state = self
+            .0
+            .receipt_state()
+            .map_err(|_| JsValue::from(ffi::INVALID_STATE))?;
+        let mut token = 0;
+        // All three slices stay alive through this synchronous call.
+        crate::status(unsafe {
+            collection_ffi::noctium_ledger_cell_get(
+                request.as_ptr(),
+                request.len(),
+                plan.as_ptr(),
+                plan.len(),
+                state.as_ptr(),
+                state.len(),
+                &mut token,
+            )
+        })?;
+        crate::ResultAccess {
+            length: native_ffi::noctium_native_result_length,
+            copy: native_ffi::noctium_native_result_copy,
+            free: native_ffi::noctium_native_result_free,
+        }
+        .take(token)
+    }
+
     pub fn detachable(&self) -> bool {
         self.0.detachable()
     }

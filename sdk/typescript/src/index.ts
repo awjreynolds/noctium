@@ -149,7 +149,7 @@ type Guaranteed<C extends readonly Capability[]> = {
   [K in Capability]: [Contains<C, K>] extends [true] ? K : never
 }[Capability]
 
-type Connected<I, R, S, D, C extends readonly Capability[]> =
+export type Connected<I, R, S, D, C extends readonly Capability[]> =
   Client<I, R, S, D, Guaranteed<C>> & Partial<Client<I, R, S, D, C[number]>>
 
 /** Bind only the requested methods. Keep credentials and adapter internals off the client. */
@@ -168,3 +168,5 @@ export function connect<I, R, S, D, const C extends readonly Capability[]>(
   }
   return Object.freeze(selected) as Connected<I, R, S, D, C>
 }
+
+export * from "./binding.js"

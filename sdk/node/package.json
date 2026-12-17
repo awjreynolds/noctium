@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./index.mjs",
+  "exports": { ".": "./index.mjs", "./proof": "./proof.mjs" },
   "engines": { "node": ">=24" },
   "scripts": {
     "build:native": "bash build.sh",

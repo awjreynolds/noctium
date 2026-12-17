@@ -47,6 +47,12 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
+      - name: Check generated TypeScript clients under Node and browser resolution
+        run: |
+          set -euo pipefail
+          lake build noctium
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          tests/typescript-bindings.sh
       - name: Verify a source-generated guarded-read proof
         run: |
           set -euo pipefail
