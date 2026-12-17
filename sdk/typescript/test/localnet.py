@@ -6,6 +6,8 @@ import runpy
 import subprocess
 import sys
 
+from replay_evidence import evidence
+
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
 target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
@@ -22,7 +24,8 @@ def replay(args, **env):
     return json.loads(result.stdout)
 
 
-operation = json.loads((work / "operation.json").read_bytes())
+operation = (work / "operation.json").read_bytes()
+results = []
 for drop in (False, True):
     (work / "web/mode.json").write_text(json.dumps({"dropAck": drop}))
     with disposable_node("noctium-sdk-native-") as endpoint:
@@ -44,22 +47,8 @@ for drop in (False, True):
             "--parameters", parameters, "--endpoint", endpoint, "--chrome", os.environ["CHROME"],
         ])
 
-    digest = node["finalizedStateSha256"]
-    if not (
-        digest == "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
-        and node["profile"] == "midnight-ledger-9-zkir-3.2.1"
-        and node["fixture"]["manifestSha256"] == browser["manifestSha256"] == operation["manifestSha256"]
-        and browser["planSha256"] == operation["planSha256"]
-        and node["lostSubmissionAcknowledgementRecovered"] == drop and node["privateCommitted"]
-        and node["recoveredInFreshProcess"] and browser["dropAck"] == drop
-        and node["retryCommit"]["privateRevision"] == node["privateRevisionAfterCommit"]
-        and browser["workerRestarted"] and browser["recovered"] and browser["staleRejected"] == drop
-        and browser["privateCommits"] == 1 and browser["digest"] == digest
-    ):
-        raise RuntimeError("cross-host recovery or finality mismatch")
-    print(json.dumps({
-        "operationProfile": operation, "profile": node["profile"], "manifestSha256": node["fixture"]["manifestSha256"],
-        "nodeFinalizedHeight": node["callReceipt"]["finalizedHeight"],
-        "browserFinalizedHeight": browser["finalizedHeight"], "contractStateSha256": digest,
-        "recovered": True, "privateCommitsPerCall": 1, "droppedAcknowledgement": drop,
-    }), flush=True)
+    results.append(evidence(operation, node, browser, drop))
+
+# Publish only after both scenarios pass.
+for result in results:
+    print(json.dumps(result), flush=True)
