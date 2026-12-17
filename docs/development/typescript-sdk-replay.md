@@ -23,12 +23,27 @@ sdk/typescript/test/qualify.sh
 
 The command builds Lean, checks type errors, builds the package and runs
 proof and transaction tests. The installed transaction check generates one
-[Lean contract](../../tests/WitnessSource.lean) module. Both workers compile
-the same [client](../../sdk/typescript/test/proof/app.ts) and
-[recovery code](../../sdk/typescript/test/proof/recover.ts) against one
-installation. Only host setup and providers differ. The WASM driver retains
+[Lean contract](../../tests/WitnessSource.lean) module. The
+[shared build](../../sdk/typescript/test/shared-client.mjs) compiles the
+[client](../../sdk/typescript/test/proof/app.ts), [recovery code](../../sdk/typescript/test/proof/recover.ts)
+and generated binding once against one installation. Node imports the same
+JavaScript files the loopback server serves to Chrome. Each worker supplies
+its host setup and providers. The WASM driver retains
 a proved call to start its deployment. The stateful Node driver uses the
 finalized deployment state as the input to the call proof.
+
+The source workflow and installed transaction replay check the reviewed
+SHA-256 digests of all three TypeScript inputs before bundling. Changing a
+client requires reviewing its source and updating its pin. The check rejects
+a platform branch, a duplicate ABI type and a handwritten binding change.
+It also restricts the build inputs to those files and the two portable SDK
+modules, and rejects external imports. These checks cover the reviewed
+fixture. They do not classify arbitrary TypeScript programs.
+
+The two clean proof installs still check Node and browser module resolution
+separately. The shared `protocolVersions` object describes SDK support.
+It does not query a running native library. The proof workers check their
+own wire format separately.
 
 The worker checks the public input projection and dispatches five typed
 witness requests. The development provider refuses the first signing request.
@@ -128,7 +143,7 @@ scope, wrong artifact digests and inconsistent commit evidence.
 
 ## Tested inputs
 
-The tested archive used the SDK at `e1f6d1dd`, before the README clarification.
+The tested archive used the SDK at `636f5a82`.
 The local build used macOS arm64, Node 24.14.1, npm 11.11.0, TypeScript
 5.9.3, esbuild 0.28.2, Chrome 159.0.8154.107, Lean 4.35.0, Rust 1.100.0
 and wasm-bindgen 0.2.130. The target was midnight-ledger-9-zkir-3.2.1,
@@ -142,12 +157,22 @@ build. Rebuilds on other machines need fresh evidence.
 | Manifest | `700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc` |
 | K7 SRS | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
 | Generated module | `3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d` |
-| Shared application | `f839fdea3b445ecc7235cf7fc84b359652e1716eccd6c0fc6602c07bbd2509b9` |
-| Shared recovery | `21956084497ede1902c5c54e0975b1ad0e113b46f7e16e2b86790d7a6d4bf93a` |
-| Installed tarball | `ba27350dfe5492108276a16e307354e42384ef29bc4bb2b26d1be75e960d5d7e` |
-| Node addon | `8c2cc976eda01cea7ba3625e435fe1804b5c745b9bb17620902642c31d545639` |
+| Shared application | `9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd` |
+| Shared recovery | `302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd` |
+| Installed tarball | `668dd8cb0afa868b85d8e30e583b589f08fbbf54433d5a052d15171b07b8774a` |
+| Node addon | `4b0525e5159fda0231b1f39daeada19808d157ad5881ba298ea24e7395f36938` |
 | Native library | `701f7e300ecff0271fa6d64d8c2567fe70c0901d2d23b09c965b01a54500edbc` |
 | WASM | `baceaaf6f726caaa737dddc5975debcf3f5b1171162a156aa8d7db584c3889d8` |
+
+The installed transaction build produced the following shared files.
+Both workers loaded these files from the same directory.
+
+| Module | SHA-256 |
+| --- | --- |
+| `web/app.js` | `8ba19109a960040b88cf86b1eb6833e7a2ebbeb8e3df05a03fd059f8663c216d` |
+| `web/recover.js` | `08e733cc5904b39fb634fb68a6416da2c8462c1a7c66ee4783a0d534f22ba163` |
+| `web/TypedWitness.ScalarWitness.claim.js` | `c30f3a1c544a104ae88ff247dd15b7ba31f8d6e68c43159e713db431a82ed429` |
+| `web/chunk-FTH6OTEV.js` | `1d4f6ff8f6582188272a55eea8eaa79cfc767ae2c1702a42bda6e1c5e64603c3` |
 
 ## Local results on 17 December 2026
 
@@ -173,5 +198,5 @@ uses a typed total of 14 and the full finalized state digest
 
 | Submission | Node finalized height | Chrome finalized height | Private commits per call |
 | --- | ---: | ---: | ---: |
-| Normal | 8 | 8 | 1 |
+| Normal | 7 | 8 | 1 |
 | Lost acknowledgement | 8 | 8 | 1 |
