@@ -32,6 +32,7 @@ shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_wi
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$work/compiled"
+bash scripts/proofs/check-sdk-inventory.sh "$work" "$work/compiled"
 node sdk/typescript/test/check-operation.mjs "$work" "$fixture/bundle"
 python3 -B sdk/typescript/test/check-replay-evidence.py "$work/operation.json"
 cp "$work/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \

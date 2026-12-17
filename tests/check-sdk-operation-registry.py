@@ -14,6 +14,21 @@ constructor = work / "ctor"
 baseline = (work / "sdk-registry.json").read_bytes()
 
 
+summary = (work / "sdk-registry.txt").read_text()
+if summary != checker["summary"](baseline) or checker["digest"](baseline) not in summary:
+    raise AssertionError("SDK summary differs from checked inventory")
+for source in json.loads(baseline)["sources"]:
+    for op in source["operations"]:
+        if summary.count("  " + op["operation"] + " ") != 1:
+            raise AssertionError("missing or repeated SDK operation in summary")
+        if op["kind"] == "constructor":
+            assert op["schemaSha256"] in summary
+        else:
+            for role in ("binding", "plan", "zkir"):
+                name = op[role]
+                assert f"{name} SHA-256 {source['files'][name]}" in summary
+
+
 def changed(path, mutate, expected):
     original = path.read_bytes()
     try:

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Read the very same WitnessSource output the caller will consume.
+set -euo pipefail
+scratch=${1:?absolute scratch directory}
+witness=${2:?absolute WitnessSource output directory}
+profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+.lake/build/bin/noctium compile tests/ConstructorPreflight.lean --target "$profile" \
+  --output "$scratch/ctor" --emit ledger --bindings typescript
+mkdir -p "$scratch/imports/tests"
+(
+  export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
+  for name in WitnessSource ConstructorPreflight; do
+    lean -o "$scratch/imports/tests/$name.olean" "tests/$name.lean"
+  done
+  lean --run scripts/proofs/SDKOperationRegistry.lean > "$scratch/lean-registry.json"
+)
+python3 -B scripts/proofs/check-sdk-operation-registry.py "$scratch/lean-registry.json" \
+  "$witness" "$scratch/ctor" --summary "$scratch/sdk-registry.txt" > "$scratch/sdk-registry.json"

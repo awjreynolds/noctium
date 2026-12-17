@@ -67,13 +67,20 @@ For ScalarWitness.claim the fresh circuit, Impact plan, witness binding and
 witness control bytes must also match the bundle. The Lean source and Ledger
 9 target must match their manifest entries.
 
-Each result carries a versioned `operationProfile` with scope
+Before starting a ledger, the [inventory check](../../scripts/proofs/check-sdk-inventory.sh)
+reads the Lean declarations and checks the same WitnessSource compiler output
+used by the client. It also checks ConstructorPreflight as part of the pinned
+inventory. The replay checks all 22 WitnessSource files against this inventory,
+including files for operations outside the transaction.
+
+Each result carries a version 2 `operationProfile` with the registry digest,
+Lean declaration, entrypoint index, source digest, target digest and scope
 `development-replay`. The runner compares both hosts' manifest pins and the
 browser plan pin with the record. PairWitness.claim, PairCallArguments.claim
 and PairCaller.forward appear in the registry but have no transaction evidence
 from this replay. The record grants no release approval or proof of privacy.
 
-To check identity and the eleven rejection cases without starting a ledger,
+To check identity and the thirteen rejection cases without starting a ledger,
 run the following from the repository root after building the compiler.
 
 ```sh
@@ -86,9 +93,10 @@ run the following from the repository root after building the compiler.
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
     --emit ledger --emit witness --emit control --bindings typescript \
     --output "$work/compiled"
+  bash scripts/proofs/check-sdk-inventory.sh "$work" "$work/compiled"
   node sdk/typescript/test/check-operation.mjs "$work" "$NOCTIUM_REPLAY_FIXTURE/bundle"
   python3 -B sdk/typescript/test/check-replay-evidence.py "$work/operation.json"
-  cat "$work/operation.json"
+  cat "$work/sdk-registry.txt" "$work/operation.json"
 )
 ```
 
@@ -155,6 +163,8 @@ build. Rebuilds on other machines need fresh evidence.
 
 | Input | SHA-256 |
 | --- | --- |
+| SDK inventory (canonical JSON including final newline) | `64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac` |
+| Development operation profile v2 (compact JSON without final newline) | `b388c76c9f1a5a1f21c3d32a946f4e7134422837c6ff237723b6f545bdd032fa` |
 | Ledger target | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
 | Lean source | `2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8` |
 | Manifest | `700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc` |
@@ -195,11 +205,13 @@ private revision in a separate journal copy, expects a conflict and checks
 the copy for private changes. Recovery continues from the untouched journal.
 The browser checks a stale IndexedDB revision and an altered receipt.
 
-Each height below belongs to a different development chain. The comparison
+The version 2 replay reused the tested archive and checked the Lean inventory
+before starting four fresh chains. Each height below belongs to a different
+development chain. The comparison
 uses a typed total of 14 and the full finalized state digest
 `f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600`.
 
 | Submission | Node finalized height | Chrome finalized height | Private commits per call |
 | --- | ---: | ---: | ---: |
-| Normal | 7 | 8 | 1 |
+| Normal | 8 | 8 | 1 |
 | Lost acknowledgement | 8 | 8 | 1 |

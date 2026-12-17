@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 
-OPERATION_SHA256 = "0eb0f53753c4265f517fdf23dbad52fb40b34683253b842b7cacf2cdb6b336a2"
+OPERATION_SHA256 = "b388c76c9f1a5a1f21c3d32a946f4e7134422837c6ff237723b6f545bdd032fa"
 STATE = "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
 PROFILE = "midnight-ledger-9-zkir-3.2.1"
 

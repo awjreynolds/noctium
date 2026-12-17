@@ -35,7 +35,8 @@ class Projection(unittest.TestCase):
         self.assertNotIn("private-marker", json.dumps(self.project()))
 
     def test_modified_profile(self):
-        for field in ("scope", "operation", "excludedOperations", "private"):
+        for field in ("scope", "operation", "excludedOperations", "private", "registrySha256",
+                      "declaration", "entrypointIndex", "sourceSha256", "targetSha256"):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected development"):
                 self.project(json.dumps({**json.loads(raw), field: "private-marker"},
                                         separators=(",", ":")).encode())

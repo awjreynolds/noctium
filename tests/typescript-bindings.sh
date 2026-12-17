@@ -15,17 +15,7 @@ for out in first second; do
   compile tests/WitnessSource.lean "$out" --emit ledger --emit witness --emit control --bindings typescript
 done
 diff -r "$scratch/first/bindings" "$scratch/second/bindings"
-compile tests/ConstructorPreflight.lean ctor --emit ledger --bindings typescript
-mkdir -p "$scratch/imports/tests"
-(
-  export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for name in WitnessSource ConstructorPreflight; do
-    lean -o "$scratch/imports/tests/$name.olean" "tests/$name.lean"
-  done
-  lean --run scripts/proofs/SDKOperationRegistry.lean > "$scratch/lean-registry.json"
-)
-python3 -B scripts/proofs/check-sdk-operation-registry.py "$scratch/lean-registry.json" \
-  "$scratch/first" "$scratch/ctor" > "$scratch/sdk-registry.json"
+bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 python3 -B tests/check-sdk-operation-registry.py "$scratch"
 if compile examples/PrivateClaim.lean unsupported --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
   echo "unsupported map accepted" >&2

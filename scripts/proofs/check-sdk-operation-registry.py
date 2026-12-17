@@ -80,15 +80,38 @@ def report(lean_registry, witness, constructor):
                     "sources": [group(name, registry[name], path) for name, path in roots.items()]})
 
 
+def summary(data):
+    """Render only the same pinned canonical bytes sent to the replay."""
+    registry = json.loads(data)
+    lines = [f"SDK fixture identity v{registry['schemaVersion']} (no release approval)",
+             f"Registry SHA-256 {digest(data)}", f"Target SHA-256 {registry['targetSha256']}"]
+    for source in registry["sources"]:
+        lines.extend(["", f"{source['source']}.lean SHA-256 {source['sourceSha256']}",
+                      f"Manifest SHA-256 {source['manifestSha256']}"])
+        for op in source["operations"]:
+            if op["kind"] == "constructor":
+                lines.append(f"  {op['operation']} schema SHA-256 {op['schemaSha256']}")
+                continue
+            lines.append(f"  {op['operation']} [{op['index']}] uses {op['circuit']}")
+            for key in ("binding", "plan", "zkir"):
+                name = op[key]
+                lines.append(f"    {name} SHA-256 {source['files'][name]}")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("registry", type=Path)
     parser.add_argument("witness", type=Path)
     parser.add_argument("constructor", type=Path)
+    parser.add_argument("--summary", type=Path, help="write the checked operation list alongside JSON")
     args = parser.parse_args()
     try:
         data = report(args.registry, args.witness, args.constructor)
         require(digest(data) == "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac", "SDK fixture identity changed. Review all declarations and bytes.")
+        if args.summary:
+            with args.summary.open("x", encoding="utf-8") as output:
+                output.write(summary(data))
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     print(data.decode(), end="")
