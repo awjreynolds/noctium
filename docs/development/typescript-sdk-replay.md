@@ -215,3 +215,11 @@ uses a typed total of 14 and the full finalized state digest
 | --- | ---: | ---: | ---: |
 | Normal | 8 | 8 | 1 |
 | Lost acknowledgement | 8 | 8 | 1 |
+
+The [public projection](sdk-scalar-localnet-2026-12-17.json) retains the
+two comparisons above. Run the [ScalarWitness proof replay](proof-profiles.md#scalarwitnessclaim-development-profile)
+to rebuild the four proof roles and check both records against the SDK
+inventory, source, binding, plan, target and manifest. The final step rejects
+changed outcomes, crossed artifact hashes and reordered proof roles. This
+offline comparison neither starts a chain nor authenticates the original
+receipts. The evidence covers development runs only.

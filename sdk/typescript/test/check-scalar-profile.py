@@ -1,0 +1,57 @@
+"""Compare the reviewed four-run projection to the fresh kernel replay report."""
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import sys
+
+from replay_evidence import OPERATION_SHA256, PROFILE, STATE
+
+ROOT = Path(__file__).resolve().parents[3]
+SCALAR = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar.py"))
+RECORD = ROOT / "docs/development/sdk-scalar-localnet-2026-12-17.json"
+REPLAY_PIN = "4a5d65e4ff215597e214799d7febb32ee684f77e6fa90dfd56cd61ab2842a257"
+REPORT_PIN = "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5"
+require = SCALAR["require"]
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check(report_bytes, record_bytes):
+    require(sha(record_bytes) == REPLAY_PIN, "unreviewed localnet projection")
+    require(sha(report_bytes) == REPORT_PIN, "unreviewed proof profile")
+    compare(json.loads(report_bytes), json.loads(record_bytes))
+    return {"scope": "development-replay", "operation": SCALAR["OP"],
+            "proofProfileSha256": REPORT_PIN, "localnetProjectionSha256": REPLAY_PIN,
+            "registrySha256": SCALAR["SDK"]["registry_pin"], "releaseApproved": False}
+
+
+def compare(report, records):
+    require(len(records) == 2, "expected normal and dropped acknowledgement scenarios")
+    for record, drop in zip(records, (False, True)):
+        op = record["operationProfile"]
+        require(sha(json.dumps(op, separators=(",", ":")).encode()) == OPERATION_SHA256,
+                "unexpected K7 operation")
+        require(record["profile"] == PROFILE == report["profile"]["name"] and
+                record["manifestSha256"] == op["manifestSha256"] and record["recovered"] is True and
+                record["droppedAcknowledgement"] is drop and record["privateCommitsPerCall"] == 1 and
+                record["nodeFinalizedHeight"] == record["browserFinalizedHeight"] == "8" and
+                record["contractStateSha256"] == STATE, "wrong localnet outcome")
+        require(report["operation"] == op["operation"] == SCALAR["OP"] and
+                report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
+        roles = SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"]
+        require([r["role"] for r in report["roles"]] == [r["role"] for r in roles], "missing role")
+        for row in report["roles"]:
+            pins = row["provenance"]
+            artifacts = pins["artifactSha256"]
+            require(pins["relatedEvidenceSha256"]["sdk-registry.json"] == op["registrySha256"] and
+                    pins["sourceSha256"]["tests/WitnessSource.lean"] == op["sourceSha256"] and
+                    artifacts["noctium.json"] == op["metadataSha256"] and
+                    artifacts["bindings/typescript/" + SCALAR["OP"] + ".ts"] == op["bindingSha256"] and
+                    artifacts[SCALAR["OP"] + ".impact.json"] == op["planSha256"], "crossed SDK identity")
+
+
+if __name__ == "__main__":
+    print(json.dumps(check(Path(sys.argv[1]).read_bytes(), RECORD.read_bytes()), sort_keys=True))

@@ -61,13 +61,13 @@ def groups (expected : Scalar) : List (List Scalar) :=
 def slots (expected seed : Scalar) : List Scalar :=
   [seed, one, one, expected, one, expected]
 
-private def witness (expected seed : Scalar) : Assignment
-  | "%input_expected" => expected
-  | "%input_seed" => seed
-  | "%input_$helper3" | "%input_$helper6" | "%input_$helper12" => one
-  | "%input_$helper9" | "%input_$helper15" => expected
-  | "%v0" | "%v1" | "%v2" | "%v3" | "%v4" => one
-  | _ => zero
+/-- Only the seed and three expected-value wires differ from one on the
+referenced wires. Supply one on all unused wires too. -/
+private def witness (expected seed : Scalar) : Assignment := fun name =>
+  if name == "%input_seed" then seed
+  else if name == "%input_expected" || name == "%input_$helper9" || name == "%input_$helper15"
+    then expected
+  else one
 
 private theorem assertion_for (hash : Hash) {streams : InputStreams} {view : List (List Scalar)}
     (w : Assignment) (sat : CircuitSatisfies hash program streams w view)

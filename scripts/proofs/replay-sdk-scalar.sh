@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Rebuild the operation and replay four proof terms against a pinned policy.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+if [[ $# != 1 || -e "$1" || -L "$1" ]]; then
+  echo "usage: $0 NEW_REPORT_DIRECTORY" >&2
+  exit 2
+fi
+source scripts/noctium-dev-env.sh
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/sdk-scalar.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+unset LEAN_PATH LEAN_SRC_PATH
+python3 -B scripts/proofs/check-sdk-scalar.py --snapshot "$scratch/sources.json"
+lake build noctium Noctium.Frontend Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
+.lake/build/bin/noctium compile tests/WitnessSource.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/first"
+bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
+bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
+(
+  export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarObserver; do
+    lean -D Elab.async=false -D warningAsError=true \
+      -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
+  done
+  policy=Noctium.SDKScalarVerification
+  exporter=$(lake env which leanexport)
+  "$exporter" proofs.SDKScalarPolicy -- Noctium.Verification.FunctionalObligation \
+    Noctium.Verification.PrivacyObligation "$policy.policy" Noctium.Contract.name Noctium.Entrypoint.name \
+    propext Classical.choice Quot.sound \
+    > "$scratch/model.ndjson"
+  "$exporter" proofs.SDKScalarVerification -- "$policy.functional" "$policy.privacy" \
+    > "$scratch/proofs.ndjson"
+  "$exporter" proofs.SDKScalarBridge -- "$policy.Soundness" "$policy.Completeness" \
+    propext Classical.choice Quot.sound > "$scratch/native-model.ndjson"
+  "$exporter" proofs.SDKScalarOperation -- "$policy.soundness" "$policy.completeness" \
+    > "$scratch/native-proofs.ndjson"
+)
+python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$1"
+python3 -B sdk/typescript/test/check-scalar-profile.py "$1/proof-profile.json"
+python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"

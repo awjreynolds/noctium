@@ -13,6 +13,7 @@ digest = ART["sha256"]
 require = ART["require"]
 target = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 target_pin = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+registry_pin = "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac"
 
 
 def encoded(value):
@@ -108,7 +109,7 @@ def main():
     args = parser.parse_args()
     try:
         data = report(args.registry, args.witness, args.constructor)
-        require(digest(data) == "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac", "SDK fixture identity changed. Review all declarations and bytes.")
+        require(digest(data) == registry_pin, "SDK fixture identity changed. Review all declarations and bytes.")
         if args.summary:
             with args.summary.open("x", encoding="utf-8") as output:
                 output.write(summary(data))

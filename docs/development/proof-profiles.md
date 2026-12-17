@@ -333,3 +333,46 @@ and operation checkers in separate workspaces and checks two rejection
 cases at a time. Both readers finish before the next pair reuses the
 scratch export. Add `--serial` to the report command to run one checker at
 a time on a machine with less memory.
+
+## ScalarWitness.claim development profile
+
+Run from the repository root with the pinned Lean toolchain and Python 3.11
+or later. Choose a new output directory.
+
+```sh
+bash scripts/proofs/replay-sdk-scalar.sh build/experiments/scalar-audit
+```
+
+The command compiles [WitnessSource](../../tests/WitnessSource.lean) and
+checks the generated SDK inventory, the 30 decoded ZKIR instructions and the
+five Impact operations. It rebuilds the proof modules and exports declaration
+data. Two fresh Lean kernels replay the proofs against separate model pins.
+The command rejects exchanged source roles and rechecks the source and
+artifact hashes before writing proof-profile.json and proof-profile.md.
+
+| Role | What the kernel checks |
+| --- | --- |
+| [Functional](../../proofs/SDKScalarVerification.lean) | For any UInt8 seed, expected value, prior total and five UInt8 callback replies, success requires all three cache replies to equal one and both lookups to equal expected. These replies suffice. The source result and total equal expected. |
+| [Privacy](../../proofs/SDKScalarPolicy.lean) | Successful source calls with identical public input, starting ledger and context have equal outputs and final ledgers. The private seed and replies need no equality premise. |
+| [Native soundness](../../proofs/SDKScalarOperation.lean) | For the admitted UInt8 fields, a satisfying assignment and accepted plan imply the corresponding source execution. The public operand and proposed write both equal expected. The modeled machine reaches the specified successor. |
+| [Native completeness](../../proofs/SDKScalarBridge.lean) | Each successful admitted source execution yields a satisfying assignment and an accepted plan for the same six private fields, public expected value and encoded prior total. |
+
+The [source model](../../proofs/SDKScalarPolicy.lean) selects entrypoint zero
+of TypedWitness.ScalarWitness. The export includes both name projections so
+the kernel identifies the contract and entrypoint. The checker rejects an
+unresolved subject. The two model SHA-256 values are development pins.
+Review the statements and premises before changing either pin.
+
+The [caller observer](../../proofs/SDKScalarObserver.lean) separately models
+a failure as absence of a result. For equal public inputs, this observer
+agrees exactly when callback validity agrees. Changing the second lookup
+from 14 to 13 changes the success signal at the same seed. This excludes
+an unconditional claim about failed calls. The observer proof runs during
+compilation and has its own axiom check outside the four exported roles.
+
+The [native model](../../proofs/SDKScalarImpact.lean) uses one field cell and
+the checked ordered schedule. It assumes the JSON reader and decoder match
+the intended Midnight interpretation. The report leaves independent policy
+review, upstream synthesis and processor correspondence, provider traffic,
+storage, timing, proof metadata and deployed identity open. The Foundation
+strict policy still runs separately.
