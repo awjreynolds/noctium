@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Fresh source replay. Keep the evidence stream separate from build logs.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/observer-policy.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+source scripts/noctium-dev-env.sh
+{
+source scripts/proofs/mint-source-closure.sh --proof-only \
+  proofs.PrivateClaimNativePrivacy proofs.ConfidentialTokenMintNativeRelease \
+  proofs.ConfidentialTokenMintChainObserver proofs.ConfidentialTokenMintPairRollback
+lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
+  Noctium.Backend.Zkir
+mkdir -p "$scratch/oleans/tests"
+isolated_lean tests/Disclosure.lean
+for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
+    proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery; do
+  isolated_lean -o "$scratch/oleans/$module.olean" "$module.lean"
+done
+isolated_lean -DwarningAsError=true -o "$scratch/oleans/proofs/ObserverPolicy.olean" proofs/ObserverPolicy.lean
+isolated_lean -DwarningAsError=true scripts/proofs/ObserverEvidence.lean > "$scratch/report.json"
+} >&2
+
+python3 -B - "$scratch/report.json" <<'PYTHON'
+import hashlib
+from pathlib import Path
+import sys
+
+data = Path(sys.argv[1]).read_bytes()
+actual = hashlib.sha256(data).hexdigest()
+if actual != "fe84e5d2b230ea8b8b1a1d655c42f1693724e1a1778c91bf7fff0dd8be6c5ceb":
+    raise SystemExit(f"Observer report changed ({actual}). Review channels, propositions and axioms.")
+sys.stdout.buffer.write(data)
+PYTHON

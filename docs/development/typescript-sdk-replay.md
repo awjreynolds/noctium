@@ -117,6 +117,9 @@ This check runs locally inside each worker without another submission.
 
 ## Journal observer and shared results
 
+The [observer replay](observer-policy.md) connects these checks to the
+claim, conditional mint and composed call policies.
+
 The [journal proof](../../proofs/SDKJournal.lean) covers the sequence of
 refusals, conflicts, commits and returned revisions. In `history_two_run`,
 two runs start with equal revisions and corresponding cached receipts.
