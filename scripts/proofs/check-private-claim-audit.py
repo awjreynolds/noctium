@@ -310,6 +310,9 @@ def main() -> int:
         build("examples/PrivateClaim.lean")
         build("proofs/PrivateClaim.lean")
         report = build("proofs/PrivateClaimVerification.lean")
+        # Use the fresh imports for both the actual call and the disabled-policy mutant.
+        run([*audit_tool, "lean", "-D", "Elab.async=false", "-D", "warningAsError=true",
+             "tests/PrivateClaimReachability.lean"], environment)
         (output / "direct-axioms.txt").write_text(report)
         assert report.count("depends on axioms: [propext, Classical.choice, Quot.sound]") == 2, report
         selected_operations = []

@@ -2,17 +2,26 @@ name: Foundation source evidence replay
 
 on:
   workflow_dispatch:
+    inputs:
+      policy:
+        description: Required Foundation assurance policy
+        required: true
+        type: choice
+        default: source-v1
+        options:
+          - source-v1
+          - strict-v1
 
 permissions:
   contents: read
 
 concurrency:
-  group: foundation-source-evidence-${{ github.ref }}
+  group: foundation-source-evidence-${{ github.ref }}-${{ inputs.policy }}
   cancel-in-progress: true
 
 jobs:
   source-evidence:
-    name: Replay source-only Foundation profile
+    name: Replay Foundation with ${{ inputs.policy }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -27,5 +36,11 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-      - name: Replay the elected source profile
-        run: bash scripts/proofs/replay-foundation-source-profile.sh
+      - name: Check coverage and rejection controls
+        run: |
+          python3 -B tests/test_foundation_source_profile.py
+          python3 -B tests/test_proof_profile_v1.py
+      - name: Replay the selected policy
+        env:
+          REVIEW_POLICY: ${{ inputs.policy }}
+        run: bash scripts/proofs/replay-foundation-source-profile.sh "$REVIEW_POLICY"
