@@ -1,0 +1,76 @@
+import proofs.ObserverPolicy
+import Lean
+
+open Lean Noctium OpenZeppelinPort
+
+set_option pp.fullNames true
+set_option pp.proofs true
+set_option pp.funBinderTypes true
+set_option pp.universes true
+set_option pp.maxSteps 1000000
+
+run_cmd do
+  let channels : List (String × List Name) := [
+    ("claim.successful-public-transcript", [
+      ``PrivateClaimNativePrivacy.privacy, ``PrivateClaimNativePrivacy.no_private_release,
+      ``PrivateClaimNativePrivacy.decoded_bound_privacy, ``PrivateClaimNativePrivacy.wrong_scope_rejected]),
+    ("mint.decision-and-membership", [
+      ``ConfidentialTokenMintFailureRelease.two_run,
+      ``ConfidentialTokenMintFailureRelease.private_value_decision_leak,
+      ``ConfidentialTokenMintFailureRelease.refusal_hides_reason,
+      ``ConfidentialTokenMintNativeRelease.two_run_iff,
+      ``ConfidentialTokenMintNativeRelease.success_signal_is_authorized,
+      ``ConfidentialTokenMintNativeRelease.private_value_overflow_changes_success_signal,
+      ``ObserverPolicy.membership_exact, ``ObserverPolicy.changed_recipient_rejected]),
+    ("pair.committed-event", [
+      ``ObserverPolicy.undeclared_call_rejected,
+      ``ConfidentialTokenMintPairRelease.source_scope, ``ConfidentialTokenMintPairRelease.two_run,
+      ``ConfidentialTokenMintPairRelease.secret_dependent_failure,
+      ``ObserverPolicy.event_exact, ``ObserverPolicy.event_two_run, ``ObserverPolicy.premature_preview_leaks,
+      ``ConfidentialTokenMintPairRollback.reviewed_callee_failure_rolls_back,
+      ``ConfidentialTokenMintPairRollback.reviewed_overflow_is_nonvacuous]),
+    ("pair.peer-preview", [
+      ``ConfidentialTokenMintPairRelease.preview_two_run, ``ObserverPolicy.wrong_peer,
+      ``ObserverPolicy.no_public_preview]),
+    ("pair.chain-state", [
+      ``ConfidentialTokenMintChainObserver.committed_amount_and_count,
+      ``ConfidentialTokenMintChainObserver.checked_membership,
+      ``ConfidentialTokenMintChainObserver.swapped_roles_refused,
+      ``ConfidentialTokenMintChainObserver.crossed_identifier_refused]),
+    ("guarded.return-and-state", [
+      ``GuardedWitnessOperation.preservation, ``GuardedWitnessOperation.source_native_iff,
+      ``GuardedWitnessDisclosure.same_statement_iff, ``ObserverPolicy.returned_exact,
+      ``ObserverPolicy.caller_two_run]),
+    ("guarded.provider", [``ObserverPolicy.callback_policy, ``ObserverPolicy.provider_is_distinct]),
+    ("guarded.staged-writes", [
+      ``ObserverPolicy.private_write_scope, ``ObserverPolicy.write_policy,
+      ``GuardedWitnessJournal.failure_suffix, ``GuardedWitnessJournal.issuance_possible_iff]),
+    ("journal.finality", [
+      ``Witness.JournalLifecycle.reachable_issuedCas_has_authorized_evidence,
+      ``Witness.JournalLifecycle.reachable_issuedCas_matches_journal,
+      ``Witness.JournalLifecycle.crossed_digest_reply_cannot_finalize_lifecycle,
+      ``Witness.JournalLifecycle.rejected_trace_drops_journal_and_never_issues_cas,
+      ``Witness.JournalLifecycle.cancelled_trace_drops_journal_and_cannot_submit,
+      ``Witness.JournalLifecycle.out_of_scope_write_is_rejected]),
+    ("sdk.private-store", [
+      ``SDKJournal.history_two_run, ``SDKJournal.applied_once, ``SDKJournal.crossed_rejected,
+      ``SDKJournal.stale_conflict, ``SDKJournal.before_acceptance]),
+    ("sdk.caller-failure", [
+      ``SDKRecovery.crossed_two_run, ``SDKRecovery.ready_iff, ``SDKRecovery.late_sequence,
+      ``SDKRecovery.immutable_pin])]
+  let mut seen := #[]
+  let mut rows := #[]
+  for (channel, roots) in channels do
+    for root in roots do
+      if seen.contains root then throwError "duplicate observer theorem {root}"
+      seen := seen.push root
+      let .thmInfo info ← getConstInfo root | throwError "expected a theorem {root}"
+      let axioms ← collectAxioms root
+      for ax in axioms do
+        unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+          throwError "unapproved axiom {ax} in {root}"
+      let proposition ← Elab.Command.liftTermElabM do
+        return (← Meta.ppExpr info.type).pretty
+      rows := rows.push (Json.mkObj [("channel", toJson channel), ("declaration", toJson root.toString),
+        ("proposition", toJson proposition), ("axioms", toJson (axioms.map Name.toString))])
+  IO.println (Json.mkObj [("schemaVersion", toJson (1 : Nat)), ("evidence", Json.arr rows)]).compress
