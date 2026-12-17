@@ -6,6 +6,7 @@ import Noctium.EntryPointHash
 import Noctium.Target
 import Noctium.ArtifactRole
 import Noctium.RustBinding
+import Noctium.TypeScriptBinding
 import Noctium.Types.ValueSchema
 import Std.Data.TreeMap.Raw.Lemmas
 
@@ -1667,7 +1668,7 @@ elab "#noctium_check_target" profileJson:str : command => do
 private def compileArtifacts (directory : String) (profile : TargetProfile)
     (displayDirectory : String := directory) (roles : List ArtifactRole := [])
     (rustBindings dedupRangeChecks : _root_.Bool := Bool.false)
-    (ledgerReadBound : String := "") : CommandElabM Unit := do
+    (ledgerReadBound : String := "") (typescriptBindings : _root_.Bool := Bool.false) : CommandElabM Unit := do
   checkRequiredTarget profile
   if !ledgerReadBound.isEmpty then
     unless profile == TargetProfile.selected321 do
@@ -1828,6 +1829,12 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
           (emit .standalone) inputViews (some json) with
         | .ok value => pure value
         | .error message => throwError "invalid constructor metadata: {message}"
+      if typescriptBindings then
+        let code ← match TypeScriptBinding.generate profile.name planJson (compiledWitness?.map (·.plan)) with
+          | .ok value => pure value
+          | .error message => throwError "invalid TypeScript interface for {name}.{ep.name}: {message}"
+        let moduleFile := "bindings/typescript/" ++ artifactName name ++ "." ++ ep.name ++ ".ts"
+        lowered := lowered.push (.typescriptBinding, moduleFile, code)
       let file := nativePlanFile name ep
       let content := if bindPlanBytes then planJson.compress else planJson.pretty
       if bindPlanBytes then
@@ -1836,6 +1843,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   if !ledgerReadBound.isEmpty && ledgerReadAssumptions.isEmpty then
     throwError "no emitted ledger entrypoint matches '{ledgerReadBound}'"
   if lowered.isEmpty then throwError "source has no artifacts for the selected roles"
+  if typescriptBindings && !(lowered.any (·.1 == .typescriptBinding)) then
+    throwError "--bindings typescript requires a ledger entrypoint"
   if rustBindings && !(lowered.any (·.1 == .rustBinding)) then
     throwError "--bindings rust requires a ledger entrypoint with a host witness"
   let ordered := lowered.toList.mergeSort fun left right =>
@@ -1889,10 +1898,12 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       ("name", toJson name.toString), ("file", toJson (artifactName name ++ ".control.json")),
       ("nativeGuardQualified", toJson Bool.false)]))]
   let witnessFields := if witnessMetadata.isEmpty then [] else [("hostWitnessPlans", Json.arr witnessMetadata)]
-  let explicitSelection := !roles.isEmpty || rustBindings
+  let explicitSelection := !roles.isEmpty || rustBindings || typescriptBindings
   let inventory := if !explicitSelection then [] else [("artifacts", Json.arr (lowered.map fun (role, file, content) =>
     Json.mkObj ([("role", toJson role.label), ("file", toJson file)] ++
-      if role == .rustBinding then
+      if role == .typescriptBinding then
+        [("abiVersion", toJson (1 : Nat)), ("sha256", toJson (EntryPointHash.sha256Hex (content ++ "\n").toUTF8))]
+      else if role == .rustBinding then
         [("sha256", toJson (EntryPointHash.sha256Hex (content ++ "\n").toUTF8))]
       else [])))]
   let circuitSchemas := (if emit .standalone then circuits else #[]).map fun (name, circuit) =>
@@ -1910,6 +1921,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     controlFields ++ witnessFields ++ inventory)
   let path : System.FilePath := directory
   liftIO <| IO.FS.createDirAll path
+  if typescriptBindings then liftIO <| IO.FS.createDirAll (path / "bindings" / "typescript")
   if rustBindings then liftIO <| IO.FS.createDirAll (path / "bindings" / "rust")
   for (_, name, content) in lowered do
     liftIO <| IO.FS.writeFile (path / name) (content ++ "\n")
@@ -1934,15 +1946,15 @@ elab "#noctium_compile_target" directory:str profileJson:str displayDirectory:(s
       | .ok roles => pure roles
       | .error message => throwError "{message}"
   let target := (bindings.map (·.getString)).getD ""
-  if !target.isEmpty && target != "rust" then throwError "unsupported binding target '{target}'"
+  if !target.isEmpty && target != "rust" && target != "typescript" then throwError "unsupported binding target '{target}'"
   let rustBindings := target == "rust"
   let mode := (optimization.map (·.getString)).getD ""
   if !mode.isEmpty && mode != "dedup-range-checks" then throwError "unsupported optimization '{mode}'"
-  match ArtifactRole.validateSelection selection rustBindings with
+  match ArtifactRole.validateSelection selection rustBindings (target == "typescript") with
   | .ok _ =>
     let display := (displayDirectory.map (·.getString)).getD directory.getString
     compileArtifacts directory.getString profile display selection rustBindings (mode == "dedup-range-checks")
-      ((ledgerReadBound.map (·.getString)).getD "")
+      ((ledgerReadBound.map (·.getString)).getD "") (target == "typescript")
   | .error message => throwError "{message}"
 
 end Noctium.Compiler

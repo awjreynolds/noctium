@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/experiments
+scratch="$(mktemp -d "$PWD/build/experiments/typescript.XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+cli=.lake/build/bin/noctium
+sdk="$PWD/sdk/typescript"
+profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+compile() {
+  "$cli" compile "$1" --target "$profile" --output "$scratch/$2" "${@:3}"
+}
+npm test --prefix "$sdk"
+for out in first second; do
+  compile tests/WitnessSource.lean "$out" --emit ledger --emit witness --bindings typescript
+done
+diff -r "$scratch/first/bindings" "$scratch/second/bindings"
+compile tests/ConstructorPreflight.lean ctor --emit ledger --bindings typescript
+if compile examples/PrivateClaim.lean unsupported --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
+  echo "unsupported map accepted" >&2
+  exit 1
+fi
+grep -Fq 'unsupported ledger kind' "$scratch/rejected"
+test ! -e "$scratch/unsupported"
+sed 's/allowCall/__proto__/g' tests/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
+if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
+  echo "unsafe name accepted" >&2
+  exit 1
+fi
+grep -Fq "unsupported or ambiguous name '__proto__'" "$scratch/rejected" || { cat "$scratch/rejected"; exit 1; }
+compile tests/WitnessSource.lean default
+compile tests/WitnessSource.lean rust --emit ledger --emit witness --bindings rust
+test ! -e "$scratch/default/bindings"
+test ! -e "$scratch/rust/bindings/typescript"
+test -d "$scratch/rust/bindings/rust"
+mkdir -p "$scratch/node_modules/@noctium" "$scratch/src"
+ln -s "$sdk" "$scratch/node_modules/@noctium/sdk"
+echo '{"type":"module"}' > "$scratch/package.json"
+cp "$sdk/test/generated/caller.ts" "$scratch/src/"
+for dir in first ctor; do
+  cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"
+done
+sed 's/allowCall/permitted/g' tests/ConstructorPreflight.lean > "$scratch/Renamed.lean"
+compile "$scratch/Renamed.lean" renamed --emit ledger --bindings typescript
+cd "$scratch"
+node --input-type=module <<'JS'
+import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
+import {createHash} from "node:crypto"
+for (const [dir, count] of [["first", 4], ["ctor", 1]]) {
+  const rows = JSON.parse(readFileSync(dir + "/noctium.json")).artifacts.filter(r => r.role === "typescriptBinding")
+  assert.equal(rows.length, count)
+  for (const row of rows) {
+    assert.equal(row.abiVersion, 1)
+    assert.equal(row.sha256, createHash("sha256").update(readFileSync(dir + "/" + row.file)).digest("hex"))
+  }
+}
+JS
+check() {
+  "$sdk/node_modules/.bin/tsc" --strict --target ES2022 --exactOptionalPropertyTypes \
+    --noUncheckedIndexedAccess --outDir dist "$@" src/*.ts
+}
+check --module NodeNext --lib ES2022 --declaration
+check --module ESNext --moduleResolution Bundler --lib ES2022,DOM --noEmit
+node dist/caller.js
+cp renamed/bindings/typescript/*.ts src/
+if check --module NodeNext --noEmit > stale.log; then
+  echo "stale caller accepted" >&2
+  exit 1
+fi
+grep -Fq 'allowCall' stale.log
+echo 'Generated binding checks passed, including stale caller rejection.'

@@ -9,7 +9,7 @@ def usage : String := "Noctium " ++ version ++ "\n\
 Usage: noctium --version\n\
        noctium profiles\n\
        noctium check <file> [--target <manifest>]\n\
-       noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust]\n\
+       noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
                        [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
 Artifact roles: ledger, standalone, witness, control, specialization, observations.\n\
 Omit --emit to generate all applicable roles.\n\
@@ -23,11 +23,12 @@ Options:\n\
   --target <manifest>  Target profile (default: profiles/midnight-ledger-9.json)\n\
   -h, --help           Show check help"
 
-def compileUsage : String := "Usage: noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust]\n\
+def compileUsage : String := "Usage: noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
                        [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
 Options:\n\
   --target <manifest>             Target profile (default: profiles/midnight-ledger-9.json)\n\
   --emit <role>                   Emit ledger, standalone, witness, control, specialization, or observations\n\
+  --bindings typescript           Generate TypeScript bindings\n\
   --bindings rust                 Generate Rust bindings\n\
   --dedup-range-checks            Reuse identical comparisons\n\
   --ledger-read-bound <entrypoint> Select one Contract.entrypoint ledger read bound\n\
@@ -39,7 +40,7 @@ structure Options where
   target : String := "profiles/midnight-ledger-9.json"
   output : String := "build/noctium"
   emit : List ArtifactRole := []
-  rustBindings : Bool := false
+  bindings : String := ""
   dedupRangeChecks : Bool := false
   ledgerReadBound : Option String := none
   deriving Repr
@@ -51,7 +52,7 @@ where
       Except String Options :=
     match args with
     | [] => do
-      ArtifactRole.validateSelection opts.emit opts.rustBindings
+      ArtifactRole.validateSelection opts.emit (opts.bindings == "rust") (opts.bindings == "typescript")
       pure opts
     | "--target" :: value :: rest =>
       if hasTarget then .error "duplicate --target option"
@@ -69,9 +70,10 @@ where
       go { opts with emit := role :: opts.emit } rest hasTarget hasOutput
     | "--bindings" :: value :: rest => do
       unless compiling do throw "--bindings is only supported by compile"
-      unless value == "rust" do throw s!"unsupported binding target '{value}'"
-      if opts.rustBindings then throw "duplicate binding target 'rust'"
-      go { opts with rustBindings := true } rest hasTarget hasOutput
+      unless value == "rust" || value == "typescript" do throw s!"unsupported binding target '{value}'"
+      if opts.bindings == value then throw s!"duplicate binding target '{value}'"
+      unless opts.bindings.isEmpty do throw "select one binding target"
+      go { opts with bindings := value } rest hasTarget hasOutput
     | "--dedup-range-checks" :: rest => do
       unless compiling do throw "--dedup-range-checks is only supported by compile"
       if opts.dedupRangeChecks then throw "duplicate --dedup-range-checks option"
@@ -120,7 +122,7 @@ private def compile (opts : Options) (source profileLiteral : String) : IO IO.Pr
     let directory := (Lean.toJson stage.toString).compress
     let display := (Lean.toJson opts.output).compress
     let roles := (Lean.toJson (Lean.toJson (opts.emit.map ArtifactRole.label)).compress).compress
-    let bindings := if opts.rustBindings then "\"rust\"" else "\"\""
+    let bindings := reprStr opts.bindings
     let optimization := if opts.dedupRangeChecks then "\"dedup-range-checks\"" else "\"\""
     let ledgerReadBound := (Lean.toJson (opts.ledgerReadBound.getD "")).compress
     let result ← runFrontend opts.input source

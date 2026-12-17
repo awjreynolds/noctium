@@ -2,6 +2,7 @@
   "name": "@noctium/sdk",
   "version": "0.1.0",
   "private": true,
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "type": "module",
   "scripts": {
     "check": "tsc -p test/node.json && tsc -p test/browser.json",

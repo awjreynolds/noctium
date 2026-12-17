@@ -1,7 +1,7 @@
 namespace Noctium
 
 inductive ArtifactRole where
-  | ledger | standalone | witness | control | specialization | observations | rustBinding
+  | ledger | standalone | witness | control | specialization | observations | rustBinding | typescriptBinding
   deriving BEq, Repr
 
 namespace ArtifactRole
@@ -13,6 +13,7 @@ def label : ArtifactRole → String
   | .control => "control"
   | .specialization => "specialization"
   | .observations => "observations"
+  | .typescriptBinding => "typescriptBinding"
   | .rustBinding => "rustBinding"
 
 def parse : String → Except String ArtifactRole
@@ -24,9 +25,11 @@ def parse : String → Except String ArtifactRole
   | "observations" => .ok .observations
   | name => .error s!"unknown artifact role '{name}'"
 
-def validateSelection (roles : List ArtifactRole) (rustBindings : Bool := false) : Except String Unit := do
+def validateSelection (roles : List ArtifactRole) (rustBindings : Bool := false) (typescriptBindings : Bool := false) : Except String Unit := do
   if roles.contains .witness && !(roles.contains .ledger || roles.contains .standalone) then
     throw "--emit witness requires --emit ledger or --emit standalone"
+  if typescriptBindings && !roles.isEmpty && !roles.contains .ledger then
+    throw "--bindings typescript requires ledger artifacts"
   if rustBindings && !roles.isEmpty && !(roles.contains .ledger && roles.contains .witness) then
     throw "--bindings rust requires ledger and witness artifacts"
 

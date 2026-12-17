@@ -221,3 +221,46 @@ On 2026-11-16, the compiler source was exported from immutable revision `0851aca
 The output at `/private/tmp/noctium-public-bundle-0851aca` contains 10 payloads totaling 471,777 bytes, plus a 2,153-byte manifest. Its manifest SHA-256 is `17265934c3891263c3d7acb62abbb21777add0bf4131f28e3e909a1b3cb1d583`. A fresh native process with `env -i PATH=/usr/bin:/bin` verified the bundle against this external digest. No Node process participated. This packages previously accepted keys and parameters. It does not constitute a new deployment or proof run.
 
 Eleven focused Rust tests cover canonical/reordered assembly, retained bytes after file mutation, every payload role's tampering rejection, target/source pin and plan mismatches, known private files and unknown plan fields, traversal/path conflicts/shared directory casing/symlinks, Unicode logical-name rejection with UTF-8 source preservation, missing/extra files, unsupported schemas and external-digest authentication. Synthetic key fixtures test integrity behavior only. The real bundle above exercises the accepted claim materials.
+
+## Generate TypeScript from Lean
+
+From the repository root, use Node 24 and a new output directory.
+
+```sh
+lake build noctium
+npm ci --prefix sdk/typescript
+npm test --prefix sdk/typescript
+.lake/build/bin/noctium compile tests/WitnessSource.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --bindings typescript \
+  --output build/experiments/witness-ts
+.lake/build/bin/noctium compile tests/ConstructorPreflight.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --bindings typescript \
+  --output build/experiments/constructor-ts
+tests/typescript-bindings.sh
+```
+
+Each entrypoint gets one module under `bindings/typescript/`. For example,
+`TypedWitness.ScalarWitness.claim.ts` exports `client`, `binding`, `schema`,
+`Input`, `Constructor`, `State` and `Result`. Resolve `@noctium/sdk` to the
+built local `sdk/typescript` package. Run TypeScript with `--declaration` to
+emit declarations alongside JavaScript. The
+[caller](../../sdk/typescript/test/generated/caller.ts) uses the same imports
+under NodeNext and browser bundler resolution. The test script builds both
+from fresh compiler output, runs the caller with an in-memory transport and
+checks rejection of a stale caller after a Lean field rename.
+
+The compiler reads witness parameters from the source control plan. A private
+record stays under `input.private`. Only declared public keys reach
+`call.public`. Integer inputs use bigint. Codecs check bounds before dispatch
+and encode canonical decimal strings. ABI 1 supports scalar cells and
+constructor parameters, named scalar returns, and structured witness records
+with Boolean and unsigned integer leaves. Unsupported layouts, including maps
+and constructor witnesses, fail compilation.
+
+The `typescriptBinding` inventory row records the file, ABI version 1 and
+SHA-256 of the emitted bytes. The bundle verifier checks the inventory row
+format. The TypeScript source stays outside the native payload. Verify the
+source digest against trusted metadata before using external generated code.
+Default and Rust-only builds omit TypeScript.
