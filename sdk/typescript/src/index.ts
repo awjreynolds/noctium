@@ -69,7 +69,7 @@ export type Witness<Args, Reply> = (args: Args, request: Request) => Promise<Rep
 /** Decisions are per attempt. An approval never supplies a native checked reply. */
 export interface ApprovalRequest extends Request {
   readonly operation: "funding.native.v1" | "approval.sign.v1"
-  readonly transactionId: string
+  // Funding and signing run before Rust seals and identifies the transaction.
   readonly profile: string
 }
 

@@ -1,6 +1,6 @@
 // Type-only stand-in for the compiler output until #2670. Both projects compile this exact file.
 import { connect, uint } from "../src/index.js"
-import type { Capability, Client, HostInfo, Invocation, Witness } from "../src/index.js"
+import type { ApprovalRequest, Capability, Client, HostInfo, Invocation, Witness } from "../src/index.js"
 
 type Inputs = Invocation<{expected: bigint}, {seed: bigint}, {
   lookup: Witness<{seed: bigint}, bigint>
@@ -39,3 +39,11 @@ declare const mode: "read" | "prove"
 const conditional = connect(host, binding, [mode], ops)
 // @ts-expect-error one of two capabilities is insufficient to guarantee proving
 await conditional.prove(input)
+
+// Funding and signing approvals precede the final transaction hash.
+const approval: ApprovalRequest = {
+  attemptId: "a".repeat(64), requestId: "1", operation: "approval.sign.v1",
+  capability: "wallet", profile: binding.profile
+}
+// @ts-expect-error only a sealed transaction has a transaction ID
+approval.transactionId
