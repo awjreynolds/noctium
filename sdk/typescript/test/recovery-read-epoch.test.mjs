@@ -93,8 +93,48 @@ for (const replacement of [false, true]) {
   })
 }
 
-for (const stage of ["method", "provider"]) {
-  for (const interruption of ["recovery", "abort"]) {
+test("a superseded read stops before the next reply getter", async () => {
+  let latest
+  const accessed = []
+  const app = client(host, capabilities, recoveryTransport(state, {
+    attemptId, transactionId, contractAddress, planSha256,
+    async recover() { return receipt },
+    readCell() {
+      return {
+        get kind() {
+          accessed.push("kind")
+          latest = app.recover(attemptId)
+          return "cell"
+        },
+        get abiVersion() { accessed.push("abiVersion"); return protocolVersions.abiVersion },
+        value: "14"
+      }
+    }
+  }))
+  await app.recover(attemptId)
+  await assert.rejects(app.read(), {code: "unavailable_capability"})
+  assert.deepEqual(accessed, ["kind"])
+  await latest
+})
+
+for (const missing of ["kind", "abiVersion", "value"]) {
+  test(`a missing ${missing} is a malformed cell reply`, async () => {
+    const app = client(host, capabilities, recoveryTransport(state, {
+      attemptId, transactionId, contractAddress, planSha256,
+      async recover() { return receipt },
+      readCell() {
+        const cell = {kind: "cell", abiVersion: protocolVersions.abiVersion, value: "14"}
+        delete cell[missing]
+        return cell
+      }
+    }))
+    await app.recover(attemptId)
+    await assert.rejects(app.read(), {code: "invalid_reply"})
+  })
+}
+
+for (const stage of ["method", "provider", "has", "kind", "abiVersion", "value"]) {
+  for (const interruption of ["recovery", "abort", "none"]) {
     test(`a throwing ${stage} respects ${interruption} before mapping the error`, async () => {
       const controller = new AbortController()
       const requests = []
@@ -102,7 +142,7 @@ for (const stage of ["method", "provider"]) {
       let latest
       const stopAndThrow = () => {
         if (interruption === "recovery") latest = app.recover(attemptId)
-        else controller.abort()
+        else if (interruption === "abort") controller.abort()
         throw new Error("cell provider failed")
       }
       const app = client(host, capabilities, recoveryTransport(state, {
@@ -113,15 +153,27 @@ for (const stage of ["method", "provider"]) {
           return ({name}) => {
             requests.push(name)
             if (interrupt && stage === "provider") stopAndThrow()
-            return {abiVersion: protocolVersions.abiVersion, kind: "cell", value: "14"}
+            const cell = {abiVersion: protocolVersions.abiVersion, kind: "cell", value: "14"}
+            if (!interrupt) return cell
+            return new Proxy(cell, {
+              has(target, key) {
+                if (stage === "has") stopAndThrow()
+                return Reflect.has(target, key)
+              },
+              get(target, key) {
+                if (stage === key) stopAndThrow()
+                return Reflect.get(target, key)
+              }
+            })
           }
         }
       }))
       await app.recover(attemptId)
 
       interrupt = true
-      const code = interruption === "recovery" ? "unavailable_capability" : "cancelled"
-      await assert.rejects(app.read({signal: controller.signal}), {code})
+      const code = {recovery: "unavailable_capability", abort: "cancelled", none: "provider_failed"}[interruption]
+      await assert.rejects(app.read({signal: controller.signal}), error =>
+        error.code === code && !error.message.includes("cell provider failed"))
       assert.deepEqual(requests, stage === "method" ? [] : ["first"])
       if (latest) await latest
       interrupt = false

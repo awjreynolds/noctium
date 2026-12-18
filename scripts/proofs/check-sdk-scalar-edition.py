@@ -26,8 +26,10 @@ READ_GUARD_RECORD = ROOT / "docs/development/sdk-scalar-edition-read-guard.json"
 READ_GUARD_RECORD_PIN = "7decac2df27397caf4eecb4467fcd36faccc2d25d1fea5c8c91eed560dc00a60"
 UNIQUE_CONFIG_RECORD = ROOT / "docs/development/sdk-scalar-edition-unique-config.json"
 UNIQUE_CONFIG_RECORD_PIN = "acbb571789612325ad8ba6dfa3814f6b42153b90af2207fa58b213603f077a19"
-RECORD = UNIQUE_CONFIG_RECORD
-RECORD_PIN = UNIQUE_CONFIG_RECORD_PIN
+CELL_REPLY_RECORD = ROOT / "docs/development/sdk-scalar-edition-cell-reply.json"
+CELL_REPLY_RECORD_PIN = "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed"
+RECORD = CELL_REPLY_RECORD
+RECORD_PIN = CELL_REPLY_RECORD_PIN
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its

@@ -268,13 +268,14 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
         const readCell = provider(() => source.readCell)
         const cell = provider(() => Reflect.apply(readCell, source,
           [{abiVersion: protocolVersions.abiVersion, name, keys: [], planSha256, stateSha256: pin}]))
-        try {
-          if (!cell || typeof cell !== "object" || !("kind" in cell) || cell.kind !== "cell" ||
-              !("abiVersion" in cell) || cell.abiVersion !== protocolVersions.abiVersion || !("value" in cell))
-            throw new SdkError("invalid_reply")
-          requireActive()
-          return [name, cell.value]
-        } finally { requireActive() }
+        if (!cell || typeof cell !== "object") throw new SdkError("invalid_reply")
+        const field = (key: string): unknown => {
+          if (!provider(() => Reflect.has(cell, key))) throw new SdkError("invalid_reply")
+          return provider(() => Reflect.get(cell, key))
+        }
+        if (field("kind") !== "cell" || field("abiVersion") !== protocolVersions.abiVersion)
+          throw new SdkError("invalid_reply")
+        return [name, field("value")]
       }))
       requireActive()
       readGuards.set(result, requireActive)

@@ -274,7 +274,7 @@ class UniqueConfigReport(unittest.TestCase):
 
     def test_selected_current_report_rejects_crossed_provenance(self):
         self.assertEqual(self.check(self.current)["publicReceipts"], self.current["publicReceipts"])
-        self.assertEqual(self.current["buildSha256"]["scalarDevelopmentEdition"], corpus.EDITION["RECORD_PIN"])
+        self.assertEqual(self.current["buildSha256"]["scalarDevelopmentEdition"], corpus.EDITION["UNIQUE_CONFIG_RECORD_PIN"])
 
         for label, changes in (
             ("preceding edition", {"scalarDevelopmentEdition": self.historical["buildSha256"]["scalarDevelopmentEdition"]}),
@@ -289,7 +289,7 @@ class UniqueConfigReport(unittest.TestCase):
         crossed = deepcopy(self.current)
         crossed["buildSha256"]["installedFiles"]["README.md"] = sha256(b"different installed member").hexdigest()
         # An otherwise valid member map still has the wrong reviewed identity.
-        corpus.audit_fields(crossed, bootstrap=True, current_edition=True)
+        corpus._audit_fields(crossed, bootstrap=True, edition="UNIQUE_CONFIG_")
         with self.assertRaises(ValueError):
             self.check(crossed)
 
