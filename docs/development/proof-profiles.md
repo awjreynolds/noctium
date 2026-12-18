@@ -188,7 +188,15 @@ contracts after erasing source locations. An empty Lean kernel replays both
 standard library export includes `String.toList` for literal comparisons.
 The checker compares the reconstructed propositions and transitive axioms
 with the retained report. Both proofs use only `propext`. This comparison
-trusts Lean’s parser and covers only these two fixtures.
+trusts Lean’s parser and covers only these two fixtures. The replay also
+rejects a model in place of a proof, an unrelated operation mode and a
+proof export missing the required string conversion definition.
+
+The offline review attaches each syntax equality to the corresponding
+open elaboration role in JSON and Markdown. The record digest covers both
+propositions and their axiom lists. The review rejects a swapped or edited
+statement and a missing axiom. These checks leave all 18 strict requirements
+open.
 
 The manual Foundation workflow runs both policies on freshly generated
 inputs. A fresh kernel replays the [four PrivateClaim declarations](private-claim-elaboration.json)

@@ -38,9 +38,34 @@ f3bda6257891bdf62f7375d4113371ef3994d8c3b78fa8d660b0b91b9eecbf9b  model.ndjson
 PINS
   )
 }
+audit_elaboration() {
+  lean -DwarningAsError=true --run scripts/proofs/AuditFoundationElaboration.lean "$@"
+}
+expect_refusal() {
+  local expected=$1
+  shift
+  if audit_elaboration "$@" > "$scratch/refused.out" 2> "$scratch/refused.err"; then
+    printf 'Expected Foundation audit refusal: %s\n' "$expected" >&2
+    return 1
+  fi
+  if [[ -s "$scratch/refused.out" ]] ||
+      ! cmp -s "$scratch/refused.err" - <<<"uncaught exception: $expected"; then
+    printf 'Unexpected Foundation audit response. Expected %s\n' "$expected" >&2
+    cat "$scratch/refused.err" >&2
+    return 1
+  fi
+}
+
+model="$scratch/model.ndjson"
+proofs="$scratch/proofs.ndjson"
 check_exports
-lean -DwarningAsError=true --run scripts/proofs/AuditFoundationElaboration.lean \
-  source-bridge "$scratch/model.ndjson" "$scratch/proofs.ndjson" > "$scratch/checked.json"
-check_exports
+audit_elaboration source-bridge "$model" "$proofs" > "$scratch/checked.json"
 cmp docs/development/foundation-source-bridge.json "$scratch/checked.json"
+
+# Each refusal uses the same exports as the checked run.
+expect_refusal 'missing_proof: Noctium.FoundationSourceBridge.bounded' source-bridge "$model" "$model"
+expect_refusal 'missing_trusted_model_root: Noctium.Verification.FunctionalObligation' \
+  BoundedScalars.apply "$model" "$proofs"
+expect_refusal 'missing_trusted_model_root: String.toList' source-bridge "$proofs" "$proofs"
+check_exports
 cat "$scratch/checked.json"

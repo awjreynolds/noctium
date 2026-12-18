@@ -11,6 +11,20 @@ HERE = Path(__file__).resolve().parent
 FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
 RECORD = runpy.run_path(str(HERE / "verify-proof-profile.py"))
 SOURCE = ("source-functional", "source-privacy", "artifact-identity")
+SOURCE_BRIDGE_RECORD = HERE.parents[1] / "docs/development/foundation-source-bridge.json"
+SOURCE_BRIDGE_PIN = "781a827225947e84406eecc888f2e4f3daa3e8cafb5112f1053ed4d6261c0d67"
+SOURCE_BRIDGE_ROOTS = {
+    "PrivateClaim.claim": "Noctium.FoundationSourceBridge.claim",
+    "BoundedScalars.apply": "Noctium.FoundationSourceBridge.bounded",
+}
+
+
+def read_source_bridge():
+    raw = RECORD["checked"](SOURCE_BRIDGE_RECORD, SOURCE_BRIDGE_PIN)
+    theorems = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_source_bridge")
+    if set(theorems) != set(SOURCE_BRIDGE_ROOTS.values()):
+        raise ValueError("Foundation source bridge declaration set mismatch")
+    return theorems
 
 
 def review(values, policy, completeness_record=None, completeness_pin=None,
@@ -34,6 +48,7 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
     if set(directories) != set(expected):
         raise ValueError(f"provide one record for each of {expected}, received {sorted(directories)}")
     digest = hashlib.sha256(raw).hexdigest()
+    syntax = read_source_bridge()
     records = []
     for op in profile["operations"]:
         name = op["operation"]
@@ -82,6 +97,22 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
                 "gate": "artifact-identity", "nativeIdentitySha256": FOUNDATION["ARTIFACT_PINS"][name],
             }
         assurance = FOUNDATION["assurance_rows"](profile, digest, name, discharges)
+        elaboration = next(row for row in assurance if row["role"] == "elaboration")
+        if elaboration["status"] == "open" and elaboration.get("supplementaryEvidence"):
+            root = SOURCE_BRIDGE_ROOTS[name]
+            theorem = syntax[root]
+            elaboration["supplementaryEvidence"].append({
+                "kind": "retained-source-syntax",
+                "proofDeclaration": root,
+                "proposition": theorem["proposition"],
+                "kernelAxioms": theorem["axioms"],
+                "recordSha256": SOURCE_BRIDGE_PIN,
+                "profileSha256": digest,
+                "operation": name,
+                "executionScope": ("Exact parsed fixture and imported typed contract after erasing source "
+                                   "locations, with Lean parser trust"),
+                "unmetCriterion": "General source-to-elaboration preservation remains open.",
+            })
         if completeness_record is not None and name == "BoundedScalars.apply":
             completeness = runpy.run_path(str(HERE / "foundation-bounded-completeness.py"))
             if not set(SOURCE) <= {gate for gate, row in gates.items() if row["status"] == "checked"}:
@@ -144,6 +175,8 @@ def markdown(result):
                               (f"  Aggregate artifact audit axioms {', '.join(item['artifactAuditAxioms'])}. "
                                f"Ledger review SHA-256 `{item['recordSha256']}`."
                                if "artifactAuditAxioms" in item else f"  Axioms {', '.join(item['kernelAxioms'])}.")])
+                if item.get("kind") == "retained-source-syntax":
+                    lines.append(f"  Source syntax review SHA-256 `{item['recordSha256']}`.")
                 for premise in item.get("premises", []):
                     lines.append(f"  Premise `{premise['origin']}` (`{premise['recordPointer']}`). "
                                  f"{premise['description']}")

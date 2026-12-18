@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts/proofs/verify-proof-profile.py"
@@ -100,6 +101,28 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
     mint = f"OpenZeppelinPort.ConfidentialToken.mint={private}"
     run("source-v1", 2, claim, apply, mint)
     review_cli = runpy.run_path(str(CLI.with_name("review-foundation-records.py")))
+    bridge_roots = {"PrivateClaim.claim": "Noctium.FoundationSourceBridge.claim",
+                    "BoundedScalars.apply": "Noctium.FoundationSourceBridge.bounded"}
+    bridge_raw = (ROOT / "docs/development/foundation-source-bridge.json").read_bytes()
+    bridge = json.loads(bridge_raw)
+    bridge_pin = hashlib.sha256(bridge_raw).hexdigest()
+    claim_root, bounded_root = bridge_roots.values()
+    crossed = {claim_root: bridge[bounded_root], bounded_root: bridge[claim_root]}
+    rewritten = dict(bridge, **{claim_root: dict(bridge[claim_root], proposition="True")})
+    changed_axioms = dict(bridge, **{bounded_root: dict(bridge[bounded_root], axioms=[])})
+    read_bridge = review_cli["read_source_bridge"]
+    with tempfile.TemporaryDirectory(prefix="foundation-source-bridge.", dir=ROOT / "build/experiments") as scratch:
+        candidate = Path(scratch) / "bridge.json"
+        with patch.dict(read_bridge.__globals__, SOURCE_BRIDGE_RECORD=candidate):
+            for data in (crossed, rewritten, changed_axioms):
+                candidate.write_text(json.dumps(data))
+                try:
+                    review_cli["review"]([claim, apply], "source-v1")
+                except ValueError as error:
+                    if "differs from reviewed evidence" not in str(error):
+                        raise
+                else:
+                    raise AssertionError("accepted a substituted source bridge report")
     del review_cli["RECORD"]["PINS"]["PrivateClaim.claim"]
     try:
         review_cli["review"]([claim, apply], "source-v1")
@@ -130,13 +153,19 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
             row = next(role for role in entry["assuranceRoles"] if role["role"] == "elaboration")
             spec = review_cli["FOUNDATION"]["ELABORATION"][operation]
             retained = json.loads(spec["report"].read_bytes())
-            support = row["supplementaryEvidence"]
+            *typed, syntax = row["supplementaryEvidence"]
             if (row["status"] != "open" or row["dischargeEvidence"] is not None
-                    or [item["proofDeclaration"] for item in support] != retained["proofDeclarations"]):
+                    or [item["proofDeclaration"] for item in typed] != retained["proofDeclarations"]):
                 raise AssertionError("elaboration evidence changed role status or lost roots")
-            for item in support:
+            root = bridge_roots[operation]
+            if (syntax["kind"] != "retained-source-syntax" or syntax["proofDeclaration"] != root
+                    or syntax["recordSha256"] != bridge_pin or syntax["profileSha256"] != result["profileSha256"]
+                    or f"Source syntax review SHA-256 `{bridge_pin}`" not in text
+                    or f"Axioms {', '.join(bridge[root]['axioms'])}." not in text):
+                raise AssertionError("source bridge evidence changed scope, pin or proof")
+            for item in (*typed, syntax):
                 name = item["proofDeclaration"]
-                theorem = retained["theorems"][name]
+                theorem = bridge[name] if item is syntax else retained["theorems"][name]
                 if (item["operation"] != operation or item["proposition"] != theorem["proposition"]
                         or item["kernelAxioms"] != theorem["axioms"]
                         or name not in text or theorem["proposition"] not in text):
