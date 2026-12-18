@@ -84,6 +84,9 @@ class ReadGuardCrossedTuples(unittest.TestCase):
         self.assertNotEqual(original, EDITION["RECORD_PIN"])
         current = deepcopy(self.read_guard)
         current["buildSha256"]["scalarDevelopmentEdition"] = EDITION["RECORD_PIN"]
+        with self.assertRaises(ValueError):
+            audit_fields(current, bootstrap=True, current_edition=True)
+        current["buildSha256"]["installedFiles"]["typescript/dist/binding.js"] = "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c"
         audit_fields(current, bootstrap=True, current_edition=True)
         with self.assertRaises(ValueError):
             read_guard_fields(current)

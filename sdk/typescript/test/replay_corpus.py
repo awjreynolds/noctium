@@ -13,6 +13,12 @@ ROOT = Path(__file__).resolve().parents[3]
 PROOFS = ROOT / "scripts/proofs"
 FINALITY = runpy.run_path(str(PROOFS / "check-sdk-scalar-finality.py"))
 EDITION = runpy.run_path(str(PROOFS / "check-sdk-scalar-edition.py"))
+READ_GUARD_BINDING = "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6"
+BINDING_BY_EDITION = {
+    EDITION["READ_GUARD_RECORD_PIN"]: READ_GUARD_BINDING,
+    EDITION["UNIQUE_CONFIG_RECORD_PIN"]: READ_GUARD_BINDING,
+    EDITION["CELL_REPLY_RECORD_PIN"]: "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c",
+}
 PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
 PACKED = {
     "nodeAdapter": "node/transaction.mjs", "nodeProofWorker": "node/proof-worker.mjs",
@@ -108,7 +114,7 @@ def _audit_fields(summary, *, bootstrap, edition):
     require(all(build[k] == files[name] for k, name in PACKED.items()))
     if edition != "PREVIOUS_":
         # Native binaries vary by host. The reviewed TypeScript output is common.
-        require(files["typescript/dist/binding.js"] == "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6")
+        require(files["typescript/dist/binding.js"] == BINDING_BY_EDITION.get(EDITION[edition + "RECORD_PIN"]))
     require(build["proofParameters"] == FINALITY["SRS"] and
             build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
             build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
