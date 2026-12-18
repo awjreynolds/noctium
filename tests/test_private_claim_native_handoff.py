@@ -151,5 +151,51 @@ class NativeHandoffTest(unittest.TestCase):
             invoke.assert_called_once()
 
 
+    def test_interrupted_native_launch_cannot_retry_or_restart_same_handoff(self):
+        for host, interruption in (
+            ("rust", subprocess.TimeoutExpired("native claim", 600)),
+            ("cpp", KeyboardInterrupt()),
+        ):
+            with self.subTest(host=host):
+                work, fixture, run, _ = self.prepare(host)
+                with patch.object(native.subprocess, "run", side_effect=interruption) as invoke:
+                    with self.assertRaises(type(interruption)):
+                        run(self.start)
+                    invoke.side_effect = None
+                    invoke.return_value = self.result()
+                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                        run(self.start)
+                    if host == "rust":
+                        # The staged executable reserves this handoff before
+                        # the interrupted process creates a journal.
+                        self.assertFalse((fixture / "journal").exists())
+                        binary = work / "host-input"
+                        with self.assertRaises(FileExistsError):
+                            native.runner(host, work, fixture, binary, handoff.file_pin(binary))
+                    invoke.assert_called_once()
+
+    def test_existing_journal_refuses_launch(self):
+        for host in ("rust", "cpp"):
+            with self.subTest(host=host):
+                _, fixture, run, _ = self.prepare(host)
+                journal = fixture / "journal"
+                journal.mkdir()
+                with patch.object(native.subprocess, "run", return_value=self.result()) as invoke:
+                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                        run(self.start)
+                    invoke.assert_not_called()
+                self.assertTrue(journal.is_dir())
+
+    def test_stale_receipt_refusal_does_not_rearm_the_handoff(self):
+        _, _, run, _ = self.prepare("cpp")
+        later_start = {"height": self.pair["deployment"]["height"], "blockHash": "f" * 64}
+        with patch.object(native.subprocess, "run", return_value=self.result()) as invoke:
+            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+                run(later_start)
+            with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                run(self.start)
+            invoke.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

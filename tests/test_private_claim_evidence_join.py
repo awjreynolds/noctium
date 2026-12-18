@@ -124,5 +124,57 @@ class EvidenceJoinTest(unittest.TestCase):
             self.compare(deployment=json.dumps(changed).encode())
 
 
+    def test_retained_intent_digest_matches_do_not_establish_statement_equivalence(self):
+        docs = ROOT / "docs/development"
+        proof_raw = (docs / "private-claim-hosts-all-2026-12-18.json").read_bytes()
+        proofs = json.loads(proof_raw)
+        proof_pin = "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"
+        batches = (
+            ("private-claim-receipts-2026-12-18.json", "both",
+             "4a089e2300a60b6d65c8c915d7346a55dfd45601c4d00988173c94089231c395"),
+            ("private-claim-desktop-receipts-2026-12-18.json", "rust-cpp",
+             "cf3cc44dd3ec8c6d2cbb396c16d94e4a8e584fc31f40cbb9106375564b49f7fd"),
+        )
+        for filename, mode, receipt_pin in batches:
+            with self.subTest(mode=mode):
+                receipt_raw = (docs / filename).read_bytes()
+                receipts = json.loads(receipt_raw)
+                hosts = receipts["hosts"]
+                options = dict(
+                    receipt_pin=receipt_pin, receipt_mode=mode, proof_mode="all",
+                    deployment_pin=READER["PROOF"]["RECORD"],
+                    auditor_pin=receipts["auditorSha256"],
+                    binary_pins={key: value for row in hosts.values() for key, value in row["binaries"].items()},
+                    proof_android_pin=proofs["hosts"]["android"]["binaries"]["androidAar"],
+                    proof_cpp_pin=proofs["hosts"]["cpp"]["binaries"]["cppRuntime"],
+                )
+
+                def join(candidate, pin):
+                    return READER["join"](receipt_raw, candidate, self.deployment_raw, proof_pin=pin, **options)
+
+                retained = join(proof_raw, proof_pin)
+                self.assertIs(retained["statementEquivalenceChecked"], False)
+                crossed = deepcopy(proofs)
+                for host, row in hosts.items():
+                    receipt_intent = row["receipts"]["call"]["intentId"]
+                    self.assertNotEqual(crossed["hosts"][host]["publicIntentSha256"], receipt_intent)
+                    crossed["hosts"][host]["publicIntentSha256"] = receipt_intent
+                crossed_raw = json.dumps(crossed).encode()
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    join(crossed_raw, proof_pin)
+
+                # A candidate pin validates the candidate's bytes. Equal digest text
+                # still supplies no ordered proof inputs or verification.
+                candidate = join(crossed_raw, sha256(crossed_raw).hexdigest())
+                self.assertIs(candidate["statementEquivalenceChecked"], False)
+                self.assertIs(candidate["proofsReverified"], False)
+                self.assertEqual(candidate["comparedHosts"].keys(), hosts.keys())
+
+                crossed["statementEquivalenceChecked"] = True
+                claimed_raw = json.dumps(crossed).encode()
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    join(claimed_raw, sha256(claimed_raw).hexdigest())
+
+
 if __name__ == "__main__":
     unittest.main()
