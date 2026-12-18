@@ -25,6 +25,8 @@ The Rust replay reproduces the retained deployment and predicted states from the
 
 Neither run compares statements across hosts, independently revalidates proofs, establishes new finality or approves a release. Each SDK verifies its own proof. The overall workflow also uses Node for fixture checks.
 
+The reports above remain offline proof evidence. A separate [K9 receipt replay](private-claim-receipt-replay.md) now checks fresh funded deployment and claim submissions on four disposable networks. The live Rust auditor checked the Swift and Android receipts in [the mobile report](private-claim-receipts-2026-12-18.json), and the Rust and C++ receipts in [the desktop report](private-claim-desktop-receipts-2026-12-18.json). This establishes those selected development-network inclusions and proofs under the pinned node assumptions; it does not extend the offline host report into cross-host statement equivalence or release approval.
+
 ## Public K9 archive replay
 
 The [Rust auditor](../../runtime/examples/sdk_private_claim_receipt_audit.rs)

@@ -471,6 +471,8 @@ Run `noctium-runtime ARTIFACT_DIRECTORY --check-state STATE_FILE --expect-reject
 
 The K9 claim finalized at block 29056 on macOS and 29073 in the iOS simulator. Both captured 1,874-byte public states match the reference private-claim digest. The native checker rejected replay against both exported states without broadcast. [Original private claim receipts](swift-private-claim-receipts.json)
 
+A separate 18 December K9 receipt replay finalized a fresh Swift deployment at block 5 and claim at block 8 on its own disposable network. The live Rust auditor checked canonical inclusion, the submitted proof, and both public states before teardown. This supplements the historical macOS and simulator receipts above. See the [receipt replay procedure](private-claim-receipt-replay.md), [mobile receipts](private-claim-receipts-2026-12-18.json), and [four-host receipt report](private-claim-desktop-receipts-2026-12-18.json).
+
 Physical-device execution and production wallet adapters remain open. [Swift smoke tests](../../sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift) · [Follow-up issue](https://github.com/awjreynolds/noctium/issues/87)
 
 To repeat the simulator test, run the package scheme against a booted simulator ID.
