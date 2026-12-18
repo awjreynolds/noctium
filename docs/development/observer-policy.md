@@ -46,7 +46,7 @@ channel imply no secrecy for the others.
 | mint.decision-and-membership | Public decision on every reviewed mint. Only success exposes the bound recipient and the memo and credit epoch presence bits through this projection. | [Source decisions](../../proofs/ConfidentialTokenMintFailureRelease.lean) and [accepted native fields](../../proofs/ConfidentialTokenMintNativeRelease.lean) |
 | pair.committed-event | Public result of TokenMinter.claimMint and mint. A commit exposes the reviewed target, selector and disclosed commitment. A refusal exposes the decision alone. This event models the call claim, without an extra log. | [Commit guard](../../proofs/ConfidentialTokenMintPairRelease.lean) and [callee rollback](../../proofs/ConfidentialTokenMintPairRollback.lean) |
 | pair.peer-preview | The reviewed token peer projection includes the evaluated route and digest even on refusal. No other peer receives this projection. Actual delivery lies outside the model. | [Preview and destination](../../proofs/ObserverPolicy.lean) |
-| pair.chain-state | A chain observer also sees the ordered caller and token states on commit. Public supply changes reveal the amount. The counter, membership and opaque ciphertext bytes are public here. | [State projection](../../proofs/ConfidentialTokenMintChainObserver.lean) |
+| pair.chain-state | A chain observer also sees the ordered caller and token states on commit. Public supply changes reveal the amount. The counter, membership and opaque ciphertext bytes are public here. | [State projection](../../proofs/ConfidentialTokenMintChainObserver.lean) and [two-run proof](../../proofs/ConfidentialTokenMintChainPrivacy.lean) |
 | guarded.return-and-state | GuardedWitness.claim returns expected and writes total only after both checks. The caller learns success or failure. Inactive branch slots use zeros. | [Source and native correspondence](../../proofs/GuardedWitnessOperation.lean) and [published fields](../../proofs/GuardedWitnessDisclosure.lean) |
 | guarded.provider | Callback names and completion reveal the disclosed branch choice and rejection phase. This projection omits arguments and replies. | [Callback schedule](../../proofs/GuardedWitnessControl.lean) |
 | guarded.staged-writes | The journal also sees the pending value after the amount check, even if the tail check later fails. Failure drops staged writes. | [Handoff and failure suffix](../../proofs/GuardedWitnessJournal.lean) |
@@ -57,6 +57,14 @@ channel imply no secrecy for the others.
 | journal.execution-retry | A repeated success in the prepared phase preserves the frozen journal and emits no effect. A new digest fails. | [Prepared retry](../../proofs/JournalLifecycle.lean) |
 | sdk.precommit | A store receives a fresh write only for a correlated, durable observation and an accepted request with a fresh attempt and current revision. Lost write acknowledgements leave a cached receipt. | [Authorization and retries](../../proofs/SDKFinality.lean) |
 | sdk.commit-reply | The caller sees uncertainty after a missing or inconsistent commit receipt, even when the native host already reported a private commit. A recovery reply for a different target grants no read. | [Commit and recovery](../../proofs/SDKFinality.lean) |
+
+For two committed calls, the chain views agree exactly when the preview,
+ordered caller and token states, and membership releases agree. The token
+states determine the public supply change and recovered amount. This
+criterion compares the membership results directly. Equal membership does
+not imply equal recipients. Two refusals expose the same decision. A
+commit and a refusal always differ. The model assumes authenticated raw
+states and makes no ciphertext secrecy claim.
 
 ## Compare the journal with Rust
 

@@ -10,7 +10,7 @@ source scripts/noctium-dev-env.sh
 {
 source scripts/proofs/mint-source-closure.sh --proof-only \
   proofs.PrivateClaimNativePrivacy proofs.ConfidentialTokenMintNativeRelease \
-  proofs.ConfidentialTokenMintChainObserver proofs.ConfidentialTokenMintPairRollback
+  proofs.ConfidentialTokenMintChainPrivacy proofs.ConfidentialTokenMintPairRollback
 lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
   Noctium.Backend.Zkir
 mkdir -p "$scratch/oleans/tests"
@@ -30,7 +30,7 @@ import sys
 
 data = Path(sys.argv[1]).read_bytes()
 actual = hashlib.sha256(data).hexdigest()
-if actual != "f1940c283c1fd40075c725cf938edb994fe497b9efde39edfd5519400da95073":
+if actual != "cfe8ae1f68e07227195d8825956ccda7afd9d875aaf630e9f26662bb164f0f22":
     raise SystemExit(f"Observer report changed ({actual}). Review channels, propositions and axioms.")
 sys.stdout.buffer.write(data)
 PYTHON

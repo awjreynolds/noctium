@@ -1,4 +1,5 @@
 import proofs.ObserverPolicy
+import proofs.ConfidentialTokenMintChainPrivacy
 import proofs.SDKFinality
 import Lean
 
@@ -37,7 +38,10 @@ run_cmd do
       ``ConfidentialTokenMintChainObserver.committed_amount_and_count,
       ``ConfidentialTokenMintChainObserver.checked_membership,
       ``ConfidentialTokenMintChainObserver.swapped_roles_refused,
-      ``ConfidentialTokenMintChainObserver.crossed_identifier_refused]),
+      ``ConfidentialTokenMintChainObserver.crossed_identifier_refused,
+      ``ConfidentialTokenMintChainObserver.committed_two_run_iff,
+      ``ConfidentialTokenMintChainObserver.refused_two_run,
+      ``ConfidentialTokenMintChainObserver.commit_distinguishes_refusal]),
     ("guarded.return-and-state", [
       ``GuardedWitnessOperation.preservation, ``GuardedWitnessOperation.source_native_iff,
       ``GuardedWitnessDisclosure.same_statement_iff, ``ObserverPolicy.returned_exact,
