@@ -72,9 +72,19 @@ A control at public input 3 and prior total 0 succeeds for private
 operands 1 and 2, but fails for 1 and 1. The successful-only privacy
 theorem excludes this observable distinction.
 
-The host supplies canonical bounded values and the actual initial cell. A
-different observed cell fails the VM comparison. The kernel checks the Lean
-models under `propext`, `Classical.choice` and `Quot.sound`. The certificate
+The [reconstruction proof](../../proofs/BoundedScalarsReconstruction.lean)
+starts with arbitrary native field streams and a satisfying assignment for
+the certified call. The input instructions fix the public stream to
+`[expected, old]` and the private stream to `[left, right]`. The width
+checks and asserted comparisons establish all four bounds. The streams
+identify one canonical source invocation and prior cell. Its execution
+produces the exact sum, state update and ordered Impact groups.
+`checkInputs_iff` proves the executable stream check accepts exactly when
+some assignment satisfies the decoded call.
+
+Host byte parsing and authentication of the initial cell stay outside this
+proof. A different observed cell fails the VM comparison. The kernel checks
+the Lean models under `propext`, `Classical.choice` and `Quot.sound`. The certificate
 run trusts the executable, file I/O and source build. The caller authenticates
 the source, imports, toolchain and hashes independently. Agreement of the
 Rust parser, field implementation, prover, verifier and deployed ledger with
@@ -99,9 +109,16 @@ bash tests/scalars/replay-bounded-scalars.sh
 
 The script builds the [policy checks](../../tests/scalars/BoundedScalarsPolicy.lean)
 and runs the independent [source sequence](../../tests/scalars/BoundedScalarsReplay.lean)
-with isolated imports. One ledger-only compilation supplies both
-[native tests](../../runtime/tests/bounded_scalars_replay.rs). Before executing
-them, the script checks the manifest association and compares the profile,
+with isolated imports. One ledger-only compilation supplies the
+[reconstruction controls](../../scripts/proofs/BoundedScalarsReconstruction.lean)
+and both [native tests](../../runtime/tests/bounded_scalars_replay.rs).
+The controls check the axioms of six theorems and exercise four valid
+streams and 14 refusals. They test each public field at 510, 511 and 512
+before applying the sum and zero-read rules. Reversing private operands
+1 and 2 preserves the sum and recovers a distinct invocation.
+
+Before running the native tests, the script checks the manifest association
+and compares the profile,
 Impact and ZKIR digests with the [retained operation record](../../tests/bounded-scalars-audit-evidence.json).
 Both named tests must pass. The repeated-call case accepts totals 0, 0 and 2,
 then rejects a sum of 3 and leaves the last accepted total at 2.
