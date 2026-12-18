@@ -59,6 +59,8 @@ def trusted_authority_snapshot(
         "model.ndjson": record["modelSha256"],
         "base-proof-closure.ndjson": record["baseProofSha256"],
         "certificate.ndjson": authority["certificateSha256"],
+        "certificate-axioms.txt": authority["certificateAxiomsSha256"],
+        "kernel-replay.txt": authority["kernelReplaySha256"],
         "source/.lake/build/bin/noctium": record["compilerSha256"],
     }
     for relative, digest in record["source"]["files"].items():
@@ -77,6 +79,11 @@ def trusted_authority_snapshot(
     for name, digest in record["artifacts"].items():
         files["artifacts/" + name] = digest
     for relative, pin in files.items():
+        # The checker validates the manifest against the pinned source closure.
+        # Every other retained product needs its own explicit digest.
+        assert relative == "source-identity.json" or isinstance(pin, str), (
+            "missing_authority_product_pin"
+        )
         name = Path(relative)
         assert not name.is_absolute() and ".." not in name.parts, (
             "unsafe_authority_path"
