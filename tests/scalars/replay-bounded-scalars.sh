@@ -21,7 +21,7 @@ export LEAN_PATH="$imports:$lake_path"
 lean -D Elab.async=false -o "$imports/examples/BoundedScalars.olean" examples/BoundedScalars.lean
 lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsVerification.olean" \
   proofs/BoundedScalarsVerification.lean
-lean -D Elab.async=false -D warningAsError=true proofs/BoundedScalarsSourceHistory.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsSourceHistory.olean" proofs/BoundedScalarsSourceHistory.lean
 lean tests/scalars/BoundedScalarsPolicy.lean
 
 # The independent sequence observer imports BoundedScalars without the examples prefix.
@@ -51,6 +51,7 @@ lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScala
   proofs/BoundedScalarsABI.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedSoundness.olean" \
   proofs/BoundedScalarsObservedSoundness.lean
+lean -D Elab.async=false -D warningAsError=true proofs/BoundedScalarsObservedHistory.lean
 lean -D Elab.async=false -D warningAsError=true --run \
   scripts/proofs/BoundedScalarsReconstruction.lean "$generated"
 lean -D Elab.async=false -D warningAsError=true --run \

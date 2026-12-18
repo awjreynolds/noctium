@@ -131,6 +131,14 @@ total. From any positive total through 510, every call fails and the
 state stays unchanged. The proof uses the source evaluator. Native
 execution has separate coverage below.
 
+The [observed history proof](../../proofs/BoundedScalarsObservedHistory.lean)
+connects modeled decisions to this sequence. Accepted steps require the
+certified artifacts, a satisfying circuit assignment and a decoded
+machine successor. Refusal requires the frame check to fail against the
+actual cell. A counterexample shows why a stale read alone fails to
+establish refusal. The plan prepared for cell 1 fails against cell 0,
+but the same source inputs succeed at 0 and write 3.
+
 Run the [focused replay](../../tests/scalars/replay-bounded-scalars.sh) from the
 repository root with Lean 4.35.0 and Rust 1.100.0.
 
