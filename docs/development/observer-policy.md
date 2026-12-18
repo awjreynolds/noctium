@@ -75,6 +75,26 @@ separately from the 152-declaration export.
 | Standalone escrow | [`EligibilityEscrowVerification.privacy`](../../proofs/EligibilityEscrowVerification.lean) compares successful returns and public state. [`observe_eq_iff_same_decision`](../../proofs/EligibilityEscrowSourceRefusal.lean) adds a decision bit. | [Authoring replay](eligibility-escrow-authoring.md) shows why raw errors exceed the decision policy. |
 | Decoded escrow | [`observe` and `successful_only`](../../proofs/EligibilityEscrowArtifactPrivacy.lean) compare public inputs, 22 groups and their skip entries, returns and final modeled state. | [Artifact replay](eligibility-escrow.md) assumes hash agreement and excludes failures, commitments, proof bytes and host behavior. |
 
+## Review changes to a public report
+
+Compare a new public report with a pinned development snapshot before
+updating any digest. Use the matching profile name. For example, run
+
+```sh
+python3 -B scripts/proofs/diff-observer-evidence.py escrow-linked-evidence path/to/report.json
+```
+
+The command also accepts `foundation-supplement` and `sdk-supplement`.
+It matches declarations by name and prints each changed channel, rendered
+proposition and axiom list. Added and removed roots appear separately.
+The output includes public proposition text. Supply public reports only.
+
+Exit 0 means identical bytes. Exit 1 reports a difference, including order
+or formatting alone. Exit 2 means invalid input or a changed baseline pin.
+The comparison does not replay proofs or establish semantic equivalence.
+A definition used by an unchanged proposition may change. Run the matching
+kernel replay to check the exported definitions and proofs.
+
 ## Linked vault evidence
 
 The [linked vault report](escrow-linked-evidence.json) lists 17 declarations
