@@ -503,6 +503,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "proofs/ConfidentialTokenClaimObservation.lean",
                          "proofs/ConfidentialTokenReviewedSettlement.lean",
                          "scripts/proofs/native/receipts.rs",
+                         "scripts/proofs/native/settled_release.rs",
                          "scripts/proofs/native/dust_projection.rs",
                          "scripts/proofs/replay-confidential-token-mint-case.py",
                          "runtime/examples/mint_processor_oracle.rs",

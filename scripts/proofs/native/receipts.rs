@@ -2,6 +2,12 @@
         use ledger::structure::{PedersenDowngradeable, ProofVersioned};
         use transient_crypto::{commitment::PureGeneratorPedersen, proofs::ParamsVerifier};
 
+        mod settled_release {
+            use super::*;
+            include!("settled_release.rs");
+        }
+        use settled_release::check_settled_mint_release;
+
         // Publish only public identities and digests, never the owner messages.
         fn digest(bytes: &[u8]) -> String {
             hex::encode(Sha256::digest(bytes))
@@ -75,6 +81,11 @@
             "submitted parent binding differs from the frozen draft"
         );
         let registration_binding = registration_coordinator.draft().binding_commitment();
+        let check_settled_release = matches!(
+            std::env::var("NOCTIUM_MINT_SETTLED_RELEASE").as_deref(),
+            Ok("1")
+        );
+        let mut settled_fields = Vec::new();
         let mut deployments = Vec::with_capacity(2);
         for (slot, (call, (deploy, initial, finalized, material))) in linked.calls().zip([
             (&caller_deploy_receipt, &caller_initial, &finalized_caller, &caller),
@@ -127,13 +138,16 @@
                 "verifier parameters changed at slot {slot}"
             );
             let parameters = ParamsVerifier::read(srs.as_slice())?;
-            verifier.verify(&parameters, proof, fields.into_iter())?;
+            verifier.verify(&parameters, proof, fields.iter().copied())?;
             anyhow::ensure!(
                 verifier
                     .verify(&parameters, proof, crossed.into_iter())
                     .is_err(),
                 "submitted proof accepted the registration binding at slot {slot}"
             );
+            if check_settled_release {
+                settled_fields.push(fields);
+            }
             deployments.push(json!({
                 "slot": slot,
                 "contractAddress": address,
@@ -144,6 +158,148 @@
                 "stateSha256": digest(&deploy.contract_state),
             }));
         }
+        let settled_release_report = if check_settled_release {
+            let [caller_fields, mint_fields] = settled_fields.as_slice() else {
+                anyhow::bail!("expected two receipt-verified mint statements");
+            };
+            let mut sealed_calls = linked.calls();
+            let (Some(sealed_caller), Some(sealed_mint), None) =
+                (sealed_calls.next(), sealed_calls.next(), sealed_calls.next())
+            else {
+                anyhow::bail!("expected two ordered sealed mint calls");
+            };
+            let (target, commitment) = linked_mint_target(sealed_caller, sealed_mint)?;
+            anyhow::ensure!(
+                target == callee.0.0 && commitment == offers[1].commitment(),
+                "settled mint link differs from the frozen offer"
+            );
+
+            // Use the entering state from the snapshot passed to freeze and attach.
+            // For this development history, the last token update was registration.
+            let entering = snapshot.state.contract
+                .get(&callee)
+                .ok_or_else(|| anyhow::anyhow!("token contract missing from mint snapshot"))?;
+            anyhow::ensure!(
+                entering.data == registration_final.data,
+                "entering mint state differs from the finalized registration"
+            );
+            let check_release = |caller: &[Fr],
+                                 callee: &[Fr],
+                                 target: &[u8; 32],
+                                 recipient: &[u8; 32],
+                                 state: &ChargedState<Db>| {
+                check_settled_mint_release(
+                    caller, callee, target, recipient, commitment, &mint.plan, state,
+                )
+            };
+            check_release(
+                caller_fields,
+                mint_fields,
+                &target,
+                &recipient,
+                &entering.data,
+            )?;
+
+            // The inputs reached this point through receipt correlation and proof verification.
+            // Cross one projection input at a time without changing the submitted transaction.
+            let refuses = |result: anyhow::Result<()>, expected: &str| {
+                anyhow::ensure!(
+                    result
+                        .err()
+                        .is_some_and(|error| error.to_string() == expected),
+                    "settled mint negative did not reach the expected check: {expected}"
+                );
+                Ok::<_, anyhow::Error>(())
+            };
+            refuses(
+                check_release(
+                    mint_fields,
+                    caller_fields,
+                    &target,
+                    &recipient,
+                    &entering.data,
+                ),
+                "unexpected settled mint statement width",
+            )?;
+            let mut wrong_target = target;
+            wrong_target[31] ^= 1;
+            refuses(
+                check_release(
+                    caller_fields,
+                    mint_fields,
+                    &wrong_target,
+                    &recipient,
+                    &entering.data,
+                ),
+                "settled mint caller claim differs from the submitted target",
+            )?;
+            let mut wrong_recipient = recipient;
+            wrong_recipient[31] ^= 1;
+            let membership_mismatch =
+                "settled mint membership differs from the entering token state";
+            refuses(
+                check_release(
+                    caller_fields,
+                    mint_fields,
+                    &target,
+                    &wrong_recipient,
+                    &entering.data,
+                ),
+                membership_mismatch,
+            )?;
+
+            // Add just one actual post-state membership child to the entering state.
+            // All unselected recipient entries and other token slots stay identical.
+            let StateValue::Array(entering_slots) = entering.data.get_ref() else {
+                anyhow::bail!("expected an entering mint state array");
+            };
+            let key = AlignedValue::from(recipient);
+            for name in ["memos", "creditEpochs"] {
+                let slot = mint
+                    .plan
+                    .state
+                    .iter()
+                    .position(|field| field.name == name)
+                    .ok_or_else(|| anyhow::anyhow!("missing settled mint membership slot"))?;
+                let (Some(StateValue::Map(before)), StateValue::Map(after)) = (
+                    entering_slots.get(slot),
+                    state_slot(&mint.plan, &finalized_callee.data, name),
+                ) else {
+                    anyhow::bail!("expected a settled mint membership map");
+                };
+                anyhow::ensure!(
+                    before.get(&key).is_none(),
+                    "expected a fresh mint membership child"
+                );
+                let child = after.get(&key).ok_or_else(|| {
+                    anyhow::anyhow!("finalized mint omitted the recipient membership child")
+                })?;
+                let with_child = |owner: AlignedValue| {
+                    let changed_map = StateValue::Map(before.insert(owner, (*child).clone()));
+                    let changed = entering_slots.insert(slot, changed_map).ok_or_else(|| {
+                        anyhow::anyhow!("unable to cross the entering mint membership")
+                    })?;
+                    Ok::<_, anyhow::Error>(ChargedState::new(StateValue::Array(changed)))
+                };
+                let unrelated = with_child(wrong_recipient.into())?;
+                check_release(caller_fields, mint_fields, &target, &recipient, &unrelated)?;
+                let crossed = with_child(key.clone())?;
+                refuses(
+                    check_release(caller_fields, mint_fields, &target, &recipient, &crossed),
+                    membership_mismatch,
+                )?;
+            }
+            Some(json!({
+                "schemaVersion": 1,
+                "transactionId": receipt.transaction_id,
+                "extrinsicBlake2b256": receipt.extrinsic_hash,
+                "intentId": receipt.intent_id,
+                "claimChecked": true,
+                "membershipChecked": true,
+            }))
+        } else {
+            None
+        };
         let (code, metadata) = node.runtime_fingerprint();
         let report = json!({
             "version": 1, "runtimeCode": code, "metadataFingerprint": metadata,
@@ -165,4 +321,7 @@
             "dustSpentSpecks": dust.specks.to_string(),
         });
         println!("NOCTIUM_FUNDED_MINT_DUST={dust_report}");
+        if let Some(settled_release_report) = settled_release_report {
+            println!("NOCTIUM_FUNDED_MINT_SETTLED_RELEASE={settled_release_report}");
+        }
 }

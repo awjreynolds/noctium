@@ -355,10 +355,56 @@ class FundedPublicAdapterTest(unittest.TestCase):
         extra = "NOCTIUM_MINT_DUST_PUBLIC=" + encode(dict(dust, reportSha256=public["canonicalReportSha256"]))
         for args, expected in [([], [normal]), (["--include-dust"], [extra, normal])]:
             with self.subTest(args=args), mock.patch.object(sys, "argv", ["adapter", *args]), \
-                    mock.patch.dict(main.__globals__, run_replay=lambda: (public, dust)), \
+                    mock.patch.dict(main.__globals__, run_replay=lambda *, include_release: (public, dust, None)), \
                     mock.patch("builtins.print") as output:
                 self.assertEqual(main(), 0)
                 self.assertEqual(output.call_args_list, [mock.call(line) for line in expected])
+
+    def test_settled_release_requires_one_exact_linked_observation(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        keys = ("transactionId", "extrinsicBlake2b256", "intentId")
+        fields = {key: mint[key] for key in keys}
+        fields.update(schemaVersion=1, claimChecked=True, membershipChecked=True)
+        gate = ADAPTER["validate_settled_release"]
+        marker = "NOCTIUM_FUNDED_MINT_SETTLED_RELEASE="
+        row = marker + json.dumps(fields)
+        self.assertEqual(gate("other test output\n" + row, mint), fields)
+        other = public["receipts"]["registerWithKey"]
+        invalid = ["", row + "\n" + row, "prefix " + row, marker + "null", marker + "{",
+                   row[:-1] + ',"claimChecked":true}', row[:-1] + ',"secret":"sentinel"}']
+        for key in fields:
+            invalid.append(marker + json.dumps({k: v for k, v in fields.items() if k != key}))
+        for key in keys:
+            invalid.append(marker + json.dumps(dict(fields, **{key: other[key]})))
+        for key, wrong in [("schemaVersion", True), ("schemaVersion", 1.0),
+                           ("claimChecked", 1), ("membershipChecked", False)]:
+            invalid.append(marker + json.dumps(dict(fields, **{key: wrong})))
+        for pos, text in enumerate(invalid):
+            with self.subTest(index=pos), self.assertRaises(ADAPTER["ReplayError"]) as refused:
+                gate(text, mint)
+            self.assertNotIn("sentinel", str(refused.exception))
+
+    def test_settled_release_output_binds_the_checked_report_and_dust(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        identity = {key: mint[key] for key in ("transactionId", "extrinsicBlake2b256")}
+        release = dict(identity, intentId=mint["intentId"], schemaVersion=1,
+                       claimChecked=True, membershipChecked=True)
+        dust = dict(identity, fundingSegment=2, dustSpendCount=1, dustSpentSpecks="10")
+        pin = public["canonicalReportSha256"]
+        encode = lambda value: ADAPTER["canonical_bytes"](value).decode("utf-8")
+        expected = [mock.call("NOCTIUM_MINT_SETTLED_RELEASE_PUBLIC=" + encode(dict(release, reportSha256=pin))),
+                    mock.call("NOCTIUM_MINT_DUST_PUBLIC=" + encode(dict(dust, reportSha256=pin))),
+                    mock.call("NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(public))]
+        main = ADAPTER["main"]
+        for args in (["--include-release"], ["--include-dust", "--include-release"]):
+            run = mock.Mock(return_value=(public, dust, release))
+            with mock.patch.object(sys, "argv", ["adapter", *args]), \
+                    mock.patch.dict(main.__globals__, run_replay=run), mock.patch("builtins.print") as output:
+                self.assertEqual(main(), 0)
+                run.assert_called_once_with(include_release=True)
+                self.assertEqual(output.call_args_list, expected)
 
     def test_offline_dust_check_requires_both_lines_and_the_complete_capture_pin(self):
         public, _, _, _, _ = self.validate()
