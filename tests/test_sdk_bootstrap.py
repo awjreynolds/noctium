@@ -1,14 +1,16 @@
-"""Offline synthetic checks for the browser restart and reporting inputs."""
+"""Offline retained checks for the browser restart and reporting inputs."""
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+import json
+import runpy
 import sys
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
-    from test_native_k7_retained import synthetic_progress
+    SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
     from replay_corpus import audit_fields, progress_fields
 
 PINS = {
@@ -20,18 +22,25 @@ SUPPLEMENT = "dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81"
 
 class BrowserBootstrap(unittest.TestCase):
     def setUp(self):
-        self.historical = synthetic_progress()
-        self.fresh = deepcopy(self.historical)
-        self.fresh["buildSha256"].update(PINS)
-        self.fresh["sdkSupplementSha256"] = SUPPLEMENT
+        def load(name):
+            raw = SDK["head_report"](name)
+            self.assertEqual(sha256(raw).hexdigest(), SDK["HEAD_REPORTS"][name])
+            return json.loads(raw)
+
+        self.historical = load("progress")
+        self.fresh = load("bootstrap")
 
     def test_exact_browser_inputs_and_progress_scope(self):
         for key, file in (("browserBootstrap", "witness-smoke.html"), ("browserController", "run-localnet.py")):
             self.assertEqual(sha256((ROOT / "sdk/web/tests" / file).read_bytes()).hexdigest(), PINS[key])
-        self.assertEqual(audit_fields(self.fresh, bootstrap=True), audit_fields(self.historical))
+        historical = audit_fields(self.historical)
+        fresh = audit_fields(self.fresh, bootstrap=True)
+        for key in ("toolVersions", "protocolVersions"):
+            self.assertEqual(fresh[key], historical[key])
+        self.assertNotEqual(fresh["publicReceipts"], historical["publicReceipts"])
         prior = progress_fields(self.historical)
         self.assertNotEqual(prior["sdkSupplementSha256"], SUPPLEMENT)
-        self.assertEqual(progress_fields(self.fresh, bootstrap=True), dict(prior, sdkSupplementSha256=SUPPLEMENT))
+        self.assertEqual(progress_fields(self.fresh, bootstrap=True), dict(prior, **fresh, sdkSupplementSha256=SUPPLEMENT))
 
     def test_schema_selection_is_explicit(self):
         for check in (audit_fields, progress_fields):

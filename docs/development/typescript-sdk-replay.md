@@ -592,3 +592,18 @@ order of the observed heads. The independent ledger audit covers eight
 deployment and call receipts. The public report pins the workers and
 82 supplementary statements. This run predates capture of the browser
 bootstrap page and Python controller digests.
+
+The [bootstrap replay](sdk-scalar-bootstrap-2026-12-18.json) used the same
+24-file archive on four fresh ledgers. The report adds digests for the
+browser bootstrap page and Python controller and pins 89 supplementary
+statements. Both normal calls finalized at height 9 and recovered at head
+10. With the acknowledgement dropped, Node recovered at height 8 and
+Chrome at height 9. Each call committed private state once.
+
+The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
+compares four TypeScript reports and three native reports for the same
+K7 operation. The checker verifies 26 distinct deployment addresses and
+52 distinct transaction IDs and extrinsic hashes across all seven reports.
+Each call uses its deployment address. These checks compare retained public
+evidence. They do not reconstruct private journals or independently establish
+consensus.

@@ -28,6 +28,15 @@ class RegisteredNativeK7(unittest.TestCase):
         finally:
             sys.path.pop(0)
         sdk = registration["SDK"]
+        distinct = registration["distinct_receipts"]
+        pairs = list(json.loads(BASE)["receipts"].values())
+        self.assertEqual(distinct(pairs), {"deployments": 2, "receipts": 4})
+        for key in ("contractAddress", "extrinsicHash", "transactionId"):
+            changed = deepcopy(pairs)
+            for role in ("deployment", "call"):
+                changed[1][role][key] = pairs[0][role][key]
+            with self.subTest(reused=key), self.assertRaises(registration["HISTORY"]["EvidenceError"]):
+                distinct(changed)
         check = registration["native_controls"]
         progress = sdk["head_report"]("progress")
         pin = sdk["HEAD_REPORTS"]["progress"]

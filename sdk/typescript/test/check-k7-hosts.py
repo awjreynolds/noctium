@@ -109,6 +109,21 @@ def native_controls(sdk_raw, sdk_pin, *, base_only, drop_package_submit=False):
     return dict(result, nativeRefusals=len(cases))
 
 
+def distinct_receipts(pairs):
+    addresses, transactions, extrinsics = set(), set(), set()
+    for pair in pairs:
+        address = pair["deployment"]["contractAddress"]
+        REQUIRE(address == pair["call"]["contractAddress"] and address not in addresses,
+                "unmatched or reused contract address")
+        addresses.add(address)
+        for role in ("deployment", "call"):
+            receipt = pair[role]
+            for key, seen in (("transactionId", transactions), ("extrinsicHash", extrinsics)):
+                REQUIRE(receipt[key] not in seen, f"reused {key} across runs")
+                seen.add(receipt[key])
+    return {"deployments": len(addresses), "receipts": len(transactions)}
+
+
 def main(directory):
     data, history = HISTORY["review"]()
     edition = json.loads(EDITION["checked"](EDITION["RECORD"], EDITION["RECORD_PIN"]))
@@ -134,9 +149,23 @@ def main(directory):
     progress_operation = SDK["replay_rows"](progress["finalizedHeads"])[0]["operationProfile"]
     REQUIRE(progress_operation == operation and join(history, data, progress_operation, edition, progress) == result,
             "different progress operation, target or public state")
+    bootstrap_raw = SDK["head_report"]("bootstrap")
+    SDK["check_qualification"](directory, bootstrap_raw, "bootstrap")
+    bootstrap = json.loads(bootstrap_raw)
+    bootstrap_operation = SDK["replay_rows"](bootstrap["finalizedHeads"])[0]["operationProfile"]
+    REQUIRE(bootstrap_operation == operation and join(history, data, bootstrap_operation, edition, bootstrap) == result,
+            "different bootstrap operation, target or public state")
     result.update(native_controls(raw, sdk_pin, base_only=True))
     result["lostSubmit"] = native_controls(progress_raw, progress_pin, base_only=False, drop_package_submit=True)
     result["allNative"] = native_controls(delayed_raw, delayed_pin, base_only=False)
+    pairs = [pair for record in (current, delayed, progress, bootstrap)
+             for hosts in record["publicReceipts"].values() for pair in hosts.values()]
+    for name, pin in (("audit", NATIVE_PIN), ("all", ALL_NATIVE_PIN), ("loss", LOSS_PIN)):
+        report = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
+        REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
+        pairs.extend(json.loads(report)["receipts"].values())
+    result["distinctAcrossRuns"] = distinct_receipts(pairs)
+    REQUIRE(result["distinctAcrossRuns"] == {"deployments": 26, "receipts": 52}, "missing K7 runs")
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")
                for name in history["hosts"]]
     changes += [(1, "rust", key) for key in ("impactSha256", "parametersSha256", "witnessControlSha256")]
