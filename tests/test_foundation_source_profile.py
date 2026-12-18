@@ -142,6 +142,42 @@ class FoundationSourceProfileTests(unittest.TestCase):
         self.addCleanup(replacement.stop)
         return reports, artifacts
 
+    def test_elaboration_replay_binds_each_entrypoint(self):
+        reports, artifacts = self.inputs()
+        result = PROFILE.run_profile(reports, artifacts)
+        for operation in result["operations"]:
+            role = next(row for row in operation["assuranceRoles"] if row["role"] == "elaboration")
+            self.assertEqual(role["status"], "open")
+            self.assertIsNone(role["dischargeEvidence"])
+            name = operation["operation"]
+            controls = (["rejects_bypassed_absence", "rejects_public_direction"] if name == "PrivateClaim.claim"
+                        else ["rejects_swapped_visibility", "rejects_changed_total_guard", "rejects_added_return"])
+            proofs = role["supplementaryEvidence"]
+            self.assertEqual([item["proofDeclaration"].split(".")[-1] for item in proofs],
+                             ["exact_declaration", "decision", *controls])
+            retained = json.loads(PROFILE.ELABORATION[name]["report"].read_bytes())
+            for item in proofs:
+                theorem = retained["theorems"][item["proofDeclaration"]]
+                self.assertEqual(item["proposition"], theorem["proposition"])
+                self.assertEqual(item["kernelAxioms"], theorem["axioms"])
+                self.assertEqual(item["modelSha256"], operation["modelSha256"])
+                self.assertNotEqual(item["proofExportSha256"], operation["proofExportSha256"])
+                self.assertIn(item["proofDeclaration"], PROFILE.render_text(result))
+                self.assertTrue(set(item["kernelAxioms"]) <= set(PROFILE.APPROVED_AXIOMS))
+
+    def test_elaboration_rejects_crossed_model_report_and_source(self):
+        reports, artifacts = self.inputs()
+        for name, spec in PROFILE.ELABORATION.items():
+            for key in ("sourcePin", "reportPin"):
+                with self.subTest(name=name, key=key), patch.dict(spec, {key: "0" * 64}):
+                    with self.assertRaisesRegex(ValueError, "elaboration_identity_mismatch"):
+                        PROFILE.run_profile(reports, artifacts)
+            with self.assertRaisesRegex(ValueError, "elaboration_identity_mismatch"):
+                PROFILE.elaboration_support(name, PROFILE.PROFILE_SHA256, "0" * 64)
+        with patch.dict(PROFILE.ELABORATION, {"PrivateClaim.claim": PROFILE.ELABORATION["BoundedScalars.apply"]}):
+            with self.assertRaisesRegex(ValueError, "elaboration_identity_mismatch"):
+                PROFILE.run_profile(reports, artifacts)
+
     def test_accepts_both_actual_report_shapes_and_reports_open_evidence(self):
         reports, artifacts = self.inputs()
         evidence = PROFILE.run_profile(reports, artifacts)

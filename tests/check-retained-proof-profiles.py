@@ -127,6 +127,20 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
             for role in entry["evidence"]["roles"]:
                 if role["proofDeclaration"] not in text or role["proposition"] not in text:
                     raise AssertionError("missing checked proposition")
+            row = next(role for role in entry["assuranceRoles"] if role["role"] == "elaboration")
+            spec = review_cli["FOUNDATION"]["ELABORATION"][operation]
+            retained = json.loads(spec["report"].read_bytes())
+            support = row["supplementaryEvidence"]
+            if (row["status"] != "open" or row["dischargeEvidence"] is not None
+                    or [item["proofDeclaration"] for item in support] != retained["proofDeclarations"]):
+                raise AssertionError("elaboration evidence changed role status or lost roots")
+            for item in support:
+                name = item["proofDeclaration"]
+                theorem = retained["theorems"][name]
+                if (item["operation"] != operation or item["proposition"] != theorem["proposition"]
+                        or item["kernelAxioms"] != theorem["axioms"]
+                        or name not in text or theorem["proposition"] not in text):
+                    raise AssertionError(f"missing or crossed elaboration theorem {name}")
             if any(gap not in text for gap in entry["unmet"]):
                 raise AssertionError("Markdown omitted a required gap")
     if run("source-v1", 0, apply, claim).stdout != source.stdout:

@@ -84,8 +84,12 @@ while IFS=$'\t' read -r operation report_kind source_file proof_source proof_mod
   esac
   lake env lean --run NoctiumMain.lean compile "$source_file" \
     --target "$target" --emit ledger --output "$artifacts"
+  python3 -B scripts/proofs/check-foundation-elaboration.py "$operation" > "$scratch/$operation_slug-elaboration.json"
   if [[ "$operation" == BoundedScalars.apply ]]; then
+    cmp "$scratch/$operation_slug-elaboration.json" docs/development/bounded-scalars-elaboration.json
     python3 -B scripts/proofs/check-bounded-observed-history.py --artifacts "$artifacts"
+  else
+    cmp "$scratch/$operation_slug-elaboration.json" docs/development/private-claim-elaboration.json
   fi
   profile_args+=(--report "$operation=$report" --artifacts "$operation=$artifacts")
 done < <(printf '%s\n' "$profile_data" | sed -n '3,$p')

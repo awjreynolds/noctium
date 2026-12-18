@@ -621,6 +621,48 @@ def operation_paths(values: list[str], label: str) -> dict[str, Path]:
     return paths
 
 
+ELABORATION = {
+    "PrivateClaim.claim": {
+        "report": ROOT / "docs/development/private-claim-elaboration.json",
+        "reportPin": "1da92c2452e471da4b4bacc63be4655ef593ecc2424928d7f41e586c5b8b2e98",
+        "source": "proofs/PrivateClaimElaboration.lean",
+        "sourcePin": "bc398799fbcf9390b72275226bcd510122ee58de985fb968fc03bfb415b57f34",
+        "scope": "Canonical inputs and stored root and campaign below the field modulus",
+    },
+    "BoundedScalars.apply": {
+        "report": ROOT / "docs/development/bounded-scalars-elaboration.json",
+        "reportPin": "3247d19e7afd975a2d9de8b5a6ca720bf0733b7f13d74c94fcac2475990f6fcd",
+        "source": "proofs/BoundedScalarsElaboration.lean",
+        "sourcePin": "7a54c1f3e669dc5dfda77de6e52178a1b79f588ce024c1b2d1a6432b9e19efd3",
+        "scope": "Typed declaration and bounded evaluator after parsing",
+    },
+}
+
+
+def elaboration_support(operation, profile_digest, expected_model):
+    """Read the operation's pinned kernel result without widening the admitted fragment."""
+    spec = ELABORATION[operation]
+    record, raw = strict_object(spec["report"], "foundation_elaboration")
+    _, proof = ARTIFACT_CHECKER["safe_artifact"](ROOT, spec["source"], "foundation_elaboration")
+    if (hashlib.sha256(raw).hexdigest() != spec["reportPin"]
+            or hashlib.sha256(proof).hexdigest() != spec["sourcePin"]
+            or record["operation"] != operation
+            or record["sourceModelSha256"] != expected_model):
+        raise fail(operation, "elaboration_identity_mismatch")
+    return [{
+        "proofDeclaration": root,
+        "proposition": record["theorems"][root]["proposition"],
+        "kernelAxioms": record["theorems"][root]["axioms"],
+        "recordSha256": spec["reportPin"],
+        "proofExportSha256": record["proofExportSha256"],
+        "modelSha256": record["sourceModelSha256"],
+        "sourceSha256": {**SOURCE_PINS[operation], spec["source"]: spec["sourcePin"]},
+        "profileSha256": profile_digest, "operation": operation,
+        "executionScope": spec["scope"],
+        "unmetCriterion": "The source profile excludes elaboration preservation and trusts the frontend.",
+    } for root in record["proofDeclarations"]]
+
+
 def assurance_rows(profile: dict[str, Any], profile_digest: str, operation: str,
                    discharges: dict[str, Any]) -> list[dict[str, Any]]:
     """Use one ordered inventory for fresh checks and pinned offline records."""
@@ -641,6 +683,10 @@ def assurance_rows(profile: dict[str, Any], profile_digest: str, operation: str,
             row["status"] = "checked-within-admitted-fragment" if role == "privacy" else "checked"
         else:
             row.update(status="open", repairAction=spec["repairAction"])
+        if (operation in ELABORATION and role == "elaboration"
+                and all(discharges.get(key) for key in ("source-policy", "privacy", "artifact-bytes"))):
+            selected = next(op for op in profile["operations"] if op["operation"] == operation)
+            row["supplementaryEvidence"] = elaboration_support(operation, profile_digest, model_pin(selected))
         rows.append(row)
     return rows
 

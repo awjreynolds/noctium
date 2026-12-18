@@ -155,6 +155,33 @@ The report records the source proof checks. Native preservation, artifact identi
 Pass `--proof-export PATH` to check a candidate proof export. The checker exits with an error naming `PrivateClaim.claim` and the missing `privacy` role when the candidate lacks that proof. A rejected run writes the diagnostic to stderr and exits with a nonzero status. Pass `--output-dir PATH` to retain exports and checker artifacts for debugging. Report mode removes generated exports when no output directory is supplied.
 Review changes to the exported model before updating `proofs/PrivateClaimVerification.model.sha256`.
 
+## Check the declaration and decision rule
+
+The [elaboration proof](../../proofs/PrivateClaimElaboration.lean)
+compares the declaration after removing source locations with a reviewed
+contract. The comparison covers all eight inputs, their visibility,
+the two hash constraints, the nullifier output, the six ordered effects
+and the empty entrypoint return list. Two mutations bypass the spent-key
+guard or expose a direction bit. Both fail the comparison.
+
+For canonical inputs and stored root and campaign values below the field
+modulus, the decision theorem compares source execution with direct hash
+expression evaluation, stored-value checks and spent-key absence. A
+successful call returns the circuit output and inserts the nullifier.
+A refusal yields no successor. The theorem uses the supplied evaluation
+context and excludes diagnostic strings, parser correctness and native
+hash implementation equivalence.
+
+Run the [kernel checker](../../scripts/proofs/check-foundation-elaboration.py)
+after building the Foundation dependencies.
+
+```sh
+python3 -B scripts/proofs/check-foundation-elaboration.py PrivateClaim.claim
+```
+
+The [four-root record](private-claim-elaboration.json) lists each statement
+and its transitive axioms. The Foundation profile keeps elaboration open.
+
 ## Replay after intervening claims
 
 [PrivateClaimHistory](../../proofs/PrivateClaimHistory.lean) tracks a

@@ -134,6 +134,13 @@ Three controls swap input visibility, compare the prior total with one
 and add a public return. Each change breaks declaration equality.
 This check trusts the parser and frontend and excludes diagnostic text.
 
+The [elaboration checker](../../scripts/proofs/check-foundation-elaboration.py)
+replays the declaration, decision rule and three mutation theorems in a
+fresh kernel. Foundation compares the result with the [five-root record](bounded-scalars-elaboration.json).
+Both fresh and offline reviews show the propositions and axioms under
+`BoundedScalars.apply`. The source profile excludes elaboration preservation,
+so the role stays open. No claim extends to the parser or other entrypoints.
+
 The [source history proof](../../proofs/BoundedScalarsSourceHistory.lean)
 covers every finite sequence of in-range calls. From zero, successful
 writes consist of zero or more zeros followed by at most one positive
