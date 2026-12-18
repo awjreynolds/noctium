@@ -410,10 +410,13 @@ mod persistence_tests {
         let scratch = Scratch(directory);
         for label in ["before-write", "after-write", "wrong-digest", "stale-revision"] {
             let (scenario, expected) = rows.next().unwrap().split_once('\t').unwrap();
-            assert_eq!(scenario, label);
+            assert!(scenario == label, "unexpected terminal schedule for {label}");
             let store =
                 DirectoryJournal::new(&scratch.0.join(label), Duration::from_secs(1)).unwrap();
-            assert_eq!(terminal_persistence_row(&store, scenario), expected);
+            assert!(
+                terminal_persistence_row(&store, label) == expected,
+                "terminal persistence mismatch for {label}"
+            );
         }
         assert!(rows.next().is_none(), "extra terminal persistence schedule");
     }
