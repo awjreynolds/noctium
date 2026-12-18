@@ -80,11 +80,11 @@ jobs:
           python3 -B tests/test_sdk_bootstrap.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_read_guard_crossed_tuples.py
-          for suite in host_conformance host_reader handoff fixture_export receipt_report receipt_retention evidence_join receipt_diagnostics advanced_head; do
+          for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_retention evidence_join receipt_diagnostics advanced_head; do
             python3 -B "tests/test_private_claim_${suite}.py"
           done
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-            --no-default-features --features localnet,zkir-321 --example sdk_private_claim_receipt_audit
+            --no-default-features --features localnet,zkir-321 --example sdk_private_claim_receipt_audit --example sdk_private_claim_localnet
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
             --no-default-features --features zkir-321 --test supplied_state
           bash tests/check-private-claim-retained-receipts.sh

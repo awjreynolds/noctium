@@ -1,6 +1,6 @@
 """Exercise the producer-to-reader boundary with synthetic K9 receipts."""
 
-from contextlib import contextmanager, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from importlib import import_module
 from io import StringIO
@@ -119,6 +119,105 @@ class RetainedReceiptTest(unittest.TestCase):
         report["auditorSha256"] = self.binary_pins["swiftRuntime"]
         with self.assertRaises(ValueError):
             self.review(json.dumps(report).encode())
+
+
+class NativeReceiptCliTest(unittest.TestCase):
+    PIN = "a1" * 32
+    EXECUTE = ("--execute", "--auditor", "unused-auditor", "--auditor-sha256", PIN)
+    NATIVE = {"rust": ("rust-binary",), "cpp": ("cpp-binary", "cpp-runtime")}
+
+    def reject(self, args, expected):
+        argv = ["replay-private-claim-receipts.py", "--raw", "unused-raw", *args]
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(os, "umask", side_effect=AssertionError("argument validation opened replay setup")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as exit_status,
+        ):
+            REPLAY.main()
+        self.assertEqual(exit_status.exception.code, 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn(f"error: {expected}\n", stderr.getvalue())
+
+    def native_options(self, host):
+        options = {}
+        for name in self.NATIVE[host]:
+            options[f"--{name}"] = f"unused-{name}"
+            options[f"--{name}-sha256"] = self.PIN
+        return options
+
+    def host_args(self, host, options):
+        return (*self.EXECUTE, "--host", host, *(token for pair in options.items() for token in pair))
+
+    def test_rejects_paths_and_pins_for_unselected_native_hosts(self):
+        for host in self.NATIVE:
+            other = "cpp" if host == "rust" else "rust"
+            cross_host = self.host_args(other, self.native_options(other))
+            for flag, value in self.native_options(host).items():
+                name = flag.removesuffix("-sha256")
+                for mode, args in (("offline", ()), ("default", self.EXECUTE), (other, cross_host)):
+                    with self.subTest(host=host, flag=flag, mode=mode):
+                        self.reject((*args, flag, value), f"{name} inputs require --execute --host {host}")
+
+    def test_requires_both_path_and_pin_for_every_selected_native_input(self):
+        for host in self.NATIVE:
+            original = self.native_options(host)
+            for omitted in original:
+                with self.subTest(host=host, omitted=omitted):
+                    options = original.copy()
+                    del options[omitted]
+                    flag = omitted.removesuffix("-sha256")
+                    self.reject(self.host_args(host, options), f"--host {host} requires {flag} and {flag}-sha256")
+
+    def test_rejects_malformed_native_pins(self):
+        for host, inputs in self.NATIVE.items():
+            for name in inputs:
+                for pin in ("0" * 64, "g" * 64, self.PIN[:-1]):
+                    with self.subTest(host=host, input=name, pin=pin):
+                        options = self.native_options(host) | {f"--{name}-sha256": pin}
+                        self.reject(self.host_args(host, options),
+                                    f"--host {host} requires --{name} and --{name}-sha256")
+
+    def test_rejects_duplicate_hosts_with_complete_inputs(self):
+        for host in self.NATIVE:
+            with self.subTest(host=host):
+                args = self.host_args(host, self.native_options(host))
+                self.reject((*args, "--host", host), "--host values must be distinct")
+
+    def selected_host_args(self, hosts):
+        selectors = [token for host in hosts for token in ("--host", host)]
+        options = [token for host in hosts if host in self.NATIVE
+                   for pair in self.native_options(host).items() for token in pair]
+        return [*self.EXECUTE, *selectors, *options]
+
+    def test_rejects_mixed_host_sets_with_no_retained_receipt_mode(self):
+        for hosts in (
+            ("swift", "rust"), ("swift", "cpp"), ("android", "rust"), ("android", "cpp"),
+            ("swift", "android", "rust"), ("swift", "android", "cpp"),
+            ("swift", "rust", "cpp"), ("android", "rust", "cpp"),
+        ):
+            with self.subTest(hosts=hosts):
+                self.reject(self.selected_host_args(hosts), "unsupported host combination. Choose one host, "
+                            "the Swift/Android pair, the Rust/C++ pair, or all four")
+
+    def test_accepts_reportable_host_sets_at_argument_validation(self):
+        for hosts in ((), ("swift",), ("android",), ("rust",), ("cpp",), ("swift", "android"),
+                      ("cpp", "rust"), ("swift", "android", "rust", "cpp")):
+            with self.subTest(hosts=hosts):
+                argv = ["replay-private-claim-receipts.py", "--raw", "unused-raw", *self.selected_host_args(hosts)]
+                with (
+                    patch.object(sys, "argv", argv),
+                    patch.object(os, "umask", side_effect=RuntimeError("valid arguments reached setup")),
+                    self.assertRaisesRegex(RuntimeError, "valid arguments reached setup"),
+                ):
+                    REPLAY.main()
+
+    def test_offline_preflight_rejects_host_selection(self):
+        for host in ("swift", "android", "rust", "cpp"):
+            with self.subTest(host=host):
+                self.reject(("--host", host), "the offline preflight checks both hosts without an auditor")
 
 
 if __name__ == "__main__":

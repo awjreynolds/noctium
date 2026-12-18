@@ -11,7 +11,18 @@ import sys
 import private_claim_handoff as handoff
 
 
-HOSTS = {"both": {"swift", "android"}, "swift": {"swift"}, "android": {"android"}}
+HOSTS = {
+    "both": {"swift", "android"},
+    "swift": {"swift"},
+    "android": {"android"},
+    "rust-cpp": {"rust", "cpp"},
+    "rust": {"rust"},
+    "cpp": {"cpp"},
+    "all": {"swift", "android", "rust", "cpp"},
+}
+# The funded Rust client links its runtime into the executable. The offline
+# proof report supplies a separate Rust runtime pin under its own schema.
+RECEIPT_BINARIES = handoff.K9["BINARIES"] | {"rust": {"rustTests"}}
 REPORT_FIELDS = {"mode", "operation", "k", "manifestSha256", "auditorSha256", "hosts"}
 HOST_FIELDS = {"start", "receipts", "binaries"}
 INVALID = "invalid retained PrivateClaim K9 SDK receipt report"
@@ -28,7 +39,7 @@ def exact_keys(value, fields):
 
 
 def supported_binaries(hosts):
-    return set().union(*(handoff.K9["BINARIES"][host] for host in hosts))
+    return set().union(*(RECEIPT_BINARIES[host] for host in hosts))
 
 
 def review(raw, pin, *, mode, auditor_pin, binary_pins):
@@ -55,7 +66,7 @@ def review(raw, pin, *, mode, auditor_pin, binary_pins):
         pairs = []
         for host, result in report["hosts"].items():
             exact_keys(result, HOST_FIELDS)
-            fields = handoff.K9["BINARIES"][host]
+            fields = RECEIPT_BINARIES[host]
             exact_keys(result["binaries"], fields)
             require(result["binaries"] == {name: binary_pins[name] for name in fields})
             pair = handoff.project(result["receipts"], result["start"])

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from contextlib import contextmanager
+import errno
 from hashlib import sha256
 import importlib
 import json
@@ -262,15 +263,19 @@ class HandoffTest(unittest.TestCase):
             ("uninstall", "test-app"), ("reverse", "--remove", relay),
         ])
 
-    def test_driver_audits_before_teardown(self):
+    def test_driver_audits_and_waits_only_between_ledgers(self):
         work = self.root / "run"
         work.mkdir()
         ledger = []
-        pair = self.pair
+        pairs = {"swift": self.pair, "android": deepcopy(self.pair)}
+        for row in pairs["android"].values():
+            for key in ("contractAddress", "transactionId", "intentId", "extrinsicHash"):
+                row[key] = sha256(row[key].encode()).hexdigest()
+        binds = 0
         auditor = self.root / "auditor"
         auditor.write_bytes(b"fixture auditor")
         auditor.chmod(0o700)
-        args = SimpleNamespace(raw=self.root, funding_cache=self.funding, host=["swift"], execute=True,
+        args = SimpleNamespace(raw=self.root, funding_cache=self.funding, host=["swift", "android"], execute=True,
                                auditor=auditor, auditor_sha256=handoff.file_pin(auditor))
 
         @contextmanager
@@ -282,18 +287,26 @@ class HandoffTest(unittest.TestCase):
             finally:
                 ledger.append(("stop", prefix))
 
+        def bind(address):
+            nonlocal binds
+            self.assertEqual(address, ("127.0.0.1", 39944))
+            binds += 1
+            ledger.append(("bind", binds))
+            if binds == 2:
+                raise OSError(errno.EADDRINUSE, "previous relay still held the port")
+
         @contextmanager
         def socket():
-            yield SimpleNamespace(bind=lambda address: None)
+            yield SimpleNamespace(bind=bind)
 
-        def run(start):
+        def run(host, start):
             self.assertEqual(start, self.start)
-            ledger.append(("sdk", start))
-            return pair
+            ledger.append(("sdk", host))
+            return pairs[host]
 
         def audit(endpoint, receipts, start, binary, pin, params):
             self.assertEqual((endpoint, receipts, start, binary, pin),
-                             (handoff.K7["ENDPOINT"], pair, self.start,
+                             (handoff.K7["ENDPOINT"], pairs[params.parents[1].name], self.start,
                               work / "receipt-auditor", args.auditor_sha256))
             self.assertEqual(handoff.file_pin(binary), handoff.file_pin(auditor))
             self.assertTrue(params.is_file())
@@ -301,15 +314,54 @@ class HandoffTest(unittest.TestCase):
 
         with (
             patch.object(handoff, "retained_fixture", return_value=self.fixture),
-            patch.object(replay, "swift_runner", return_value=(run, {"swiftTests": "a" * 64})),
+            patch.object(replay, "swift_runner", return_value=(lambda start: run("swift", start),
+                                                                 {"swiftTests": "a" * 64})),
+            patch.object(replay, "android_runner", return_value=(lambda start: run("android", start),
+                                                                   {"androidTests": "b" * 64})),
             patch.object(replay, "audit", side_effect=audit),
             patch.object(replay.socket, "socket", side_effect=socket),
+            patch.object(replay.time, "monotonic", side_effect=[0, 0]),
+            patch.object(replay.time, "sleep", side_effect=lambda seconds: ledger.append(("sleep", seconds))),
             patch.object(replay.CHAIN, "disposable_node", disposable),
             patch.dict(handoff.K7, {"capture_start": lambda endpoint: self.start}),
         ):
             report = replay.replay(args, work)
-        self.assertEqual([event for event, _ in ledger], ["start", "sdk", "audit", "stop"])
-        self.assertEqual(report["hosts"]["swift"]["receipts"], pair)
+        self.assertEqual([event for event, _ in ledger], [
+            "bind", "start", "sdk", "audit", "stop",
+            "bind", "sleep", "bind", "bind", "start", "sdk", "audit", "stop",
+        ])
+        self.assertEqual(ledger[6], ("sleep", 0.2))
+        for host, pair in pairs.items():
+            self.assertEqual(report["hosts"][host]["receipts"], pair)
+
+    def test_loopback_probe_does_not_retry_an_occupied_port(self):
+        busy = OSError(errno.EADDRINUSE, "port in use")
+        with patch.object(replay.socket, "socket") as socket, patch.object(replay.time, "sleep") as sleep:
+            socket.return_value.__enter__.return_value.bind.side_effect = busy
+            with self.assertRaises(OSError) as caught:
+                replay.probe_loopback(39944)
+            self.assertIs(caught.exception, busy)
+            socket.return_value.__enter__.return_value.bind.assert_called_once_with(("127.0.0.1", 39944))
+            sleep.assert_not_called()
+
+    def test_loopback_handoff_stops_at_deadline_and_propagates_other_errors(self):
+        for reason, clock, delays in (
+            (errno.EADDRINUSE, [0, 9.875, 10], [0.125]),
+            (errno.EACCES, [0, 0], []),
+        ):
+            with (
+                self.subTest(reason=reason),
+                patch.object(replay.socket, "socket") as socket,
+                patch.object(replay.time, "monotonic", side_effect=clock),
+                patch.object(replay.time, "sleep") as sleep,
+            ):
+                bind = socket.return_value.__enter__.return_value.bind
+                bind.side_effect = OSError(reason, "port unavailable")
+                with self.assertRaises(OSError) as caught:
+                    replay.wait_for_loopback_release(39944)
+                self.assertEqual(caught.exception.errno, reason)
+                self.assertEqual(bind.call_count, len(delays) + 1)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], delays)
 
     def test_relay_bridge_is_opt_in_and_removed_after_success(self):
         chain = replay.CHAIN

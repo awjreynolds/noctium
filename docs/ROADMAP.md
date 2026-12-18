@@ -84,10 +84,10 @@ checked lost submission acknowledgements on all four native hosts.
 [PrivateClaim K9](development/private-claim-hosts.md) also passed offline
 proof generation and SDK verification in Rust, C++, Swift and Android.
 Each host used a fresh local deployment. The Rust state replay separately
-checked the audited address. In a separate [live K9 replay](development/private-claim-receipt-replay.md#retained-development-evidence),
-Swift on macOS and Android on an emulator finalized one deployment and one
-claim each. A Rust auditor checked all four receipts. Fresh Rust and C++
-SDK finality for this case is still open.
+checked the audited address. In [two live K9 runs](development/private-claim-receipt-replay.md#retained-development-evidence),
+Rust, C++ and Swift on macOS and Android on an emulator each finalized one
+deployment and one claim. A separate Rust auditor checked all eight receipts
+on four disposable ledgers.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.

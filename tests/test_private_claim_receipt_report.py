@@ -22,6 +22,8 @@ HANDOFF = READER["handoff"]
 AUDITOR = sha256(b"synthetic auditor").hexdigest()
 BINARIES = {name: sha256(("synthetic " + name).encode()).hexdigest()
             for name in ("swiftRuntime", "swiftTests", "androidAar", "androidApk")}
+NATIVE_BINARIES = {name: sha256(("synthetic " + name).encode()).hexdigest()
+                   for name in ("rustTests", "cppRuntime", "cppTests")}
 
 
 def token(text):
@@ -41,7 +43,8 @@ def host_record(host):
                          intentId=token(label + " intent"), contractStateBytes=state_size,
                          contractStateSha256=state_digest)
     return dict(start=dict(height="0", blockHash=HANDOFF.K7["GENESIS"]), receipts=pair,
-                binaries={name: pin for name, pin in BINARIES.items() if name.startswith(host)})
+                binaries={name: pin for name, pin in (BINARIES | NATIVE_BINARIES).items()
+                          if name.startswith(host)})
 
 
 class ReportTest(unittest.TestCase):
@@ -67,6 +70,43 @@ class ReportTest(unittest.TestCase):
                 self.assertEqual(self.review(raw, mode=host, binary_pins=pins)["checkedHosts"], [host])
                 with self.assertRaises(ValueError):
                     self.review(raw)
+
+    def test_native_and_four_host_modes(self):
+        for mode, hosts in (
+            ("rust", ("rust",)), ("cpp", ("cpp",)), ("rust-cpp", ("rust", "cpp")),
+            ("all", ("swift", "android", "rust", "cpp")),
+        ):
+            with self.subTest(mode=mode):
+                report = self.report | {"hosts": {host: host_record(host) for host in hosts}}
+                raw = json.dumps(report).encode()
+                pins = {name: pin for host in report["hosts"].values() for name, pin in host["binaries"].items()}
+                result = self.review(raw, mode=mode, binary_pins=pins)
+                self.assertEqual(result["checkedHosts"], sorted(hosts))
+                self.assertEqual(result["checkedReceipts"], 2 * len(hosts))
+                with self.assertRaises(ValueError):
+                    self.review(raw, binary_pins=pins)
+
+    def test_four_host_report_rejects_crossed_receipts_and_binary_roles(self):
+        self.report["hosts"].update({host: host_record(host) for host in ("rust", "cpp")})
+        pins = BINARIES | NATIVE_BINARIES
+        with self.assertRaises(ValueError):
+            self.review(mode="all", binary_pins=BINARIES)
+
+        changed = deepcopy(self.report)
+        changed["hosts"]["rust"]["binaries"]["rustRuntime"] = token("unrelated proof runtime")
+        with self.assertRaises(ValueError):
+            self.review(json.dumps(changed).encode(), mode="all", binary_pins=pins)
+
+        changed = deepcopy(self.report)
+        changed["hosts"]["cpp"]["binaries"]["cppRuntime"] = pins["cppTests"]
+        with self.assertRaises(ValueError):
+            self.review(json.dumps(changed).encode(), mode="all", binary_pins=pins)
+
+        changed = deepcopy(self.report)
+        changed["hosts"]["rust"]["receipts"]["deployment"]["transactionId"] = (
+            self.report["hosts"]["android"]["receipts"]["call"]["transactionId"])
+        with self.assertRaises(ValueError):
+            self.review(json.dumps(changed).encode(), mode="all", binary_pins=pins)
 
     def test_arg_pins_are_mandatory_and_exact(self):
         for changes in (

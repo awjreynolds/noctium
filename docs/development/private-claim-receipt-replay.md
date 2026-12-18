@@ -1,15 +1,17 @@
 # PrivateClaim K9 SDK receipt replay
 
-The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exercises `PrivateClaim.claim` with the reviewed K9 bundle for `midnight-ledger-9-zkir-3.2.1`. The SDK targets are Swift on macOS arm64 and Kotlin on an AOSP Android 35 ARM64 emulator. Use the synthetic claim and the public development genesis.
+The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exercises `PrivateClaim.claim` with the reviewed K9 bundle for `midnight-ledger-9-zkir-3.2.1`. The SDK targets are Rust, C++ and Swift on macOS arm64 and Kotlin on an AOSP Android 35 ARM64 emulator. Use the synthetic claim and the public development genesis.
 
 ## Retained development evidence
 
-The [18 December replay](private-claim-receipts-2026-12-18.json) used separate
+The [18 December mobile replay](private-claim-receipts-2026-12-18.json) used separate
 disposable networks. Swift deployed at block 5 and called at block 8.
-Android deployed at block 9 and called at block 12. The live Rust auditor
+Android deployed at block 9 and called at block 12. In a separate
+[desktop replay](private-claim-desktop-receipts-2026-12-18.json), Rust
+and C++ each deployed at block 5 and called at block 8. All four addresses
+and all eight transaction IDs were distinct. The live Rust auditor
 checked canonical inclusion, the submitted proof and both public states on
-each network. The four SDK binary hashes were measured separately before
-teardown.
+each network. The runner checked separately measured executable and package hashes.
 
 ```sh
 bash tests/check-private-claim-retained-receipts.sh
@@ -20,7 +22,7 @@ checks the exact report bytes against the recorded pins, the four-host proof
 record and the reviewed deployment. The records agree on the operation,
 manifest, K9 parameters and state digests. Offline comparison does not repeat
 proof verification or establish identical binaries or proof statements.
-This exercise covers macOS Swift and an Android emulator on a development network.
+These runs cover three macOS hosts and an Android emulator on development networks.
 It grants no release approval.
 
 ## Offline preflight
@@ -89,9 +91,58 @@ python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
 
 Each host gets a fresh ledger and a dedicated relay bridge with a loopback port. The [auditor](../../runtime/examples/sdk_private_claim_receipt_audit.rs) reads finalized blocks before teardown, checks canonical transaction inclusion and the public state transition, and verifies the submitted K9 proof against the deployed key. It checks the reconstructed public statement and rejects a change to each statement field. The report carries public receipts, starting heads, and executable and package digests. Journal data, witness values, and raw SDK diagnostics stay out of the report.
 
+## Rust and C++ development hosts
+
+Each host uses the synthetic fixture and its own disposable ledger. Build
+the [Rust example](../../runtime/examples/sdk_private_claim_localnet.rs)
+and [C++ driver](../../runtime/tests/native_client_cpp_smoke.cpp) before
+the replay. This example uses Apple silicon and Xcode. Keep assertions
+enabled. The linker stub locates the adjacent runtime without changing its
+bytes.
+
+```sh
+desktop=$(mktemp -d "$PWD/build/experiments/k9-desktop.XXXXXX")
+export CARGO_TARGET_DIR="$desktop/cargo"
+cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
+  --no-default-features --features localnet,zkir-321 --example sdk_private_claim_localnet
+cargo +1.100.0 rustc --locked --offline --manifest-path runtime/Cargo.toml \
+  --lib --no-default-features --features localnet,zkir-321 --crate-type cdylib
+rust_host="$CARGO_TARGET_DIR/debug/examples/sdk_private_claim_localnet"
+cpp_runtime="$CARGO_TARGET_DIR/debug/libnoctium_runtime.dylib"
+cpp_host="$desktop/native_client_cpp_smoke"
+xcrun tapi stubify --filetype=tbd-v4 "$cpp_runtime" -o "$desktop/original.tbd"
+sed 's#^install-name:.*#install-name: "@rpath/libnoctium_runtime.dylib"#' \
+  "$desktop/original.tbd" > "$desktop/runtime.tbd"
+clang++ -std=c++17 -Wall -Wextra -Werror -I runtime/include \
+  runtime/tests/native_client_cpp_smoke.cpp "$desktop/runtime.tbd" \
+  -Wl,-rpath,@loader_path -o "$cpp_host"
+otool -L "$cpp_host" | grep -F '@rpath/libnoctium_runtime.dylib ('
+shasum -a 256 "$rust_host" "$cpp_host" "$cpp_runtime"
+```
+
+Review the executable and library hashes separately. Supply the approved
+local input pins below. The runner copies both C++ files into the same
+private directory and checks the file hashes before and after execution.
+
+```sh
+python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
+  --execute --host rust --host cpp \
+  --auditor "$claim_auditor" --auditor-sha256 "$claim_auditor_sha256" \
+  --rust-binary "$rust_host" --rust-binary-sha256 "$rust_sha256" \
+  --cpp-binary "$cpp_host" --cpp-binary-sha256 "$cpp_sha256" \
+  --cpp-runtime "$cpp_runtime" --cpp-runtime-sha256 "$cpp_runtime_sha256" \
+  > "$desktop/receipts.json"
+```
+
+For offline review, select `--mode rust-cpp` with binary pin names
+`rustTests`, `cppTests` and `cppRuntime`. The live Rust executable links
+its runtime statically. The offline proof record has a separate Rust
+runtime pin. Use `--mode all` for a single run with four explicit hosts.
+The default mobile pair continues to use `--mode both`.
+
 ## Offline report review
 
-Retain the reviewed report, auditor, and SDK package digests independently. Use the matching checker mode and supply only the binary pins for those hosts. The following command shows both hosts.
+Retain the reviewed report, auditor, and SDK package digests independently. Use the matching checker mode and supply only the binary pins for those hosts. The following command checks the mobile pair.
 
 ```sh
 python3 -B scripts/proofs/check-private-claim-receipt-report.py "$claim_report" \

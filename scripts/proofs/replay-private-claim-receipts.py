@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import contextmanager
+import errno
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import io
@@ -18,10 +19,12 @@ from urllib.parse import urlsplit
 import zipfile
 
 import private_claim_handoff as handoff
+import private_claim_native_handoff as native
 
 
 SWIFT = runpy.run_path(str(handoff.PROOFS / "native_k7_swift.py"))
 ANDROID = runpy.run_path(str(handoff.PROOFS / "native_k9_android.py"))
+RECEIPT_HOSTS = runpy.run_path(str(handoff.PROOFS / "check-private-claim-receipt-report.py"))["HOSTS"]
 ANDROID_K7 = ANDROID["K7"]
 ANDROID_PROOF = ANDROID["PROOF"]
 REQUIRE = handoff.require
@@ -297,6 +300,25 @@ def audit(endpoint, pair, start, auditor, auditor_pin, srs):
         json.loads(result.stdout, object_pairs_hook=handoff.K7["unique"]), start) == pair)
 
 
+def probe_loopback(port):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", port))
+
+
+def wait_for_loopback_release(port):
+    # Docker can finish removing the relay before the host port is released.
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            probe_loopback(port)
+            return
+        except OSError as error:
+            remaining = deadline - time.monotonic()
+            if error.errno != errno.EADDRINUSE or remaining <= 0:
+                raise
+        time.sleep(min(0.2, remaining))
+
+
 def replay(args, work):
     with phase("retained input verification"):
         proof = handoff.retained_fixture(work, args.raw)
@@ -306,7 +328,8 @@ def replay(args, work):
         with phase(f"{host} fixture staging"):
             host_work = work / host
             host_work.mkdir(mode=0o700)
-            fixtures[host] = handoff.stage(host, host_work, proof, args.funding_cache or args.raw / "params")
+            stage = native.stage if host in ("rust", "cpp") else handoff.stage
+            fixtures[host] = stage(host, host_work, proof, args.funding_cache or args.raw / "params")
     if not args.execute:
         with phase("retained receipt and APK asset preflight"):
             check_retained_parsers(args.raw, fixtures["swift"], fixtures["android"])
@@ -323,13 +346,21 @@ def replay(args, work):
     prepared = {}
     for host in hosts:
         with phase(f"{host} package preparation"):
-            prepared[host] = runners[host](work / host, fixtures[host])
+            if host in runners:
+                prepared[host] = runners[host](work / host, fixtures[host])
+            else:
+                binary = getattr(args, host + "_binary")
+                pin = getattr(args, host + "_binary_sha256")
+                runtime = {} if host == "rust" else dict(runtime=args.cpp_runtime,
+                                                         runtime_sha256=args.cpp_runtime_sha256)
+                prepared[host] = native.runner(host, work / host, fixtures[host], binary, pin, **runtime)
     reports = {}
+    port = urlsplit(handoff.K7["ENDPOINT"]).port
     for host, (run, pins) in prepared.items():
         with phase(f"{host} disposable ledger setup or cleanup"):
-            port = urlsplit(handoff.K7["ENDPOINT"]).port
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", port))
+            if reports:
+                wait_for_loopback_release(port)
+            probe_loopback(port)
             with CHAIN.disposable_node(f"noctium-sdk-k9-{host}-", separate_relay_bridge=True) as endpoint:
                 with phase(f"{host} finalized head capture"):
                     start = handoff.K7["capture_start"](endpoint)
@@ -354,16 +385,35 @@ def main():
     parser.add_argument("--raw", required=True, type=Path)
     parser.add_argument("--funding-cache", type=Path)
     parser.add_argument("--execute", action="store_true", help="build SDKs, then sign and submit on disposable ledgers")
-    parser.add_argument("--host", choices=("swift", "android"), action="append")
+    parser.add_argument("--host", choices=("swift", "android", "rust", "cpp"), action="append")
     parser.add_argument("--auditor", type=Path)
     parser.add_argument("--auditor-sha256")
+    native_inputs = {"rust": ("rust-binary",), "cpp": ("cpp-binary", "cpp-runtime")}
+    for flags in native_inputs.values():
+        for flag in flags:
+            parser.add_argument("--" + flag, type=Path)
+            parser.add_argument("--" + flag + "-sha256")
     args = parser.parse_args()
+    for host, flags in native_inputs.items():
+        for flag in flags:
+            name = flag.replace("-", "_")
+            path = getattr(args, name)
+            pin = getattr(args, name + "_sha256")
+            if args.execute and host in (args.host or ()):
+                if path is None or not handoff.digest(pin):
+                    parser.error(f"--host {host} requires --{flag} and --{flag}-sha256")
+                setattr(args, name, path.absolute())
+            elif path is not None or pin is not None:
+                parser.error(f"--{flag} inputs require --execute --host {host}")
     if args.execute and (args.auditor is None or not handoff.digest(args.auditor_sha256)):
         parser.error("--execute requires an independently pinned K9 auditor")
     if not args.execute and any((args.host, args.auditor, args.auditor_sha256)):
         parser.error("the offline preflight checks both hosts without an auditor")
     if args.host and len(set(args.host)) != len(args.host):
         parser.error("--host values must be distinct")
+    if args.host and set(args.host) not in RECEIPT_HOSTS.values():
+        parser.error("unsupported host combination. Choose one host, the Swift/Android pair, "
+                     "the Rust/C++ pair, or all four")
     args.raw = args.raw.absolute()
     if args.funding_cache is not None:
         args.funding_cache = args.funding_cache.absolute()

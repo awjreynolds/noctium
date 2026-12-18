@@ -409,8 +409,111 @@ static int modules(int argc, char** argv, bool recovery, bool typed = false) {
   return 0;
 }
 
+
+// PrivateClaim uses a completed phase-A proof for both development
+// transactions. There are no staged private-state writes in this fixture.
+static std::string finalize_private_claim(uint64_t source, uint32_t kind,
+                                          const Bytes& descriptor, Host& host,
+                                          const char* event, size_t state_size,
+                                          const char* state_digest) {
+    const auto attempt = attempt_id();
+    const auto name_space = "cpp-claim-" + attempt.substr(0, 16);
+    const auto setup_json = "{\"hostContext\":" + context(attempt, name_space) + ",\"stages\":[]}";
+    uint64_t client = 0;
+    require_ok(noctium_client_start(source, kind, descriptor.data(), descriptor.size(),
+                                    bytes(setup_json), setup_json.size(), &client),
+               "start PrivateClaim development transaction");
+    assert(field(command(client, "prepare", host), "phase") == "Prepared");
+    const auto submitted = command(client, "submit", host);
+    assert(field(submitted, "status") == "step_done");
+    assert(field(submitted, "phase") == "Submitted");
+    const auto receipt = object(observe(client, host), "receipt");
+    assert(field(receipt, "transactionId") == field(submitted, "transactionId"));
+    assert(field(receipt, "event") == event);
+    assert(number(receipt, "contractStateBytes") == std::to_string(state_size));
+    assert(field(receipt, "contractStateSha256") == state_digest);
+    const auto committed = command(client, "commit", host);
+    assert(field(committed, "phase") == "Committed");
+    assert(field(committed, "transactionId") == field(receipt, "transactionId"));
+    assert(state(client).size() == state_size);
+    require_ok(noctium_client_detach(client), "detach PrivateClaim development transaction");
+    return receipt;
+}
+
+static int private_claim(const std::filesystem::path& fixture) {
+    assert(fixture.is_absolute() && std::filesystem::canonical(fixture) == fixture);
+    auto fixture_file = [&fixture](const char* name) {
+        const auto path = fixture / name;
+        assert(std::filesystem::canonical(path) == path && std::filesystem::is_regular_file(path));
+        return read(path.c_str());
+    };
+
+    // The receipt runner digest-checks the synthetic configuration and stages
+    // the reviewed bundle and parameters. The proof ABI authenticates the
+    // manifest and SRS again against this descriptor.
+    auto target = text(fixture_file("target.json"));
+    const auto client = fixture_file("client.json");
+    const auto localnet = fixture_file("localnet.json");
+    const auto parameters = fixture_file("srs");
+    auto config = fixture_file("synthetic-claim.json");
+    const auto settings = text(localnet);
+    assert(field(target, "profile") == "midnight-ledger-9-zkir-3.2.1");
+    assert(number(target, "k") == "9" && number(target, "ttl") == "1");
+    assert(field(target, "trustedManifestSha256") ==
+           "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523");
+    assert(field(target, "proofParametersSha256") ==
+           "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd");
+    assert(field(target, "bundleDirectory") == (fixture / "bundle").string());
+    assert(field(target, "proofServiceCapability") == "host.prover");
+    assert(field(settings, "endpoint") == "http://127.0.0.1:39944");
+    assert(field(settings, "parameterSource") == "http://127.0.0.1:39944");
+    assert(field(settings, "parameterCache") == (fixture / "params").string());
+    assert(field(settings, "journalDirectory") == (fixture / "journal").string());
+    assert(!std::filesystem::exists(fixture / "journal"));
+
+    Host host{open_adapter(localnet, true)};
+    host.adversarial = false;
+    const auto ttl = std::to_string(chain_ttl(host));
+    target.replace(value_start(target, "ttl"), number(target, "ttl").size(), ttl);
+    const Bytes proof_descriptor(target.begin(), target.end());
+
+    // Match the Swift and Android negative control on the synthetic secret.
+    auto rejected_config = text(config);
+    auto inputs = object(rejected_config, "inputs");
+    assert(field(inputs, "secret") == "42");
+    const auto secret = value_start(rejected_config, "inputs") + value_start(inputs, "secret");
+    rejected_config.replace(secret, 4, "\"0\"");
+    for (volatile auto& byte : inputs) byte = 0;
+    auto entropy = coins();
+    uint64_t rejected = 99;
+    const auto status = noctium_native_begin(
+        proof_descriptor.data(), proof_descriptor.size(), bytes(rejected_config), rejected_config.size(),
+        parameters.data(), parameters.size(), entropy.data(), entropy.size(), &rejected);
+    wipe(entropy);
+    for (volatile auto& byte : rejected_config) byte = 0;
+    assert(status == NOCTIUM_NATIVE_INVALID_ARGUMENT && rejected == 0);
+
+    const auto source = prove_source(proof_descriptor, config, parameters);
+    wipe(config);
+    const auto deployment = finalize_private_claim(
+        source, 0, client, host, "Deploy", 1689,
+        "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e");
+    const auto call = finalize_private_claim(
+        source, 1, client, host, "Call", 1874,
+        "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3");
+    assert(field(deployment, "contractAddress") == field(call, "contractAddress"));
+    require_ok(noctium_native_free(source), "free PrivateClaim proof session");
+    require_ok(noctium_localnet_free(host.adapter), "close PrivateClaim development adapter");
+    std::cout << "{\"deployment\":" << deployment << ",\"call\":" << call << "}" << std::endl;
+    return 0;
+}
+
 int main(int argc,char** argv){
   assert(argc>=2);const std::string mode=argv[1];
+  if (mode == "private-claim") {
+    assert(argc == 3);
+    return private_claim(argv[2]);
+  }
   if (mode == "modules-run" || mode == "modules-recover") {
     return modules(argc, argv, mode == "modules-recover");
   }

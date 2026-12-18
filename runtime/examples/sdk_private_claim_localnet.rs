@@ -1,0 +1,567 @@
+//! Drive the synthetic K9 PrivateClaim through the native development SDK.
+//! Usage: sdk_private_claim_localnet ABSOLUTE_FIXTURE_DIR
+//! Run only against the disposable public development node on loopback.
+
+use anyhow::{Context, Result, bail, ensure};
+use noctium_runtime::{
+    artifacts::digest, client::ContractEvent, localnet::DEVELOPMENT_GENESIS,
+    localnet_ffi as localnet, native_ffi as ffi,
+};
+use rand::{RngCore, rngs::OsRng};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs::{self, File},
+    io::{self, Read},
+    path::Path,
+    ptr,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+use zeroize::Zeroizing;
+
+const ENDPOINT: &str = "http://127.0.0.1:39944";
+const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
+const MANIFEST: &str = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523";
+const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+const DUST_SRS: &str = "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803";
+const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
+const DEPLOY_STATE: &str = "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e";
+const CLAIM_STATE: &str = "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3";
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Receipt {
+    event: ContractEvent,
+    height: String,
+    block_hash: String,
+    finalized_height: String,
+    finalized_hash: String,
+    extrinsic_hash: String,
+    extrinsic_index: u32,
+    transaction_id: String,
+    intent_id: String,
+    contract_address: String,
+    contract_state_bytes: usize,
+    contract_state_sha256: String,
+}
+
+struct Handle(u64, extern "C" fn(u64) -> i32);
+
+impl Handle {
+    fn new(free: extern "C" fn(u64) -> i32, open: impl FnOnce(&mut u64) -> i32) -> Result<Self> {
+        let mut id = 0;
+        ensure!(open(&mut id) == ffi::OK && id != 0, "SDK request failed");
+        Ok(Self(id, free))
+    }
+
+    fn close(mut self) -> Result<()> {
+        ensure!((self.1)(self.0) == ffi::OK, "SDK handle close failed");
+        self.0 = 0;
+        Ok(())
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            let _ = (self.1)(self.0);
+        }
+    }
+}
+
+fn take_result(call: impl FnOnce(&mut u64) -> i32) -> Result<Zeroizing<Vec<u8>>> {
+    let token = Handle::new(ffi::noctium_native_result_free, call)?;
+    let mut len = 0;
+    ensure!(
+        unsafe { ffi::noctium_native_result_length(token.0, &mut len) } == ffi::OK
+            && (1..=ffi::MAX_BYTES).contains(&len),
+        "SDK result length"
+    );
+    let mut bytes = Zeroizing::new(vec![0; len]);
+    let mut written = 0;
+    ensure!(
+        unsafe { ffi::noctium_native_result_copy(token.0, bytes.as_mut_ptr(), len, &mut written) }
+            == ffi::OK
+            && written == len,
+        "SDK result copy"
+    );
+    Ok(bytes)
+}
+
+fn value_result(call: impl FnOnce(&mut u64) -> i32) -> Result<Value> {
+    Ok(serde_json::from_slice(&take_result(call)?)?)
+}
+
+fn read(path: &Path, cap: usize) -> Result<Zeroizing<Vec<u8>>> {
+    ensure!(
+        path.is_file() && path.canonicalize()? == path,
+        "fixture file"
+    );
+    let mut bytes = Zeroizing::new(Vec::new());
+    File::open(path)?
+        .take(cap as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!((1..=cap).contains(&bytes.len()), "fixture file size");
+    Ok(bytes)
+}
+
+fn entropy() -> Zeroizing<[u8; 32]> {
+    let mut bytes = Zeroizing::new([0; 32]);
+    OsRng.fill_bytes(&mut *bytes);
+    bytes
+}
+
+fn prove(proof: &Handle) -> Result<()> {
+    let pending = value_result(|out| unsafe { ffi::noctium_native_advance(proof.0, out) })?;
+    ensure!(
+        pending["status"] == "need_proof"
+            && pending["operation"] == "native.prove.v1"
+            && pending["capability"] == "host.prover"
+            && pending["profile"] == PROFILE
+            && pending["k"] == 9
+            && pending["srsSha256"] == SRS
+            && pending["sourceManifestSha256"] == MANIFEST,
+        "K9 proof request"
+    );
+    let reply = serde_json::to_vec(&json!({
+        "abiVersion": pending["abiVersion"], "requestId": pending["requestId"],
+        "operation": pending["operation"], "capability": pending["capability"], "profile": pending["profile"]
+    }))?;
+    let payload = Handle::new(ffi::noctium_native_private_free, |out| unsafe {
+        ffi::noctium_native_private_request(proof.0, out)
+    })?;
+    let coins = entropy();
+    let response = take_result(|out| unsafe {
+        ffi::noctium_native_local_prove(payload.0, coins.as_ptr(), coins.len(), out)
+    })?;
+    payload.close()?;
+    let proved = value_result(|out| unsafe {
+        ffi::noctium_native_resume(
+            proof.0,
+            reply.as_ptr(),
+            reply.len(),
+            response.as_ptr(),
+            response.len(),
+            out,
+        )
+    })?;
+    ensure!(
+        proved["status"] == "proved"
+            && proved["profile"] == PROFILE
+            && proved["funded"] == false
+            && proved["submitted"] == false,
+        "K9 proof"
+    );
+    Ok(())
+}
+
+fn check_wallet_subject(
+    pending: &Value,
+    command: &str,
+    signed: bool,
+    attempt: &str,
+    address: &str,
+    event: ContractEvent,
+) -> Result<()> {
+    ensure!(
+        command == "prepare"
+            && !signed
+            && pending["attemptId"].as_str() == Some(attempt)
+            && pending["contractAddress"].as_str() == Some(address)
+            && pending["event"] == serde_json::to_value(event)?,
+        "wallet decision subject"
+    );
+    Ok(())
+}
+
+struct Transaction {
+    client: Handle,
+    attempt: String,
+    address: String,
+    event: ContractEvent,
+}
+
+impl Transaction {
+    fn start(proof: &Handle, descriptor: &[u8], event: ContractEvent) -> Result<Self> {
+        let kind = match event {
+            ContractEvent::Deploy => 0,
+            ContractEvent::Call => 1,
+            _ => bail!("unsupported development action"),
+        };
+        let attempt = hex::encode(*entropy());
+        let namespace = format!("rust-claim-{}", &attempt[..16]);
+        let setup = serde_json::to_vec(&json!({
+            "hostContext": {
+                "protocolVersion": 1, "namespace": namespace, "baseRevision": "r0",
+                "attemptId": attempt, "operations": [], "providers": [], "commitCapability": "store",
+                "capabilities": [{"id": "store", "namespace": namespace, "keyPrefix": "fixture/",
+                    "operations": ["private_state.stage.v1", "private_state.compare_exchange.v1"]}]
+            },
+            "stages": []
+        }))?;
+        let client = Handle::new(ffi::noctium_client_detach, |out| unsafe {
+            ffi::noctium_client_start(
+                proof.0,
+                kind,
+                descriptor.as_ptr(),
+                descriptor.len(),
+                setup.as_ptr(),
+                setup.len(),
+                out,
+            )
+        })?;
+        let status = value_result(|out| unsafe { ffi::noctium_client_advance(client.0, out) })?;
+        let address = status["contractAddress"]
+            .as_str()
+            .context("contract address")?;
+        ensure!(
+            status["status"] == "ready" && status["entrypoint"] == "claim" && address.len() == 64,
+            "client start"
+        );
+        Ok(Self {
+            client,
+            attempt,
+            address: address.into(),
+            event,
+        })
+    }
+
+    fn drive(&self, adapter: &Handle, command: &str) -> Result<Value> {
+        let mut pending = value_result(|out| unsafe {
+            ffi::noctium_client_command(self.client.0, command.as_ptr(), command.len(), out)
+        })?;
+        let mut submitted = false;
+        let mut signed = false;
+        for _ in 0..128 {
+            if pending["status"] != "need_host" {
+                ensure!(
+                    pending["status"] == "step_done" && submitted == (command == "submit"),
+                    "development command failed"
+                );
+                return Ok(pending);
+            }
+            let op = pending["operation"].as_str().context("service operation")?;
+            let signing = op == "approval.sign.v1";
+            let funding = op == "funding.native.v1";
+            if signing || funding {
+                check_wallet_subject(
+                    &pending,
+                    command,
+                    signed,
+                    &self.attempt,
+                    &self.address,
+                    self.event,
+                )?;
+                signed = signing;
+            } else if op == "chain.submit.v1" {
+                ensure!(command == "submit" && !submitted, "unexpected dispatch");
+                submitted = true;
+            } else {
+                ensure!(
+                    matches!(
+                        op,
+                        "chain.snapshot.v1"
+                            | "chain.observe.v1"
+                            | "journal.load.v1"
+                            | "journal.persist.v1"
+                            | "private_state.compare_exchange.v1"
+                    ),
+                    "unexpected service"
+                );
+            }
+            let metadata = serde_json::to_vec(&json!({
+                "abiVersion": pending["abiVersion"], "requestId": pending["requestId"],
+                "operation": pending["operation"], "capability": pending["capability"],
+                "schema": pending["schema"], "profile": pending["profile"]
+            }))?;
+            let request = Handle::new(ffi::noctium_client_service_free, |out| unsafe {
+                ffi::noctium_client_request(self.client.0, out)
+            })?;
+            let coins = (signing || funding).then(entropy);
+            let (pointer, size) = coins
+                .as_ref()
+                .map_or((ptr::null(), 0), |bytes| (bytes.as_ptr(), bytes.len()));
+            let reply = Handle::new(ffi::noctium_client_service_free, |out| unsafe {
+                localnet::noctium_localnet_resolve(
+                    adapter.0,
+                    request.0,
+                    u32::from(signing),
+                    pointer,
+                    size,
+                    out,
+                )
+            })?;
+            pending = value_result(|out| unsafe {
+                ffi::noctium_client_resume(
+                    self.client.0,
+                    metadata.as_ptr(),
+                    metadata.len(),
+                    reply.0,
+                    out,
+                )
+            })?;
+        }
+        bail!("service limit")
+    }
+
+    fn finalize(self, adapter: &Handle, expected: &str, state_size: usize) -> Result<Receipt> {
+        let prepared = self.drive(adapter, "prepare")?;
+        let id = prepared["transactionId"]
+            .as_str()
+            .context("prepared transaction")?;
+        ensure!(prepared["phase"] == "Prepared", "prepare phase");
+        let submitted = self.drive(adapter, "submit")?;
+        ensure!(
+            submitted["phase"] == "Submitted"
+                && submitted["durableAcknowledged"] == true
+                && submitted["transactionId"].as_str() == Some(id),
+            "durable submission"
+        );
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let receipt = loop {
+            let observed = self.drive(adapter, "observe")?;
+            if let Some(receipt) = observed.get("receipt") {
+                break serde_json::from_value::<Receipt>(receipt.clone())?;
+            }
+            ensure!(
+                observed["phase"] == "Submitted" && Instant::now() < deadline,
+                "finalization unavailable"
+            );
+            sleep(Duration::from_millis(500));
+        };
+        ensure!(
+            receipt.event == self.event
+                && receipt.contract_address == self.address
+                && receipt.transaction_id == id
+                && receipt.contract_state_sha256 == expected
+                && receipt.contract_state_bytes == state_size,
+            "finalized receipt identity"
+        );
+        let bytes =
+            take_result(|out| unsafe { ffi::noctium_client_receipt_state(self.client.0, out) })?;
+        ensure!(
+            bytes.len() == state_size && digest(&bytes) == expected,
+            "finalized state"
+        );
+        let committed = self.drive(adapter, "commit")?;
+        ensure!(
+            committed["phase"] == "Committed"
+                && committed["durableAcknowledged"] == true
+                && committed["transactionId"].as_str() == Some(id),
+            "receipt commit"
+        );
+        self.client.close()?;
+        Ok(receipt)
+    }
+}
+
+fn run(root: &Path) -> Result<Value> {
+    ensure!(
+        root.is_absolute() && root.is_dir() && root.canonicalize()? == root,
+        "owned fixture path"
+    );
+    let mut target: Value = serde_json::from_slice(&read(&root.join("target.json"), 65_536)?)?;
+    let client = read(&root.join("client.json"), 65_536)?;
+    let config = read(&root.join("localnet.json"), 65_536)?;
+    let client_json: Value = serde_json::from_slice(&client)?;
+    let local_config: Value = serde_json::from_slice(&config)?;
+    let policy = json!({"networkId": "undeployed", "genesis": DEVELOPMENT_GENESIS, "specVersion": 2001100,
+        "transactionVersion": 4, "profile": PROFILE, "maxDust": "10000000000000000000000"});
+    let capabilities = json!({"chain": "localnet", "funding": "development", "signing": "approval", "journal": "store"});
+    for descriptor in [&client_json, &local_config] {
+        ensure!(
+            descriptor["abiVersion"] == 1
+                && descriptor["policy"] == policy
+                && descriptor["capabilities"] == capabilities,
+            "development policy"
+        );
+    }
+    let journal = root.join("journal");
+    ensure!(
+        fs::symlink_metadata(&journal).is_err_and(|e| e.kind() == io::ErrorKind::NotFound),
+        "fresh development journal"
+    );
+    let params = root.join("params");
+    ensure!(
+        params.is_dir()
+            && params.canonicalize()? == params
+            && local_config["endpoint"] == ENDPOINT
+            && local_config["parameterSource"] == ENDPOINT
+            && local_config["publicDevelopmentGenesis"] == true
+            && local_config["dustSrsSha256"] == DUST_SRS
+            && local_config["journalDirectory"] == serde_json::to_value(&journal)?
+            && local_config["parameterCache"] == serde_json::to_value(&params)?,
+        "development fixture"
+    );
+    let bundle = root.join("bundle");
+    ensure!(
+        bundle.is_dir() && bundle.canonicalize()? == bundle,
+        "reviewed bundle directory"
+    );
+    ensure!(
+        target["abiVersion"] == 1
+            && target["profile"] == PROFILE
+            && target["k"] == 9
+            && target["ttl"] == 1
+            && target["bundleDirectory"] == serde_json::to_value(&bundle)?
+            && target["trustedManifestSha256"] == MANIFEST
+            && target["proofParametersSha256"] == SRS
+            && target["proofServiceCapability"] == "host.prover"
+            && target["maxResponseBytes"] == ffi::MAX_BYTES,
+        "reviewed K9 descriptor"
+    );
+    let srs = read(&root.join("srs"), 98_692)?;
+    let inputs = read(&root.join("synthetic-claim.json"), ffi::MAX_BYTES)?;
+    ensure!(
+        digest(&srs) == SRS && digest(&inputs) == SYNTHETIC,
+        "reviewed synthetic inputs"
+    );
+
+    let mut seed = Zeroizing::new([0u8; 32]);
+    seed[31] = 1; // Public development genesis fixture.
+    let adapter = Handle::new(localnet::noctium_localnet_free, |out| unsafe {
+        localnet::noctium_localnet_open(
+            config.as_ptr(),
+            config.len(),
+            seed.as_ptr(),
+            seed.len(),
+            out,
+        )
+    })?;
+    drop(seed);
+    let context =
+        value_result(|out| unsafe { localnet::noctium_localnet_context(adapter.0, out) })?;
+    ensure!(
+        context["profile"] == PROFILE && context["genesis"] == DEVELOPMENT_GENESIS,
+        "ledger context"
+    );
+    let timestamp = context["blockTime"]
+        .as_str()
+        .context("block time")?
+        .parse::<u64>()?;
+    target["ttl"] = json!(timestamp.checked_add(1800).context("development TTL")?);
+    let target = serde_json::to_vec(&target)?;
+    let open_proof = |config: &[u8], out: &mut u64| {
+        let coins = entropy();
+        unsafe {
+            ffi::noctium_native_begin(
+                target.as_ptr(),
+                target.len(),
+                config.as_ptr(),
+                config.len(),
+                srs.as_ptr(),
+                srs.len(),
+                coins.as_ptr(),
+                coins.len(),
+                out,
+            )
+        }
+    };
+    let mut wrong: Value = serde_json::from_slice(&inputs)?;
+    wrong["inputs"]["secret"] = json!("0");
+    let altered = Zeroizing::new(serde_json::to_vec(&wrong)?);
+    let mut bad = 0;
+    let rejected = open_proof(&altered, &mut bad);
+    if bad != 0 {
+        let _ = ffi::noctium_native_free(bad);
+    }
+    ensure!(
+        rejected == ffi::INVALID_ARGUMENT && bad == 0,
+        "changed claim secret"
+    );
+    let proof = Handle::new(ffi::noctium_native_free, |out| open_proof(&inputs, out))?;
+    prove(&proof)?;
+
+    let deployed = Transaction::start(&proof, &client, ContractEvent::Deploy)?.finalize(
+        &adapter,
+        DEPLOY_STATE,
+        1_689,
+    )?;
+    let call = Transaction::start(&proof, &client, ContractEvent::Call)?;
+    ensure!(
+        call.address == deployed.contract_address,
+        "crossed deployment"
+    );
+    let called = call.finalize(&adapter, CLAIM_STATE, 1_874)?;
+    ensure!(
+        deployed.transaction_id != called.transaction_id
+            && deployed.intent_id != called.intent_id
+            && deployed.finalized_height.parse::<u64>()? < called.height.parse::<u64>()?,
+        "receipt order"
+    );
+    Ok(json!({"deployment": deployed, "call": called}))
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [root] = args.as_slice()
+        && let Ok(report) = run(Path::new(root))
+    {
+        println!("{report}");
+        return;
+    }
+    eprintln!("PrivateClaim K9 Rust development replay failed");
+    std::process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ATTEMPT: &str = "development-attempt";
+    const ADDRESS: &str = "development-contract";
+
+    fn deployment_subject() -> Value {
+        json!({
+            "attemptId": ATTEMPT,
+            "contractAddress": ADDRESS,
+            "event": "Deploy",
+        })
+    }
+
+    #[test]
+    fn wallet_decision_checks_attempt_address_and_event() {
+        let subject = deployment_subject();
+        let check = |pending: &Value| {
+            check_wallet_subject(
+                pending,
+                "prepare",
+                false,
+                ATTEMPT,
+                ADDRESS,
+                ContractEvent::Deploy,
+            )
+        };
+        assert!(check(&subject).is_ok());
+
+        for (field, wrong) in [
+            ("attemptId", json!("different-attempt")),
+            ("contractAddress", json!("different-contract")),
+            ("event", json!("Call")),
+        ] {
+            let mut mutated = subject.clone();
+            mutated[field] = wrong;
+            assert!(check(&mutated).is_err(), "accepted mismatched {field}");
+        }
+    }
+
+    #[test]
+    fn wallet_decision_requires_prepare_before_signing() {
+        let subject = deployment_subject();
+        for (command, signed) in [("submit", false), ("prepare", true)] {
+            assert!(
+                check_wallet_subject(
+                    &subject,
+                    command,
+                    signed,
+                    ATTEMPT,
+                    ADDRESS,
+                    ContractEvent::Deploy
+                )
+                .is_err(),
+                "accepted wallet decision for command={command}, signed={signed}"
+            );
+        }
+    }
+}
