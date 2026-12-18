@@ -46,7 +46,9 @@ reports still identify the exact archive used by each run.
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
-Ubuntu 24.04. The job needs the historical ABI header from Git, Google Chrome,
+Ubuntu 24.04. Before building the SDK, the job compiles and archives a
+WebAssembly object with Clang 18 and llvm-ar-18. The runner installs the
+versioned tools if either is missing. The job needs the historical ABI header from Git, Google Chrome,
 Docker and the public Midnight parameter service. Fixture preparation checks
 all five parameter digests before starting the compiler. A local dry run
 checked the fixture and command handoff. Hosted execution still needs verification.

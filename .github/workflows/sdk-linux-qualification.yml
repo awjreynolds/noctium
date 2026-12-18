@@ -18,6 +18,8 @@ jobs:
     env:
       LAKE_ARTIFACT_CACHE: 'false'
       LAKE_RESTORE_ARTIFACTS: 'false'
+      CC_wasm32_unknown_unknown: clang-18
+      AR_wasm32_unknown_unknown: llvm-ar-18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -50,6 +52,19 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
+      - name: Check the WebAssembly C compiler and archiver
+        shell: bash
+        run: |
+          if ! command -v "$CC_wasm32_unknown_unknown" || ! command -v "$AR_wasm32_unknown_unknown"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang-18 llvm-18
+          fi
+          probe=$(mktemp -d "$RUNNER_TEMP/noctium-wasm-tools.XXXXXX")
+          trap 'rm -rf -- "$probe"' EXIT
+          echo 'int probe(void) { return 1; }' |
+            "$CC_wasm32_unknown_unknown" --target=wasm32-unknown-unknown -x c -c - -o "$probe/probe.o"
+          "$AR_wasm32_unknown_unknown" rcs "$probe/probe.a" "$probe/probe.o"
+          "$AR_wasm32_unknown_unknown" t "$probe/probe.a" | grep -Fx probe.o
       - name: Install the locked Rust and WASM tools
         shell: bash
         run: |
