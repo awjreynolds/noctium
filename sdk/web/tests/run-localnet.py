@@ -6,9 +6,10 @@ import http.server
 import json
 import queue
 import subprocess
-import tempfile
 import threading
 from pathlib import Path
+
+from chrome_profile import chrome_profile
 
 MAX_REQUEST = 12 * 1024 * 1024
 MAX_REPLY = 65 * 1024 * 1024
@@ -80,7 +81,7 @@ def qualify(web, provider_path, endpoint, parameters, chrome, race):
             try:
                 mode = "&race=1" if race else ""
                 url = f"http://127.0.0.1:{server.server_port}/witness-smoke.html?localnet=1&report=1{mode}"
-                with tempfile.TemporaryDirectory(prefix="noctium-chrome-") as profile:
+                with chrome_profile(prefix="noctium-chrome-") as profile:
                     browser = subprocess.Popen(
                         [chrome, "--headless", "--no-first-run", "--disable-background-networking",
                          f"--user-data-dir={profile}", url],

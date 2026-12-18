@@ -5,8 +5,9 @@ import json
 import queue
 import subprocess
 import sys
-import tempfile
 import threading
+
+from chrome_profile import chrome_profile
 
 results = queue.Queue(maxsize=1)
 
@@ -33,7 +34,7 @@ handler = functools.partial(Handler, directory=sys.argv[1])
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory(prefix="noctium-proof-") as profile:
+        with chrome_profile(prefix="noctium-proof-") as profile:
             browser = subprocess.Popen([
                 sys.argv[2], "--headless", "--no-first-run", "--disable-background-networking",
                 f"--user-data-dir={profile}", f"http://127.0.0.1:{server.server_port}/index.html",
