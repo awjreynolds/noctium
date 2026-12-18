@@ -105,7 +105,7 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    trace, pair_trace, linked_trace, abi_trace = data["supportingTraces"]
+    trace, pair_trace, linked_trace, abi_trace, provider_trace = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -170,6 +170,25 @@ def check_reports():
     abi_section = human.stdout.split(heading)[1].split("\n## ")[0]
     assert "Projected codec fields only. Provider argument equality is checked separately." in abi_section
     check_framed_trace(abi_trace, COVERAGE["ABI_TRACE"], "docs/development/sdk-pair-abi.json", abi_section)
+    assert provider_trace.keys() == pair_trace.keys()
+    assert provider_trace["operations"] == [PAIR, ARGUMENTS]
+    assert provider_trace["scope"] == "pair-provider"
+    assert provider_trace["source"] == "proofs/SDKPairProvider.lean"
+    assert provider_trace["frameSource"] == "proofs/SDKPairABI.lean"
+    assert [item["declaration"] for item in provider_trace["evidence"]] == [
+        "Noctium.SDKPairProvider.source_schedule",
+        "Noctium.SDKPairProvider.erased_schedule",
+        "Noctium.SDKPairProvider.source_observation",
+        "Noctium.SDKPairProvider.erased_observation",
+        "Noctium.SDKPairProvider.decoded_observation",
+        "Noctium.SDKPairProvider.decoded_observers_iff",
+    ]
+    heading = "\n## Pair provider\n"
+    assert human.stdout.count(heading) == 1
+    provider_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "Provider arguments and invocation journal only. Durable commits remain external." in provider_section
+    check_framed_trace(provider_trace, COVERAGE["PROVIDER_TRACE"],
+                       "docs/development/sdk-pair-provider.json", provider_section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -184,6 +203,7 @@ def check_reports():
         assert ("(#pair-argument-elaboration)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
         assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -215,7 +235,7 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    for supporting in (pair_trace, linked_trace, abi_trace):
+    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
@@ -442,8 +462,9 @@ def check_trace_rejections(data):
 
     pair_arguments = COVERAGE["pair_arguments_trace"]
     pair_abi = COVERAGE["pair_abi_trace"]
+    pair_provider = COVERAGE["pair_provider_trace"]
     pair, arguments = rows[PAIR], rows[ARGUMENTS]
-    for verify in (pair_arguments, pair_abi):
+    for verify in (pair_arguments, pair_abi, pair_provider):
         for field in ("operation", "binding", "plan", "zkir"):
             reject(verify, {**rows, PAIR: {**pair, field: arguments[field]}}, ROOT)
         for field in ("source", "sourceSha256"):
@@ -472,6 +493,7 @@ def check_trace_rejections(data):
         (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (pair_provider, COVERAGE["PROVIDER_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:

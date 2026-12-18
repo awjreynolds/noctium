@@ -93,7 +93,6 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessElaboration.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessOperation.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessReconstruction.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
   for module in SDKPairArgumentsPolicy SDKPairArgumentsVerification SDKPairArgumentsRelation \
     SDKPairArgumentsImpact SDKPairArgumentsBridge SDKPairArgumentsOperation SDKPairArgumentsReconstruction \
     SDKPairComposition SDKPairObservers; do
@@ -176,6 +175,14 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
     bash sdk/typescript/test/pair-abi.sh "$scratch/first" "$scratch/pair-abi/lean.jsonl"
   fi
+  mkdir "$scratch/pair-provider"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairProvider.olean" \
+    proofs/SDKPairProvider.lean > "$scratch/pair-provider/report.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairProviderControls.lean
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean --vectors \
+    > "$scratch/pair-provider/observed.jsonl"
+  NOCTIUM_PAIR_PROVIDER_VECTORS="$scratch/pair-provider/observed.jsonl" \
   NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS="$scratch/first" NOCTIUM_PAIR_ABI_VECTORS="$scratch/pair-abi/lean.jsonl" \
     cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
       --no-default-features --features zkir-321 --test pair_callback_identity \
@@ -183,6 +190,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
       | tee "$scratch/pair-abi/runtime.log"
   grep -Fxq 'test emitted_pair_controls_forward_lean_requests ... ok' "$scratch/pair-abi/runtime.log"
   python3 -B scripts/proofs/check-sdk-pair-abi.py "$scratch/pair-abi" "$exporter"
+  python3 -B scripts/proofs/check-sdk-pair-provider.py "$scratch/pair-provider" "$exporter"
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"

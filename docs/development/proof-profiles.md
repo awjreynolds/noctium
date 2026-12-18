@@ -600,7 +600,11 @@ even though no UInt8 represents it.
 
 The [control replay](../../scripts/proofs/SDKPairWitnessControl.lean)
 compares the callback routes and binding to the Lean program. It evaluates
-27 calls and replays, with separate checks for refused host permissions.
+27 focused calls and replays, with separate checks for refused host permissions.
+The [provider comparison](sdk-operation-coverage.md) adds 1,536 recorded
+and replayed calls. It checks the argument and reply visible to the
+provider separately from the invocation journal. Each generated Rust
+control consumes the same cases. No durable store participates.
 The [Rust checks](../../scripts/proofs/check-sdk-pair-runtime.sh) use the
 same freshly emitted directory. For request (7, true) and expected 14,
 the provider response (14, true) stages `cache/last = 14`. A wrong amount

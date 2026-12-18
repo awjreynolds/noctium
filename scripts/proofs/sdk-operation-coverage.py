@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
 PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
@@ -168,6 +169,10 @@ def pair_abi_trace(index, root):
     return pair_trace(index, root, PAIR_OP, ABI_TRACE, "pair-abi")
 
 
+def pair_provider_trace(index, root):
+    return pair_trace(index, root, PAIR_OP, PROVIDER_TRACE, "pair-provider")
+
+
 def pair_trace(index, root, first, checker, scope):
     """Keep distinct proof subjects and require a shared source build."""
     for operation in (first, ARGUMENT_OP):
@@ -238,7 +243,8 @@ def review(directory, inventory=None):
             "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
                                  pair_arguments_trace(index, SDK["ROOT"]),
                                  linked_pair_trace(index, SDK["ROOT"]),
-                                 pair_abi_trace(index, SDK["ROOT"])],
+                                 pair_abi_trace(index, SDK["ROOT"]),
+                                 pair_provider_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -259,12 +265,14 @@ TRACE_TITLES = {
     "elaborated-pair-inputs": "Pair argument elaboration",
     "linked-pair-inputs": "Linked pair inputs",
     "pair-abi": "Pair ABI",
+    "pair-provider": "Pair provider",
 }
 
 TRACE_SCOPES = {
     "decoded-operations": "Retained evidence for decoded operations only.",
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
     "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
+    "pair-provider": "Provider arguments and invocation journal only. Durable commits remain external.",
     "pair-abi": "Projected codec fields only. Provider argument equality is checked separately.",
 }
 

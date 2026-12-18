@@ -148,17 +148,32 @@ public amount and the reply flag to be true for success.
 
 The frame check requires the callback argument to equal the private
 request. The TypeScript dispatcher checks the name, operation, capability
-and argument shape. A test transport supplies a different well-typed
-argument to show why equality needs a separate check. The
+and argument shape. The callback receives a different well-typed
+argument when the test transport supplies one. The dispatcher alone
+does not enforce equality. The
 [generated client comparison](../../sdk/typescript/test/pair-abi.sh)
 runs during boundary replay with `NOCTIUM_SDK_BOUNDARY_REPORT` set.
 It compares all 512 pair encodings and 22 malformed wire values against
 Lean using fresh bindings and a source build of the SDK.
 
+The [provider trace](sdk-pair-provider.json) checks the route and request
+reference in the declared helper and the two assertions before the
+private stage. The [schedule proof](../../proofs/SDKPairProvider.lean)
+compares decoded frames with the same public input. The provider sees
+both request and reply, even on failure. Its observations agree exactly
+when both pairs agree. The staged journals agree exactly when both calls
+succeed or both fail. Erasing the stage preserves the callback and removes
+the invocation write. These statements describe the extracted schedule
+with one authorized provider and an initially empty journal.
+
+The [Lean control test](../../scripts/proofs/SDKPairWitnessControl.lean)
+records and replays all 512 requests with expected amount 14 and replies
+(14, true), (13, true) and (14, false). It compares each recorded callback
+and journal with the model, then checks replay after stage erasure.
 The [Rust comparison](../../runtime/tests/pair_callback_identity.rs)
-feeds those 512 Lean encodings through each generated control plan.
-It checks the callback route and arguments before any staged write, then
-checks the private input slots and staged amount with a fixed valid reply.
+uses the same 1,536 cases on each of the two generated control plans.
+A valid reply discloses the pair and stages only `cache/last = 14`.
+Neither invalid reply stages a value or yields a private completion.
 A separate test crosses request IDs between two pending calls with the
 same attempt and schema. Each call rejects the other reply without
 changing the pending request or journal, then completes with its own

@@ -11,7 +11,7 @@ FRAME = "proofs/SDKPairArgumentsFrame.lean"
 FRAME_SHA256 = "6528bde7d9ee5e0c3679ef4ebdaa574ffe261e46c269d3e5f69eccf09d4e248f"
 SUPPORT = {
     "runtime/tests/pair_callback_identity.rs":
-        "87e9557d614a304bde2f21dc5c73e39468995a67e79e13c1fd4d316dbdc4e063",
+        "ffe76706a90524bf319475aee17f70ca9918f476e6efe51a980c4af75f1bf395",
     "proofs/SDKScalarABI.lean":
         "e51dc9b07b00d1fc076d29d91872f57a8b489ceda4e259929cb8e5cb984e3fe8",
     "Noctium/Verification/ImpactDecimal.lean":
