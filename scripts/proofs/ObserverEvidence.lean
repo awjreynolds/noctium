@@ -139,6 +139,9 @@ run_cmd do
       ``ConfidentialTokenMintNativeObservers.selected_exact,
       ``ConfidentialTokenMintNativeObservers.selected_two_run_iff,
       ``ConfidentialTokenMintNativeObservers.committed_chain_iff,
+      ``ConfidentialTokenMintNativeObservers.reviewed_claim_exact,
+      ``ConfidentialTokenMintNativeObservers.reviewed_claim_committed,
+      ``ConfidentialTokenMintNativeObservers.reviewed_claim_refused,
       ``ConfidentialTokenMintNativeObservers.refused_after_preview]),
     ("mint.linked-successor", [
       ``ConfidentialTokenMintSuccessor.source_of_streams,

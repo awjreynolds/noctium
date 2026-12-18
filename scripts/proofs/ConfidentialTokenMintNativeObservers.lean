@@ -1,5 +1,48 @@
 import proofs.ConfidentialTokenMintNativeObservers
 
+namespace OpenZeppelinPort.ConfidentialTokenMintNativeObservers
+
+open Noctium
+open ConfidentialTokenMintCaller (mintSelector)
+open ConfidentialTokenMintPairRelease (Attempt result)
+
+variable {a b : Attempt}
+
+private theorem reviewed_claim_by_decision (t : Trace a) :
+    (frame t).reviewedClaim (result a).isSome =
+      if (frame t).linked && (result a).isSome then
+        (Bool.true, some ⟨a.review.token.address, mintSelector,
+          t.callee.preimage.communicationCommitment.val⟩)
+      else (Bool.false, none) := by
+  unfold Frame.reviewedClaim
+  split
+  · rename_i accepted
+    simp only [Bool.and_eq_true] at accepted
+    obtain ⟨claim, evaluated, header, _, _, _⟩ := decoded_link_exact t accepted.1
+    simp [claim, evaluated, header]
+  · rfl
+
+/-- The checked link and modeled commit together determine the decision.
+Two refusals agree even when different checks fail. On commit the observer
+compares the reviewed destination and checked mint commitment. The mint
+selector is fixed for both runs. -/
+theorem reviewed_claim_two_run_iff (left : Trace a) (right : Trace b) :
+    (frame left).reviewedClaim (result a).isSome =
+      (frame right).reviewedClaim (result b).isSome ↔
+    let leftDecision := (frame left).linked && (result a).isSome
+    let rightDecision := (frame right).linked && (result b).isSome
+    leftDecision = rightDecision ∧
+      (leftDecision = Bool.true → a.review.token.address = b.review.token.address ∧
+        left.callee.preimage.communicationCommitment.val =
+          right.callee.preimage.communicationCommitment.val) := by
+  rw [reviewed_claim_by_decision left, reviewed_claim_by_decision right]
+  dsimp only
+  by_cases leftAccepted : ((frame left).linked && (result a).isSome) = Bool.true
+  all_goals by_cases rightAccepted : ((frame right).linked && (result b).isSome) = Bool.true
+  all_goals simp [leftAccepted, rightAccepted]
+
+end OpenZeppelinPort.ConfidentialTokenMintNativeObservers
+
 open Lean Noctium Noctium.Verification Noctium.Verification.NativeRelation
 open OpenZeppelinPort ConfidentialTokenMintNativeObservers ConfidentialTokenMintPairExamples
 open ConfidentialTokenMintCaller (mintSelector)
@@ -9,7 +52,9 @@ open ConfidentialTokenMintRelease (Release allowed)
 run_cmd do
   let env ← getEnv
   for root in [``linked_iff, ``private_iff, ``decoded_link_exact, ``communication_exact,
-      ``selected_exact, ``selected_two_run_iff, ``committed_chain_iff, ``refused_after_preview] do
+      ``selected_exact, ``selected_two_run_iff, ``committed_chain_iff, ``refused_after_preview,
+      ``reviewed_claim_exact, ``reviewed_claim_committed, ``reviewed_claim_refused,
+      ``reviewed_claim_two_run_iff] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing mint observer theorem {root}"
     for ax in ← collectAxioms root do
@@ -85,6 +130,8 @@ def main : IO Unit := do
       throw (IO.userError "expected two different inputs with equal test hashes")
   for (label, bad) in changed base do
     if bad.linked then throw (IO.userError s!"accepted {label}")
+    unless decide (bad.reviewedClaim Bool.true = (Bool.false, none)) do
+      throw (IO.userError s!"released a claim for {label}")
   let mut releases : List Release := []
   for addr in [request.recipient, differentRecipient.recipient] do
     for memo in [Bool.false, Bool.true] do
@@ -101,9 +148,36 @@ def main : IO Unit := do
     if ({base with fields := bad} : Frame).selected.2.2.isSome then
       throw (IO.userError "accepted malformed membership width")
   let refused := {attempt with accepted := Bool.false}
-  unless decide (ConfidentialTokenMintPairRelease.observe attempt = (Bool.true, some claim)) &&
+  let committedView := ConfidentialTokenMintPairRelease.observe attempt
+  let refusedView := ConfidentialTokenMintPairRelease.observe refused
+  unless decide (committedView = (Bool.true, some claim)) &&
+      decide (base.reviewedClaim Bool.true = committedView) &&
       decide (ConfidentialTokenMintPairRelease.preview refused = base.claim) &&
-      decide (ConfidentialTokenMintPairRelease.observe refused = (Bool.false, none)) &&
+      decide (refusedView = (Bool.false, none)) &&
+      decide (base.reviewedClaim Bool.false = refusedView) &&
       !(ConfidentialTokenMintChainObserver.observe refused).2.isSome do
     throw (IO.userError "wrong committed or refused source release")
-  IO.println s!"mint pair observers: 8 roots, {releases.length ^ 2} membership comparisons, {(changed base).length} rejected links, 2 malformed widths, commit and refusal"
+  -- Change the route consistently in the public tape, read, claim and offer.
+  let redirected : Frame := {base with
+    target := wrongClaim.target
+    pub := [zero, scalar 3]
+    groups := (base.groups.set 2 [scalar 12, one, scalar 32, zero, scalar 3]).set 7
+      (claimGroup.set 7 (scalar 3))}
+  let redirectedView := redirected.reviewedClaim Bool.true
+  unless decide (redirectedView = (Bool.true, some wrongClaim) ∧ redirectedView ≠ committedView) do
+    throw (IO.userError "committed view failed to distinguish the changed destination")
+  -- Change the claim digest, stored hash result and mint header together.
+  let digest := scalar 22
+  let changedCommitment : Frame := {base with
+    groups := base.groups.set 7 (claimGroup.set 10 digest)
+    stored := some digest
+    fields := base.fields.set 1 digest}
+  let changedCommitmentView := changedCommitment.reviewedClaim Bool.true
+  unless decide (changedCommitmentView = (Bool.true, some {claim with commitment := digest.val}) ∧
+      changedCommitmentView ≠ committedView) do
+    throw (IO.userError "committed view failed to distinguish the changed commitment")
+  let failedLink : Frame := {base with target := wrongClaim.target}
+  unless !failedLink.linked && decide (failedLink.reviewedClaim Bool.true = refusedView ∧
+      redirected.reviewedClaim Bool.false = refusedView) do
+    throw (IO.userError "the refused view distinguished a failed link from a refused settlement")
+  IO.println s!"mint pair observers: 12 roots, {releases.length ^ 2} membership comparisons, {(changed base).length} rejected links, 2 malformed widths, 3 two-run controls"

@@ -53,6 +53,19 @@ Membership decoding alone does not certify a mint execution. -/
 def Frame.selected (f : Frame) : Option Claim × Option Scalar × Option Release :=
   (f.claim, f.fields[1]?, releaseFromPublicFields f.fields)
 
+/-- Release the checked claim after the modeled settlement decision.
+A refusal, including a failed parent link or operand check, carries no claim.
+The host supplies the settlement decision for this same attempt. -/
+def Frame.reviewedClaim (f : Frame) (committed : _root_.Bool) : _root_.Bool × Option Claim :=
+  if f.linked && committed then (Bool.true, f.claim) else (Bool.false, none)
+
+theorem reviewed_claim_refused (f : Frame) (committed : _root_.Bool)
+    (refused : f.linked = Bool.false ∨ committed = Bool.false) :
+    f.reviewedClaim committed = (Bool.false, none) := by
+  rcases refused with link | decision
+  · simp [Frame.reviewedClaim, link]
+  · simp [Frame.reviewedClaim, decision]
+
 theorem linked_iff (f : Frame) (d : Scalar) (stored : f.stored = some d) :
     f.linked = Bool.true ↔
       f.hashInputs = f.opening :: f.args.map Fin.val ∧
@@ -187,6 +200,39 @@ theorem committed_chain_iff (left : Trace a) (right : Trace b)
     selected_two_run_iff left right l r]
   exact ⟨fun h => ⟨⟨h.1, h.2.2.2⟩, h.2.1, h.2.2.1⟩,
     fun h => ⟨h.1.1, h.2.1, h.2.2, h.1.2⟩⟩
+
+/-- Adding the checked link to source admission yields the same minimal
+observation as gating the decoded caller claim on the modeled commit.
+This equality covers a checked trace whose link failed and a valid link
+whose source settlement refused. Both cases publish only the decision. -/
+theorem reviewed_claim_exact (t : Trace a) :
+    (frame t).reviewedClaim (result a).isSome =
+      ConfidentialTokenMintPairRelease.observe
+        {a with accepted := a.accepted && (frame t).linked} := by
+  by_cases link : (frame t).linked = Bool.true
+  · have gated : {a with accepted := a.accepted && (frame t).linked} = a := by
+      simp [link]
+    rw [gated, ConfidentialTokenMintPairRelease.observe,
+      ConfidentialTokenMintPairRelease.commit_bit, Frame.reviewedClaim, link, Bool.true_and,
+      (decoded_link_exact t link).1]
+    cases (result a).isSome <;> rfl
+  · have failed : (frame t).linked = Bool.false := by simpa using link
+    have no : result {a with accepted := a.accepted && (frame t).linked} = none := by
+      change commit (ConfidentialTokenMintPair.pair a.ctx a.intent a.req a.inputs) a.id
+        ((a.accepted && (frame t).linked) && a.review.admits a.id a.intent) a.start = none
+      rw [failed, Bool.and_false]
+      rfl
+    rw [reviewed_claim_refused _ _ (.inl failed), ConfidentialTokenMintPairRelease.refused no]
+
+/-- At commit the checked claim contains the reviewed token address, the
+fixed mint selector and the mint's checked public communication commitment. -/
+theorem reviewed_claim_committed (t : Trace a) (linked : (frame t).linked = Bool.true)
+    {next : Snapshot LedgerState LedgerState} (ok : result a = some next) :
+    (frame t).reviewedClaim (result a).isSome =
+      (Bool.true, some ⟨a.review.token.address, mintSelector,
+        t.callee.preimage.communicationCommitment.val⟩) := by
+  obtain ⟨claim, evaluated, header, _, _, _⟩ := decoded_link_exact t linked
+  simp [Frame.reviewedClaim, linked, ok, claim, evaluated, header]
 
 /-- A linked preview may precede a refusal. The committed event then
 suppresses even a successfully decoded claim. No peer delivery is assumed. -/

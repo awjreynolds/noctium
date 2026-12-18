@@ -32,7 +32,7 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 149 declarations across 33 channels. The driver checks
+list for each of 152 declarations across 33 channels. The driver checks
 separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
 
@@ -47,7 +47,7 @@ consume this fresh emission. They need no wallet, node or browser.
 The [export checker](../../scripts/proofs/check-observer-export.py) pins
 the complete report, then exports its exact theorem list and all dependencies.
 A [separate process](../../scripts/proofs/AuditObserverExport.lean) replays
-the 159,175,020-byte closure in an empty Lean kernel. The trusted model
+the 159,224,206-byte closure in an empty Lean kernel. The trusted model
 contains the three allowed axioms and their dependencies. The checker
 walks each proof body and compares the actual axioms with its report row.
 Both export hashes and the report must still match after replay.
@@ -73,7 +73,7 @@ channel imply no secrecy for the others.
 | claim.successful-public-transcript | Chain observer of successful PrivateClaim.claim. Equal root, campaign and nullifier under the same public state and host context. No additional private release. Refusals excluded. | [Decoded and bound native observations](../../proofs/PrivateClaimNativePrivacy.lean) |
 | claim.linked-retry | The source outcome projection exposes successful outputs and final state. A retry of a spent nullifier exposes only refusal, including when a private witness changes the raw diagnostic. A fresh nullifier still exposes the success or refusal decision. | [Linked retry and counterexamples](../../proofs/PrivateClaimRetryObserver.lean) |
 | mint.decision-and-membership | Public decision on every reviewed mint. Only success exposes the bound recipient and the memo and credit epoch presence bits through this projection. | [Source decisions](../../proofs/ConfidentialTokenMintFailureRelease.lean) and [accepted native fields](../../proofs/ConfidentialTokenMintNativeRelease.lean) |
-| mint.linked-native | The peer projection contains the preview. On commit, the chain observer also sees the mint membership release and ordered caller and token state pairs. | [Linked observations](../../proofs/ConfidentialTokenMintNativeObservers.lean) |
+| mint.linked-native | The peer sees a preview. The reviewed claim requires a checked link and settlement. On commit, the chain observer also sees the mint membership release and ordered caller and token state pairs. | [Linked observations](../../proofs/ConfidentialTokenMintNativeObservers.lean) |
 | pair.committed-event | Public result of TokenMinter.claimMint and mint. A commit exposes the reviewed target, selector and disclosed commitment. A refusal exposes the decision alone. This event models the call claim, without an extra log. | [Commit guard](../../proofs/ConfidentialTokenMintPairRelease.lean) and [callee rollback](../../proofs/ConfidentialTokenMintPairRollback.lean) |
 | mint.linked-successor | A successful pair commit and a complete input match identify the callee successor and ordered Impact reads. | [State correspondence](../../proofs/ConfidentialTokenMintSuccessor.lean) |
 | pair.peer-preview | The reviewed token peer projection includes the evaluated route and digest even on refusal. No other peer receives this projection. Actual delivery lies outside the model. | [Preview and destination](../../proofs/ObserverPolicy.lean) |
@@ -304,7 +304,7 @@ host diagnostics and proof verification are outside its scope.
 ## Linked native mint observations
 
 The caller replay and verified callee must agree on the destination,
-selector and communication commitment. The [eight theorems](../../proofs/ConfidentialTokenMintNativeObservers.lean)
+selector and communication commitment. The [eleven theorems](../../proofs/ConfidentialTokenMintNativeObservers.lean)
 also check the private operands directly. A digest match alone does not
 establish equality of recipient, amount or opening. Two linked traces
 have the same selected view exactly when the previews and membership
@@ -312,11 +312,22 @@ releases agree. Comparing committed chain views also requires equality of
 the two ordered state pairs. A refusal suppresses the committed event
 even when the peer projection contains a preview.
 
+The narrower `reviewedClaim` projection releases the reviewed token address,
+mint selector and checked commitment only after both the link and settlement
+succeed. The host supplies the settlement decision for the same attempt.
+A failed link or refused settlement exposes only a refusal bit through this
+projection. The proof compares this result with the source observer after
+adding the checked link to admission.
+
 The theorem assumes a valid mint trace, caller replay, authenticated
 states, reviewed identities and the supplied oracle response. The
 [decoder controls](../../scripts/proofs/ConfidentialTokenMintNativeObservers.lean)
 use padded fields and a small test oracle. They check 64 membership
-comparisons and reject 19 link changes and two invalid widths.
+comparisons and reject 19 link changes and two invalid widths. The driver also
+checks a separate two-run theorem. Minimal views agree exactly when both
+decisions agree and, on commitment, the destinations and commitments match.
+Three controls vary the destination, the commitment and the cause of refusal.
+This driver theorem sits outside the 152 exported declarations.
 
 Run the following command with the official parameters already cached
 for the [proof-backed comparison](../../scripts/proofs/ConfidentialTokenMintLinkedObservers.lean).

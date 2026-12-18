@@ -563,6 +563,17 @@ submission. Publishing this preview on failure would reveal an unreviewed
 route. Neither policy establishes cryptographic hiding or covers timing,
 fees, logs, private journals or the full public ledger.
 
+[The checked claim projection](../../proofs/ConfidentialTokenMintNativeObservers.lean)
+takes the claim from the replayed caller groups and the digest from the
+checked mint header. With a linked pair and a modeled commit, the public
+event carries the reviewed token address, mint selector and mint commitment.
+A failed link or refused settlement publishes only the refusal bit in this
+projection. The link checks the parent edge and compares the four ordered
+private operands within the joint replay. The model relies on host
+authentication of the ordered offers, their identities, the entering states
+and the final decision. Full statements, ledger values and peer previews
+fall outside this event.
+
 ## Stateful public replay
 
 Run `python3 -B scripts/proofs/check-mint-sequence.py` with cached Rust
