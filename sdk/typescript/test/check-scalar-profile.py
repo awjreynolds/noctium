@@ -24,6 +24,7 @@ HEAD_REPORTS = {
     "audit": "a7952cb72f4daeed117576c5859886a3c09381e23cb1c16f4c961f969c862e53",
     "approval": "3d94c38681bca0afa455ffc9445cf0779bfeaad6552e95ae5dda41c44cbfb332",
     "terminal": "52cdd2c5b7bc9817197478752be23789b6c646fed216c660283a318ce317da36",
+    "terminal-loss": "8ed759ad394a945731c6dd2bb6a9f8791b28ed40fb390effc7d7ef316996d0df",
     "commit": "31b6a20e6317d73bec1881d028d07b99bdc6bc061872aeaec4a40da8fbad1409",
     "digest": "df1a0766bab87e73fce5af05b20291409f54d5a66fcca2e74ffd75a744891525",
     "cancel": "f194957cac31f03175eab4a7507340def4cb01eabfe62d3d43b87b6ba879bbed",
@@ -117,7 +118,9 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name in {"approval", "audit", "delayed", "progress", "bootstrap", "read-guard", "journal-rejection"}:
+    if name in {
+        "approval", "audit", "delayed", "progress", "bootstrap", "read-guard", "journal-rejection", "terminal-loss",
+    }:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
@@ -133,6 +136,9 @@ def check_qualification(directory, raw, name=None):
     if name == "journal-rejection":
         from replay_corpus import journal_rejection_fields
         expected.update(journal_rejection_fields(summary))
+    if name == "terminal-loss":
+        from replay_corpus import terminal_loss_fields
+        expected.update(terminal_loss_fields(summary))
     if name == "approval":
         require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
                 build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and

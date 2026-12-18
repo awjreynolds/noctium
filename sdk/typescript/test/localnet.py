@@ -154,6 +154,7 @@ summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=sta
                preparedProgressInterruptedOnBothHosts=True, committedProgressInterruptedOnBothHosts=True,
                lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
+               lostTerminalPersistAcknowledgementRecoveredOnBothHosts=True,
                staleJournalRevisionRejectedOnBothHosts=True, stalePrivateRevisionRejectedOnBothHosts=True)
 audit_fields(summary, bootstrap=True, current_edition=True)
 # Keep stdout limited to the two public scenario records.

@@ -150,6 +150,52 @@ function developmentAttempt(client, localnet, attemptId, contractAddress, event,
   });
 }
 
+// Bind a refused signing request to its Rust failure before retrying the call.
+async function checkSigningRefusal(client, localnet, attemptId, contractAddress, scratch, statePath) {
+  const snapshot = () => {
+    const bytes = readFileSync(statePath);
+    try { return digest(bytes); } finally { zero(bytes); }
+  };
+  const before = snapshot();
+  const beforeSigning = ['chain.snapshot.v1', 'funding.native.v1'];
+  let resolved = 0, refusedRequestId, failureReported = false;
+  const guarded = {
+    command(name) {
+      assert.equal(name, 'prepare');
+      return client.command(name);
+    },
+    resolve(pending, host, options) {
+      assert.ok(resolved < beforeSigning.length && readJson(pending).operation === beforeSigning[resolved],
+        'unexpected host request during signing refusal');
+      resolved++;
+      return client.resolve(pending, host, options);
+    },
+    reportServiceFailure(pending) {
+      const request = readJson(pending);
+      assert.ok(!failureReported && refusedRequestId !== undefined &&
+        request.operation === 'approval.sign.v1' && request.requestId === refusedRequestId &&
+        request.attemptId === attemptId && request.contractAddress === contractAddress && request.event === 'Call');
+      failureReported = true;
+      return client.reportServiceFailure(pending);
+    },
+  };
+  const denied = developmentAttempt(guarded, localnet, attemptId, contractAddress, 'Call', scratch, {
+    approve: async request => {
+      if (request.operation === 'funding.native.v1') return true;
+      assert.equal(request.operation, 'approval.sign.v1');
+      assert.equal(refusedRequestId, undefined);
+      refusedRequestId = request.requestId;
+      return false;
+    },
+  });
+  await assert.rejects(denied.submit(), {code: 'signing_refused'});
+  const failed = readJson(client.advance());
+  assert.ok(resolved === beforeSigning.length && failureReported &&
+    failed.status === 'step_error' && failed.error === 'noctium_client_Approval' && failed.busy === false &&
+    failed.transactionId === undefined && failed.receipt === undefined);
+  assert.equal(snapshot(), before, 'signing refusal changed the durable journal');
+}
+
 // Abort on a later turn. Keep the progress Promise pending while checking
 // the durable outcome, so awaiting the callback forever cannot pass.
 function heldProgress(phase, attemptId, status) {
@@ -447,7 +493,7 @@ async function delayedPersist(client, localnet, scratch, current, identity, cont
 function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, transactionId}) {
   const addon = createRequire(import.meta.url)(addonPath);
   const path = join(journalDirectory, 'state.json');
-  let applied, inclusion, lostRequest, retries = 0;
+  let applied, inclusion, lostRequest, terminalRequest, terminalWritten, retries = 0;
   function journal() {
     const bytes = readFileSync(path);
     try { return readJson(bytes); } finally { zero(bytes); }
@@ -475,6 +521,24 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
         command: name => client.command(name),
         resolve(pending, localnet, options) {
           const request = readJson(pending);
+          assert.notEqual(request.operation, 'chain.submit.v1');
+          if (terminalRequest && !terminalWritten) {
+            assert.ok(!drop && request.operation === 'journal.persist.v1' &&
+              request.requestId === terminalRequest.requestId);
+            unchanged();
+            // Apply only the terminal persist, then drop its typed acknowledgement.
+            discardReply(addon, client, pending, localnet);
+            terminalWritten = journal();
+            const stored = terminalWritten.attempts[attemptId];
+            const terminal = record(terminalWritten);
+            assert.ok(stored.phase === 'Committed' && terminal.phase === 'Committed' &&
+              stored.revision === applied.attempts[attemptId].revision + 1 &&
+              stored.body === applied.attempts[attemptId].body &&
+              isDeepStrictEqual(terminal.cas, applied.receipts[attemptId]) &&
+              isDeepStrictEqual(terminalWritten.receipts, applied.receipts) &&
+              isDeepStrictEqual(terminalWritten.namespaces, applied.namespaces));
+            return client.reportServiceFailure(pending);
+          }
           if (request.operation !== CAS) return client.resolve(pending, localnet, options);
           if (!drop) {
             assert.ok(++retries === 1 && request.requestId !== lostRequest.requestId &&
@@ -482,6 +546,9 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
             unchanged();
             const next = client.resolve(pending, localnet, options);
             unchanged();
+            terminalRequest = readJson(next);
+            assert.ok(terminalRequest.status === 'need_host' &&
+              terminalRequest.operation === 'journal.persist.v1');
             return next;
           }
           assert.ok(!lostRequest && request.schema === 'native.cas-receipt.v1');
@@ -522,10 +589,36 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
       assert.ok(loaded.status === 'step_done' && loaded.durableAcknowledged === true);
       unchanged();
     },
+    retryTerminal(client, localnet) {
+      assert.ok(terminalWritten && terminalRequest && retries === 1);
+      const failed = readJson(client.advance());
+      const {finalizedHeight, finalizedHash, ...included} = failed.receipt;
+      assert.ok(failed.status === 'step_error' && failed.error === 'noctium_client_Persistence' &&
+        failed.phase === 'Committed' && failed.attemptId === attemptId &&
+        failed.transactionId === transactionId && failed.privateCommitted === true &&
+        failed.privateAcknowledged === false && failed.durableAcknowledged === false &&
+        failed.privateRevision === 'r2' && isDeepStrictEqual(included, inclusion));
+      assert.ok(isDeepStrictEqual(journal(), terminalWritten));
+      const pending = client.command('commit');
+      const retry = readJson(pending);
+      assert.ok(retry.status === 'need_host' && retry.operation === 'journal.persist.v1' &&
+        retry.requestId !== terminalRequest.requestId && retry.schema === terminalRequest.schema &&
+        retry.capability === terminalRequest.capability);
+      // Resolve exactly this persist. A second CAS or broadcast would leave a
+      // request pending instead of acknowledging the original private commit.
+      const resumed = readJson(client.resolve(pending, localnet));
+      assert.ok(resumed.status === 'step_done' && resumed.phase === 'Committed' &&
+        resumed.attemptId === attemptId && resumed.transactionId === transactionId &&
+        resumed.privateCommitted === true && resumed.privateAcknowledged === true &&
+        resumed.durableAcknowledged === true && resumed.privateRevision === 'r2' &&
+        isDeepStrictEqual(resumed.receipt, failed.receipt) &&
+        isDeepStrictEqual(journal(), terminalWritten));
+    },
     verifyCommit(state, status) {
       const {finalizedHeight, finalizedHash, ...included} = status.receipt;
       const terminal = record(state);
       assert.ok(retries === 1 && isDeepStrictEqual(included, inclusion) &&
+        isDeepStrictEqual(state, terminalWritten) &&
         status.privateRevision === 'r2' && status.privateAcknowledged === true &&
         status.durableAcknowledged === true && state.attempts[attemptId].phase === 'Committed' &&
         state.attempts[attemptId].revision === applied.attempts[attemptId].revision + 1 &&
@@ -682,6 +775,14 @@ async function runRecovery(scratch) {
     const restored = developmentAttempt(commitLoss?.wrap(client, false) ?? client,
       localnet, identity.attemptId, publicInfo.contractAddress,
       'Call', scratch, {approve: async () => { throw Error('unexpected recovery approval'); }});
+    if (commitLoss) {
+      const progress = [];
+      await assert.rejects(restored.recover(identity.transactionId, {
+        onProgress: event => progress.push(event.phase),
+      }), {code: 'uncertain', attemptId: identity.attemptId});
+      assert.deepEqual(progress, ['Accepted']);
+      commitLoss.retryTerminal(client, localnet);
+    }
     const { recoverClaim } = await import(requiredAbsolute('NOCTIUM_REPLAY_APP'));
     const plan = await readFile(join(requiredAbsolute('NOCTIUM_REPLAY_FIXTURE'), 'bundle/plan/entrypoint.impact.json'));
     const receipt = await recoverClaim({
@@ -976,9 +1077,8 @@ async function runQualification() {
           zero(provingEntropy);
         }
         failure = 'node_signing_failed';
-        const denied = developmentAttempt(callClient, localnet, callAttempt, targetMetadata.contractAddress,
-          'Call', scratch, {approve: async request => request.operation === 'funding.native.v1'});
-        await assert.rejects(denied.submit(), {code: 'signing_refused'});
+        await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
+          join(localnetConfig.journalDirectory, 'state.json'));
         assert.equal(privateValue(localnet, namespace, KEY), null);
         failure = 'node_submission_failed';
         if (dropAck) loss = lostAcknowledgements(callClient, addonPath, localnetConfig.journalDirectory,

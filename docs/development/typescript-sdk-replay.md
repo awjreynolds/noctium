@@ -701,10 +701,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares six TypeScript reports, including the
+compares seven TypeScript reports, including the
 [journal rejection replay](sdk-scalar-journal-rejection-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 34 distinct
-deployment addresses and 68 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 38 distinct
+deployment addresses and 76 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -722,3 +722,20 @@ finalized head advanced to 9. After a dropped acknowledgement, the Node
 call entered block 7 and the Chrome call entered block 8. The report pins
 the installed package, browser adapter and both test workers separately
 from the earlier read-guard run.
+
+## Lost terminal acknowledgement
+
+The [terminal replay](sdk-scalar-terminal-loss-2026-12-18.json) used the
+same SDK archive and new Node and browser workers on four fresh ledgers.
+Before submission each worker approved funding, refused signing and
+checked for an unchanged private store and no broadcast.
+
+In the dropped-response runs, each worker lost the acknowledgement after
+the journal saved the Committed row. Node retried persistence on the same
+client. Chrome reloaded the same bytes, revision and digest from IndexedDB,
+then reobserved inclusion before retrying persistence. Both retained the
+original private revision and receipt identity without another private
+write or broadcast. Node recovered inclusion at height 7 and Chrome at 8.
+Both normal runs observed inclusion at 8 and a later finalized head at 9.
+The journal checks run inside the workers. The public report records
+their digests and the eight audited public receipts.

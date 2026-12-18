@@ -115,5 +115,36 @@ class JournalRejectionReport(unittest.TestCase):
                     corpus.journal_rejection_fields(dict(self.journal, **{field: invalid}))
 
 
+class TerminalLossReport(unittest.TestCase):
+    def test_one_package_but_distinct_drivers(self):
+        before = report("journal-rejection")
+        after = report("terminal-loss")
+        for field in ("archive", "installedFiles", "browserAdapter"):
+            self.assertEqual(before["buildSha256"][field], after["buildSha256"][field])
+        for validate, original, other in (
+            (corpus.terminal_loss_fields, after, before),
+            (corpus.journal_rejection_fields, before, after),
+        ):
+            validate(original)
+            for worker in WORKERS:
+                crossed = deepcopy(original)
+                crossed["buildSha256"][worker] = other["buildSha256"][worker]
+                with self.subTest(worker=worker, check=validate.__name__), self.assertRaises(ValueError):
+                    validate(crossed)
+
+    def test_terminal_claim_requires_exact_true_and_new_workers(self):
+        field = corpus.TERMINAL_LOSS_CLAIM
+        terminal = report("terminal-loss")
+        self.assertIs(corpus.terminal_loss_fields(terminal)[field], True)
+        del terminal[field]
+        with self.assertRaises(ValueError):
+            corpus.terminal_loss_fields(terminal)
+        for invalid in (1, False, "true", None):
+            with self.subTest(value=invalid), self.assertRaises(ValueError):
+                corpus.terminal_loss_fields({**terminal, field: invalid})
+        with self.assertRaises(ValueError):
+            corpus.journal_rejection_fields({**report("journal-rejection"), field: True})
+
+
 if __name__ == "__main__":
     unittest.main()

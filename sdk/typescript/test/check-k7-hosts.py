@@ -57,7 +57,7 @@ ALL_NATIVE_PIN = "b7c54f4a826c391dddfc2c1d164a63205953bc6d4bd8c833977095d01ff743
 
 
 LOSS_PIN = "08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773"
-SDK_RECEIPT_REPORTS = ("audit", "delayed", "progress", "bootstrap", "read-guard", "journal-rejection")
+SDK_RECEIPT_REPORTS = ("audit", "delayed", "progress", "bootstrap", "read-guard", "journal-rejection", "terminal-loss")
 
 
 def native_controls(sdk_raw, sdk_pin, *, base_only, drop_package_submit=False):

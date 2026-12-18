@@ -64,6 +64,29 @@ class RegisteredNativeK7(unittest.TestCase):
                 check(raw + b" ", pin, base_only=base_only)
 
 
+    def test_journal_receipts_join_without_reusing_native_identities(self):
+        for name in ("journal-rejection", "terminal-loss"):
+            with self.subTest(report=name):
+                self.check_journal_receipts(name)
+
+    def check_journal_receipts(self, name):
+        raw = CHECK["SDK"]["head_report"](name)
+        pin = CHECK["SDK"]["HEAD_REPORTS"][name]
+        result = review(BASE, BASE_PIN, sdk_raw=raw, sdk_pin=pin, base_only=True)
+        self.assertEqual(result["sdkAuditSha256"], pin)
+        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (6, 12))
+        self.assertIs(result["releaseApproved"], False)
+
+        native = json.loads(BASE)["receipts"]["rust"]
+        for key in ("contractAddress", "transactionId", "extrinsicHash"):
+            journal = json.loads(raw)
+            for role, receipt in journal["publicReceipts"]["normal"]["node"].items():
+                receipt[key] = native[role][key]
+            crossed, crossed_pin = fixture(journal)
+            with self.subTest(reused=key), self.assertRaisesRegex(ValueError, "invalid retained K7 audit"):
+                review(BASE, BASE_PIN, sdk_raw=crossed, sdk_pin=crossed_pin, base_only=True)
+
+
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 

@@ -48,8 +48,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    **PROGRESS_WORKERS,
-    "browserWorker": "edb5bf6a7e78eb7160d22d9808ea884040a6b739e69f216ac0ae0922b39f84fb",
+    "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "browserWorker": "87ee693b8ad0fb6f75692ca64ac2fc2cd92d1a95fbc3494ed5f93a872ef2a894"
 }
 
 
@@ -117,6 +117,7 @@ def progress_fields(summary, *, bootstrap=False):
 
 
 READ_ARCHIVE = "e11222f8fed18765ac6ebad5377b46077773c46de22702670aa8b90ce46d46f6"
+JOURNAL_REJECTION_ARCHIVE = "2f37e1396556436db1615de6d2629be5f70bf58c98abbf5699ef4f25e636c212"
 READ_GUARD_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
 PROGRESS_BROWSER_ADAPTER = "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7"
 
@@ -125,6 +126,11 @@ JOURNAL_REJECTION_WORKERS = {
     "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
     "browserWorker": "edb5bf6a7e78eb7160d22d9808ea884040a6b739e69f216ac0ae0922b39f84fb",
 }
+TERMINAL_LOSS_WORKERS = {
+    "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "browserWorker": "87ee693b8ad0fb6f75692ca64ac2fc2cd92d1a95fbc3494ed5f93a872ef2a894"
+}
+TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 
 def read_guard_fields(summary):
@@ -135,16 +141,29 @@ def read_guard_fields(summary):
 
 
 def journal_rejection_fields(summary):
-    """Bind the journal rejection replay to its installed package and browser workers."""
+    """Bind the journal rejection replay to its installed package and workers."""
+    require(TERMINAL_LOSS_CLAIM not in summary)
+    return _journal_recovery_fields(summary, JOURNAL_REJECTION_WORKERS)
+
+
+def terminal_loss_fields(summary):
+    """Bind terminal persistence acknowledgement recovery to its own workers."""
+    require(summary.get(TERMINAL_LOSS_CLAIM) is True)
+    fields = _journal_recovery_fields(summary, TERMINAL_LOSS_WORKERS)
+    fields[TERMINAL_LOSS_CLAIM] = True
+    return fields
+
+
+def _journal_recovery_fields(summary, workers):
     build = summary["buildSha256"]
     require(build.get("clientDescriptor") == "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
             and build.get("fixture") == "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d")
     return _progress(
-        summary, True, "2f37e1396556436db1615de6d2629be5f70bf58c98abbf5699ef4f25e636c212",
+        summary, True, JOURNAL_REJECTION_ARCHIVE,
         "b99d57c02788234b2bcfddf95abf5f39202d60e73527a4dc295f5f7ec4695d84",
         READ_GUARD_SUPPLEMENT, current_edition=True,
         browser_adapter="b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
-        workers=JOURNAL_REJECTION_WORKERS,
+        workers=workers,
     )
 
 
