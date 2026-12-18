@@ -25,6 +25,7 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification \
   Noctium.Verification.BoundedScalarsRelation Noctium.Verification.BoundedScalarsImpact \
   Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison >&2
 export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
+lean -D Elab.async=false -D warningAsError=true proofs/RangeDedupDecision.lean >&2
 mkdir -p "$scratch/imports"/{examples,proofs}
 for module in examples/BoundedScalars proofs/BoundedScalars{Verification,Identity,Operation}; do
   lean -D Elab.async=false -o "$scratch/imports/$module.olean" "$module.lean" >&2
