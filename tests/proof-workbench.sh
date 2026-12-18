@@ -84,11 +84,33 @@ proof check "${tokenArgs[@]}" privacy "_root_.$token.privacy" |
   grep -Fx "Checked source privacy proof $token.privacy"
 reject "wrong_obligation: submitted proof '$token.privacy'" check "${tokenArgs[@]}" \
   functional "_root_.$token.privacy"
+grep -F "Noctium.Verification.PrivacyObligation $token.policy" "$work/error"
 grep -F "Noctium.Verification.FunctionalObligation $token.policy" "$work/error"
+grep -F 'operation source location: examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 
 reject wrong_obligation check "${claimArgs[@]}" privacy "$claim.functional"
 grep -F 'examples/PrivateClaim.lean:32:3' "$work/error"
 grep -F "Noctium.Verification.PrivacyObligation $claim.policy" "$work/error"
+
+# The CLI can evaluate an opaque selector even when kernel reduction cannot
+# compute the source span from the policy.
+cat > "$work/OpaqueClaimPolicy.lean" <<'EOF'
+import proofs.PrivateClaimVerification
+
+opaque claimIndex : Fin PrivateClaim.entrypoints.length := ⟨0, by decide⟩
+
+def claimPolicy : Noctium.Verification.AuditPolicy :=
+  { Noctium.PrivateClaimVerification.policy with
+    subject := { Noctium.PrivateClaimVerification.policy.subject with entrypoint := claimIndex } }
+EOF
+lean --root="$work" -o "$work/OpaqueClaimPolicy.olean" "$work/OpaqueClaimPolicy.lean"
+reject "wrong_obligation: submitted proof '$claim.functional'" check OpaqueClaimPolicy \
+  PrivateClaim.claim claimPolicy privacy "$claim.functional"
+grep -F 'expected privacy proposition:' "$work/error"
+grep -F 'Noctium.Verification.PrivacyObligation claimPolicy' "$work/error"
+grep -F 'contract/operation: PrivateClaim.claim' "$work/error"
+grep -F 'operation source location: examples/PrivateClaim.lean:32:3' "$work/error"
+
 reject unknown_proof check "${tokenArgs[@]}" functional "$token.missing"
 grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 grep -F "Noctium.Verification.FunctionalObligation $token.policy" "$work/error"

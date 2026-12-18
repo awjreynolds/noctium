@@ -236,14 +236,12 @@ private def ppAuditType (expression : Lean.Expr) : CommandElabM Format :=
     (Meta.ppExpr expression)
 
 private def wrongObligationMessage (environment : Environment) (policy proof : Name)
-    (role : Audit.Role) : CommandElabM MessageData := do
+    (role : Audit.Role) (operation : String) (sourceSpan : Option SourceSpan) : CommandElabM MessageData := do
   let some proofInfo := environment.toKernelEnv.find? proof
     | return m!"wrong_obligation: unknown proof {proof}"
   let submitted ← ppAuditType proofInfo.type
   let expectedType := mkApp (mkConst role.obligation) (mkConst policy)
   let expected ← ppAuditType expectedType
-  let (operation, sourceSpan) :=
-    (registrationOperation environment policy).getD ("<unavailable>", none)
   let location := (sourceSpan.map fun span =>
     s!"\noperation source location: {span.file}:{span.line}:{span.column}").getD ""
   return m!"wrong_obligation: submitted proof '{proof}' has proposition:\n  {submitted}\nexpected {roleLabel role} proposition:\n  {expected}\ncontract/operation: {operation}{location}"
@@ -254,7 +252,9 @@ private def register (proof policy : TSyntax `ident) (role : Audit.Role) : Comma
   let environment ← getEnv
   match Audit.check environment policyName proofName role with
   | .error "wrong_obligation" =>
-    throwErrorAt proof (← wrongObligationMessage environment policyName proofName role)
+    let (operation, sourceSpan) :=
+      (registrationOperation environment policyName).getD ("<unavailable>", none)
+    throwErrorAt proof (← wrongObligationMessage environment policyName proofName role operation sourceSpan)
   | .error message => throwError "{message}"
   | .ok registration =>
     modifyEnv fun environment => proofRegistry.addEntry environment registration
@@ -383,7 +383,9 @@ syntax (name := noctiumAuthorCommand)
         else liftCoreM <| ensureNonAmbiguous proof candidates
       match Audit.check environment target.policy name target.role with
       | .error "wrong_obligation" =>
-        throwErrorAt proof (← wrongObligationMessage environment target.policy name target.role)
+        let sourceSpan := if target.span.file.isEmpty then none else some target.span
+        throwErrorAt proof (← wrongObligationMessage environment target.policy name target.role
+          target.operation sourceSpan)
       | .error message =>
         throwErrorAt proof m!"{message}: {name}\noperation: {target.description}\nexpected {label} proposition: {expected}"
       | .ok _ =>
