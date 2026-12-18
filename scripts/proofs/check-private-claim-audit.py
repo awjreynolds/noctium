@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -253,6 +254,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--report", action="store_true", help="print the checked source report as JSON")
+    parser.add_argument("--check-negatives", action="store_true",
+                        help="also reject a weakened proposition and a forbidden axiom against the pinned --report model")
     parser.add_argument("--proof-export", type=Path, help="candidate data export for --report")
     parser.add_argument("--trusted-model-export", type=Path)
     parser.add_argument("--trusted-model-sha256")
@@ -265,14 +268,19 @@ def main() -> int:
         parser.error("--report uses the checked-in fixture model pin")
     if args.proof_export and not args.report:
         parser.error("--proof-export requires --report")
+    if args.check_negatives and not args.report:
+        parser.error("--check-negatives requires --report")
     if args.proof_profile_output_dir and not args.report:
         parser.error("--proof-profile-output-dir requires --report")
     profile_output = args.proof_profile_output_dir.resolve() if args.proof_profile_output_dir else None
     if profile_output is not None:
         if profile_output.exists() and any(profile_output.iterdir()):
             parser.error("use an empty proof profile output directory")
-    run(["lake", "build", "Noctium", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
-         "Noctium.Verification.ExportAudit"])
+    dependencies = ["Noctium", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
+                    "Noctium.Verification.ExportAudit"]
+    if args.check_negatives:
+        dependencies.append("Noctium.Verification.GenericStateExportAudit")
+    run(["lake", "build", *dependencies])
     with tempfile.TemporaryDirectory(prefix="noctium-private-claim-audit-") as directory:
         scratch = Path(directory)
         default_output = scratch / "evidence" if args.report else ROOT / ".noctium/audits/private-claim-source"
@@ -353,16 +361,20 @@ def main() -> int:
                     or association.get("operation", {}).get("contract") != contract
                     or association.get("operation", {}).get("entrypoint") != entrypoint):
                 parser.exit(1, f"{OPERATION}: operation artifact association mismatch\n")
-        if not args.report:
+        if not args.report or args.check_negatives:
             negative = '''import proofs.PrivateClaimVerification
 open Noctium Noctium.Verification Noctium.PrivateClaimVerification
 namespace PrivateClaimAuditNegative
 def wrongPolicy : AuditPolicy :=
   {policy with subject := {subject with specification := {specification with postcondition := fun _ _ _ _ _ => True}}}
+theorem weakened : True := True.intro
 axiom forbiddenFunctional : FunctionalObligation policy
 end PrivateClaimAuditNegative
 '''
             build("proofs/PrivateClaimAuditNegative.lean", negative)
+        # The report model always comes from the reviewed module, even when
+        # separate negative proof exports are checked against the same pin.
+        if not args.report:
             roots = [*MODEL_ROOTS, "PrivateClaimAuditNegative.wrongPolicy", *AXIOMS]
             baseline = export("baseline-model.ndjson", roots, "proofs.PrivateClaimAuditNegative")
         else:
@@ -391,7 +403,11 @@ end PrivateClaimAuditNegative
             if args.report and checked.returncode != 0 and not expected_error:
                 parser.exit(1, f"{OPERATION}: {result['error']}\n")
             if expected_error:
-                assert checked.returncode != 0 and expected_error in result["error"], result
+                if (checked.returncode != 1 or result.get("status") != "rejected"
+                        or not result.get("error", "").startswith(expected_error)):
+                    parser.exit(1, f"{OPERATION}: expected rejection {expected_error!r}, got {result}\n")
+                if args.check_negatives:
+                    print(f"{OPERATION}: rejected {functional_proof} ({result['error']})", file=sys.stderr)
             else:
                 assert checked.returncode == 0, result
                 assert result["compiledContractVerified"] is False, result
@@ -411,6 +427,24 @@ end PrivateClaimAuditNegative
         validate_role_records(single_role, report, [
             ("functional", FUNCTIONAL_OBLIGATION, f"{NS}.functional"),
         ])
+        if args.check_negatives:
+            weak = export("weakened.ndjson", ["PrivateClaimAuditNegative.weakened"],
+                          "proofs.PrivateClaimAuditNegative")
+            weakened = audit(weak, "wrong_obligation: functional",
+                             functional_proof="PrivateClaimAuditNegative.weakened", privacy_proof=None)
+            run(["lake", "env", "lean", "--run", "scripts/proofs/CheckPrivateClaimWeakened.lean",
+                 str(model), str(weak)], environment)
+            print(f"{OPERATION}: kernel confirmed the weakened proposition differs", file=sys.stderr)
+            (output / "weakened-rejection.json").write_text(json.dumps(weakened, indent=2) + "\n")
+        if args.check_negatives or (not args.report and not args.trusted_model_export):
+            forged = export("forbidden-axiom.ndjson",
+                            ["PrivateClaimAuditNegative.forbiddenFunctional"],
+                            "proofs.PrivateClaimAuditNegative")
+            forbidden = audit(forged, "forbidden_axiom: PrivateClaimAuditNegative.forbiddenFunctional",
+                              functional_proof="PrivateClaimAuditNegative.forbiddenFunctional",
+                              privacy_proof=None)
+            (output / "forbidden-axiom-rejection.json").write_text(
+                json.dumps(forbidden, indent=2) + "\n")
         if args.report:
             if (accepted.get("operation") != OPERATION
                     or accepted.get("operation") not in selected_operations
@@ -441,14 +475,6 @@ end PrivateClaimAuditNegative
         if not args.trusted_model_export:
             wrong_policy = audit(proof, "wrong_obligation", "PrivateClaimAuditNegative.wrongPolicy")
             (output / "wrong-policy-rejection.json").write_text(json.dumps(wrong_policy, indent=2) + "\n")
-            forged = export("forbidden-axiom.ndjson",
-                            ["PrivateClaimAuditNegative.forbiddenFunctional"],
-                            "proofs.PrivateClaimAuditNegative")
-            forbidden = audit(forged, "forbidden_axiom",
-                              functional_proof="PrivateClaimAuditNegative.forbiddenFunctional",
-                              privacy_proof=None)
-            (output / "forbidden-axiom-rejection.json").write_text(
-                json.dumps(forbidden, indent=2) + "\n")
         # Deliberately stale proof objects plus a freshly compiled changed actual
         # source relation. Exact retained-model identity must reject before replay.
         source = (ROOT / "examples/PrivateClaim.lean").read_text()

@@ -40,7 +40,7 @@ jobs:
         run: |
           python3 -B tests/test_foundation_source_profile.py
           python3 -B tests/test_proof_profile_v1.py
-      - name: Replay the selected policy
+      - name: Replay the selected policy and check kernel rejections
         env:
           REVIEW_POLICY: ${{ inputs.policy }}
         run: bash scripts/proofs/replay-foundation-source-profile.sh "$REVIEW_POLICY"

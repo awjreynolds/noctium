@@ -191,6 +191,13 @@ freshly built claim. Its progress condition holds vacuously, but the
 functional obligation requires an enabled invocation. The baseline shows a
 successful invocation followed by rejection on reuse.
 
+Both manual policies also test the exact proof exports. The
+[comparison check](../../scripts/proofs/CheckPrivateClaimWeakened.lean)
+requires Lean to finish comparing a theorem of True with the registered
+functional obligation and return false. A kernel error fails the test.
+A second candidate uses a forbidden axiom. The audit must reject the
+specific axiom before emitting the normal source report.
+
 The source report still describes the checked evidence when strict review
 fails. Treat every nonzero status as a failed gate. Each outstanding role
 names the operation, policy, target and repair. The current two operations

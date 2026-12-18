@@ -55,7 +55,7 @@ while IFS=$'\t' read -r operation report_kind source_file proof_source proof_mod
   artifacts="$scratch/$operation_slug-artifacts"
   case "$report_kind" in
     private-claim-source-audit-v1)
-      python3 scripts/proofs/check-private-claim-audit.py --report > "$report"
+      python3 scripts/proofs/check-private-claim-audit.py --report --check-negatives > "$report"
       ;;
     bounded-scalars-source-audit-v1)
       operation_olean="$imports/${source_file%.lean}.olean"
