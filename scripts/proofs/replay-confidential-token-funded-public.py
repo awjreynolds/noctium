@@ -133,6 +133,24 @@ def checked_height(value: object, name: str) -> int:
     return value
 
 
+def emission_failure_category(stdout: str, stderr: str) -> str:
+    """Classify compiler messages without copying source text, paths or values."""
+    for marker, category in (
+        ("unknown module prefix", "module search path"),
+        ("object file", "compiled module"),
+        ("invalid import", "module import"),
+        ("maximum heartbeats", "Lean heartbeat limit"),
+        ("maximum recursion depth", "Lean recursion limit"),
+        ("no space left on device", "disk capacity"),
+        ("permission denied", "filesystem permission"),
+        ("noctium: error:", "Noctium compiler diagnostic"),
+        ("error:", "Lean diagnostic"),
+    ):
+        if marker in stderr or marker in stdout:
+            return category
+    return "unclassified compiler failure"
+
+
 def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
         label: str) -> subprocess.CompletedProcess[str]:
     try:
@@ -157,7 +175,10 @@ def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
                 error.add_note("child-process cleanup failed")
         raise
     if process.returncode:
-        raise ReplayError(f"{label} failed with exit code {process.returncode}")
+        message = f"{label} failed with exit code {process.returncode}"
+        if label in {"caller source emission", "token source emission"}:
+            message += f" ({emission_failure_category(stdout, stderr)})"
+        raise ReplayError(message)
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
 

@@ -592,6 +592,21 @@ class FundedPublicAdapterTest(unittest.TestCase):
         with mock.patch.dict(namespace, {"docker": lambda *_args, **_kwargs: result}):
             self.assertFalse(ADAPTER["_exists"]("container", "already-removed"))
 
+    def test_source_emission_reports_only_a_fixed_diagnostic_category(self):
+        secret = "private-sentinel /Users/alice/private.lean"
+        for stage, stdout, stderr, suffix in [
+            ("caller source emission", "error: unknown module prefix " + secret, "", " (module search path)"),
+            ("token source emission", "", "noctium: error: " + secret, " (Noctium compiler diagnostic)"),
+            ("caller source emission", secret, secret, " (unclassified compiler failure)"),
+            ("funded mint test", secret, "error: " + secret, ""),
+        ]:
+            with self.subTest(stage=stage, suffix=suffix), mock.patch("subprocess.Popen") as start:
+                start.return_value.communicate.return_value = stdout, stderr
+                start.return_value.returncode = 1
+                with self.assertRaises(ADAPTER["ReplayError"]) as failure:
+                    ADAPTER["run"](["lean"], env={}, label=stage)
+                self.assertEqual(str(failure.exception), f"{stage} failed with exit code 1{suffix}")
+
     def test_docker_failure_reports_stage_with_redacted_bounded_stderr(self):
         args = ["docker", "run", "--name", "owned-container"]
         stderr = ("Docker daemon denied /Users/alice/.docker/run/docker.sock, "
