@@ -12,6 +12,7 @@ AUDIT = runpy.run_path(str(HERE.parents[1] / "scripts/proofs/check-private-claim
 require, strict_json = MODULE["require"], MODULE["ART"]["strict_json"]
 PREFIX = MODULE["PREFIX"].encode()
 MODEL = "ModuleLedgerFixture.concrete"
+QUOTED = "ModuleLedgerQuote.quoted"
 STEMS = {"againRead": "reader", "againUpdate": "again", "differentUpdate": "bounded", "firstUpdate": "first"}
 
 
@@ -63,9 +64,10 @@ def reject_mutations(full, required):
         raise AssertionError("accepted crossed proof, index, policy, or elevated native claim")
 
 
-def check(directory, updates, complete):
+def check(directory, updates, complete, quotation):
     partial, = reports(updates)
     full, generated = reports(complete)
+    quoted, after_quote = reports(quotation)
     # Recheck the original negative scope after importing all eight proofs.
     with tempfile.NamedTemporaryFile(dir=complete.parent) as log:
         log.write(PREFIX + json.dumps(generated).encode() + b"\n")
@@ -77,19 +79,24 @@ def check(directory, updates, complete):
         "rolePairing": "kernel-definitional-equality-of-full-AuditPolicy",
     }, "wrong source binding")
     check_inventory(partial, expected(generated, reader=False))
-    required = expected(generated, reader=True)
-    check_inventory(full, required)
-    reject_mutations(full, required)
+    check_inventory(after_quote, generated)
 
     validate = AUDIT["validate_source_coverage"]
     generated_ops = [(generated["contract"], row["index"], row["entrypoint"]) for row in generated["entrypoints"]]
     model_ops = [(MODEL, idx, name) for _, idx, name in generated_ops]
-    require(validate(model_ops, [full]) == [f"{MODEL}.{name}" for name in STEMS],
-            "wrong checked model operations")
+    for contract, report in ((MODEL, full), (QUOTED, quoted)):
+        required = {**expected(generated, reader=True), "contract": contract}
+        check_inventory(report, required)
+        reject_mutations(report, required)
+        ops = [(contract, idx, name) for _, idx, name in generated_ops]
+        require(validate(ops, [report]) == [f"{contract}.{name}" for name in STEMS],
+                f"wrong checked operations for {contract}")
     for ops, report, reason in (
         (model_ops, partial, "invalid_source_proof_coverage_report"),
         (generated_ops, generated, "invalid_source_proof_coverage_report"),
         (generated_ops, full, "source_proof_coverage_contract_mismatch"),
+        (generated_ops, quoted, "source_proof_coverage_contract_mismatch"),
+        (model_ops, quoted, "source_proof_coverage_contract_mismatch"),
     ):
         try:
             validate(ops, [report])
@@ -97,9 +104,9 @@ def check(directory, updates, complete):
             require(str(error).startswith(reason + ":"), f"unexpected refusal: {error}")
         else:
             raise AssertionError("accepted incomplete or crossed source coverage")
-    print(f"{MODEL} checked 6/8 then 8/8 source roles. ModuleLedger still has 0/8. "
-          f"Matched {len(inventory['operations'])} operations and all ledger files. Rejected 4 mutations. "
-          "Transfer requires contract equality. No native or deployment claim.")
+    print(f"{MODEL} checked 6/8 then 8/8 source roles. {QUOTED} checked 8/8. "
+          f"ModuleLedger still has 0/8. Matched {len(inventory['operations'])} operations and all ledger files. "
+          "Rejected 4 mutations per covered declaration. No native or deployment claim.")
 
 
 if __name__ == "__main__":
