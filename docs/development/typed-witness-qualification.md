@@ -44,6 +44,9 @@ Run `python3 -B scripts/proofs/check-k7-retained-sdk-evidence.py` to compare
 six retained host records against the tracked state bytes. The checker
 also compares the Rust bundle, Impact plan, parameters, compiler revision
 and chain with the [K7 host reference](k7-host-recovery-receipt.json).
+Both Chrome records must show one broadcast and one private commit.
+The [Android record](android-localnet-receipt.json) must show rejection
+of a crossed signing request and an attempt to detach an active client.
 The historical C++ record lacks restart evidence and a circuit digest.
 The checker keeps those results separate from the funded C++ replay below.
 Offline consistency checks do not authenticate chain history.

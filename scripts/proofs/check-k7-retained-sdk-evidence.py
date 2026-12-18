@@ -285,6 +285,9 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
                 "approvalDenied", "exactState"):
         require(required(web, key, "Chrome receipt") is True,
                 f"Chrome receipt: recovery/state field {key} is missing or false")
+    require(all(type(web.get(key)) is int and web[key] == 1
+                for key in ("broadcasts", "privateCommits")),
+            "Chrome receipt: expected one broadcast and one private commit")
     hosts["Chrome"].update(profile=PROFILE, recovery={
         "workerRestarted": web["workerRestarted"],
         "recoveredWithoutReproof": web["recoveredWithoutReproof"],
@@ -344,6 +347,8 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
                 f"{name}: different K7 parameters")
     check_profile(android, "Kotlin Android receipt")
     check_k7(android, "Kotlin Android receipt", circuit_digest)
+    for key in ("signingCorrelationRejected", "activeDetachRejected"):
+        require(android.get(key) is True, f"Kotlin Android receipt: {key} must be true")
     platform = required(android, "platform", "Kotlin Android receipt")
     require(platform == "AOSP Android 35 ARM64 emulator",
             "Kotlin Android receipt: wrong or missing emulator platform")
@@ -399,6 +404,10 @@ def check_mutations(data: dict[str, Any], deploy_state: bytes, call_state: bytes
          "shared inputs or result differ"),
         (("hostReference", "browserResult", "localnet", "broadcasts"), True, "missing worker recovery"),
         (("android", "proofParametersSha256"), "0" * 64, "different K7 parameters"),
+        (("android", "signingCorrelationRejected"), False, "signingCorrelationRejected must be true"),
+        (("android", "activeDetachRejected"), 1, "activeDetachRejected must be true"),
+        (("web", "broadcasts"), 2, "expected one broadcast and one private commit"),
+        (("web", "privateCommits"), True, "expected one broadcast and one private commit"),
         (("rust", "receipt", "finalizedHash"), "0" * 64, "unequal hashes"),
         (("web", "receipt", "intentId"), data["web"]["deployment"]["intentId"], "share intentId"),
     ):
