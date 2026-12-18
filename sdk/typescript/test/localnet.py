@@ -6,13 +6,11 @@ from pathlib import Path
 import runpy
 import sys
 
-from installed.archive import verify_archive
-from replay_evidence import evidence, shared_graph
+from replay_build import build_identity
+from replay_evidence import evidence
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import (
-    BOOTSTRAP, PROTOCOLS, audit_fields, verify_replay_browser_adapter, verify_replay_workers,
-)
+from replay_corpus import PROTOCOLS, audit_fields
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
@@ -22,8 +20,6 @@ disposable_node = runpy.run_path(str(root / "scripts/proofs/replay-bounded-scala
 finality = runpy.run_path(str(root / "scripts/proofs/check-sdk-scalar-finality.py"))
 auditor = target / "examples/sdk_scalar_receipt_audit"
 parameters = Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]).resolve()
-edition = runpy.run_path(str(root / "scripts/proofs/check-sdk-scalar-edition.py"))
-boundary = work / "sdk-boundaries.json"
 
 
 def supplement_identity():
@@ -35,61 +31,11 @@ def supplement_identity():
     return digest
 
 
-def build_identity():
-    package = work / "node_modules/@noctium/sdk"
-    files = {
-        "archive": work / "sdk.tgz" if (work / "sdk.tgz").exists() else next(work.glob("*.tgz")),
-        "nodeProofWorker": package / "node/proof-worker.mjs",
-        "browserProofWorker": package / "web/proof-worker.mjs",
-        "nodeAdapter": package / "node/transaction.mjs",
-        "transactionCore": package / "typescript/dist/transaction.js",
-        "nodeAddon": package / "node/noctium_node.node",
-        "receiptAuditor": auditor,
-        "browserProvider": target / "examples/browser_localnet_provider",
-        "nativeRuntime": target / f"libnoctium_runtime.{suffix}",
-        "wasm": work / "web/noctium_witness_bg.wasm",
-        "nodeContractRequest": work / "contract-request.mjs",
-        "nodeWorker": work / "native.mjs",
-        "wasmLoader": work / "web/noctium_witness.js",
-        "browserWorker": work / "web/witness-smoke.js",
-        "browserBootstrap": work / "web/witness-smoke.html",
-        "browserController": root / "sdk/web/tests/run-localnet.py",
-        "browserJournal": work / "web/browser-localnet.js",
-        "clientDescriptor": work / "web/client.json",
-        "proofParameters": work / "web/srs",
-        "fixture": work / "k7.mjs",
-        "application": work / "app.ts",
-        "recovery": work / "recover.ts",
-        "binding": work / "TypedWitness.ScalarWitness.claim.ts",
-    }
-    pins = {"installedFiles": verify_archive(work, files["archive"])}
-    for name, path, expected in (
-        ("sdkBoundaryReport", boundary, edition["BOUNDARY"]["REPORT"]),
-        ("scalarDevelopmentEdition", edition["RECORD"], edition["RECORD_PIN"]),
-    ):
-        pins[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-        if pins[name] != expected:
-            raise ValueError("unreviewed SDK evidence")
-    for name, file in files.items():
-        with file.open("rb") as stream:
-            pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
-    verify_replay_workers(pins)
-    pins["browserAdapter"] = verify_replay_browser_adapter(work / "web/transaction.mjs")
-    if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
-            or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
-            or pins["proofParameters"] != "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"):
-        raise ValueError("changed K7 client or proving inputs")
-    if any(pins[key] != value for key, value in BOOTSTRAP.items()):
-        raise ValueError("unexpected browser restart controller")
-    pins.update(shared_graph(work))
-    return pins
-
-
 versions = capture_versions()
 protocols = json.loads((work / "protocols.json").read_bytes())
 if protocols != PROTOCOLS or any(type(v) is not int for v in protocols.values()):
     raise ValueError("unexpected installed SDK protocol versions")
-pins = build_identity()
+pins = build_identity(work, target)
 supplement = supplement_identity()
 operation = (work / "operation.json").read_bytes()
 results = []
@@ -146,7 +92,7 @@ for drop in (False, True):
 # Recheck the proof and source pins after the last host finishes.
 checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
 summary = checker["check_live"](work / "scalar-profile", results)
-if (versions != capture_versions() or pins != build_identity() or supplement != supplement_identity()
+if (versions != capture_versions() or pins != build_identity(work, target) or supplement != supplement_identity()
         or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]):
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,

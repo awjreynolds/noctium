@@ -15,6 +15,7 @@ with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/
     SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
     import replay_corpus as corpus
     from replay_host import journal_passed
+    from replay_build import compare_build
 
 WORKERS = {
     "nodeWorker": ROOT / "sdk/node/tests/localnet-replay.mjs",
@@ -32,6 +33,34 @@ def report(name):
     if sha256(raw).hexdigest() != SDK["HEAD_REPORTS"][name]:
         raise ValueError(f"unexpected retained {name} report")
     return json.loads(raw)
+
+
+class RetainedBuild(unittest.TestCase):
+    def test_build_comparison_is_separate_from_live_evidence(self):
+        current = report("recovery-dispatch")
+        build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
+        operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
+                               separators=(",", ":")).encode()
+        result = compare_build(build, protocols, versions, operation)
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"]["recovery-dispatch"])
+        self.assertEqual((result["buildInputs"], result["installedFiles"]), (31, 24))
+        self.assertIs(result["liveLedgerRun"], False)
+        self.assertIs(result["releaseApproved"], False)
+        self.assertNotIn("publicReceipts", result)
+        for key in build:
+            with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "buildSha256"):
+                compare_build({k: v for k, v in build.items() if k != key}, protocols, versions, operation)
+        for changed in (report("wallet-cancel")["buildSha256"], dict(build, extra="unknown"),
+                        dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
+            with self.assertRaisesRegex(ValueError, "buildSha256"):
+                compare_build(changed, protocols, versions, operation)
+        for version in (True, 1.0, 2):
+            with self.assertRaisesRegex(ValueError, "protocolVersions"):
+                compare_build(build, dict(protocols, abiVersion=version), versions, operation)
+        with self.assertRaisesRegex(ValueError, "toolVersions"):
+            compare_build(build, protocols, dict(versions, node="0.0.0"), operation)
+        with self.assertRaisesRegex(ValueError, "operation profile"):
+            compare_build(build, protocols, versions, operation + b" ")
 
 
 class BrowserJournalVerdict(unittest.TestCase):

@@ -13,6 +13,29 @@ files used by the Node and browser workers. The [binding test](../../tests/types
 checks the compiler rejects this request without publishing partial output
 and retains the map in the native plan.
 
+## Compare a build without a ledger
+
+To check whether a checkout reproduces the [recovery dispatch build](#recovery-dispatch),
+set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
+machine architecture and tool versions as the recorded run. Install the
+SDK dependencies first. Run from the repository root.
+
+```sh
+bash sdk/typescript/test/compare-replay-build.sh
+```
+
+This command builds a new archive and uses the same preparation steps as
+the live replay. It compares 31 inputs, including the inventory of 24
+installed files, the generated binding, the application graph, the native
+runtime and the receipt auditor. It also compares the operation profile,
+protocol versions and tool versions. A changed tool version alone fails
+this exact comparison.
+
+The command reads the retained proof boundary report. It does not replay
+the kernel proofs, start Docker or submit a transaction. Its JSON result
+sets `liveLedgerRun` and `releaseApproved` to false. Use the full check below
+for new receipt evidence.
+
 ## Run the check
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
