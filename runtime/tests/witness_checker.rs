@@ -328,12 +328,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
 #[test]
 #[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K7 SRS"]
 fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Result<()> {
-    use futures::executor::block_on;
-    use noctium_runtime::{artifacts::digest, proof::TrustedParameters};
-    use rand::rngs::OsRng;
-    use serialize::tagged_serialize;
-    use transient_crypto::proofs::{ParamsVerifier, Zkir};
-
+    use transient_crypto::proofs::Zkir;
     let (mut execution, circuit) = prepared_pair_claim()?;
     assert_eq!(circuit.k(), 7);
     assert_eq!(
@@ -348,6 +343,154 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
         execution.preimage.private_transcript[slot] = original;
     }
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+    // Two header fields, then the first five-field Impact push carries expected.
+    assert_eq!(
+        execution.preimage.public_transcript_inputs[4],
+        Fr::from(14u64)
+    );
+    verify_claim(
+        &execution,
+        &circuit,
+        "6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45",
+        "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd",
+        [6],
+    )
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K7 SRS"]
+fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Result<()> {
+    use noctium_runtime::artifacts::digest;
+    use std::{env, fs, path::PathBuf};
+    use transient_crypto::{hash::transient_commit, proofs::Zkir, repr::FieldRepr};
+
+    let root = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
+    let read =
+        |suffix: &str| fs::read(root.join(format!("TypedWitness.ScalarWitness.claim.{suffix}")));
+    let impact = read("impact.json")?;
+    let bytes = read("zkir")?;
+    assert_eq!(
+        digest(&impact),
+        "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
+    );
+    assert_eq!(
+        digest(&bytes),
+        "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+    );
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let circuit = IrSource::load(bytes.as_slice())?;
+    assert_eq!(circuit.k(), 7);
+    let total = |n: u64| {
+        create_state(
+            &plan,
+            &BTreeMap::from([("total".into(), json!(n.to_string()))]),
+        )
+    };
+    let zero = Fr::from(0u64);
+    let one = Fr::from(1u64);
+    let marker = zero - Fr::from(2u64);
+    // Direct processor inputs. Host callback order and binding are checked separately.
+    let run = |expected: u64, seed: u64, old: u64| -> anyhow::Result<noctium_runtime::Execution> {
+        let inputs = serde_json::from_value(json!({
+            "expected":expected.to_string(), "seed":seed.to_string(), "$helper3":"1",
+            "$helper6":"1", "$helper9":expected.to_string(), "$helper12":"1",
+            "$helper15":expected.to_string(),
+        }))?;
+        let execution = prepare(
+            &plan,
+            &inputs,
+            &total(old)?,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        assert_eq!(check(&execution, &circuit)?, vec![None; 5]);
+        assert_eq!(execution.after.state, total(expected)?);
+        // SDKScalarRelation.slots and .groups, independently of op.field_repr.
+        let x = Fr::from(expected);
+        let preimage = &execution.preimage;
+        assert!(preimage.inputs.is_empty());
+        assert_eq!(
+            preimage.private_transcript,
+            [Fr::from(seed), one, one, x, one, x]
+        );
+        assert_eq!(preimage.public_transcript_outputs, [x]);
+        let groups = [
+            vec![Fr::from(16u64), one, one, marker, x],
+            vec![Fr::from(12u64), one, marker, x],
+            vec![Fr::from(16u64), one, one, marker, zero],
+            vec![Fr::from(17u64), one, one, marker, x],
+            vec![Fr::from(145u64)],
+        ];
+        let actual: Vec<_> = execution
+            .guaranteed
+            .iter()
+            .chain(&execution.fallible)
+            .flat_map(|part| part.program.iter_deref())
+            .map(|op| op.field_vec())
+            .collect();
+        assert_eq!(actual, groups);
+        assert_eq!(preimage.public_transcript_inputs, groups.concat());
+        // Diagnostic prepare uses zero binding and opening. No committed arguments or returns.
+        assert_eq!(preimage.binding_input, zero);
+        assert_eq!(
+            preimage.communications_commitment,
+            Some((transient_commit(&[] as &[Fr], zero), zero))
+        );
+        Ok(execution)
+    };
+    run(0, 255, 255)?;
+    run(255, 0, 0)?;
+    let mut execution = run(14, 7, 19)?;
+    // A different in-range seed is admissible. Only its range is constrained.
+    execution.preimage.private_transcript[0] = Fr::from(255u64);
+    check(&execution, &circuit)?;
+    execution.preimage.private_transcript[0] = Fr::from(7u64);
+    for (slot, changed) in [256u64, 0, 0, 13, 0, 13].into_iter().enumerate() {
+        let original = execution.preimage.private_transcript[slot];
+        execution.preimage.private_transcript[slot] = Fr::from(changed);
+        assert!(
+            check(&execution, &circuit).is_err(),
+            "accepted private slot {slot}"
+        );
+        execution.preimage.private_transcript[slot] = original;
+    }
+    execution.preimage.public_transcript_outputs[0] = Fr::from(13u64);
+    assert!(check(&execution, &circuit).is_err());
+    execution.preimage.public_transcript_outputs[0] = Fr::from(14u64);
+    for slot in 0..20 {
+        let original = execution.preimage.public_transcript_inputs[slot];
+        execution.preimage.public_transcript_inputs[slot] = original - one;
+        assert!(
+            check(&execution, &circuit).is_err(),
+            "accepted Impact field {slot}"
+        );
+        execution.preimage.public_transcript_inputs[slot] = original;
+    }
+    check(&execution, &circuit)?;
+    verify_claim(
+        &execution,
+        &circuit,
+        "6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8",
+        "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482",
+        0..22,
+    )
+}
+
+#[cfg(feature = "zkir-321")]
+fn verify_claim(
+    execution: &noctium_runtime::Execution,
+    circuit: &IrSource,
+    prover_hash: &str,
+    verifier_hash: &str,
+    changed_positions: impl IntoIterator<Item = usize>,
+) -> anyhow::Result<()> {
+    use futures::executor::block_on;
+    use noctium_runtime::{artifacts::digest, proof::TrustedParameters};
+    use rand::rngs::OsRng;
+    use serialize::tagged_serialize;
+    use transient_crypto::proofs::{ParamsVerifier, Zkir};
+
     let srs = std::fs::read(std::env::var("NOCTIUM_PAIR_WITNESS_PROOF_SRS")?)?;
     let params = TrustedParameters::from_bytes(
         &srs,
@@ -356,19 +499,13 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
     )?;
     let verifier_params = ParamsVerifier::read(srs.as_slice())?;
     let (pk, vk) = block_on(circuit.keygen(&params))?;
-    // Independently generated with the pinned 3.2.1 CLI, 36-op CALL and K7 SRS.
+    // Independently generated with the pinned 3.2.1 CLI, matching CALL and K7 SRS.
     let mut pk_bytes = Vec::new();
     let mut vk_bytes = Vec::new();
     tagged_serialize(&pk, &mut pk_bytes)?;
     tagged_serialize(&vk, &mut vk_bytes)?;
-    assert_eq!(
-        digest(&pk_bytes),
-        "6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45"
-    );
-    assert_eq!(
-        digest(&vk_bytes),
-        "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd"
-    );
+    assert_eq!(digest(&pk_bytes), prover_hash);
+    assert_eq!(digest(&vk_bytes), verifier_hash);
 
     // No skipped Impact groups. The public header precedes the ordered operation fields.
     assert!(execution.activity_schedule.iter().all(Option::is_none));
@@ -382,12 +519,15 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
     assert_eq!(activity, execution.activity_schedule);
     assert_eq!(proved, statement);
     vk.verify(&verifier_params, &proof, statement.iter().copied())?;
-    // Two header fields, then the first five-field Impact push carries expected.
-    assert_eq!(statement[6], Fr::from(14u64));
-    statement[6] = Fr::from(13u64);
-    assert!(
-        vk.verify(&verifier_params, &proof, statement.into_iter())
-            .is_err()
-    );
+    for slot in changed_positions {
+        let original = statement[slot];
+        statement[slot] = original - Fr::from(1u64);
+        assert!(
+            vk.verify(&verifier_params, &proof, statement.iter().copied())
+                .is_err(),
+            "accepted changed proof statement field {slot}"
+        );
+        statement[slot] = original;
+    }
     Ok(())
 }

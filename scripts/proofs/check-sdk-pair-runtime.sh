@@ -39,6 +39,7 @@ if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS+x}" ]]; then
   export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR
   NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=$(cd "$ctor" && pwd -P)
   export NOCTIUM_CONSTRUCTOR_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+  checker_tests+=(emitted_scalar_claim_proves_and_verifies_the_bound_statement)
   checker_tests+=(emitted_pair_claim_proves_and_verifies_the_bound_statement)
   control_tests+=(aggregate_argument_proves_the_assembled_callee_commitment)
 fi

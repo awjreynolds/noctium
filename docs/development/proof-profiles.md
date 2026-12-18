@@ -591,8 +591,8 @@ bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-linked
 python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar build/experiments/sdk-linked
 ```
 
-The workflow checks all seven named Rust tests with both parameters.
-K7 alone selects six tests, including the callee and inspect proofs. With neither
+The workflow checks all eight named Rust tests with both parameters.
+K7 alone selects seven tests, including ScalarWitness, the callee and inspect proofs. With neither
 file, three host and assembly checks run. The harness rejects K8 alone.
 
 | Product | Callee K7 | Caller K8 |
@@ -669,3 +669,23 @@ The two slots hold the amount followed by zero. They match the starting
 state of inspect. The driver checks three valid initializations, 26 altered
 plans and 20 malformed arguments. The proof starts after parsing and
 excludes deployment encoding and on-chain identity.
+
+## ScalarWitness processor controls
+
+The [Rust checker](../../runtime/tests/witness_checker.rs) checks the
+six private slots, one public output and five ordered groups of the
+30-instruction ScalarWitness program. It compares all 20 transcript fields
+with the executed ledger operations for three inputs. An alternate valid
+seed succeeds. A seed above 255 fails. With K7 parameters, the checker
+proves the case with expected value 14, seed 7 and prior total 19.
+Changing any of the 22 statement fields breaks verification. This case
+uses a diagnostic zero opening and binding. The independent CLI and Rust
+generated the same 80-row keys.
+
+| Key | SHA-256 |
+| --- | --- |
+| Prover | `6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8` |
+| Verifier | `68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482` |
+
+This checks concrete executions. Universal processor agreement and
+authenticated deployment require separate evidence.
