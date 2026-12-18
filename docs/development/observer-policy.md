@@ -61,6 +61,20 @@ axioms. Definitions referenced by name still require source review.
 The report alone establishes neither production artifact identity nor
 release approval.
 
+## Trace a privacy claim to its observer
+
+A source policy, decoded execution and host journal expose different data.
+Use the row matching the observation under review. The escrow checks run
+separately from the 152-declaration export.
+
+| Subject | What the theorem compares | Scope and replay |
+| --- | --- | --- |
+| PrivateClaim | [`successful_public_observations_equal`](../../proofs/PrivateClaim.lean) compares returns and public state. [`observe` and `decoded_privacy`](../../proofs/PrivateClaimNativePrivacy.lean) cover the decoded transcript under the stated host assumptions. | [Successful executions](private-claim-native-privacy-proofs.md) exclude proof bytes and timing. |
+| ScalarWitness | [`SDKScalarVerification.privacy`](../../proofs/SDKScalarVerification.lean) compares successful outputs and final state with matching public input, context and prior ledger. | [SDK replay](typescript-sdk-replay.md) checks callback behavior separately. The provider sees the seed. |
+| Linked mint | [`observe`](../../proofs/ConfidentialTokenMintChainObserver.lean) exposes the decision and, on commit, the claim, membership release and ordered state pairs. [`committed_two_run_iff`](../../proofs/ConfidentialTokenMintChainPrivacy.lean) characterizes equality of committed views. | [Linked replay](#linked-native-mint-observations) assumes authenticated inputs. Public supply changes reveal the mint amount. |
+| Standalone escrow | [`EligibilityEscrowVerification.privacy`](../../proofs/EligibilityEscrowVerification.lean) compares successful returns and public state. [`observe_eq_iff_same_decision`](../../proofs/EligibilityEscrowSourceRefusal.lean) adds a decision bit. | [Authoring replay](eligibility-escrow-authoring.md) shows why raw errors exceed the decision policy. |
+| Decoded escrow | [`observe` and `successful_only`](../../proofs/EligibilityEscrowArtifactPrivacy.lean) compare public inputs, 22 groups and their skip entries, returns and final modeled state. | [Artifact replay](eligibility-escrow.md) assumes hash agreement and excludes failures, commitments, proof bytes and host behavior. |
+
 ## Who sees each result
 
 The [policy](../../proofs/ObserverPolicy.lean) separates the public result
