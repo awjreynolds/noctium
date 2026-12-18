@@ -348,6 +348,12 @@ gets no preview. Publishing the preview as the public event would distinguish
 two refused calls. Overflow of a private amount changes the visible success
 bit. The provider distinguishes branches with identical successful returns.
 
+The [mint branch replay](../../proofs/ConfidentialTokenMintBranches.lean)
+recovers the recipient and both presence bits in all four memo and epoch
+cases. Changing the low recipient chunk from 9 to 10 produces a valid
+header and a different address with the same bits. The new header fails
+against the original public groups with the plan and tapes held fixed.
+
 The lifecycle checks cover out-of-scope writes, stale revisions and crossed
 digests. The [host replay](typescript-sdk-replay.md) separately exercises
 Rust directory storage and browser IndexedDB. The models assume honest
