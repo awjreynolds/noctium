@@ -1,5 +1,5 @@
 import { protocolVersions, SdkError } from "./index.js"
-import type { ApprovalRequest, HostProviders, Options, Phase, Receipt } from "./index.js"
+import type { ApprovalRequest, Cancellation, HostProviders, Options, Phase, Receipt } from "./index.js"
 
 // Internal to trusted adapters. Only a Rust client supplies status and receipt data.
 // A provider response must pass through the native driver before reaching this layer.
@@ -37,7 +37,7 @@ export interface Driver {
   readonly attemptId: string
   readonly event: Event
   readonly contractAddress: string
-  step(command: Command): Promise<Status>
+  step(command: Command, signal?: Cancellation): Promise<Status>
   checkpoint(transactionId: string): Promise<void>
   wait(): Promise<void>
 }
@@ -45,20 +45,41 @@ export interface Driver {
 const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
 const invalid = (): never => { throw new SdkError("invalid_reply") }
 
-/** A decision applies once, to this exact pending request. The host never constructs a signature. */
-export function approvals(profile: string, attemptId: string, approve: HostProviders["approve"]) {
+/** Check Rust's pending identity before exposing a decision to the wallet.
+ * The transaction ID does not exist until signing and sealing finish. */
+export function approvals(profile: string, attemptId: string, approve: HostProviders["approve"],
+  contractAddress: string, event: Event) {
   const seen = new Set<string>()
-  return async (request: Omit<ApprovalRequest, "attemptId">) => {
+  return async (request: ApprovalRequest & {readonly contractAddress: string, readonly event: Event},
+    signal?: Cancellation) => {
     const {requestId, capability, operation} = request
-    if (request.profile !== profile || !digest(attemptId) ||
-        !/^[1-9][0-9]{0,19}$/.test(requestId) || typeof requestId !== "string" ||
+    if (!profile || request.profile !== profile || !digest(attemptId) || request.attemptId !== attemptId ||
+        !digest(contractAddress) || request.contractAddress !== contractAddress ||
+        (event !== "Call" && event !== "Deploy") || request.event !== event ||
+        typeof requestId !== "string" || !/^[1-9][0-9]{0,19}$/.test(requestId) ||
         BigInt(requestId) >= 1n << 64n || seen.has(requestId) ||
         typeof capability !== "string" || !capability ||
         (operation !== "funding.native.v1" && operation !== "approval.sign.v1")) invalid()
+    if (signal?.aborted) throw new SdkError("cancelled")
     seen.add(requestId)
+    const ask = async () => {
+      try {
+        return await approve(Object.freeze({attemptId, requestId, operation, capability, profile})) === true
+      } catch { return false }
+    }
+    if (!signal) return ask()
+    // Release the pending native request even if the host never answers.
+    // A late decision has no authority and the request ID stays consumed.
+    let abort!: () => void
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(new SdkError("cancelled"))
+    })
+    signal.addEventListener("abort", abort, {once: true})
     try {
-      return await approve(Object.freeze({attemptId, requestId, operation, capability, profile})) === true
-    } catch { return false }
+      return await Promise.race([cancelled, ask()])
+    } finally {
+      signal.removeEventListener("abort", abort)
+    }
   }
 }
 
@@ -124,7 +145,7 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
     }
   }
   async function step(command: Command) {
-    const status = correlated(await driver.step(command))
+    const status = correlated(await driver.step(command, command === "prepare" ? options.signal : undefined))
     if (status.status !== "step_done") invalid()
     transactionId = status.transactionId
     if (status.phase === "Conflicted" || status.phase === "Rejected") {

@@ -70,6 +70,8 @@ jobs:
           printf '%s  %s\n' \
             909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
             "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
+          npm test --prefix sdk/typescript
+          bash scripts/proofs/check-sdk-approval.sh
           bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
           python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
           python3 -B sdk/typescript/test/check-replay-evidence.py --retained

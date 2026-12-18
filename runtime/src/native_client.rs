@@ -153,6 +153,13 @@ pub(crate) enum ServiceReply {
     Cas(CasReceipt),
     Failure,
 }
+// A preparation binds both wallet decisions to the same local host context
+// and primary contract action, before a transaction identifier exists.
+struct ApprovalSubject {
+    attempt_id: String,
+    contract_address: String,
+    event: client::ContractEvent,
+}
 pub(crate) struct Request {
     pub id: u64,
     pub operation: &'static str,
@@ -160,10 +167,27 @@ pub(crate) struct Request {
     pub schema: &'static str,
     pub policy: NetworkPolicy,
     pub data: RequestData,
+    approval: Option<Arc<ApprovalSubject>>,
 }
 impl Request {
     pub fn metadata(&self) -> Json {
-        json!({"abiVersion":1,"status":"need_host","requestId":self.id.to_string(),"operation":self.operation,"capability":self.capability,"schema":self.schema,"profile":crate::profile::NAME,"hasPrivateArguments":matches!(self.data,RequestData::Fund{..}|RequestData::Sign{..}|RequestData::Load(_)|RequestData::Persist{..}|RequestData::Cas(_))})
+        let mut metadata = json!({
+            "abiVersion": 1,
+            "status": "need_host",
+            "requestId": self.id.to_string(),
+            "operation": self.operation,
+            "capability": self.capability,
+            "schema": self.schema,
+            "profile": crate::profile::NAME,
+            "hasPrivateArguments": matches!(self.data, RequestData::Fund { .. } | RequestData::Sign { .. }
+                | RequestData::Load(_) | RequestData::Persist { .. } | RequestData::Cas(_)),
+        });
+        if let Some(subject) = &self.approval {
+            metadata["attemptId"] = json!(subject.attempt_id);
+            metadata["contractAddress"] = json!(subject.contract_address);
+            metadata["event"] = json!(subject.event);
+        }
+        metadata
     }
     pub fn accepts(&self, reply: &ServiceReply) -> bool {
         matches!(
@@ -209,6 +233,7 @@ struct Adapter {
     mailbox: Arc<Mutex<Mailbox>>,
     capabilities: Capabilities,
     policy: NetworkPolicy,
+    approval: Option<Arc<ApprovalSubject>>,
 }
 impl Adapter {
     async fn exchange(&self, data: RequestData) -> Result<ServiceReply, HostFailure> {
@@ -254,6 +279,12 @@ impl Adapter {
                 "native.cas-receipt.v1",
             ),
         };
+        let approval = match &data {
+            RequestData::Fund { .. } | RequestData::Sign { .. } => {
+                Some(self.approval.clone().ok_or(HostFailure)?)
+            }
+            _ => None,
+        };
         let (sender, receiver) = oneshot::channel();
         {
             let mut m = self.mailbox.lock().map_err(|_| HostFailure)?;
@@ -266,6 +297,7 @@ impl Adapter {
             m.count += 1;
             m.pending = Some(Pending {
                 request: Arc::new(Request {
+                    approval,
                     id,
                     operation,
                     capability: capability.clone(),
@@ -381,27 +413,35 @@ impl JournalStore for Adapter {
         }
     }
 }
-fn address(c: &Contract) -> Result<(String, String), client::Error> {
+fn contract_identity(
+    c: &Contract,
+) -> Result<(String, String, client::ContractEvent), client::Error> {
+    use client::ContractEvent;
     use ledger::structure::ContractAction;
-    let (a, entry) = match c {
+    let (a, entry, event) = match c {
         Contract::Proved(i) => match i.actions.iter_deref().next() {
             Some(ContractAction::Call(c)) => (
                 c.address,
                 String::from_utf8(c.entry_point.0.clone()).map_err(|_| client::Error::Identity)?,
+                ContractEvent::Call,
             ),
-            Some(ContractAction::Deploy(d)) => (d.address(), "claim".into()),
+            Some(ContractAction::Deploy(d)) => (d.address(), "claim".into(), ContractEvent::Deploy),
             _ => return Err(client::Error::Identity),
         },
         Contract::Deployment { intent, entrypoint } => match intent.actions.iter_deref().next() {
-            Some(ContractAction::Deploy(d)) => (d.address(), entrypoint.clone()),
+            Some(ContractAction::Deploy(d)) => {
+                (d.address(), entrypoint.clone(), ContractEvent::Deploy)
+            }
             _ => return Err(client::Error::Identity),
         },
         Contract::Maintenance { intent, entrypoint } => match intent.actions.iter_deref().next() {
-            Some(ContractAction::Maintain(update)) => (update.address, entrypoint.clone()),
+            Some(ContractAction::Maintain(update)) => {
+                (update.address, entrypoint.clone(), ContractEvent::Maintain)
+            }
             _ => return Err(client::Error::Identity),
         },
     };
-    Ok((hex::encode(a.0.0), entry))
+    Ok((hex::encode(a.0.0), entry, event))
 }
 struct State {
     policy: NetworkPolicy,
@@ -613,20 +653,35 @@ async fn step(
     let result = async {
         match command {
             Command::Prepare => {
-                let contract = match &state.contract {
-                    Some(Contract::Proved(i))
-                    | Some(Contract::Deployment { intent: i, .. })
-                    | Some(Contract::Maintenance { intent: i, .. }) => i,
-                    _ => return Err(client::Error::State),
+                let contract = state.contract.as_ref().ok_or(client::Error::State)?;
+                let (contract_address, _, event) = contract_identity(contract)?;
+                let subject = Arc::new(ApprovalSubject {
+                    attempt_id: recovery_host_context(&state.context)?.attempt_id,
+                    contract_address,
+                    event,
+                });
+                let adapter = Adapter {
+                    approval: Some(subject.clone()),
+                    ..adapter
+                };
+                let intent = match contract {
+                    Contract::Proved(i)
+                    | Contract::Deployment { intent: i, .. }
+                    | Contract::Maintenance { intent: i, .. } => i,
                 };
                 let bound = BoundTransaction::prepare(
-                    contract,
+                    intent,
                     state.policy.clone(),
                     &adapter,
                     &adapter,
                     &adapter,
                 )
                 .await?;
+                require(
+                    bound.contract_address() == subject.contract_address
+                        && bound.event() == subject.event,
+                    client::Error::Identity,
+                )?;
                 if bound.event() == client::ContractEvent::Maintain {
                     check_maintenance_successor(
                         state
@@ -636,10 +691,9 @@ async fn step(
                         bound.expected_state(),
                     )?;
                 }
-                let ctx = recovery_host_context(&state.context)?;
                 state.attempt = Some(SubmissionAttempt::new(
                     bound,
-                    &ctx.attempt_id,
+                    &subject.attempt_id,
                     state.runtime.as_mut().ok_or(client::Error::State)?,
                 )?);
             }
@@ -755,7 +809,7 @@ impl Driver {
         let context = Zeroizing::new(
             serde_json::to_vec(&raw["hostContext"]).map_err(|_| client::Error::Identity)?,
         );
-        let (target, entry) = address(&contract)?;
+        let (target, entry, _) = contract_identity(&contract)?;
         let mut runtime = host::Runtime::new(setup.host_context, &BTreeMap::new(), target, entry)
             .map_err(|_| client::Error::Identity)?;
         for stage in setup.stages {
@@ -804,7 +858,7 @@ impl Driver {
         contract: Contract,
     ) -> Result<Self, client::Error> {
         Self::validate_descriptor(&descriptor)?;
-        let (target, entrypoint) = address(&contract)?;
+        let (target, entrypoint, _) = contract_identity(&contract)?;
         let source_runtime = runtime.as_ref().ok_or(client::Error::State)?;
         if !source_runtime.has_target(&target, &entrypoint) {
             return Err(client::Error::Identity);
@@ -856,7 +910,7 @@ impl Driver {
     ) -> Result<(), client::Error> {
         use ledger::structure::ContractAction;
 
-        let (address, operation) = address(contract)?;
+        let (address, operation, _) = contract_identity(contract)?;
         let deployment = matches!(contract, Contract::Deployment { .. });
         let explicit_action = match contract {
             Contract::Proved(intent) => {
@@ -895,6 +949,7 @@ impl Driver {
             task: None,
             recovery_binding: None,
             adapter: Adapter {
+                approval: None,
                 mailbox: Arc::new(Mutex::new(Mailbox {
                     pending: None,
                     count: 0,
@@ -1137,7 +1192,7 @@ impl Driver {
                         }));
                 }
             } else if let Some(contract) = &state.contract {
-                if let Ok((a, e)) = address(contract) {
+                if let Ok((a, e, _)) = contract_identity(contract) {
                     status["contractAddress"] = json!(a);
                     status["entrypoint"] = json!(e)
                 }
@@ -1248,6 +1303,7 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    include!("native_client/approval_tests.rs");
     include!("native_client/persistence_tests.rs");
     use base_crypto::{hash::HashOutput, time::Timestamp};
     use rand::{Rng, SeedableRng, rngs::StdRng};
@@ -1507,6 +1563,7 @@ mod tests {
             max_dust: 1,
         };
         let request = Request {
+            approval: None,
             id: 9_007_199_254_740_993,
             operation: "chain.snapshot.v1",
             capability: "chain".into(),
@@ -1655,14 +1712,8 @@ mod tests {
         Driver::new(descriptor, state)
     }
 
-    fn begin_submission() -> Driver {
-        let mut driver = prepared_driver();
-        let policy = driver.adapter.policy.clone();
-        driver.command(Command::Submit).unwrap();
-        driver.poll().unwrap();
-        let request = driver.request().unwrap();
-        assert!(matches!(request.data, RequestData::Snapshot));
-        let snapshot = Snapshot {
+    fn test_snapshot(policy: NetworkPolicy) -> Snapshot {
+        Snapshot {
             chain: client::ChainIdentity {
                 network_id: policy.network_id,
                 genesis: policy.genesis,
@@ -1674,7 +1725,16 @@ mod tests {
             height: 20,
             state: ledger::structure::LedgerState::new("undeployed"),
             block: Default::default(),
-        };
+        }
+    }
+
+    fn begin_submission() -> Driver {
+        let mut driver = prepared_driver();
+        let snapshot = test_snapshot(driver.adapter.policy.clone());
+        driver.command(Command::Submit).unwrap();
+        driver.poll().unwrap();
+        let request = driver.request().unwrap();
+        assert!(matches!(request.data, RequestData::Snapshot));
         driver
             .complete(request.id, ServiceReply::Snapshot(snapshot))
             .unwrap();

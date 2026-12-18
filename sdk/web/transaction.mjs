@@ -8,9 +8,9 @@ const encode = value => new TextEncoder().encode(JSON.stringify(value))
 // Rust decodes and checks each service reply against the pending request.
 export function browserAttempt({client, profile, attemptId, contractAddress, event,
   approve, checkpoint, journal, provider, dropSubmitAcknowledgement = false}) {
-  const decide = approvals(profile, attemptId, approve)
+  const decide = approvals(profile, attemptId, approve, contractAddress, event)
   let dropped = false
-  async function step(command) {
+  async function step(command, signal) {
     if (command !== "restore") client.command(command)
     for (let i = 0; i < 2048; i++) {
       const status = decode(client.poll())
@@ -22,6 +22,22 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
       const request = decode(metadata)
       if (request.profile !== profile || request.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
       const {operation, requestId} = request
+      const approval = operation === "funding.native.v1" || operation === "approval.sign.v1"
+      if (approval) {
+        try {
+          const approved = command === "prepare" && await decide(request, signal)
+          if (signal?.aborted) throw new SdkError("cancelled")
+          if (!approved) throw new SdkError("signing_refused")
+        } catch (error) {
+          client.complete(requestId, encode({kind: "failure"}))
+          client.poll()
+          throw error
+        }
+        // An asynchronous decision must not release a newer request's private bytes.
+        const current = client.request()
+        if (current.length !== metadata.length || !metadata.every((byte, i) => current[i] === byte))
+          throw new SdkError("invalid_reply")
+      }
       const privateBytes = request.hasPrivateArguments ? client.privateRequest() : new Uint8Array()
       try {
         let reply
@@ -35,12 +51,6 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
             reply = {kind: "failure"}
           }
         } else {
-          const approval = operation === "funding.native.v1" || operation === "approval.sign.v1"
-          if (approval && (command !== "prepare" || !await decide(request))) {
-            client.complete(requestId, encode({kind: "failure"}))
-            client.poll()
-            throw new SdkError("signing_refused")
-          }
           if (operation === "chain.submit.v1" && command !== "submit") throw new SdkError("invalid_reply")
           const transaction = client.transactionRequest()
           reply = await provider(operation, transaction.length ? decode(transaction) : undefined,

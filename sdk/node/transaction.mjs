@@ -9,9 +9,9 @@ import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 export function nativeAttempt({client, localnet, profile, attemptId, contractAddress, event,
   approve, checkpoint, dropSubmitAcknowledgement = false}) {
   if (isMainThread) throw new SdkError("unavailable_capability")
-  const decide = approvals(profile, attemptId, approve)
+  const decide = approvals(profile, attemptId, approve, contractAddress, event)
   let dropped = false
-  async function step(command) {
+  async function step(command, signal) {
     let pending = command === "restore" ? client.advance() : client.command(command)
     for (let i = 0; i < 2048; i++) {
       const request = JSON.parse(pending.toString("utf8"))
@@ -21,9 +21,13 @@ export function nativeAttempt({client, localnet, profile, attemptId, contractAdd
       const sign = operation === "approval.sign.v1"
       const fund = operation === "funding.native.v1"
       if (sign || fund) {
-        if (command !== "prepare" || !await decide(request)) {
+        try {
+          const approved = command === "prepare" && await decide(request, signal)
+          if (signal?.aborted) throw new SdkError("cancelled")
+          if (!approved) throw new SdkError("signing_refused")
+        } catch (error) {
           client.reportServiceFailure(pending)
-          throw new SdkError("signing_refused")
+          throw error
         }
       }
       if (operation === "chain.submit.v1") {

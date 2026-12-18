@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { SdkError } from "../dist/index.js"
 import { approvals, transact } from "../dist/transaction.js"
+import { browserAttempt } from "../../web/transaction.mjs"
 import { receiptIdentity } from "./proof/k7.mjs"
 
 const profile = "midnight-ledger-9-zkir-3.2.1"
@@ -41,14 +42,64 @@ test("approval binds one Rust request and rejects replay or crossed profile", as
     assert.deepEqual(Object.keys(request).sort(), ["attemptId", "capability", "operation", "profile", "requestId"])
     count++
     return true
-  })
-  const request = {operation: "approval.sign.v1", capability: "wallet", profile, requestId: "9007199254740993"}
+  }, contractAddress, event)
+  const request = {operation: "approval.sign.v1", capability: "wallet", profile, attemptId,
+    contractAddress, event, requestId: "9007199254740993"}
   assert.equal(await approve({...request, privateData: "hidden"}), true)
   for (const crossed of [request, {...request, requestId: "2", profile: "other"},
     {...request, requestId: "18446744073709551616"}, {...request, requestId: "07"}])
     await assert.rejects(approve(crossed), {code: "invalid_reply"})
   assert.equal(count, 1)
-  assert.equal(await approvals(profile, attemptId, async () => "yes")(request), false)
+  assert.equal(await approvals(profile, attemptId, async () => "yes", contractAddress, event)(request), false)
+})
+
+test("funding and signing require the pending Rust attempt, address and event before approval", async () => {
+  for (const operation of ["funding.native.v1", "approval.sign.v1"]) {
+    for (const expected of ["Call", "Deploy"]) {
+      const seen = []
+      const decide = approvals(profile, attemptId, async request => {
+        seen.push(request)
+        return true
+      }, contractAddress, expected)
+      const pending = {profile, attemptId, contractAddress, event: expected, operation,
+        requestId: "1", capability: "wallet"}
+      for (const changed of [{attemptId: transactionId}, {contractAddress: transactionId},
+        {event: expected === "Call" ? "Deploy" : "Call"}, {attemptId: undefined},
+        {contractAddress: undefined}, {event: undefined}]) {
+        await assert.rejects(decide({...pending, ...changed}), {code: "invalid_reply"})
+      }
+      assert.deepEqual(seen, [])
+      assert.equal(await decide(pending), true)
+      assert.deepEqual(seen, [{profile, attemptId, operation, requestId: "1", capability: "wallet"}])
+      assert.ok(Object.isFrozen(seen[0]))
+    }
+  }
+})
+
+test("browser never releases private wallet arguments for a crossed or replaced request", async () => {
+  const encode = value => new TextEncoder().encode(JSON.stringify(value))
+  for (const replaced of [false, true]) {
+    const effects = []
+    let pending = {profile, attemptId: replaced ? attemptId : transactionId, contractAddress, event,
+      abiVersion: 1, operation: "approval.sign.v1", requestId: "1", capability: "wallet", hasPrivateArguments: true}
+    const client = {
+      command() {},
+      poll: () => encode({busy: !!pending}),
+      request: () => encode(pending),
+      privateRequest() { effects.push("private"); return new Uint8Array() },
+      complete(id, wire) { effects.push([id, JSON.parse(new TextDecoder().decode(wire))]); pending = undefined }
+    }
+    const attempt = browserAttempt({client, profile, attemptId, contractAddress, event,
+      async approve() {
+        effects.push("approve")
+        pending = {...pending, requestId: "2"}
+        return true
+      },
+      async provider() { effects.push("provider"); throw Error("unexpected provider") }
+    })
+    await assert.rejects(attempt.submit(), {code: "invalid_reply"})
+    assert.deepEqual(effects, replaced ? ["approve"] : [["1", {kind: "failure"}]])
+  }
 })
 
 test("persist recovery identity before submit and return only acknowledged finality", async () => {

@@ -2,7 +2,13 @@
 #include <string.h>
 
 static const char metadata[] = "{\"target\":\"ready\"}";
-static const char pending[] = "{\"abiVersion\":1,\"requestId\":\"123\",\"operation\":\"approval.sign.v1\",\"capability\":\"dev.approval\",\"schema\":\"v1\",\"profile\":\"test\"}";
+static const char pending[] =
+    R"({"abiVersion":1,"status":"need_host","requestId":"123","operation":"approval.sign.v1",)"
+    R"("capability":"dev.approval","schema":"native.sealed-transaction.v1",)"
+    R"("profile":"midnight-ledger-9-zkir-3.2.1","hasPrivateArguments":true,)"
+    R"("attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",)"
+    R"("contractAddress":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",)"
+    R"("event":"Deploy"})";
 static const char accepted[] = "{\"status\":\"accepted\"}";
 static const char witness_pending[] = "{\"status\":\"need_host\"}";
 static const char witness_done[] = "{\"status\":\"complete\"}";

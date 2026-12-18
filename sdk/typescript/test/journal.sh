@@ -8,7 +8,7 @@ mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/journal.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 lean -DwarningAsError=true proofs/SDKJournal.lean
-lean -DwarningAsError=true proofs/SDKRecovery.lean
+bash scripts/proofs/check-sdk-approval.sh
 mkdir -p "$scratch/imports/proofs"
 lean -DwarningAsError=true -o "$scratch/imports/proofs/SDKPersistence.olean" proofs/SDKPersistence.lean
 LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKPersistence.lean

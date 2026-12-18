@@ -133,6 +133,21 @@ a second failure or a failure on the later Submitted write must stop
 the call before broadcast. A lost private CAS response is a separate
 case in the store model.
 
+Rust derives the attempt ID, contract address and event from the prepared
+contract and host context. The adapters compare those fields against the
+expected request before asking for funding or signing. They also check
+the profile, operation, capability and unused decimal request ID. Only
+the original callback fields reach the wallet decision provider.
+
+The [approval model](../../proofs/SDKApprovalIdentity.lean) assumes a
+faithfully decoded pending request. An abort before the prompt leaves
+the ID available. An abort during the prompt consumes the ID and blocks
+the wallet handoff. The [adapter tests](../../sdk/typescript/test/wallet-cancellation.test.mjs)
+cover both services, unanswered prompts and late approvals on both hosts.
+Cancellation cannot undo work an external service has already started.
+Run `bash scripts/proofs/check-sdk-approval.sh` for the Lean controls and
+five Rust tests. These checks do not prove implementation equivalence.
+
 The client awaits each progress callback. A callback failure before
 broadcast cancels preparation. The client checks the cancellation
 identity and durable acknowledgement before reporting cancellation.
