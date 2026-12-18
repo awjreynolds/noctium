@@ -21,7 +21,7 @@ trap 'rm -rf "$scratch"' EXIT
   flags=(-DElab.async=false -DwarningAsError=true)
   for module in tests/WitnessSource proofs/SDK{Journal,Recovery,Finality,ReceiptIdentity,ApprovalIdentity,DeploymentReceipt} \
       proofs/SDKScalar{Policy,Source,Verification,Relation,Impact,Bridge,Operation,Reconstruction,Statement,Control,Finality} \
-      proofs/SDK{Persistence,CommitRecovery,CompetingAttempts,ScalarABI,ReceiptStart}; do
+      proofs/SDK{Persistence,CommitRecovery,CompetingAttempts,RetryObserver,ScalarABI,ReceiptStart}; do
     lean "${flags[@]}" -o "$scratch/imports/$module.olean" "$module.lean"
   done
   lean --run Main.lean compile tests/WitnessSource.lean \

@@ -351,6 +351,26 @@ conflict without another private write. Each terminal record advances one
 journal revision. Recovery requires an authenticated observation and fresh
 authorization. The model assumes atomic writes and retained receipts.
 
+The [retry observer](../../proofs/SDKRetryObserver.lean) covers any finite
+sequence of retries against the same two pending entries. Each probe selects
+one entry and supplies its current record and candidate. The caller sees a
+refusal if revalidation fails. Otherwise the caller learns whether the
+selected attempt won. No probe changes the store. Other exchanges before
+the sequence preserve both retained receipts.
+
+Two runs with the same permitted outcome sequence produce the same caller
+trace. The model allows different stored bytes, identities and revisions
+across runs. It excludes timing, diagnostic text and the contents of the
+receipts. This result assumes both original receipts remain cached and the
+attempt entries still await their replies. Terminal persistence is separate.
+
+The [Lean driver](../../scripts/proofs/SDKCompetingAttempts.lean) checks the
+three additional theorem roots and their axioms during the boundary and
+scalar replays. It mixes valid retries with changed writes, a stale entry
+and a candidate from the other attempt. These checks supplement the pinned
+boundary export. The export itself still covers the original four competition
+roots.
+
 Run `bash sdk/typescript/test/journal.sh PATH_TO_TARBALL` with Chrome set
 as above. The Rust test opens the filesystem journal after two simultaneous
 writes. The browser test uses two IndexedDB connections. Both replay four

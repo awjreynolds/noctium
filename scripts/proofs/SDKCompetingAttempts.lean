@@ -1,11 +1,14 @@
-import proofs.SDKCompetingAttempts
+import proofs.SDKRetryObserver
+
+open Noctium.SDKRetryObserver
 
 open Lean Noctium.SDKCommitRecovery Noctium.SDKCompetingAttempts Noctium.SDKFinality
 open Noctium.SDKJournal Noctium.SDKPersistence
 
 run_cmd do
   let env ← getEnv
-  for root in [``both_lost, ``replay_both_orders, ``terminal_iff, ``reload_iff] do
+  for root in [``both_lost, ``replay_both_orders, ``terminal_iff, ``reload_iff,
+      ``exact_trace, ``after_writes, ``Noctium.SDKRetryObserver.two_run] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing competing-attempt theorem {root}"
     for ax in ← Lean.collectAxioms root do
@@ -50,6 +53,16 @@ private def verify (base : Nat) (first second : String) : Except String Unit := 
       delayed.applied == (a.space, other.request.writes) :: s.applied do
     throw "intervening writer did not apply"
   for t in [s, delayed] do
+    let crossed := {c with request := {c.request with writes := []}}
+    let schedule : List Probe := [
+      ⟨false, b.stored, d⟩, ⟨true, a.stored, c⟩, ⟨true, a.stored, crossed⟩,
+      ⟨false, {b.stored with revision := 5}, d⟩, ⟨true, a.stored, d⟩,
+      ⟨true, a.stored, c⟩, ⟨false, b.stored, d⟩]
+    let (last, trace) := Noctium.SDKRetryObserver.observe a b t schedule
+    unless trace == [some false, some true, none, none, none, some true, some false] &&
+        last.applied == t.applied && last.revision a.space == t.revision a.space &&
+        last.cache a.identity.attempt == some win && last.cache b.identity.attempt == some conflict do
+      throw "mixed retries changed the store or disclosed the wrong outcome"
     let (p, q) := replay x.attempt y.attempt c d t
     let (u, v) := replay y.attempt x.attempt d c q.store
     for (step, expected) in [(p, win), (q, conflict), (u, conflict), (v, win)] do
@@ -99,4 +112,4 @@ def main : IO Unit := do
   for base in [0, 1, maxRevision - 2] do
     IO.ofExcept (verify base "one" "two")
     IO.ofExcept (verify base "two" "one")
-  IO.println "Competing attempts checked 4 theorems, both winners, lost replies, both retry orders and terminal reload."
+  IO.println "Competing attempts checked 7 theorems, both winners, lost replies, mixed retries and terminal reload."
