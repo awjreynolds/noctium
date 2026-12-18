@@ -91,7 +91,11 @@ sdk/typescript/test/qualify.sh
 ```
 
 The command builds Lean, checks type errors, builds the package and runs
-proof and transaction tests. Before the live runs, the command rebuilds the
+proof and transaction tests. Before packaging, the generated constructor
+must encode all 65,536 UInt16 inputs for Rust. The generated inspection
+client also checks three Rust results and six native cell snapshots.
+These checks use synthetic receipt metadata and do not qualify a deployed
+constructor. Before the live runs, the command rebuilds the
 [ScalarWitness proof profile](proof-profiles.md#scalarwitnessclaim-development-profile)
 and checks four kernel proof roles. After both host pairs finish, the checker
 verifies the profile and source pins again. Each pair must match the same

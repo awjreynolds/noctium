@@ -21,7 +21,10 @@ wasm-bindgen --version
 sdk/typescript/node_modules/.bin/tsc --version
 sdk/typescript/node_modules/.bin/esbuild --version
 "$CHROME" --version
-tests/typescript-bindings.sh
+# Resolve the locked native dependencies before the offline constructor tests.
+cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+tests/typescript-bindings.sh --native-constructor
 node sdk/typescript/pack.mjs "$work"
 package=("$work"/*.tgz)
 [[ ${#package[@]} == 1 && -f "${package[0]}" ]]
@@ -30,8 +33,6 @@ case "$(uname -s)" in
   Linux) suffix=so ;;
   *) echo "Unsupported native platform" >&2; exit 1 ;;
 esac
-cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 --crate-type cdylib
 export NOCTIUM_RUNTIME="$CARGO_TARGET_DIR/debug/libnoctium_runtime.$suffix"
 sdk/node/tests/proof-replay.sh
 sdk/web/tests/proof-replay.sh

@@ -26,7 +26,7 @@ class QualificationStages(unittest.TestCase):
                 (root / SDK).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / path, root / path)
             script("scripts/noctium-dev-env.sh", 'export CARGO_TARGET_DIR="$PWD/target"')
-            for name in ("lake", "npm", "cargo", "wasm-bindgen", "chrome"):
+            for name in ("lake", "npm", "wasm-bindgen", "chrome"):
                 script("bin/" + name, ":")
             for name in ("tsc", "esbuild"):
                 script("sdk/typescript/node_modules/.bin/" + name, ":")
@@ -34,9 +34,20 @@ class QualificationStages(unittest.TestCase):
 case "$1" in
   -p) echo 24 ;;
   sdk/typescript/pack.mjs)
+    echo pack >> trace
     if [[ $FAIL != missing ]]; then echo package > "$2/client.tgz"; fi ;;
 esac""")
-            for name in ("tests/typescript-bindings.sh", "sdk/node/tests/proof-replay.sh",
+            script("bin/cargo", """
+if [[ "$2" == rustc ]]; then
+  [[ "$*" == *" --locked "* && "$*" == *" --features localnet,zkir-321 "* ]]
+  echo runtime >> trace
+fi""")
+            script("tests/typescript-bindings.sh", """
+[[ "$#" == 1 && "$1" == --native-constructor ]]
+grep -qx runtime trace
+echo bindings >> trace
+[[ $FAIL != bindings ]]""")
+            for name in ("sdk/node/tests/proof-replay.sh",
                          "sdk/web/tests/proof-replay.sh"):
                 script(name, ":")
             for name in ("installed", "journal"):
@@ -56,9 +67,9 @@ echo checked > "$1/ready"''')
 test "$2" = sdk/typescript/test/localnet.py
 grep -qx checked "$3/ready"
 echo ledger >> trace''')
-            stages = ["installed", "journal", "proofs", "ledger"]
-            for failure, count in (("missing", 0), ("installed", 1), ("journal", 2),
-                                   ("proofs", 3), ("none", 4)):
+            stages = ["runtime", "bindings", "pack", "installed", "journal", "proofs", "ledger"]
+            for failure, count in (("bindings", 2), ("missing", 3), ("installed", 4),
+                                   ("journal", 5), ("proofs", 6), ("none", 7)):
                 with self.subTest(failure=failure):
                     (root / "trace").write_text("")
                     env = dict(os.environ, PATH=f"{root}/bin:{os.environ['PATH']}", FAIL=failure,
