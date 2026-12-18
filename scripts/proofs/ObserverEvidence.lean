@@ -5,6 +5,8 @@ import proofs.SDKReceiptIdentity
 import proofs.SDKScalarFinality
 import proofs.SDKPersistence
 import proofs.SDKPersistenceObserver
+import proofs.SDKCommitRecovery
+import proofs.SDKPairObservers
 import Lean
 
 open Lean Noctium OpenZeppelinPort
@@ -100,7 +102,17 @@ run_cmd do
       ``SDKPersistence.Driver.handoff_iff, ``SDKPersistence.Driver.cancellation_iff,
       ``SDKPersistence.Driver.cancellation_retry_iff, ``SDKPersistence.Driver.automatic_iff,
       ``SDKPersistence.Driver.store_sequence, ``SDKPersistence.Driver.two_run_iff,
-      ``SDKPersistence.Driver.retry_visible, ``SDKPersistence.Driver.submitted_faults])]
+      ``SDKPersistence.Driver.retry_visible, ``SDKPersistence.Driver.submitted_faults]),
+    ("sdk.commit-recovery", [
+      ``SDKCommitRecovery.changed_batch_refused, ``SDKCommitRecovery.cache_hit_with_changed_batch,
+      ``SDKCommitRecovery.unauthorized_refused, ``SDKCommitRecovery.unretained_refused,
+      ``SDKCommitRecovery.committed_reload, ``SDKCommitRecovery.lost_then_retry]),
+    ("sdk.pair-source", [
+      ``SDKPairObservers.status_iff, ``SDKPairObservers.scope_iff,
+      ``SDKPairObservers.successful_sources, ``SDKPairObservers.all_outcomes_refuted]),
+    ("sdk.pair-staged-writes", [``SDKPairObservers.stages_iff]),
+    ("sdk.pair-provider", [``SDKPairObservers.provider_iff]),
+    ("sdk.pair-opened-header", [``SDKPairObservers.opened_iff, ``SDKPairObservers.successful_native])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

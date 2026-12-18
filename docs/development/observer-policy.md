@@ -18,6 +18,8 @@ jq '.evidence[] | select(.channel == "pair.peer-preview")' build/experiments/obs
 jq '.evidence[] | select(.channel == "sdk.receipt-identity" or .channel == "sdk.scalar-handoff")' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "sdk.attempt-journal")' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "sdk.persistence-driver")' build/experiments/observers.json
+jq '.evidence[] | select(.channel == "sdk.commit-recovery")' build/experiments/observers.json
+jq '.evidence[] | select(.channel | startswith("sdk.pair-"))' build/experiments/observers.json
 ```
 
 The [driver](../../scripts/proofs/replay-observer-policy.sh) builds the
@@ -28,9 +30,15 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 103 declarations across 19 channels. The driver checks
+list for each of 117 declarations across 24 channels. The driver checks
 separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
+
+The replay also compiles [WitnessSource](../../tests/WitnessSource.lean)
+for the ledger 9 ZKIR 3.2.1 target in the temporary directory. The
+[pair observer checks](../../scripts/proofs/SDKPairObservers.lean) and
+[commit recovery checks](../../scripts/proofs/SDKCommitRecovery.lean)
+consume this fresh emission. They need no wallet, node or browser.
 
 The report pin covers the printed propositions, channel assignments and
 axioms. Definitions referenced by name still require source review. This
@@ -65,6 +73,35 @@ channel imply no secrecy for the others.
 | sdk.scalar-handoff | A completed ScalarWitness invocation freezes one decimal `cache/last` write. The store rejects pending or failed invocations, changed writes and unauthorized attempts. A fresh authorized attempt against a stale revision records a conflict. | [Frozen batch and retries](../../proofs/SDKScalarFinality.lean) |
 | sdk.attempt-journal | The local journal sees the attempt record bytes and expected revision. It refuses a request, retains the revision for an identical retry or writes a new revision. | [Attempt persistence](../../proofs/SDKPersistence.lean) |
 | sdk.persistence-driver | The local driver observer sees the retry kind and stopping status through the first broadcast request or terminal response. A successful handoff still reveals an automatic retry. | [Submission and cancellation](../../proofs/SDKPersistenceDriver.lean) and [two-run comparison](../../proofs/SDKPersistenceObserver.lean) |
+| sdk.commit-recovery | The recovering client sees the durable attempt and private receipt separately. A lost CAS response leaves the attempt at AwaitingCas and the private write applied. A retry retrieves the retained receipt. | [Commit recovery](../../proofs/SDKCommitRecovery.lean) |
+| sdk.pair-source | The caller sees success or refusal. On success each declaration exposes its own source outputs and ledger. Changing a private reply flag changes the success bit. | [Registered policies and scope](../../proofs/SDKPairObservers.lean) |
+| sdk.pair-staged-writes | The PairWitness journal sees one pending `cache/last` write on success and an empty batch on refusal. | [Stage comparison](../../proofs/SDKPairObservers.lean) |
+| sdk.pair-provider | The PairWitness provider sees both private pairs, including a reply rejected by the subsequent assertions. | [Provider observation](../../proofs/SDKPairObservers.lean) |
+| sdk.pair-opened-header | An observer with the opened PairCallArguments header sees the ordered request amount and flag. This statement excludes an unopened commitment. | [Decoded argument comparison](../../proofs/SDKPairObservers.lean) |
+
+## Pair requests and replies
+
+The two source policies cover pairs of successful calls with equal public
+`expected`, context and prior ledger. Each compares two runs of its own
+declaration. PairCallArguments also returns the amount explicitly.
+Changing a reply from `(expected, true)` to `(expected, false)` changes the
+success signal, ruling out all-outcome privacy for both policies.
+
+At a fixed public input, the staged journal distinguishes success from
+failure. The provider also distinguishes two rejected calls with different
+request or reply fields. On success the private reply equals
+`(expected, true)`. Two aligned PairCallArguments runs then have the same
+return and successor. Their opened argument fields agree exactly when the
+corresponding PairWitness provider observations agree. The comparison assumes
+each opening matches its source request. The model omits hiding, opening
+verification and access to the fields.
+
+The focused replay compares 768 ordered pairs of runs. For each public
+value 0, 7 and 255, four request pairs combine with four replies to give
+16 invocations. The controls vary the amount and flag independently and
+include the two well-typed permutations `(1, false)` and `(0, true)`.
+
+## Chain and receipt observations
 
 For two committed calls, the chain views agree exactly when the preview,
 ordered caller and token states, and membership releases agree. The token
@@ -96,6 +133,30 @@ phase, immutable body, capacity and any required private receipt checks,
 including on retry. The [persistence controls](../../scripts/proofs/SDKPersistence.lean)
 exercise changed bytes, stale revisions and exhaustion. The model supplies
 no proof of equivalence between Lean and either host store.
+
+## Recovery after a lost private reply
+
+A successful private compare-and-swap atomically retains the receipt with
+the write. If the response disappears, the persisted attempt still says
+`Accepted` with no CAS receipt. Its public phase is `AwaitingCas`. The
+recovering client checks the loaded record and re-observes finality. The
+cache returns the original receipt even for different writes under the
+same identity. Recovery must compare the decoded writes and namespace
+with the authenticated record.
+
+An exact retry retrieves the original receipt even after another private
+writer advances the namespace. Persisting `Committed` advances the attempt
+revision once. Failure of the subsequent runtime acknowledgement leaves
+the committed record intact. Reopening this record requires no new CAS.
+The controls start the private revision at both `r0` and `r1` and check
+changed bytes, crossed receipts and an exhausted attempt revision.
+
+The proof assumes an unchanged Accepted record, an available attempt
+revision, distinct committed bytes, authenticated re-observation and
+retained receipts. The Accepted record holds no full inclusion snapshot.
+Comparing inclusion across cold starts requires separate evidence.
+
+## Pre-broadcast retries
 
 For a fresh attempt, the driver model starts at the first journal write
 after signing. Equal traces reveal the same action, retry kind and success
