@@ -57,6 +57,18 @@ class FundedMintSettledReleaseTest(unittest.TestCase):
         capture = self.capture() if capture is None else capture
         return CHECK["check_capture"](capture, sha256(capture) if pin is None else pin)
 
+    def test_retained_development_settlement(self):
+        raw = (ROOT / "docs/development/mint-settled-release-public.txt").read_bytes()
+        pin = "276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112"
+        result = self.check(raw, pin)
+        self.assertEqual(result["status"], "passed")
+        self.assertIs(result["releaseApproved"], False)
+        report = json.loads(raw.splitlines()[2].partition(b"=")[2])
+        self.assertEqual(report["compilerRevision"], "77b3171baa8821c55f276948640bc5de59fa1fe0")
+        mint = report["receipts"]["claimMintAndMint"]
+        self.assertEqual((mint["event"], mint["inclusionHeight"], mint["finalizedHeight"]),
+                         ("Call", 18, 18))
+
     def test_checked_release(self):
         result = self.check()
         self.assertEqual(result["status"], "passed")

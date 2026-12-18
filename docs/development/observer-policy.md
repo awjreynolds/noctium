@@ -5,6 +5,26 @@ observers. Each row below identifies a recipient and an observation.
 An observer describes information visible at a boundary. It does not grant
 network access, authenticate an address or enforce a storage permission.
 
+## Funded mint settlement on Ledger 9
+
+The [public capture](mint-settled-release-public.txt) records one synthetic run
+at revision `77b3171baa8821c55f276948640bc5de59fa1fe0`. The development node
+finalized registration at height 13 and the linked claim and mint at height 18.
+The replay verified both proofs and compared each binding with its own frozen
+call. Swapping the two binding fields failed the check.
+
+The membership check used the frozen token snapshot, which matched the
+finalized registration state. This run provides no independent proof of
+the state immediately before the call within its block. The offline check
+verifies the capture digest and links the claim, membership and DUST records
+to the same mint receipt. It grants no release approval.
+
+```sh
+python3 -B scripts/proofs/check-funded-mint-settled-release.py \
+  docs/development/mint-settled-release-public.txt \
+  --sha256 276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112
+```
+
 ## Replay from source
 
 The current driver also checks three separate kernel exports. The
