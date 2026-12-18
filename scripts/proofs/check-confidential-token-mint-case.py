@@ -71,7 +71,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean":
         "ab5284733ddb5f59b6ce365c4a87756222e536be284693affd02a8701a7dbf6f",
     "proofs/ConfidentialTokenMintNativeObservers.lean":
-        "611a70c7ca27c5f21fbd2561be38b045519ce8501db3b445b0bef0fa3ab9d9fe",
+        "5851193bdc0c6597cd9795be4547da54e0d1e19eeea73fbd80fbf265d8cccf9e",
     "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean":
         "a829b9d4bc41eba14b9b9a3e0db949f6a3d75c556b8be79e2da530acc2700ad6",
     "proofs/ConfidentialTokenMintSuccessor.lean":
