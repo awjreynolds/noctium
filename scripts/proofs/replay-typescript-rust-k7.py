@@ -117,6 +117,8 @@ def check_host(work, host, output):
     digest = hashlib.sha256(data).hexdigest()
     expected = {"passed": True, "calls": CALLS, "publicBytes": len(data),
                 "publicIntentSha256": digest, "staleReplyRejected": True, "pendingCancellation": True}
+    if host == "chrome":
+        expected["duplicateVerdictKeysRejected"] = 2
     verdict = json.loads(output, object_pairs_hook=unique)
     require(0 < len(data) <= 65536 and json.dumps(verdict, sort_keys=True) ==
             json.dumps(expected, sort_keys=True), host + " public handoff")
@@ -150,6 +152,7 @@ def compare(work, args):
     for host, digest in hosts.items():
         check = report["hosts"][host]
         require(check["publicIntentSha256"] == digest and check["publicStatementFields"] == 22 and
+                check["intentEnvelopeChangesRejected"] == 4 and
                 check["matchingTranscriptFields"] == 20 and check["individuallyCrossedHeadersRejected"] == 2
                 and check["crossedStatementRejected"] is True, host + " statement")
     print(json.dumps({"archiveSha256": args.archive_sha256, "nativeRuntimeSha256": args.runtime_sha256,
@@ -158,6 +161,7 @@ def compare(work, args):
                       "bindingSha256": BINDING, "applicationSha256": APP, "fixtureSha256": FIXTURE,
                       "rustIntentSha256": rust_digest, "publicIntents": hosts, "callbacksPerHost": len(CALLS),
                       "staleReplyRejected": True, "pendingCancellation": True, "publicStatementFields": 22,
+                      "intentEnvelopeChangesRejectedPerHost": 4, "duplicateVerdictKeysRejected": 2,
                       "matchingTranscriptFields": 20, "individuallyCrossedHeadersRejected": 2,
                       "crossedStatementRejected": True}, sort_keys=True))
 

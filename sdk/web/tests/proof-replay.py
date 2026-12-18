@@ -1,6 +1,7 @@
 """Serve test assets on loopback with an optional single-use public intent handoff."""
 import functools
 import hashlib
+import http.client
 import http.server
 import json
 import os
@@ -12,6 +13,9 @@ import sys
 import threading
 
 from chrome_profile import chrome_profile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "typescript/test"))
+from replay_host import unique
 
 results = queue.Queue(maxsize=1)
 capture = sys.argv[3:] == ["--capture-public-intent"]
@@ -47,15 +51,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not 0 < size < 1024:
             self.send_error(400)
             return
-        results.put_nowait(json.loads(self.rfile.read(size)))
+        try:
+            result = json.loads(self.rfile.read(size), object_pairs_hook=unique)
+        except ValueError:
+            self.send_error(400)
+            return
+        results.put_nowait(result)
         self.send_response(204)
         self.end_headers()
+
+
+def reject_duplicate_verdicts(port):
+    # Exercise the actual endpoint before Chrome sends the sole accepted result.
+    cases = (
+        b'{"passed":false,"passed":true}',
+        br'{"passed":true,"publicIntentSha256":"a","publicIntentSha\u003256":"b"}',
+    )
+    for case in cases:
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            connection.request("POST", "/result", case, {"Origin": f"http://127.0.0.1:{port}"})
+            if connection.getresponse().status != 400 or not results.empty():
+                sys.exit("Chrome accepted an ambiguous verdict")
+        finally:
+            connection.close()
+    return len(cases)
 
 
 handler = functools.partial(Handler, directory=sys.argv[1])
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
+        if capture:
+            rejected = reject_duplicate_verdicts(server.server_port)
         with chrome_profile(prefix="noctium-proof-") as profile:
             browser = subprocess.Popen([
                 sys.argv[2], "--headless", "--no-first-run", "--disable-background-networking",
@@ -82,6 +110,7 @@ if capture:
     }
     if json.dumps(result, sort_keys=True) != json.dumps(expected, sort_keys=True):
         sys.exit("Chrome public proof handoff failed")
+    result["duplicateVerdictKeysRejected"] = rejected
 print(json.dumps(result))
 if result.get("passed") is not True:
     sys.exit(1)

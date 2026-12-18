@@ -550,6 +550,10 @@ fn compare_scalar_statements(host: &[Fr], rust: &[Fr], rejects: impl Fn(&[Fr]) -
 #[test]
 #[ignore = "requires fresh Node and Chrome public intents, authenticated scalar bundle and K7 SRS"]
 fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
+    use base_crypto::time::Timestamp;
+    use ledger::{dust::DustActions, structure::UnshieldedOffer};
+    use storage::arena::Sp;
+
     let (bundle, parameters) = fixture();
     let plan: Json = serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
     let mut rng = OsRng;
@@ -584,11 +588,20 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
     let verifier: VerifierKey =
         tagged_deserialize(bundle.file(Role::VerifierKey).unwrap()).unwrap();
     verifier.init().unwrap();
-    let verify = |bytes: &[u8]| {
+    // A native CALL proof does not authenticate the whole intent envelope.
+    // Require the same unfunded fixture on Rust and both SDK hosts.
+    let decode = |bytes: &[u8]| {
         let intent: proof::PublicProvedNativeIntent = tagged_deserialize(bytes).unwrap();
         let mut canonical = Vec::new();
         tagged_serialize(&intent, &mut canonical).unwrap();
         assert!(canonical == bytes);
+        (intent.ttl == Timestamp::from_secs(TTL)
+            && intent.guaranteed_unshielded_offer.is_none()
+            && intent.fallible_unshielded_offer.is_none()
+            && intent.dust_actions.is_none())
+        .then_some(intent)
+    };
+    let verify = |intent: &proof::PublicProvedNativeIntent| {
         assert_eq!(intent.actions.len(), 1);
         let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
             panic!("expected one public CALL");
@@ -602,7 +615,7 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
             .unwrap();
         (call.clone(), statement)
     };
-    let (reference, statement) = verify(&rust_bytes);
+    let (reference, statement) = verify(&decode(&rust_bytes).expect("unexpected Rust envelope"));
     let mut digests = BTreeSet::from([digest(&rust_bytes)]);
     let mut previous_headers = None;
     let mut reports = json!({});
@@ -612,7 +625,34 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
         let bytes = std::fs::read(path).unwrap();
         let sha256 = digest(&bytes);
         assert!(digests.insert(sha256.clone()), "reused public intent");
-        let (call, fields) = verify(&bytes);
+        let intent = decode(&bytes).expect("unexpected SDK envelope");
+        let (call, fields) = verify(&intent);
+        let reject = |changed: proof::PublicProvedNativeIntent| {
+            let mut crossed = Vec::new();
+            tagged_serialize(&changed, &mut crossed).unwrap();
+            assert!(decode(&crossed).is_none(), "accepted altered SDK envelope");
+        };
+        let mut changed = intent.clone();
+        changed.ttl = Timestamp::from_secs(TTL + 1);
+        reject(changed);
+        let offer = Sp::new(UnshieldedOffer {
+            inputs: Default::default(),
+            outputs: Default::default(),
+            signatures: Default::default(),
+        });
+        let mut changed = intent.clone();
+        changed.guaranteed_unshielded_offer = Some(offer.clone());
+        reject(changed);
+        let mut changed = intent.clone();
+        changed.fallible_unshielded_offer = Some(offer);
+        reject(changed);
+        let mut changed = intent;
+        changed.dust_actions = Some(Sp::new(DustActions {
+            spends: Default::default(),
+            registrations: Default::default(),
+            ctime: changed.ttl,
+        }));
+        reject(changed);
         assert_eq!(call.entry_point, reference.entry_point);
         assert_eq!(call.guaranteed_transcript, reference.guaranteed_transcript);
         assert_eq!(call.fallible_transcript, reference.fallible_transcript);
@@ -630,6 +670,7 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
         previous_headers = Some((fields[0], fields[1]));
         reports[host] = json!({
             "publicIntentSha256": sha256,
+            "intentEnvelopeChangesRejected": 4,
             "publicStatementFields": fields.len(),
             "matchingTranscriptFields": fields.len() - 2,
             "individuallyCrossedHeadersRejected": 2,

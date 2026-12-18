@@ -276,3 +276,11 @@ The run on 18 December 2026 used archive
 and runtime
 `ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3`.
 Both hosts passed five callbacks and all three header controls each.
+
+The CALL proof alone does not authenticate every intent field. The
+independent decoder also requires the fixed TTL of 2000000000 seconds
+and the absence of guaranteed offers, fallible offers and dust actions.
+Each host rejected four separately re-encoded changes to these fields.
+The Chrome result endpoint rejected two duplicate JSON keys, including
+one with an escaped spelling. These restrictions describe this unfunded
+fixture. Funded transactions have a separate ledger audit.
