@@ -789,10 +789,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares twelve TypeScript reports, including the
+compares thirteen TypeScript reports, including the
 [cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 58 distinct
-deployment addresses and 116 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 62 distinct
+deployment addresses and 124 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -926,3 +926,21 @@ and reply serialization. The journal tests hold the first acknowledgement
 in Rust and race two IndexedDB connections in Chrome. Only one fresh writer
 advances to Submitted for the same record. These tests do not establish
 how often an external provider processes a request.
+
+## Recovery dispatch
+
+Both adapters reject missing and malformed transaction IDs before the
+first driver call. Only `submit` starts preparation. The
+[adapter tests](../../sdk/typescript/test/recovery-dispatch.test.mjs)
+exercise the source tree and installed archive. They check mismatched
+transactions, a submission request during restore, and the first command
+after each restored phase. The browser adapter runs under Node for these
+scripted checks. The native adapter runs in a Node worker.
+
+The [four development ledger runs](sdk-scalar-recovery-dispatch-2026-12-18.json)
+used revision `ddf11a87` and archive SHA-256
+`0b40c0af84a5a74e66e52fdcf410e0eccb33833c44738876b4c36d41d1acd097`.
+Both Node and Chrome retained inclusion at height 8 after finality reached
+height 9. Both recovered the original transaction at height 8 after a
+dropped acknowledgement. The [offline K7 comparison](sdk-k7-recovery-dispatch-2026-12-18.json)
+shares eight reviewed build inputs with these runs.

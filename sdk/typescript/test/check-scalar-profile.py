@@ -18,6 +18,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
     "wallet-cancel": "ae316d9212dc0459335c36815f9540ea27405f3dc9360b3acafc956af047e0cb",
     "cell-reply": "41c622723e4aec37af27e46ed077412c12d136509beeb376710e656187e8869d",
     "unique-config": "828f5b39a759336854ce936c67bea50728bc6495a5fec68ad7c54eab6135747c",
@@ -104,6 +105,8 @@ def check_qualification_inputs(build, binding_sha256):
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    "recovery-dispatch": (ROOT / "docs/development/sdk-k7-recovery-dispatch-2026-12-18.json",
+                          "5ff13b83f168c0a279cac1514a45a154db527a3db5563d3e2f4e374c14f6e526"),
     "wallet-cancel": (ROOT / "docs/development/sdk-k7-wallet-cancel-2026-12-18.json",
                       "dd3663619583237a03828c620180f491c6cb66e0393ef08e99f2f1efee34137d"),
     "unique-config": (K7_COMPARISON, K7_COMPARISON_PIN),

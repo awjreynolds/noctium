@@ -1,6 +1,7 @@
 """Offline controls for current and retained SDK journal-rejection evidence."""
 from copy import deepcopy
 from hashlib import sha256
+from itertools import permutations
 import json
 from pathlib import Path
 import runpy
@@ -239,7 +240,7 @@ class TerminalLossReport(unittest.TestCase):
 
 class CellReplyReport(unittest.TestCase):
     def test_reject_each_changed_build_input_before_profile_comparison(self):
-        for name in ("unique-config", "cell-reply", "wallet-cancel"):
+        for name in SDK["K7_REPORTS"]:
             current = report(name)
             for key in current["buildSha256"]:
                 changed = deepcopy(current)
@@ -252,8 +253,7 @@ class CellReplyReport(unittest.TestCase):
                     corpus.retained_receipt_fields(changed, expected=name)
 
     def test_reject_crossed_ledger_and_offline_records(self):
-        for name, other in (("cell-reply", "unique-config"), ("unique-config", "cell-reply"),
-                            ("wallet-cancel", "cell-reply"), ("cell-reply", "wallet-cancel")):
+        for name, other in permutations(SDK["K7_REPORTS"], 2):
             current, prior = report(name), report(other)
             corpus.retained_receipt_fields(current, expected=name)
             with self.assertRaises(ValueError):

@@ -178,6 +178,8 @@ TERMINAL_NODE_CROSSED_WORKERS = {
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 # Keep the new archive separate from the earlier run with identical worker scripts.
+RECOVERY_DISPATCH_ARCHIVE = "0b40c0af84a5a74e66e52fdcf410e0eccb33833c44738876b4c36d41d1acd097"
+RECOVERY_DISPATCH_BUILD = "4090b53f0c9ea2cf317b39ff4fe2876579cdcb98748cdb9ec1e3fdadc250fbc7"
 WALLET_CANCEL_ARCHIVE = "b8f891af8cf8a01353afc593f405b3bd9c500be2541de1eee840c471755fc162"
 WALLET_CANCEL_BUILD = "b488637f8a364399c330a7a3c56a3d944b11c094367e5f61ba9d0c8a80a5d11e"
 CELL_REPLY_ARCHIVE = "dc5cb56db6d689ac828fc8439c10b58a008442abfa3b507353e4767413baf56b"
@@ -302,6 +304,9 @@ RETAINED_SCENARIOS = {
     _retained_build(UNIQUE_CONFIG_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
         "unique-config", partial(_configuration_fields, edition="UNIQUE_CONFIG_",
                                  archive=UNIQUE_CONFIG_ARCHIVE, build_pin=UNIQUE_CONFIG_BUILD)),
+    _retained_build(RECOVERY_DISPATCH_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "recovery-dispatch", partial(_configuration_fields, edition="CELL_REPLY_",
+                                     archive=RECOVERY_DISPATCH_ARCHIVE, build_pin=RECOVERY_DISPATCH_BUILD)),
     _retained_build(WALLET_CANCEL_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
         "wallet-cancel", partial(_configuration_fields, edition="CELL_REPLY_",
                                  archive=WALLET_CANCEL_ARCHIVE, build_pin=WALLET_CANCEL_BUILD)),
