@@ -146,6 +146,15 @@ authenticate the deployed child, bind the shared request to the intent and
 commit both states atomically. The theorem does not establish these host
 properties or infer equal arguments from equal digests.
 
+The [payout comparison](../../proofs/EligibilityEscrowPayoutBridge.lean) projects
+the funded pair onto a standalone escrow with zero prior credit and payee.
+Under the checked artifact and hash assumptions, commitment requires standalone
+payout success, the registered beneficiary, an unused registry entry and the
+exact linked child. Together these conditions suffice. A mismatched child
+leaves both ledgers unchanged. A committed pair satisfies the standalone
+conservation and replay rules. The standalone circuit witness uses separately
+checked artifacts. The two deployments have distinct proof obligations.
+
 The [sequence proof](../../proofs/EligibilityEscrowPairHistory.lean)
 extends the funded result to any finite list of submissions with no
 intervening writes. Each submission supplies a request and a child.

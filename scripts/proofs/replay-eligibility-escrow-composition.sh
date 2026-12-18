@@ -24,7 +24,25 @@ mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
+lake build Noctium.Verification.NativeRelationJson
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
+for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
+    proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge; do
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
+done
+cat > "$scratch/PayoutAxioms.lean" <<'LEAN'
+import Lean
+import proofs.EligibilityEscrowPayoutBridge
+open Lean Noctium.EligibilityEscrowPayoutBridge
+run_cmd do
+  for root in [``payout_projection, ``pair_commits_iff_standalone_and_linked,
+      ``composed_commit_obeys_standalone_policy, ``composed_commit_has_standalone_execution,
+      ``mismatched_child_blocks_pair] do
+    for name in ← Lean.collectAxioms root do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
+        throwError "unapproved axiom {name} in {root}"
+LEAN
+lean --root="$scratch" "$scratch/PayoutAxioms.lean"
 if [[ ${1:-} == --with-proofs ]]; then
   # Reuse one proof run only for identical artifacts, including the manifest.
   lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
