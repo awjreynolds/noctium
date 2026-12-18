@@ -287,3 +287,17 @@ Each host rejected four separately re-encoded changes to these fields.
 The Chrome result endpoint rejected two duplicate JSON keys, including
 one with an escaped spelling. These restrictions describe this unfunded
 fixture. Funded transactions have a separate ledger audit.
+
+The [second offline comparison](sdk-k7-rust-comparison-2026-12-18.json)
+ran at revision `e3ff5b89` with the [four-ledger SDK build](sdk-scalar-unique-config-2026-12-18.json).
+The [profile checker](../../sdk/typescript/test/check-scalar-profile.py)
+matches eight digests across both records. They identify the archive, shared
+application, generated binding, fixture, native runtime, Node addon, WASM
+binary and proof parameters. The offline run used archive
+`f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a`.
+
+Rust verified three distinct intents. Node and Chrome each matched the
+20 Rust transcript fields and rejected both individual header changes,
+the combined change and four envelope changes. The three offline intent
+digests identify fresh randomized proofs. The four-ledger run supplies
+separate evidence for submission, recovery and finality.

@@ -245,6 +245,26 @@ class UniqueConfigReport(unittest.TestCase):
     def check(self, summary):
         return corpus.retained_receipt_fields(summary, expected="unique-config")
 
+    def test_offline_k7_proofs_share_the_eight_reviewed_inputs(self):
+        raw = SDK["K7_COMPARISON"].read_bytes()
+        build = self.current["buildSha256"]
+        check = SDK["check_k7_comparison"]
+        check(build, raw)
+        evidence = json.loads(raw)
+        self.assertEqual(set(evidence["publicIntents"]), {"node", "chrome"})
+        self.assertEqual(len({*evidence["publicIntents"].values(), evidence["rustIntentSha256"]}), 3)
+        self.assertEqual(evidence["matchingTranscriptFields"], 20)
+        self.assertEqual(evidence["publicStatementFields"], 22)
+        self.assertIs(evidence["crossedStatementRejected"], True)
+        for key in ("archive", "application", "binding", "fixture", "nativeRuntime",
+                    "nodeAddon", "wasm", "proofParameters"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "different K7 comparison input"):
+                check(dict(build, **{key: "0" * 64}), raw)
+        with self.assertRaisesRegex(ValueError, "unreviewed K7 proof comparison"):
+            check(build, raw + b" ")
+        with self.assertRaisesRegex(ValueError, "different K7 comparison input"):
+            check(self.historical["buildSha256"], raw)
+
     def test_retained_record_survives_a_new_live_edition(self):
         with patch.dict(corpus.EDITION, RECORD=corpus.EDITION["READ_GUARD_RECORD"],
                         RECORD_PIN=corpus.EDITION["READ_GUARD_RECORD_PIN"]):

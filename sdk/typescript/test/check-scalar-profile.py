@@ -99,11 +99,30 @@ def check_qualification_inputs(build, binding_sha256):
             "changed qualification inputs")
 
 
+K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
+K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
+K7_SHARED_INPUTS = {
+    "archiveSha256": "archive", "applicationSha256": "application", "bindingSha256": "binding",
+    "fixtureSha256": "fixture", "nativeRuntimeSha256": "nativeRuntime", "addonSha256": "nodeAddon",
+    "wasmSha256": "wasm", "parametersSha256": "proofParameters",
+}
+
+
+def check_k7_comparison(build, raw):
+    """Join only build inputs. The three offline intents are independent of ledger receipts."""
+    require(sha(raw) == K7_COMPARISON_PIN, "unreviewed K7 proof comparison")
+    comparison = json.loads(raw)
+    for field, key in K7_SHARED_INPUTS.items():
+        require(comparison[field] == build.get(key), "different K7 comparison input: " + key)
+
+
 def check_qualification(directory, raw, name=None):
     pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS.get(name)
     require(sha(raw) == pin, "unreviewed SDK qualification")
     summary = json.loads(raw)
     build = summary["buildSha256"]
+    if name == "unique-config":
+        check_k7_comparison(build, K7_COMPARISON.read_bytes())
     rows = json.loads(RECORD.read_bytes()) if name is None else replay_rows(summary["finalizedHeads"])
     expected = check_live(directory, rows)
     if name is not None:
