@@ -354,16 +354,34 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
         "6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45",
         "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd",
         [6],
-    )
+    )?;
+    Ok(())
+}
+
+#[cfg(feature = "zkir-321")]
+fn decimals(fields: &[Fr]) -> Vec<String> {
+    fields
+        .iter()
+        .copied()
+        .map(noctium_runtime::field_decimal)
+        .collect()
+}
+
+#[cfg(feature = "zkir-321")]
+fn change(tape: &str, index: usize, value: Fr, accepted: bool) -> Json {
+    json!([tape, index, noctium_runtime::field_decimal(value), accepted])
 }
 
 #[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K7 SRS"]
 fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Result<()> {
-    use noctium_runtime::artifacts::digest;
-    use std::{env, fs, path::PathBuf};
-    use transient_crypto::{hash::transient_commit, proofs::Zkir, repr::FieldRepr};
+    use noctium_runtime::{artifacts::digest, field_decimal};
+    use onchain_runtime::state::StateValue;
+    use std::{env, fs, io::Write, path::PathBuf};
+    use transient_crypto::{
+        fab::AlignedValueExt, hash::transient_commit, proofs::Zkir, repr::FieldRepr,
+    };
 
     let root = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let read =
@@ -391,7 +409,7 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     let one = Fr::from(1u64);
     let marker = zero - Fr::from(2u64);
     // Direct processor inputs. Host callback order and binding are checked separately.
-    let run = |expected: u64, seed: u64, old: u64| -> anyhow::Result<noctium_runtime::Execution> {
+    let run = |expected: u64, seed: u64, old: u64| -> anyhow::Result<_> {
         let inputs = serde_json::from_value(json!({
             "expected":expected.to_string(), "seed":seed.to_string(), "$helper3":"1",
             "$helper6":"1", "$helper9":expected.to_string(), "$helper12":"1",
@@ -404,7 +422,8 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
         )?;
-        assert_eq!(check(&execution, &circuit)?, vec![None; 5]);
+        let activity = check(&execution, &circuit)?;
+        assert_eq!(activity, vec![None; 5]);
         assert_eq!(execution.after.state, total(expected)?);
         // SDKScalarRelation.slots and .groups, independently of op.field_repr.
         let x = Fr::from(expected);
@@ -437,44 +456,99 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
             preimage.communications_commitment,
             Some((transient_commit(&[] as &[Fr], zero), zero))
         );
-        Ok(execution)
+        let StateValue::Array(slots) = execution.after.state.get_ref() else {
+            anyhow::bail!("missing scalar ledger")
+        };
+        let Some(StateValue::Cell(cell)) = slots.get(0) else {
+            anyhow::bail!("missing total cell")
+        };
+        let mut successor = Vec::new();
+        cell.value_only_field_repr(&mut successor);
+        let (commitment, _) = preimage.communications_commitment.unwrap();
+        // Only the three synthetic test cases enter this projection. Never serialize
+        // a live request, proof bytes, random opening, wallet or host state.
+        let observation = json!({
+            "expected":expected.to_string(), "seed":seed.to_string(), "old":old.to_string(),
+            "total":decimals(&successor), "activity":activity,
+            "bindingInput":field_decimal(preimage.binding_input),
+            "commitment":field_decimal(commitment), "callInputs":decimals(&preimage.inputs),
+            "privateTape":decimals(&preimage.private_transcript),
+            "publicOutputs":decimals(&preimage.public_transcript_outputs),
+            "publicInputs":decimals(&preimage.public_transcript_inputs),
+            "groups":actual.iter().map(|group| decimals(group)).collect::<Vec<_>>(),
+        });
+        Ok((execution, observation))
     };
-    run(0, 255, 255)?;
-    run(255, 0, 0)?;
-    let mut execution = run(14, 7, 19)?;
+    let (_, low) = run(0, 255, 255)?;
+    let (_, high) = run(255, 0, 0)?;
+    let (mut execution, sample) = run(14, 7, 19)?;
+    let mut changes = Vec::new();
     // A different in-range seed is admissible. Only its range is constrained.
     execution.preimage.private_transcript[0] = Fr::from(255u64);
-    check(&execution, &circuit)?;
+    let alternate = check(&execution, &circuit);
+    changes.push(change(
+        "privateTape",
+        0,
+        execution.preimage.private_transcript[0],
+        alternate.is_ok(),
+    ));
+    alternate?;
     execution.preimage.private_transcript[0] = Fr::from(7u64);
     for (slot, changed) in [256u64, 0, 0, 13, 0, 13].into_iter().enumerate() {
         let original = execution.preimage.private_transcript[slot];
         execution.preimage.private_transcript[slot] = Fr::from(changed);
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "accepted private slot {slot}"
-        );
+        let accepted = check(&execution, &circuit).is_ok();
+        changes.push(change(
+            "privateTape",
+            slot,
+            execution.preimage.private_transcript[slot],
+            accepted,
+        ));
+        assert!(!accepted, "accepted private slot {slot}");
         execution.preimage.private_transcript[slot] = original;
     }
     execution.preimage.public_transcript_outputs[0] = Fr::from(13u64);
-    assert!(check(&execution, &circuit).is_err());
+    let accepted = check(&execution, &circuit).is_ok();
+    changes.push(change(
+        "publicOutputs",
+        0,
+        execution.preimage.public_transcript_outputs[0],
+        accepted,
+    ));
+    assert!(!accepted);
     execution.preimage.public_transcript_outputs[0] = Fr::from(14u64);
     for slot in 0..20 {
         let original = execution.preimage.public_transcript_inputs[slot];
         execution.preimage.public_transcript_inputs[slot] = original - one;
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "accepted Impact field {slot}"
-        );
+        let accepted = check(&execution, &circuit).is_ok();
+        changes.push(change(
+            "publicInputs",
+            slot,
+            execution.preimage.public_transcript_inputs[slot],
+            accepted,
+        ));
+        assert!(!accepted, "accepted Impact field {slot}");
         execution.preimage.public_transcript_inputs[slot] = original;
     }
     check(&execution, &circuit)?;
-    verify_claim(
+    let (proved, proof_changes) = verify_claim(
         &execution,
         &circuit,
         "6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8",
         "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482",
         0..22,
-    )
+    )?;
+    if let Some(path) = env::var_os("NOCTIUM_SCALAR_STATEMENT_FIXTURE") {
+        changes.extend(proof_changes);
+        let fixture = json!({
+            "schemaVersion":1, "operation":"TypedWitness.ScalarWitness.claim",
+            "callSha256":digest(&bytes), "impactSha256":digest(&impact), "k":circuit.k(),
+            "cases":[low, high, sample], "proofStatement":decimals(&proved),
+            "changes":changes,
+        });
+        fs::File::create_new(path)?.write_all(&serde_json::to_vec(&fixture)?)?;
+    }
+    Ok(())
 }
 
 #[cfg(feature = "zkir-321")]
@@ -484,7 +558,7 @@ fn verify_claim(
     prover_hash: &str,
     verifier_hash: &str,
     changed_positions: impl IntoIterator<Item = usize>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<(Vec<Fr>, Vec<Json>)> {
     use futures::executor::block_on;
     use noctium_runtime::{artifacts::digest, proof::TrustedParameters};
     use rand::rngs::OsRng;
@@ -519,15 +593,16 @@ fn verify_claim(
     assert_eq!(activity, execution.activity_schedule);
     assert_eq!(proved, statement);
     vk.verify(&verifier_params, &proof, statement.iter().copied())?;
+    let mut changes = Vec::new();
     for slot in changed_positions {
         let original = statement[slot];
         statement[slot] = original - Fr::from(1u64);
-        assert!(
-            vk.verify(&verifier_params, &proof, statement.iter().copied())
-                .is_err(),
-            "accepted changed proof statement field {slot}"
-        );
+        let accepted = vk
+            .verify(&verifier_params, &proof, statement.iter().copied())
+            .is_ok();
+        changes.push(change("statement", slot, statement[slot], accepted));
+        assert!(!accepted, "accepted changed proof statement field {slot}");
         statement[slot] = original;
     }
-    Ok(())
+    Ok((proved, changes))
 }

@@ -709,3 +709,39 @@ The historical bundle uses a different source and ABI. The checker
 compares only shared payloads across versions, then validates the new
 manifest against the SDK profile. These checks do not authenticate a
 live receipt or establish the identity of a current deployment.
+
+The [statement proof](../../proofs/SDKScalarStatement.lean) places the
+binding and communication commitment ahead of the 20 ledger fields.
+It covers every split between guaranteed and fallible operations
+which preserves their order. Both header values are supplied inputs.
+The driver checks six splits for each processor case, then rejects
+51 changes to private slots, the public output, ledger fields, full
+statement and widths. The proof does not derive the commitments.
+
+With K7 parameters, the Rust processor writes its three synthetic transcripts
+to fresh scratch. Lean independently reconstructs and compares every byte,
+including 22 statement fields and 50 changes. Both accept the in-range seed
+change and reject the other 49. Without K7 the Lean controls run alone.
+These examples do not prove general processor agreement.
+
+Run `bash scripts/proofs/replay-sdk-boundaries.sh` to export and kernel-check
+46 theorems covering 12 wallet approvals, five statement properties, 13
+receipt checks, four competing-attempt properties, nine ABI properties
+and three checks on the pre-deployment block. The checker pins
+the ordered names, axiom model, report and dependency closure. Receipt proofs
+assume authenticated ledger views. A host label alone cannot authenticate a
+view when independent ledgers share the same heights.
+
+The [ABI projection](../../proofs/SDKScalarABI.lean) covers seven canonical
+decimal strings, ordered callback routes, source input visibility and the
+native tapes. The driver reproduces the TypeScript binding, pins five
+artifacts and replays three source calls. Its 34 negative cases cover
+malformed numbers, changed routes and a well-typed but wrong lookup.
+The projection begins after field selection. It excludes extra JavaScript
+properties, transport authentication and equivalence of host implementations.
+
+The [receipt window](../../proofs/SDKReceiptStart.lean) assumes a controller
+reads a canonical finalized block on the same ledger before the worker
+starts. The deployment must follow this block. The live audit reads the
+starting hash again after the call. An offline check alone cannot distinguish
+every exchange of records between hosts with overlapping block ranges.
