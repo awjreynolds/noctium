@@ -15,6 +15,25 @@ def unique(pairs):
     return result
 
 
+def proof_passed(result, mode):
+    """Keep installed host refusals separate from successful K7 proof results."""
+    if type(result) is not dict or result.get("passed") is not True:
+        return False
+    if mode == "--installed-broken":
+        return result == {"passed": True, "rejected": "unavailable_capability"}
+    size = result.get("publicBytes")
+    if type(size) is not int or size <= 0:
+        return False
+    expected = {"passed": True, "publicBytes": size,
+                "calls": ["cache", "cache", "lookup", "cache", "lookup"]}
+    if mode == "--installed-normal":
+        return result == expected
+    if mode != "--proof":
+        return False
+    return (result.get("staleReplyRejected") is True and result.get("pendingCancellation") is True
+            and result == dict(expected, staleReplyRejected=True, pendingCancellation=True))
+
+
 def journal_passed(result):
     """Only publish a complete synthetic IndexedDB replay with exact JSON types."""
     counts = {

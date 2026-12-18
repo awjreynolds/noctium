@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from replay_host import proof_passed
 from installed.archive import CHUNK, FILES, WASM, validate_archive_pins, verify_archive
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -128,6 +129,31 @@ class InstalledArchive(unittest.TestCase):
                 result = subprocess.run([sys.executable, "-B", sdk / "test/check-replay-package.py",
                                          case, tarball], capture_output=True)
                 self.assertEqual((result.returncode, result.stderr), (int(member is not None), stderr))
+
+    def test_chrome_verdict_must_match_the_selected_proof_mode(self):
+        normal = {"passed": True, "publicBytes": 128,
+                  "calls": ["cache", "cache", "lookup", "cache", "lookup"]}
+        modes = {
+            "--installed-normal": normal,
+            "--installed-broken": {"passed": True, "rejected": "unavailable_capability"},
+            "--proof": dict(normal, staleReplyRejected=True, pendingCancellation=True),
+        }
+        for mode, expected in modes.items():
+            with self.subTest(mode=mode):
+                for name, value in modes.items():
+                    self.assertEqual(proof_passed(value, mode), name == mode)
+                for key in expected:
+                    self.assertFalse(proof_passed({k: v for k, v in expected.items() if k != key}, mode))
+                for bad in [None, [], {"passed": True}, dict(expected, passed=1),
+                            dict(expected, extra="private"), dict(expected, rejected="other")]:
+                    self.assertFalse(proof_passed(bad, mode))
+                if "calls" in expected:
+                    self.assertFalse(proof_passed(dict(expected, calls=normal["calls"][::-1]), mode))
+                    for size in [True, 0, -1, 1.0, "1"]:
+                        self.assertFalse(proof_passed(dict(expected, publicBytes=size), mode))
+        for key in ("staleReplyRejected", "pendingCancellation"):
+            self.assertFalse(proof_passed({**modes["--proof"], key: 1}, "--proof"))
+        self.assertFalse(proof_passed(normal, "--unknown"))
 
     def test_each_install_and_served_copy_must_match(self):
         for root, names in [(self.package, FILES), (self.work, WASM)]:

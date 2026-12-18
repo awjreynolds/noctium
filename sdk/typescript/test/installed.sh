@@ -44,5 +44,5 @@ for mode in normal broken; do
     printf 'incompatible wasm' > "$web/noctium_witness_bg.wasm"
   fi
   printf '<!doctype html><html data-mode="%s"><script type="module" src="./main.js"></script></html>' "$mode" > "$web/index.html"
-  python3 sdk/web/tests/proof-replay.py "$web" "$CHROME"
+  python3 sdk/web/tests/proof-replay.py "$web" "$CHROME" "--installed-$mode"
 done

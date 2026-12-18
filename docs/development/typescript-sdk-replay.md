@@ -450,6 +450,15 @@ read initialAmount and spent through an in-memory provider. The installed
 ScalarWitness check uses the same SDK helper against authenticated Rust
 cell reads. Both derive the field list from the generated state codec.
 
+The current [installed-package check](../../sdk/typescript/test/installed.sh)
+requires the last two progress events on both hosts to be `proving` and
+`verified`. A missing native component or damaged WASM must fail before
+any progress event. Chrome checks the verdict against the selected mode.
+A normal run requires the five callbacks in order and a positive integer
+byte count. The broken-package run requires only the expected refusal and
+the pass flag. Swapping the two results fails. The standalone browser
+proof also requires stale-reply rejection and pending cancellation.
+
 The localnet tests use internal worker adapters from the installed package.
 The public host export covers proof execution. The transaction harness
 supplies the development providers. The Node recovery test advances the

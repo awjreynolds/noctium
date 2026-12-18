@@ -15,13 +15,14 @@ import threading
 from chrome_profile import chrome_profile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "typescript/test"))
-from replay_host import journal_passed, unique
+from replay_host import journal_passed, proof_passed, unique
 
 results = queue.Queue(maxsize=1)
-if sys.argv[3:] not in ([], ["--capture-public-intent"], ["--journal"]):
+mode = sys.argv[3] if len(sys.argv) > 3 else "--proof"
+if len(sys.argv) > 4 or mode not in {
+        "--proof", "--capture-public-intent", "--journal", "--installed-normal", "--installed-broken"}:
     sys.exit("Unknown Chrome replay mode")
-capture = sys.argv[3:] == ["--capture-public-intent"]
-journal = sys.argv[3:] == ["--journal"]
+capture = mode == "--capture-public-intent"
 nonce = secrets.token_hex(16) if capture else None
 fragment = f"#public-intent={nonce}" if capture else ""
 
@@ -114,8 +115,9 @@ if capture:
     if json.dumps(result, sort_keys=True) != json.dumps(expected, sort_keys=True):
         sys.exit("Chrome public proof handoff failed")
     result["duplicateVerdictKeysRejected"] = rejected
-if journal and not journal_passed(result):
-    sys.exit("Chrome journal replay failed")
+elif mode == "--journal":
+    if not journal_passed(result):
+        sys.exit("Chrome journal replay failed")
+elif not proof_passed(result, mode):
+    sys.exit("Chrome proof replay failed")
 print(json.dumps(result))
-if result.get("passed") is not True:
-    sys.exit(1)
