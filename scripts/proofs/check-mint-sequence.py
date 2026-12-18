@@ -50,7 +50,7 @@ def parse(boundary, text):
 
 
 def compare(expected, actual, boundary):
-    if type(actual) is not list or len(actual) != len(expected):
+    if type(actual) is not list:
         raise Failure("infrastructure", boundary, field="traceLength")
     for index, (row, observed) in enumerate(zip(expected, actual), 1):
         if type(observed) is not dict or set(observed) != set(FIELDS):
@@ -63,6 +63,9 @@ def compare(expected, actual, boundary):
                 # Include only a prefix of public fixture data, never raw provider output.
                 raise Failure("input-order" if key in FIELDS[:2] else "observation",
                               boundary, step=index, field=key, expectedPrefix=expected[:index])
+    if len(actual) != len(expected):
+        first_unmatched = min(len(actual), len(expected)) + 1
+        raise Failure("infrastructure", boundary, step=first_unmatched, field="traceLength")
 
 
 def compare_traces(expected, source, native):
