@@ -8,7 +8,7 @@ namespace OpenZeppelinPort.ConfidentialTokenMintCertifiedPair.WitnessControls
 
 open Noctium Noctium.Verification AtomicPair
 open ConfidentialTokenMintInputCompleteness (Inputs)
-open ConfidentialTokenMintCaller (run)
+open ConfidentialTokenMintCaller (Claim run)
 open ConfidentialTokenMintPair (agrees matchesClaim)
 open ConfidentialTokenMintPairExamples (ctx intent request inputs identifier before after claim)
 open ConfidentialTokenMintRunExamples (expectedOutputs)
@@ -118,5 +118,23 @@ theorem mint_seed_refusal_preserves_pair :
     simp [commit, guard, fresh, staged, second]
   have validSeed : ValidDigest zeroSeed.seed := by decide
   exact ⟨validSeed, same, matched, staged zeroSeed, rejected, second, failed, unchanged _ failed⟩
+
+/-- Even on successful fresh commits with fixed public mint values and
+arguments, the staged claim does not determine the mint's full successor. -/
+theorem claim_does_not_determine_callee_successor :
+    ¬ ∃ predict : Claim → LedgerState,
+      ∀ (mintWitness : Inputs) (observed : Claim) (result : Snapshot LedgerState LedgerState),
+        mintWitness.arguments = inputs.arguments →
+        mintWitness.publicValues = inputs.publicValues →
+        (transition certified seedContext intent request mintWitness).first before.caller =
+          some (observed, result.caller) →
+        commitCertified certified seedContext intent request mintWitness identifier Bool.true before =
+          some result →
+        predict observed = result.callee := by
+  rintro ⟨predict, predicted⟩
+  obtain ⟨_, arguments, publicValues, first, second, _, _, left, right, different⟩ :=
+    separate_mint_seeds_commit
+  exact different ((predicted inputs claim after rfl rfl first left).symm.trans
+    (predicted otherSeed claim reencrypted arguments.symm publicValues.symm second right))
 
 end OpenZeppelinPort.ConfidentialTokenMintCertifiedPair.WitnessControls

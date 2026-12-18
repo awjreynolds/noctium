@@ -22,6 +22,7 @@ open Lean
 
 run_cmd do
   let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintCertifiedPair.WitnessControls.claim_does_not_determine_callee_successor,
     ``OpenZeppelinPort.ConfidentialTokenMintCertifiedPair.WitnessControls.separate_mint_seeds_commit,
     ``OpenZeppelinPort.ConfidentialTokenMintCertifiedPair.WitnessControls.mint_seed_refusal_preserves_pair,
     ``OpenZeppelinPort.ConfidentialTokenMintDeploymentBoundary.check_sound,
