@@ -147,4 +147,30 @@ def capturePinOnly (s : Session) (cells : List Cell) : List Observation :=
   | none => [.unavailable]
   | some pin => (cells.flatMap fun cell => [.dispatch cell.name pin, .decode cell.name]) ++ [.release]
 
+private def target : Target := ⟨"attempt", "transaction", "contract"⟩
+private def pin : Finality := ⟨7, "block", "state"⟩
+private def initial : Session := ⟨1, some pin, true⟩
+private def retry : List RecoveryAction := [.begin, .settle 2 false ⟨target, pin⟩]
+private def twoCells : List Cell := [{name := "first", decode := retry}, {name := "second"}]
+
+theorem same_pin_counterexample :
+    readPin (advance target initial retry) = some pin ∧
+    capturePinOnly initial twoCells =
+      [.dispatch "first" pin, .decode "first", .dispatch "second" pin, .decode "second", .release] ∧
+    run target initial [] twoCells = [.dispatch "first" pin, .decode "first", .unavailable] := by
+  decide
+
+theorem competing_start_counterexample :
+    let cells : List Cell := [{name := "first", provider := [.begin]}, {name := "second"}]
+    capturePinOnly initial cells =
+      [.dispatch "first" pin, .decode "first", .dispatch "second" pin, .decode "second", .release] ∧
+    run target initial [] cells = [.dispatch "first" pin, .unavailable] := by
+  decide
+
+theorem final_cell_revokes_release :
+    let cells : List Cell := [{name := "last", decode := [.begin]}]
+    capturePinOnly initial cells = [.dispatch "last" pin, .decode "last", .release] ∧
+    run target initial [] cells = [.dispatch "last" pin, .decode "last", .unavailable] := by
+  decide
+
 end Noctium.SDKRecoveryRead

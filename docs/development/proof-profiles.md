@@ -860,7 +860,7 @@ bind the six private tape fields to successful replay. With fixed operands
 14 and 19, all 256 byte seeds pass the public transcript check. Only seed 7
 matches the recorded private tape for the selected sample. The driver
 compares three derived tapes and the 22-field statement against the pinned
-Rust fixture. The 101 supplementary proofs and 46 boundary proofs describe
+Rust fixture. The 110 supplementary proofs and 46 boundary proofs describe
 development evidence. The earlier browser bootstrap run used 89 supplementary
 proofs.
 
@@ -880,12 +880,14 @@ Separate TypeScript tests cover rejected promises. After dispatch the
 original rejection propagates even if the caller cancels or starts a
 new request. Cancellation before dispatch avoids the provider call.
 
-The separate [read proof](../../proofs/SDKRecoveryRead.lean) checks
-revocation before dispatch, while handling a provider result and during
-decoding. The [driver](../../scripts/proofs/SDKRecoveryRead.lean) includes
-a modeled recovery which finishes with the same digest. The model leaves
-JavaScript scheduling, getter behavior and cancellation to the
-[TypeScript regressions](../../sdk/typescript/test/recovery-read-epoch.test.mjs).
+Nine [read proofs](../../proofs/SDKRecoveryRead.lean) cover revocation
+before dispatch, during a provider call and while reading a cell value.
+A concrete proof covers recovery restoring the same pin. The
+[TypeScript comparison](../../sdk/typescript/test/recovery-read.sh)
+matches five transport traces, including a successful read and revocation
+during the final cell. Separate [TypeScript regressions](../../sdk/typescript/test/recovery-read-epoch.test.mjs)
+cover cancellation, provider exceptions and generated binding publication.
+The Lean model abstracts over cell data and JavaScript evaluation order.
 
 Ten [join proofs](../../proofs/SDKPairNativeJoin.lean) relate the decoded
 PairCaller and PairCallArguments calls. Under a constant test hash, one

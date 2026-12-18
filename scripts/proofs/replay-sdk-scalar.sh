@@ -48,7 +48,6 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
-  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKRecoveryRead.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaboration.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRecording.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReplay.lean
@@ -145,6 +144,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairNativeJoin.olean" proofs/SDKPairNativeJoin.lean
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairNativeJoin.lean "$scratch/first"
   mkdir "$scratch/supplement"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPendingProgress.lean > "$scratch/supplement/pending.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKTransactionSurface.lean > "$scratch/supplement/driver.tsv"
@@ -152,6 +152,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     scripts/proofs/SDKSupplementEvidence.lean > "$scratch/supplement/report.json"
   python3 -B scripts/proofs/check-sdk-supplement.py "$scratch/supplement" "$exporter"
   if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
+    bash sdk/typescript/test/recovery-read.sh "$scratch/supplement/read.tsv"
     bash sdk/typescript/test/recovery-callbacks.sh "$scratch/supplement/callbacks.tsv"
     bash sdk/typescript/test/pending-progress.sh "$scratch/supplement/pending.tsv"
     bash sdk/typescript/test/transaction-surface.sh "$scratch/supplement/driver.tsv"

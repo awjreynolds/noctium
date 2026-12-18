@@ -9,6 +9,7 @@ import proofs.SDKScalarReplay
 import proofs.SDKScalarRefusal
 import proofs.SDKDelayedAcceptance
 import proofs.SDKRecoveryCallbacks
+import proofs.SDKRecoveryRead
 import proofs.SDKPairNativeJoin
 import proofs.SDKPendingProgress
 import proofs.SDKScalarElaborationJoin
@@ -77,6 +78,12 @@ run_cmd do
       ``SDKRecoveryCallbacks.old_independent, ``SDKRecoveryCallbacks.cancellation_first,
       ``SDKRecoveryCallbacks.invalid_current, ``SDKRecoveryCallbacks.ready_current,
       ``SDKRecoveryCallbacks.crossed_two_run]),
+    ("sdk.recovery-read", [
+      ``SDKRecoveryRead.latest_counts_starts, ``SDKRecoveryRead.revoked_after_start,
+      ``SDKRecoveryRead.start_before_dispatch, ``SDKRecoveryRead.start_in_provider,
+      ``SDKRecoveryRead.start_in_decode, ``SDKRecoveryRead.read_without_interruption,
+      ``SDKRecoveryRead.same_pin_counterexample, ``SDKRecoveryRead.competing_start_counterexample,
+      ``SDKRecoveryRead.final_cell_revokes_release]),
     ("sdk.pair-native-join", [
       ``SDKPairNativeJoin.check_iff, ``SDKPairNativeJoin.complete, ``SDKPairNativeJoin.reconstruct,
       ``SDKPairNativeJoin.preserves, ``SDKPairNativeJoin.public_iff, ``SDKPairNativeJoin.opened_iff,
