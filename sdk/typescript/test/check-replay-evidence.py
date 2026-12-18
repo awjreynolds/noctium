@@ -47,6 +47,7 @@ class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
+            "lostPrivateCommitAcknowledgementRecovered": False,
             "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
             "fixture": {"manifestSha256": op["manifestSha256"]}, "profile": PROFILE,
             "finalizedStateSha256": STATE, "lostSubmissionAcknowledgementRecovered": False,
@@ -56,6 +57,7 @@ class Projection(unittest.TestCase):
             "retryCommit": {"privateRevision": "r2", "privateCommitted": True, "phase": "Committed"},
         }
         self.browser = {
+            "lostPrivateCommitAcknowledgementRecovered": False,
             "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
             "manifestSha256": op["manifestSha256"], "planSha256": op["planSha256"],
             "passed": True, "workerRestarted": True, "dropAck": False, "staleRejected": False,
@@ -113,6 +115,7 @@ class Projection(unittest.TestCase):
     def test_stale_revision_on_both_hosts(self):
         for host in (self.node, self.browser):
             host["lostInitialPersistAcknowledgementRecovered"] = True
+            host["lostPrivateCommitAcknowledgementRecovered"] = True
         self.node.update(acknowledgedHead=None, lostSubmissionAcknowledgementRecovered=True, stalePrivateRevisionRejected=True)
         self.browser.update(acknowledgedHead=None, dropAck=True, staleRejected=True, stalePrivateRevisionRejected=True)
         evidence(raw, self.node, self.browser, True)
@@ -127,6 +130,12 @@ class Projection(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evidence(raw, self.node, self.browser, True)
             host["lostInitialPersistAcknowledgementRecovered"] = True
+
+            for bad in (False, 1, "true", None):
+                host["lostPrivateCommitAcknowledgementRecovered"] = bad
+                with self.assertRaises(ValueError):
+                    evidence(raw, self.node, self.browser, True)
+            host["lostPrivateCommitAcknowledgementRecovered"] = True
 
     def test_incomplete_or_crossed(self):
         for obj, field, bad in (

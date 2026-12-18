@@ -93,6 +93,7 @@ if pins != build_identity() or pins["binding"] != results[0]["operationProfile"]
     raise ValueError("SDK build changed during replay")
 summary.update(buildSha256=pins, finalizedHeads=heads,
                lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
+               lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
                stalePrivateRevisionRejectedOnBothHosts=True)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)

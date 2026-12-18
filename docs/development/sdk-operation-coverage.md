@@ -33,9 +33,10 @@ python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-stric
 Both policies reject invalid inputs with exit 2. The reviewer checks the
 pinned inventory, all four report files, local Lean sources, target profile
 and each proof's operation and artifact identities. Only the fresh replay
-rebuilds the artifacts and reruns Lean. The JSON fields `evidence` and
-`recordSha256` describe ScalarWitness. The fields `pairEvidence` and
-`pairRecordSha256` describe PairWitness.
+rebuilds the artifacts and reruns Lean. Version 2 of the SDK coverage JSON
+keys `reports` by fully qualified operation name. Each entry includes
+the reviewed report digest in `sha256` and the complete report in `evidence`.
+The individual proof records and policy names keep their own versions.
 
 ## Read the findings
 

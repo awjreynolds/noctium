@@ -16,6 +16,7 @@ require = SDK["require"]
 OP = SCALAR["OP"]
 PAIR_OP = PAIR["OP"]
 CHECKERS = {OP: SCALAR, PAIR_OP: PAIR}
+REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness"}
 # The ScalarWitness checker measures its proof exports at replay time. Pin the
 # two exports from the reviewed report here, separately from the model pins.
 EXPORTS = {
@@ -88,8 +89,8 @@ def review(directory):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     registry = json.loads(raw)
     require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
-    reports = {OP: VERIFY["verify"](OP, directory),
-               PAIR_OP: VERIFY["verify"](PAIR_OP, directory / "pair-witness")}
+    require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
+    reports = {op: VERIFY["verify"](op, directory / path) for op, path in REPORT_DIRS.items()}
     # Reuse only the reviewed role vocabulary and repairs. The Foundation
     # operation set, observer and discharges do not apply to SDK fixtures.
     vocabulary, _, target = FOUNDATION["profile_data"]()
@@ -120,11 +121,11 @@ def review(directory):
             rows.append(row)
     index = SDK["inventory"](rows, "operation", "SDK coverage")
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
-    return {"schema": "noctium-sdk-coverage", "schemaVersion": 1, "releaseApproved": False,
+    return {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
-            "recordSha256": VERIFY["PINS"][OP][0], "evidence": reports[OP],
-            "pairRecordSha256": VERIFY["PINS"][PAIR_OP][0], "pairEvidence": reports[PAIR_OP],
+            "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
+                        for op, report in reports.items()},
             "operations": rows}
 
 
@@ -133,14 +134,15 @@ def gaps(result):
         for item in row["roles"]:
             if item["status"] == "missing":
                 yield row["operation"], item["role"], item["repairAction"]
-    for report in (result["evidence"], result["pairEvidence"]):
+    for op in REPORT_DIRS:
+        report = result["reports"][op]["evidence"]
         for gate in report["gates"]:
             if gate["status"] == "missing":
                 yield report["operation"], "gate/" + gate["name"], gate["repairAction"]
 
 
 def markdown(result):
-    lines = ["# SDK fixture coverage v1", "",
+    lines = ["# SDK fixture coverage v2", "",
              "Development evidence only. Fixture hashes establish identity. See the proof scope and open gates below.",
              "", f"Target `{result['target']['name']}` SHA-256 `{result['target']['sha256']}`.",
              f"Registry SHA-256 `{result['registrySha256']}`.",
@@ -161,9 +163,10 @@ def markdown(result):
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
         lines.append("")
-    for pin, field in (("recordSha256", "evidence"), ("pairRecordSha256", "pairEvidence")):
-        lines.extend([f"Proof record SHA-256 `{result[pin]}`.", "",
-                      VERIFY["RENDER"]["render_markdown"](result[field])])
+    for op in REPORT_DIRS:
+        report = result["reports"][op]
+        lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
+                      VERIFY["RENDER"]["render_markdown"](report["evidence"])])
     return "\n".join(lines)
 
 

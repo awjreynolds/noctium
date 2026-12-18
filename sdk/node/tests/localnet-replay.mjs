@@ -138,9 +138,20 @@ function developmentAttempt(client, localnet, attemptId, contractAddress, event,
   });
 }
 
-// Only the installed development worker sees opaque service handles. Let Rust
-// persist, discard its reply without resuming, then report the loss through
-// Client. The next persist must come from the driver, never from this wrapper.
+// Only the installed development worker sees opaque service handles. Apply the
+// real operation in Rust, discard its reply and leave the client pending.
+function discardReply(addon, client, pending, localnet) {
+  assert.ok(client.advance().equals(pending));
+  const token = addon.clientRequest(client.active());
+  try {
+    const reply = addon.localnetResolve(localnet.active(), token, false, Buffer.alloc(0));
+    addon.serviceFree(reply);
+  } finally {
+    addon.serviceFree(token);
+  }
+}
+
+// The next persist must come from the driver, never from this wrapper.
 function lostAcknowledgements(client, addonPath, journalDirectory, namespace, attemptId, scratch) {
   const addon = createRequire(import.meta.url)(addonPath);
   const path = join(journalDirectory, 'state.json');
@@ -180,16 +191,10 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
         if (request.operation !== 'journal.persist.v1') return client.resolve(pending, localnet, options);
         if (++persists === 1) {
           const checkpoint = readJson(readFileSync(join(scratch, 'Call-identity.json')));
-          assert.ok(checkpoint.attemptId === attemptId && client.advance().equals(pending));
+          assert.ok(checkpoint.attemptId === attemptId);
           transactionId = checkpoint.transactionId;
           inspect();
-          const token = addon.clientRequest(client.active());
-          try {
-            const reply = addon.localnetResolve(localnet.active(), token, false, Buffer.alloc(0));
-            addon.serviceFree(reply);
-          } finally {
-            addon.serviceFree(token);
-          }
+          discardReply(addon, client, pending, localnet);
           first = inspect('Prepared', 1);
           const next = client.reportServiceFailure(pending);
           const retry = readJson(next);
@@ -216,6 +221,98 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
     verify() {
       assert.ok(broadcasts === 1 && persists === 4);
       inspect('Uncertain', 3);
+      return true;
+    },
+  };
+}
+
+function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, transactionId}) {
+  const addon = createRequire(import.meta.url)(addonPath);
+  const path = join(journalDirectory, 'state.json');
+  let applied, inclusion, lostRequest, retries = 0;
+  function journal() {
+    const bytes = readFileSync(path);
+    try { return readJson(bytes); } finally { zero(bytes); }
+  }
+  function record(state) {
+    const stored = state.attempts[attemptId];
+    const bytes = Buffer.from(stored.bytes);
+    try {
+      assert.ok(digest(bytes) === stored.digest);
+      return readJson(bytes);
+    } finally { zero(bytes); }
+  }
+  function unchanged() {
+    assert.ok(isDeepStrictEqual(journal(), applied), 'unexpected change to applied journal');
+  }
+  function awaiting(status) {
+    assert.ok(status.attemptId === attemptId && status.transactionId === transactionId &&
+      status.phase === 'AwaitingCas' && !('privateAcknowledged' in status) &&
+      !('privateCommitted' in status) && !('privateRevision' in status));
+  }
+  return {
+    wrap(client, drop) {
+      return {
+        advance: () => client.advance(),
+        command: name => client.command(name),
+        resolve(pending, localnet, options) {
+          const request = readJson(pending);
+          if (request.operation !== CAS) return client.resolve(pending, localnet, options);
+          if (!drop) {
+            assert.ok(++retries === 1 && request.requestId !== lostRequest.requestId &&
+              request.schema === lostRequest.schema && request.capability === lostRequest.capability);
+            unchanged();
+            const next = client.resolve(pending, localnet, options);
+            unchanged();
+            return next;
+          }
+          assert.ok(!lostRequest && request.schema === 'native.cas-receipt.v1');
+          const before = journal();
+          const accepted = record(before);
+          assert.ok(before.attempts[attemptId].phase === 'AwaitingCas' &&
+            accepted.phase === 'Accepted' && accepted.cas === null &&
+            accepted.identity.attemptId === attemptId && accepted.identity.transactionId === transactionId &&
+            accepted.identity.baseRevision === 'r1' && !before.receipts[attemptId] &&
+            before.namespaces[namespace].revision === 1 && !(KEY in before.namespaces[namespace].values));
+          discardReply(addon, client, pending, localnet);
+          applied = journal();
+          const expected = {identity: accepted.identity, revision: 'r2', committed: true};
+          assert.ok(isDeepStrictEqual(applied.attempts, before.attempts) &&
+            isDeepStrictEqual(applied.receipts, {...before.receipts, [attemptId]: expected}) &&
+            applied.namespaces[namespace].revision === 2 &&
+            applied.namespaces[namespace].values[KEY].value === '14');
+          lostRequest = request;
+          return client.reportServiceFailure(pending);
+        },
+      };
+    },
+    verifyLoss(client, localnet) {
+      assert.ok(lostRequest);
+      const failed = readJson(client.advance());
+      awaiting(failed);
+      assert.ok(failed.status === 'step_error' && failed.error === 'noctium_client_Persistence' &&
+        failed.durableAcknowledged === false && failed.receipt.transactionId === transactionId);
+      const {finalizedHeight, finalizedHash, ...included} = failed.receipt;
+      inclusion = included;
+      unchanged();
+      // A failed step blocks detach. Reload the pending durable record without
+      // acknowledging the commit, then close both handles before recovery.
+      const pending = client.command('reload');
+      assert.equal(readJson(pending).operation, 'journal.load.v1');
+      const loaded = readJson(client.resolve(pending, localnet));
+      awaiting(loaded);
+      assert.ok(loaded.status === 'step_done' && loaded.durableAcknowledged === true);
+      unchanged();
+    },
+    verifyCommit(state, status) {
+      const {finalizedHeight, finalizedHash, ...included} = status.receipt;
+      const terminal = record(state);
+      assert.ok(retries === 1 && isDeepStrictEqual(included, inclusion) &&
+        status.privateRevision === 'r2' && status.privateAcknowledged === true &&
+        status.durableAcknowledged === true && state.attempts[attemptId].phase === 'Committed' &&
+        terminal.phase === 'Committed' && isDeepStrictEqual(terminal.cas, applied.receipts[attemptId]) &&
+        isDeepStrictEqual(state.receipts, applied.receipts) &&
+        isDeepStrictEqual(state.namespaces, applied.namespaces));
       return true;
     },
   };
@@ -262,7 +359,7 @@ async function openRuntime() {
 
 async function runRecovery(scratch) {
   failure = 'node_recovery_failed';
-  const { Client, Localnet } = await openRuntime();
+  const { Client, Localnet, addonPath } = await openRuntime();
   const configBytes = await readFile(join(scratch, 'localnet-config.json'));
   const localnetConfig = readJson(configBytes);
   const descriptorBytes = await readFile(join(scratch, 'client-descriptor.json'));
@@ -275,6 +372,7 @@ async function runRecovery(scratch) {
   let localnet;
   let client;
   let chain;
+  let commitLoss;
   let stalePrivateRevisionRejected = false;
   try {
     if (process.env.NOCTIUM_ACK_MODE === 'lost') {
@@ -317,6 +415,22 @@ async function runRecovery(scratch) {
       assert.ok(isDeepStrictEqual(retried.namespaces, conflict.namespaces), 'retry changed private state');
       stalePrivateRevisionRejected = true;
       failure = 'node_recovery_failed';
+      commitLoss = privateCommitLoss(addonPath, localnetConfig.journalDirectory, publicInfo.namespace, identity);
+      const firstHost = Localnet.open(configBytes, Buffer.from(seed));
+      let firstClient;
+      try {
+        firstClient = Client.recover(descriptorBytes, recoveryContext);
+        const attempt = developmentAttempt(commitLoss.wrap(firstClient, true), firstHost,
+          identity.attemptId, publicInfo.contractAddress, 'Call', scratch, {approve: async () => false});
+        const progress = [];
+        await assert.rejects(attempt.recover(identity.transactionId, {
+          onProgress: event => progress.push(event.phase),
+        }), {code: 'uncertain', attemptId: identity.attemptId});
+        assert.deepEqual(progress, ['Accepted']);
+        commitLoss.verifyLoss(firstClient, firstHost);
+      } finally {
+        try { firstClient?.close(); } finally { firstHost.close(); }
+      }
     }
     localnet = Localnet.open(configBytes, seed);
     chain = readJson(localnet.context());
@@ -331,7 +445,8 @@ async function runRecovery(scratch) {
     zero(recoveryContext);
   }
   try {
-    const restored = developmentAttempt(client, localnet, identity.attemptId, publicInfo.contractAddress,
+    const restored = developmentAttempt(commitLoss?.wrap(client, false) ?? client,
+      localnet, identity.attemptId, publicInfo.contractAddress,
       'Call', scratch, {approve: async () => { throw Error('unexpected recovery approval'); }});
     const { recoverClaim } = await import(requiredAbsolute('NOCTIUM_REPLAY_APP'));
     const plan = await readFile(join(requiredAbsolute('NOCTIUM_REPLAY_FIXTURE'), 'bundle/plan/entrypoint.impact.json'));
@@ -346,6 +461,7 @@ async function runRecovery(scratch) {
     assert.equal(committed.receipt.event, 'Call');
     assert.equal(committed.receipt.contractAddress, publicInfo.contractAddress);
     const journalAfterCommit = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+    commitLoss?.verifyCommit(journalAfterCommit, committed);
     const revisionAfterCommit = journalAfterCommit.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterCommit, 2, 'recovered commit did not advance the namespace to r2');
     const finalizedState = client.finalizedState();
@@ -370,6 +486,7 @@ async function runRecovery(scratch) {
     assert.ok(BigInt(later) >= BigInt(finalizedHeight));
     assert.equal(later === finalizedHeight, laterHash === finalizedHash);
     const journalAfterRetry = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+    const lostPrivateCommitAcknowledgementRecovered = commitLoss?.verifyCommit(journalAfterRetry, retriedCommit) ?? false;
     const revisionAfterRetry = journalAfterRetry.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterRetry, revisionAfterCommit, 'retry changed the private namespace revision');
     const retriedPrivateBytes = localnet.privateValue(publicInfo.namespace, KEY);
@@ -379,6 +496,7 @@ async function runRecovery(scratch) {
     return {
       recoveredInFreshProcess: true,
       stalePrivateRevisionRejected,
+      lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
       recoveredIdentity: receiptIdentity(receipt),
@@ -651,6 +769,7 @@ async function runQualification() {
     target = null;
     assert.equal(recovered.recoveredInFreshProcess, true);
     assert.equal(recovered.stalePrivateRevisionRejected, dropAck);
+    assert.equal(recovered.lostPrivateCommitAcknowledgementRecovered, dropAck);
     if (!dropAck) {
       assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
         'recovery must observe a later finalized head');
@@ -679,6 +798,7 @@ async function runQualification() {
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
       lostInitialPersistAcknowledgementRecovered,
+      lostPrivateCommitAcknowledgementRecovered: recovered.lostPrivateCommitAcknowledgementRecovered,
       recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       stalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
       deploymentReceipt: deployed.committed.receipt,

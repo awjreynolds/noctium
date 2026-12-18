@@ -155,6 +155,86 @@ async function observeOnly(operation, ...args) {
   return providerReply(operation, ...args)
 }
 
+const casOperation = "private_state.compare_exchange.v1"
+
+// Let IndexedDB finish both writes, then lose only the response to the WASM client.
+async function losePrivateCommit(descriptor, context, journal, recovery, transactionId) {
+  const {attemptId, contractAddress} = recovery
+  const client = BrowserClient.recover(descriptor, context)
+  let applied, requests = 0
+  const progress = []
+  try {
+    const attempt = browserAttempt({...recovery, client, journal: {async reply(request, bytes) {
+      if (request.operation !== casOperation) return journal.reply(request, bytes)
+      ++requests
+      await journal.rejectBeforeMutation(attemptId)
+      const {kind, ...cas} = await journal.reply(request, bytes)
+      const retained = await journal.read("cas/" + attemptId)
+      const state = await journal.read("state/noctium")
+      const stored = await journal.read("attempt/" + attemptId)
+      try {
+        const accepted = decode(stored.bytes)
+        check(kind === "cas" && cas.committed === true && cas.revision === "r1" &&
+          cas.identity.attemptId === attemptId && cas.identity.transactionId === transactionId &&
+          cas.identity.baseRevision === "r0" && JSON.stringify(cas.identity) === JSON.stringify(accepted.identity) &&
+          JSON.stringify(retained) === JSON.stringify(cas) && state?.revision === 1n &&
+          state.values["cache/last"]?.value === "14" && stored.phase === "Accepted" &&
+          accepted.cas === null && stored.bytes.length === bytes.length &&
+          stored.bytes.every((value, i) => value === bytes[i]), "wrong durable CAS before interruption")
+        applied = {cas, revision: stored.revision, digest: stored.digest, values: JSON.stringify(state.values)}
+        return {kind: "failure"}
+      } finally { stored?.bytes.fill(0) }
+    }}})
+    await attempt.recover(transactionId, {onProgress: ({phase}) => progress.push(phase)}).then(
+      () => check(false, "lost private commit returned success"),
+      error => check(error.code === "uncertain" && error.attemptId === attemptId, "wrong private uncertainty"))
+    const status = decode(client.status())
+    const stored = await journal.read("attempt/" + attemptId)
+    stored?.bytes.fill(0)
+    check(applied && requests === 1 && journal.casCounts.created === 1 && journal.casCounts.cached === 0 &&
+      progress.length === 1 && progress[0] === "Accepted" && status.status === "step_error" &&
+      status.phase === "AwaitingCas" && status.durableAcknowledged === false &&
+      status.privateCommitted === undefined && status.privateAcknowledged === undefined &&
+      stored?.phase === "Accepted" && stored.revision === applied.revision && stored.digest === applied.digest,
+      "private acknowledgement escaped before recovery")
+    const receipt = status.receipt
+    check(receipt.event === "Call" && receipt.transactionId === transactionId &&
+      receipt.contractAddress === contractAddress, "wrong interrupted inclusion")
+    applied.inclusion = receiptIdentity({attemptId, ...receipt,
+      finalizedHeight: BigInt(receipt.height), finalizedHash: receipt.blockHash})
+    // A failed command is not detachable. Reload only the durable acceptance
+    // before closing this client. A fresh client must finish the commit.
+    check(!client.detachable(), "failed commit detached before reload")
+    const load = decode(client.command("reload"))
+    check(load.operation === "journal.load.v1", "unexpected interrupted reload")
+    const key = client.privateRequest()
+    try {
+      const wire = encode(await journal.reply(load, key))
+      try { client.complete(load.requestId, wire) } finally { wire.fill(0) }
+    } finally { key.fill(0) }
+    const reloaded = decode(client.poll())
+    check(reloaded.status === "step_done" && reloaded.phase === "AwaitingCas" &&
+      reloaded.attemptId === attemptId && reloaded.transactionId === transactionId &&
+      reloaded.durableAcknowledged === true && reloaded.privateCommitted === undefined &&
+      reloaded.privateAcknowledged === undefined && client.detachable(), "wrong interrupted reload")
+    return applied
+  } finally { client.free() }
+}
+
+async function checkRetainedCommit(journal, attemptId, applied) {
+  const cas = await journal.read("cas/" + attemptId)
+  const state = await journal.read("state/noctium")
+  const stored = await journal.read("attempt/" + attemptId)
+  try {
+    check(stored?.phase === "Committed" && stored.revision === applied.revision + 1n &&
+      JSON.stringify(decode(stored.bytes).cas) === JSON.stringify(applied.cas) &&
+      JSON.stringify(cas) === JSON.stringify(applied.cas) && state?.revision === 1n &&
+      JSON.stringify(state.values) === applied.values && journal.casCounts.created === 1 &&
+      journal.casCounts.cached === 1, "private recovery changed the original CAS")
+    return stored.digest
+  } finally { stored?.bytes.fill(0) }
+}
+
 async function resume(descriptor, journal, dropAck) {
   failure = "browser_recovery_failed"
   const record = await journal.read("checkpoint")
@@ -176,7 +256,7 @@ async function resume(descriptor, journal, dropAck) {
       }
       throw Error("finalized head did not advance")
     }}
-  let client
+  let client, applied
   let stalePrivateRevisionRejected = false
   try {
     if (dropAck) {
@@ -191,19 +271,22 @@ async function resume(descriptor, journal, dropAck) {
       })
       stalePrivateRevisionRejected = true
       failure = "browser_recovery_failed"
+      applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
     }
     client = BrowserClient.recover(descriptor, context)
   } finally { context.fill(0) }
   try {
-    let checked = false
+    let cached = false
     const attempt = browserAttempt({
       ...recovery, client,
       journal: {async reply(request, bytes) {
-        if (request.operation === "private_state.compare_exchange.v1") {
-          await journal.rejectBeforeMutation(attemptId)
-          checked = true
-        }
-        return journal.reply(request, bytes)
+        if (request.operation !== casOperation) return journal.reply(request, bytes)
+        check(applied && !cached, "unexpected private CAS")
+        const reply = await journal.reply(request, bytes)
+        check(JSON.stringify(reply) === JSON.stringify({kind: "cas", ...applied.cas}) &&
+          journal.casCounts.created === 1 && journal.casCounts.cached === 1, "wrong cached CAS reply")
+        cached = true
+        return reply
       }}
     })
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
@@ -212,25 +295,34 @@ async function resume(descriptor, journal, dropAck) {
       readCell: request => decode(client.receiptCell(encode(request), plan))
     })
     failure = "browser_finality_failed"
-    const observedHead = decode(client.status()).receipt.finalizedHeight
+    const status = decode(client.status())
+    const observedHead = status.receipt.finalizedHeight
     check(dropAck || (acknowledged.identity === receiptIdentity(receipt) &&
       BigInt(observedHead) > BigInt(acknowledged.head)),
       "recovery changed acknowledged finality")
     const expected = dropAck ? 1 : 0
-    check(checked === dropAck && journal.casCounts.created === expected, "wrong recovery CAS count")
+    check(cached === dropAck && journal.casCounts.created === expected &&
+      journal.casCounts.cached === expected && status.phase === "Committed" &&
+      status.privateCommitted === true && status.privateAcknowledged === true &&
+      status.privateRevision === "r1" && status.durableAcknowledged === true, "wrong recovery CAS result")
+    if (applied) check(receiptIdentity(receipt) === applied.inclusion, "changed interrupted inclusion")
+    const terminalDigest = applied && await checkRetainedCommit(journal, attemptId, applied)
     await journal.rejectMismatchedReceipt(attemptId)
     failure = "browser_retry_failed"
     const retry = await attempt.recover(transactionId)
     const state = await journal.read("state/noctium")
     check(receiptIdentity(retry) === receiptIdentity(receipt) && state?.revision === 1n &&
       state.values["cache/last"]?.value === "14" && journal.casCounts.created === expected, "duplicate commit")
+    if (applied) check(await checkRetainedCommit(journal, attemptId, applied) === terminalDigest,
+      "repeat recovery changed terminal record")
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")
     return {passed: true, manifestSha256: k7.trustedManifestSha256, planSha256,
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest,
-      recovered: true, privateCommits: Number(state.revision), staleRejected: checked,
-      stalePrivateRevisionRejected, lostInitialPersistAcknowledgementRecovered, dropAck}
+      recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,
+      stalePrivateRevisionRejected, lostInitialPersistAcknowledgementRecovered,
+      lostPrivateCommitAcknowledgementRecovered: cached, dropAck}
   } finally { client.free() }
 }
 

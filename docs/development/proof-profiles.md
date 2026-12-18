@@ -487,6 +487,13 @@ policy approval, host behavior and deployment remain separate checks.
 
 ### PairWitness input bounds and host checks
 
+The [source evaluator proof](../../proofs/SDKPairWitnessElaboration.lean)
+starts with five arbitrary Lean values in the declaration's input order.
+Success fixes a unique typed request and reply, establishes admission and
+determines the result and successor. Five wrong tags and two invalid private
+fields fail in the executable checks. This leaves parsing, input order and
+general frontend preservation outside the theorem.
+
 The [field reconstruction](../../proofs/SDKPairWitnessReconstruction.lean)
 starts with arbitrary field streams. A satisfying call fixes the public byte,
 both private amounts and both flags. Two different requests still yield the

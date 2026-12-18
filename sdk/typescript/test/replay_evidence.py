@@ -44,6 +44,8 @@ def evidence(raw, node, browser, drop):
             and browser["recovered"] is True and browser["staleRejected"] is drop
             and node["lostInitialPersistAcknowledgementRecovered"] is drop
             and browser["lostInitialPersistAcknowledgementRecovered"] is drop
+            and node["lostPrivateCommitAcknowledgementRecovered"] is drop
+            and browser["lostPrivateCommitAcknowledgementRecovered"] is drop
             and node["stalePrivateRevisionRejected"] is drop
             and browser["stalePrivateRevisionRejected"] is drop
             and browser["dropAck"] is drop

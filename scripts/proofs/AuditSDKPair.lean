@@ -2,11 +2,13 @@ import Noctium.Verification.GenericStateExportAudit
 
 open Lean Noctium.Verification
 
-private def roles : List (Name × Name) := [
+private def pairRoles : List (Name × Name) := [
   (`Noctium.SDKPairWitnessVerification.Soundness, `Noctium.SDKPairWitnessVerification.soundness),
   (`Noctium.SDKPairWitnessVerification.Completeness, `Noctium.SDKPairWitnessVerification.completeness)]
 
-private def sourceOnly : Name := `Noctium.SDKPairWitnessVerification.accepted
+private def argumentRoles : List (Name × Name) := [
+  (`Noctium.SDKPairArgumentsVerification.Soundness, `Noctium.SDKPairArgumentsVerification.soundness),
+  (`Noctium.SDKPairArgumentsVerification.Completeness, `Noctium.SDKPairArgumentsVerification.completeness)]
 
 /-- The native theorem must refer directly to the reviewed proposition.
 A theorem about the source result alone omits the decoded operation. -/
@@ -35,7 +37,12 @@ private def expectWrongStatement (env : Environment) (anchor proof : Name) : IO 
 /-- The caller pins the model separately. Only exported declaration data
 enters the fresh kernel, including the source theorem used as a control. -/
 def main (args : List String) : IO Unit := do
-  let [model, candidate] := args | throw (IO.userError "expected MODEL PROOFS")
+  let (model, candidate, roles, sourceOnly) ← match args with
+    | [model, candidate] =>
+      pure (model, candidate, pairRoles, `Noctium.SDKPairWitnessVerification.accepted)
+    | [model, candidate, "--pair-arguments"] =>
+      pure (model, candidate, argumentRoles, `Noctium.SDKPairArgumentsVerification.accepted)
+    | _ => throw (IO.userError "expected MODEL PROOFS [--pair-arguments]")
   let env ← GenericStateExportAudit.replayExports model candidate
     (roles.map Prod.fst) (sourceOnly :: roles.map Prod.snd)
   let records ← roles.mapM fun (anchor, proof) => do

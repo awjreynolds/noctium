@@ -716,3 +716,25 @@ operand and missing or extra private fields.
 This check covers the Lean models of the decoded files. The JSON reader,
 upstream synthesis, Rust execution, provider behavior, keys and finality
 fall outside the theorem.
+
+### A private write with a lost reply
+
+The [recovery proof](../../proofs/SDKCommitRecovery.lean) separates the
+attempt journal from the private namespace. The journal still holds
+Accepted when the atomic private write succeeds and its acknowledgement
+goes missing. The store retains the original receipt. After an authenticated
+reload and another observation, the next exchange returns the cached
+receipt. The journal advances once to Committed. A later committed reload
+requires no further exchange. An intervening writer keeps its own updates.
+
+Matching the cache key alone does not establish the original batch. The
+model requires the exact decoded journal body and the authorized writes.
+It also assumes a serialized store, durable receipt retention, room for
+the next journal revision and an authenticated chain observation. Accepted
+does not store a complete inclusion snapshot. Comparing the original
+inclusion across clients requires evidence outside this theorem.
+
+The [driver](../../scripts/proofs/SDKCommitRecovery.lean) checks the two
+namespace baselines. IndexedDB starts at r0. The filesystem store starts at
+r1 after deployment. A missing response leaves the runtime uncertain until
+the original receipt and the terminal journal write are acknowledged.

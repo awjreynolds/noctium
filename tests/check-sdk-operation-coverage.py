@@ -43,12 +43,16 @@ def check_reports():
     assert run(DIRECTORY, 0, output="markdown").stdout == human.stdout
     data = json.loads(development.stdout)
     assert data["releaseApproved"] is False
-    reports = {SCALAR: data["evidence"], PAIR: data["pairEvidence"]}
-    for operation, prefix, pin in ((SCALAR, "", "recordSha256"), (PAIR, "pair-witness", "pairRecordSha256")):
-        report = reports[operation]
+    assert data["schemaVersion"] == 2
+    assert set(data["reports"]) == {SCALAR, PAIR}
+    reports = {}
+    for operation, prefix in ((SCALAR, ""), (PAIR, "pair-witness")):
+        assert set(data["reports"][operation]) == {"evidence", "sha256"}
+        pin = data["reports"][operation]["sha256"]
+        report = reports[operation] = data["reports"][operation]["evidence"]
         assert report["operation"] == operation
         assert report == json.loads((DIRECTORY / prefix / "proof-profile.json").read_bytes())
-        assert data[pin] == COVERAGE["VERIFY"]["PINS"][operation][0] and data[pin] in human.stdout
+        assert pin == COVERAGE["VERIFY"]["PINS"][operation][0] and pin in human.stdout
         assert (DIRECTORY / prefix / "proof-profile.md").read_text() in human.stdout
     rows = data["operations"]
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
@@ -160,14 +164,14 @@ def check_join(data):
             return
         raise AssertionError("accepted crossed SDK evidence")
 
-    for report, other in ((data["evidence"], PAIR), (data["pairEvidence"], SCALAR)):
+    for report, other in ((data["reports"][SCALAR]["evidence"], PAIR), (data["reports"][PAIR]["evidence"], SCALAR)):
         row = rows[report["operation"]]
         reject(report, rows[other])
         swapped = copy.deepcopy(report)
         swapped["roles"][2:] = swapped["roles"][2:][::-1]
         reject(swapped, row)
         # Cross both directions and both exports, keeping role identities intact.
-        other_report = data["evidence"] if other == SCALAR else data["pairEvidence"]
+        other_report = data["reports"][SCALAR]["evidence"] if other == SCALAR else data["reports"][PAIR]["evidence"]
         for index, role in enumerate(report["roles"]):
             for donor in (other_report["roles"][index], report["roles"][(index + 2) % 4]):
                 for key in ("modelSha256", "proofExportSha256"):
@@ -180,14 +184,14 @@ def check_join(data):
             record, op = copy.deepcopy((report, rows[report["operation"]]))
             mutate(record, op)
             reject(record, op)
-    reject(data["pairEvidence"], rows[OTHER_PAIR])
+    reject(data["reports"][PAIR]["evidence"], rows[OTHER_PAIR])
 
 
 def check_replay_binding(data):
     # Check the actual approved subject even when a caller keeps the old pin
     # after substituting one role's proof, operation or artifact in memory.
     review = REPLAY["reviewed_policy"]
-    report = data["evidence"]
+    report = data["reports"][SCALAR]["evidence"]
     approved = REPLAY["REVIEW"].read_bytes()
     assert review(report) == REPLAY["sha"](approved)
     stale = 0

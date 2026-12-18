@@ -388,3 +388,24 @@ On four fresh ledgers, normal recovery advanced from 7 to 8 on Node and
 8 to 9 in Chrome. The dropped calls entered blocks 7 and 8 respectively.
 Each host rejected stale private state twice and committed the original
 attempt once. This run used the same development tool versions as the retry run.
+
+### Lost private commit response, 18 December 2026
+
+The [private commit replay](sdk-scalar-commit-2026-12-18.json) used the
+same `9bcf704c644c2894d27a7843f3a1f13fe19697432a65b82d6c3af01e99861c01`
+archive with new test workers. Normal recovery on each host advanced from
+block 8 to 9. The dropped calls entered block 7 on Node and 8 in Chrome.
+
+In the dropped scenario each host lost the initial persist acknowledgement
+and the submission response. A fresh process or worker recovered the
+transaction. After the real private write, the worker discarded the store's
+response. The client reported uncertainty. The durable attempt still read
+Accepted and the private store already held the receipt. After reloading,
+a new client in the same recovery process or worker obtained the original
+receipt. The attempt reached Committed. Repeated recovery preserved the
+receipt and private namespace. Each host applied one private update.
+
+The [Lean proof](typed-witnesses.md#a-private-write-with-a-lost-reply)
+specifies the atomic store and reload assumptions. The chain checks compare
+the original inclusion across clients. This record covers development
+workers and synthetic private state.

@@ -40,12 +40,12 @@ def file_digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def replay_native(work, expected_model, script, prefix=""):
+def replay_native(work, expected_model, script, prefix="", *options):
     model, proof = work / f"{prefix}native-model.ndjson", work / f"{prefix}native-proofs.ndjson"
     require(file_digest(model) == expected_model, "wrong native statement model")
     proof_pin = file_digest(proof)
     result = subprocess.run(["lake", "env", "lean", "--run", script,
-                             model, proof], cwd=ROOT, stdout=subprocess.PIPE, check=True, timeout=600)
+                             model, proof, *options], cwd=ROOT, stdout=subprocess.PIPE, check=True, timeout=600)
     require(file_digest(model) == expected_model and file_digest(proof) == proof_pin,
             "native exports changed during replay")
     return json.loads(result.stdout), proof_pin

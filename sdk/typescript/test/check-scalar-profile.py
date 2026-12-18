@@ -17,6 +17,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "commit": "31b6a20e6317d73bec1881d028d07b99bdc6bc061872aeaec4a40da8fbad1409",
     "digest": "df1a0766bab87e73fce5af05b20291409f54d5a66fcca2e74ffd75a744891525",
     "cancel": "f194957cac31f03175eab4a7507340def4cb01eabfe62d3d43b87b6ba879bbed",
     "retry": "a015b98ff782319b83c331bbc25b7aba5c1720450a36ab1ccec1bbc50d7bf835",
@@ -89,6 +90,14 @@ def check_qualification(directory, raw, name=None):
         expected["finalizedHeads"] = summary["finalizedHeads"]
     if name in {"retry", "cancel", "digest"}:
         expected["lostInitialPersistAcknowledgementRecoveredOnBothHosts"] = True
+        # Archived recovery drivers from fd045ecf predate loss of the CAS response.
+        require(build["nodeWorker"] == "ccd6cdfc6af5904dd25f40507ba94b35557d7bb208999eca1439ffa19f17649f" and
+                build["browserWorker"] == "72b2f5f73172f13cde923d226e21d48849c4774c5b0a5ff581d2b0854cf14399" and
+                build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
+                "changed historical retry driver")
+    if name == "commit":
+        expected["lostInitialPersistAcknowledgementRecoveredOnBothHosts"] = True
+        expected["lostPrivateCommitAcknowledgementRecoveredOnBothHosts"] = True
         for key, path in {
             "fixture": "sdk/typescript/test/proof/k7.mjs",
             "nodeWorker": "sdk/node/tests/localnet-replay.mjs",
