@@ -672,6 +672,13 @@ detaching require the runtime acknowledgement. The model assumes serialized
 storage and digests bound to record bytes. It excludes reload and chain
 authentication.
 
+The [terminal journal audit](../../scripts/proofs/check-sdk-terminal-persistence.sh)
+checks separate digests for the model and the proofs. An empty Lean kernel
+replays `terminal_retry`, `late_reply_preserves` and `retry_runtime_retains`.
+The journal command prints the recovered propositions and transitive axioms
+before comparing native behavior. The audit covers the Lean transitions.
+The directory journal and browser tests exercise concrete schedules.
+
 The [terminal schedules](../../scripts/proofs/SDKTerminalPersistenceDriver.lean)
 start after private state commits at r1. Rust compares five retry schedules
 with Lean using a directory journal. Failure before the terminal write leaves

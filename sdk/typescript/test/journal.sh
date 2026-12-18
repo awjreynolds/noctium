@@ -19,7 +19,8 @@ NOCTIUM_PERSISTENCE_TRACES="$scratch/driver.tsv" cargo +1.100.0 test --locked --
   --no-default-features --features localnet,zkir-321 "$driver" -- --ignored --exact --color never \
   | tee "$scratch/driver.log"
 grep -Fxq "test $driver ... ok" "$scratch/driver.log"
-LEAN_PATH="$scratch/imports" lean -DwarningAsError=true -o "$scratch/imports/proofs/SDKTerminalPersistence.olean" proofs/SDKTerminalPersistence.lean
+LEAN_PATH="$scratch/imports" lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKTerminalPersistence.olean" proofs/SDKTerminalPersistence.lean
+bash scripts/proofs/check-sdk-terminal-persistence.sh "$scratch"
 LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKTerminalPersistenceDriver.lean > "$scratch/terminal.tsv"
 terminal=native_client::tests::persistence_tests::lean_terminal_persistence
 NOCTIUM_TERMINAL_PERSISTENCE_TRACES="$scratch/terminal.tsv" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
