@@ -689,3 +689,23 @@ generated the same 80-row keys.
 
 This checks concrete executions. Universal processor agreement and
 authenticated deployment require separate evidence.
+
+### Independently decode both public states
+
+The [Ledger 9 checker](../../scripts/proofs/check-sdk-scalar-state.mjs)
+uses version 1.0.2 of the JavaScript ledger package. It decodes and
+re-encodes both 1,482-byte states. Replacing the initial total of 0
+with 14 must reproduce every byte of the final state. The operation
+set, installed verifier, balances and maintenance authority stay fixed.
+
+```sh
+npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
+node tests/check-sdk-scalar-state.mjs --report "$report" --bundle "$NOCTIUM_REPLAY_FIXTURE/bundle"
+```
+
+Use the output directory from the SDK replay for `report`. Omit
+`--bundle` to check only tracked fixtures and the supplied report.
+The historical bundle uses a different source and ABI. The checker
+compares only shared payloads across versions, then validates the new
+manifest against the SDK profile. These checks do not authenticate a
+live receipt or establish the identity of a current deployment.
