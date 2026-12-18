@@ -75,9 +75,15 @@ mod persistence_tests {
     }
 
     fn begin_private_cas(
+        persist: impl FnMut(&mut Driver, Phase, Option<u64>, u64),
+    ) -> (Driver, Json) {
+        begin_private_cas_for(begin_submission(), persist)
+    }
+
+    fn begin_private_cas_for(
+        mut driver: Driver,
         mut persist: impl FnMut(&mut Driver, Phase, Option<u64>, u64),
     ) -> (Driver, Json) {
-        let mut driver = begin_submission();
         persist(&mut driver, Phase::Prepared, None, 1);
         persist(&mut driver, Phase::Submitted, Some(1), 2);
         let submitting = driver.request().unwrap();
@@ -268,18 +274,26 @@ mod persistence_tests {
             };
             block_on(store.persist(record, *expected_revision)).unwrap()
         };
-        let (mut driver, observed) = begin_private_cas(|driver, phase, expected, revision| {
-            let request = driver.request().unwrap();
-            let expected = persist_ack(&request, phase, expected, revision);
-            let reply = persist(&request);
-            assert!(reply.identity == expected.identity);
-            assert_eq!(reply.record_sha256, expected.record_sha256);
-            assert_eq!(reply.revision, expected.revision);
-            driver
-                .complete(request.id, ServiceReply::Persisted(reply))
-                .unwrap();
-            driver.poll().unwrap();
-        });
+        let (attempt, runtime) = crate::client::tests::prepared_native_state_driver_fixture();
+        let binding = ContractStateBinding::test_deployment(
+            attempt.transaction().contract_address().into(),
+            attempt.transaction().expected_state().to_vec(),
+        );
+        let mut driver = prepared_driver_for(attempt, runtime);
+        driver.state.as_mut().unwrap().state_binding = Some(binding);
+        let (mut driver, observed) =
+            begin_private_cas_for(begin_submission_for(driver), |driver, phase, expected, revision| {
+                let request = driver.request().unwrap();
+                let expected = persist_ack(&request, phase, expected, revision);
+                let reply = persist(&request);
+                assert!(reply.identity == expected.identity);
+                assert_eq!(reply.record_sha256, expected.record_sha256);
+                assert_eq!(reply.revision, expected.revision);
+                driver
+                    .complete(request.id, ServiceReply::Persisted(reply))
+                    .unwrap();
+                driver.poll().unwrap();
+            });
         let cas = driver.request().unwrap();
         let RequestData::Cas(accepted) = &cas.data else {
             panic!("expected one private CAS");
@@ -317,18 +331,25 @@ mod persistence_tests {
         assert_eq!(failed["error"], error.to_string());
         assert_eq!(failed["receipt"], observed["receipt"]);
         assert_eq!(failed["privateRevision"], "r1");
-        let row_status = |driver: &Driver, status: &Json| {
+        let row_status = |driver: &Driver, status: &Json, released: bool| {
             format!(
-                "{}\t{}\t{}\t{}\t{}\t{}",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 status["status"].as_str().unwrap(),
                 status["phase"].as_str().unwrap(),
                 status["privateCommitted"],
                 status["privateAcknowledged"],
                 status["durableAcknowledged"],
                 driver.detachable(),
+                status["receipt"].is_object(),
+                released,
             )
         };
-        let failed_status = row_status(&driver, &failed);
+        let failed_release = match driver.current_state_context() {
+            Ok(_) => true,
+            Err(client::Error::State) => false,
+            Err(_) => panic!("unexpected current-state admission error"),
+        };
+        let failed_status = row_status(&driver, &failed, failed_release);
         let stored = load();
         let expected_bytes = if write_first {
             &terminal_bytes
@@ -372,10 +393,11 @@ mod persistence_tests {
         assert_eq!(after.revision, revision);
         assert!(after.private_bytes == terminal_bytes);
         assert_eq!(store.revision("test").unwrap(), "r1");
+        let resumed_release = driver.current_state_context().is_ok();
         format!(
             "{}\t{failed_status}\t{kind}\t{revision}\t{}",
             stored.revision,
-            row_status(&driver, &resumed)
+            row_status(&driver, &resumed, resumed_release)
         )
     }
 

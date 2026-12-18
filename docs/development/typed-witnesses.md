@@ -679,9 +679,12 @@ attempt revision 3. Retry writes revision 4. Losing the acknowledgement
 after the write leaves revision 4, which retry retains. Rust also rejects
 a wrong digest and a stale revision on the current acknowledgement. Both
 leave revision 4 in storage and block detachment until retry succeeds.
-All four paths preserve the original chain receipt and private revision. The driver refuses a late
-reply to the previous request and issues no further service request after
-the retry succeeds.
+All four paths preserve the original chain receipt and private revision.
+The comparison checks receipt visibility separately from access to the
+current state. Rust exposes the observed receipt through `status()` even
+after failure. The call to `current_state_context()` fails until the retry
+succeeds. The three paths with a first write also reject a late reply
+during retry. No path issues another service request after success.
 
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)

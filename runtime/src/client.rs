@@ -2757,7 +2757,14 @@ pub(crate) mod tests {
         runtime
     }
     pub(crate) fn prepared_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
-        let bound = bound();
+        prepared_driver_fixture_for(bound())
+    }
+    pub(crate) fn prepared_native_state_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
+        let mut transaction = bound();
+        transaction.data.expected_state = encode(&ContractState::<Db>::default()).unwrap();
+        prepared_driver_fixture_for(transaction)
+    }
+    fn prepared_driver_fixture_for(bound: BoundTransaction) -> (SubmissionAttempt, host::Runtime) {
         let mut runtime = runtime('a', bound.contract_address(), "11");
         let attempt = SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap();
         (attempt, runtime)

@@ -24,6 +24,7 @@ structure State where
   acknowledged : Entry
   pending : Option Nat
   runtimeAcknowledged : Bool
+  observedReceipt : Option Nat
 
 def issue (s : State) (id : Nat) : State := {s with pending := some id}
 
@@ -59,12 +60,13 @@ def complete (t : Terminal) (s : State) (id : Nat) (ack : Option Ack)
   else s
 
 /-- The terminal commit step succeeds after both acknowledgements. Only the
-already authenticated inclusion is released through this projection. -/
+already authenticated inclusion is released through this projection. Its
+observation remains available before the terminal commit succeeds. -/
 def detachable (t : Terminal) (s : State) : Bool :=
   s.pending.isNone && (s.acknowledged.bytes == t.bytes) && s.runtimeAcknowledged
 
 def publish (t : Terminal) (s : State) : Option Nat :=
-  if detachable t s then some t.receipt else none
+  if detachable t s then s.observedReceipt else none
 
 theorem late_reply_preserves (t : Terminal) (s : State) (active old : Nat)
     (different : active ≠ old) (ack : Option Ack) (runtimeAck : Bool) :
@@ -92,7 +94,7 @@ structure Trace where
 
 def run (t : Terminal) (accepted : Entry) (fault : Fault) (first second : Nat)
     (runtimeAck : Bool) : Trace :=
-  let request := issue ⟨accepted, accepted, none, false⟩ first
+  let request := issue ⟨accepted, accepted, none, false, some t.receipt⟩ first
   let (stored, decision) := if fault.writes then service t request else (request, .refused)
   let ack := reply t decision
   let failed := complete t stored first (fault.response ack) true
@@ -111,11 +113,11 @@ theorem terminal_retry (t : Terminal) (accepted : Entry) (fault : Fault)
     (changed : t.bytes ≠ accepted.bytes) :
     let next : Entry := ⟨accepted.revision + 1, t.bytes⟩
     let trace := run t accepted fault first second runtimeAck
-    trace.failed = ⟨if fault.writes then next else accepted, accepted, none, false⟩ ∧
+    trace.failed = ⟨if fault.writes then next else accepted, accepted, none, false, some t.receipt⟩ ∧
       detachable t trace.failed = false ∧ publish t trace.failed = none ∧
       trace.afterLate = trace.retry ∧ detachable t trace.afterLate = false ∧
       trace.decision = (if fault.writes then .retained next.revision else .written next) ∧
-      trace.done = ⟨next, next, none, runtimeAck⟩ ∧
+      trace.done = ⟨next, next, none, runtimeAck, some t.receipt⟩ ∧
       detachable t trace.done = runtimeAck ∧ publish t trace.done =
         (if runtimeAck then some t.receipt else none) := by
   have wrote := (advance_iff true accepted (some accepted.revision) t.bytes).mpr

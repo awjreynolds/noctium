@@ -1686,6 +1686,10 @@ mod tests {
 
     fn prepared_driver() -> Driver {
         let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
+        prepared_driver_for(attempt, runtime)
+    }
+
+    fn prepared_driver_for(attempt: SubmissionAttempt, runtime: host::Runtime) -> Driver {
         let policy = attempt.transaction().policy().clone();
         let descriptor = Descriptor {
             abi_version: 1,
@@ -1729,7 +1733,10 @@ mod tests {
     }
 
     fn begin_submission() -> Driver {
-        let mut driver = prepared_driver();
+        begin_submission_for(prepared_driver())
+    }
+
+    fn begin_submission_for(mut driver: Driver) -> Driver {
         let snapshot = test_snapshot(driver.adapter.policy.clone());
         driver.command(Command::Submit).unwrap();
         driver.poll().unwrap();

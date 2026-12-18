@@ -8,7 +8,8 @@ The Rust replay separately checks the real receipt, mailbox and private revision
 private def terminalStatus (terminal : Terminal) (state : State) : List String :=
   let done := detachable terminal state
   [if done then "step_done" else "step_error", "Committed", "true",
-    toString state.runtimeAcknowledged, toString done, toString done]
+    toString state.runtimeAcknowledged, toString done, toString done,
+    toString state.observedReceipt.isSome, toString (publish terminal state).isSome]
 
 private def terminalSchedule (scenario : String) (fault : Fault) : Except String (List String) := do
   let terminal : Terminal := ⟨1, [4], 7⟩
