@@ -59,11 +59,13 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/funded_fields.rs":
         "cd6ed3c581d3cfbfb02536cde902f2d24236e54f99a19dc30a8fbe79bff47b7c",
     "scripts/proofs/native/linked.rs":
-        "edbd02162d430e824f5298e944755c1642050189c7723b13ca96b4c91090732d",
+        "5bec6ad6d3021fcfcf42ce584c8d1a972bbbe3f912257cbdc78ffed7d157c434",
     "scripts/proofs/native/harness.patch":
-        "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
+        "ef46d35afef752f1726acbf6a769d7017f119fc09e7aadcc65d87eb11e9de926",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "9c66a9f38dba7844232add5adc79087e48bfb762ffe85587ec6fdf576d0818d1",
+        "f4faa9d8bee91bf592e3540fadf788e28cfe3d4ecbdb712f75740617014cab3e",
+    "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean":
+        "ab5284733ddb5f59b6ce365c4a87756222e536be284693affd02a8701a7dbf6f",
     "proofs/ConfidentialTokenMintNativeObservers.lean":
         "611a70c7ca27c5f21fbd2561be38b045519ce8501db3b445b0bef0fa3ab9d9fe",
     "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean":

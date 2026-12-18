@@ -212,4 +212,7 @@ if [[ $linked == 1 ]]; then
   isolated_lean -DElab.async=false -DwarningAsError=true --run \
     scripts/proofs/ConfidentialTokenMintLinkedObservers.lean \
     "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.zkir" "$scratch/cases"
+  isolated_lean -DElab.async=false -DwarningAsError=true --run \
+    scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean \
+    "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.impact.json" "$scratch/cases"
 fi

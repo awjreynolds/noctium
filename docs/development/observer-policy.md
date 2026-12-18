@@ -323,6 +323,14 @@ two calls must carry the same 32-byte parent commitment. Each call keeps
 its own binding field. A crossed parent and a shared short parent both
 failed. No private tape or opening appears in the report.
 
+The [linked successor check](../../scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean)
+uses the same K9 caller and K15 mint proofs. Rust projects the registered
+account before and after the mint. Lean executes the checked Impact plan
+and compares 60 active operations, 15 reads and the 12 modeled ledger slots.
+The driver rejected 116 changes to the private comparison inputs. Dormant
+slots use checked initial values. This fixture covers one new recipient
+before settlement.
+
 ## Committed mint state
 
 Matching a caller preview leaves the private seed, epoch, recipient

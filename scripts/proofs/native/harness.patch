@@ -12,7 +12,7 @@ index 3c06a3c8..1a67fcac 100644
 +const MINT_SRS_SHA: &str = "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de";
 +
 +fn prepare_linked_mint()
-+-> anyhow::Result<(noctium_runtime::assembly::NativeIntent, IrSource, IrSource)> {
++-> anyhow::Result<(noctium_runtime::assembly::NativeIntent, IrSource, IrSource, Json)> {
      use base_crypto::hash::HashOutput;
      use coin_structure::contract::ContractAddress;
      use ledger::structure::INITIAL_PARAMETERS;
@@ -64,10 +64,21 @@ index 3c06a3c8..1a67fcac 100644
 
      let account_secret = [17; 32];
      let encryption_secret = [7; 32];
-@@ -1305,9 +1323,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1305,9 +1323,17 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
          )
      };
-     let matched = assemble(&prepare_caller(&recipient, amount)?)?;
+-    let matched = assemble(&prepare_caller(&recipient, amount)?)?;
++    let linked_caller = prepare_caller(&recipient, amount)?;
++    let matched = assemble(&linked_caller)?;
++    let successor = linked_mint_successor(
++        LinkedState { plan: &mint_plan, before: &mint_initial, after },
++        LinkedState { plan: &caller_plan, before: &caller_initial, after: &linked_caller.after.state },
++        &native_mint_inputs,
++        &recipient,
++        &seed,
++        amount,
++        &callee.0.0,
++    )?;
 -    let mut calls = matched.calls();
 -    let caller_call = calls.next().expect("checked caller");
 -    let mint_call = calls.next().expect("checked mint");
@@ -82,7 +93,7 @@ index 3c06a3c8..1a67fcac 100644
          );
      }
 -    Ok(())
-+    Ok((matched, caller_circuit, mint_circuit))
++    Ok((matched, caller_circuit, mint_circuit, successor))
  }
 
 +include!("linked.rs");

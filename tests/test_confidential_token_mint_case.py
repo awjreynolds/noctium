@@ -488,6 +488,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean",
                          "proofs/ConfidentialTokenMintNativeObservers.lean",
                          "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean",
+                         "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean",
                          "proofs/ConfidentialTokenMintSuccessor.lean",
                          "scripts/proofs/ConfidentialTokenMintSuccessor.lean",
                          "scripts/proofs/check-owner-mint-fields.py",

@@ -113,7 +113,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             );
         }
     }
-    let (intent, caller, mint) = prepare_linked_mint()?;
+    let (intent, caller, mint, successor) = prepare_linked_mint()?;
     let slots = [
         Slot::new(
             caller,
@@ -238,7 +238,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             statement,
             skips,
         }
-        .check_and_write(case_dir.as_deref())?;
+        .write_case(case_dir.as_deref(), (index == 1).then_some(&successor))?;
     }
     println!(
         "{}",
@@ -250,6 +250,163 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         })
     );
     Ok(())
+}
+
+// Only the unfunded linked fixture supplies both state transitions. Read state
+// independently of the proof tapes, using the exact executions sent to assembly.
+struct LinkedState<'a> {
+    plan: &'a Plan,
+    before: &'a ChargedState<Db>,
+    after: &'a ChargedState<Db>,
+}
+
+fn linked_mint_successor(
+    mint: LinkedState<'_>,
+    caller: LinkedState<'_>,
+    inputs: &BTreeMap<String, Json>,
+    recipient: &[u8; 32],
+    seed: &[u8; 32],
+    amount: u64,
+    route: &[u8; 32],
+) -> anyhow::Result<Json> {
+    use anyhow::ensure;
+
+    fn scalar(value: Fr) -> String {
+        hex::encode(value.as_le_bytes())
+    }
+    fn fields(values: &[Fr]) -> Vec<String> {
+        values.iter().copied().map(scalar).collect()
+    }
+    fn one(cell: &AlignedValue) -> anyhow::Result<Fr> {
+        let mut values = Vec::new();
+        cell.value_only_field_repr(&mut values);
+        let [field] = values.as_slice() else {
+            anyhow::bail!("expected one scalar in linked state cell");
+        };
+        Ok(*field)
+    }
+    fn frame(state: &LinkedState<'_>, slots: usize, changed: &[&str]) -> anyhow::Result<()> {
+        ensure!(
+            state.plan.state.len() == slots,
+            "unexpected linked state layout"
+        );
+        for side in [state.before, state.after] {
+            ensure!(
+                matches!(side.get_ref(), StateValue::Array(root) if root.len() == slots),
+                "unexpected linked state width"
+            );
+        }
+        for field in &state.plan.state {
+            if !changed.contains(&field.name.as_str()) {
+                ensure!(
+                    state_slot(state.plan, state.before, &field.name)
+                        == state_slot(state.plan, state.after, &field.name),
+                    "linked execution changed an unrelated state slot"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    frame(
+        &mint,
+        12,
+        &["pending", "creditEpochs", "memos", "totalSupply"],
+    )?;
+    frame(&caller, 2, &["issuanceCount"])?;
+    let zero = Fr::from(0u64);
+    let unit = Fr::from(1u64);
+    let empty = [zero, unit, zero, unit];
+    let (plan, before, after) = (mint.plan, mint.before, mint.after);
+    assert_token_metadata(plan, before);
+    ensure!(
+        state_cell(plan, before, "initialized") == &field_value(unit),
+        "expected initialized token"
+    );
+    for (name, old_size, new_size) in [
+        ("encryptionKeys", 1, 1),
+        ("balances", 1, 1),
+        ("pending", 1, 1),
+        ("memos", 0, 1),
+        ("creditEpochs", 0, 1),
+        ("escrow", 0, 0),
+        ("escrowSpendEpochs", 0, 0),
+    ] {
+        for (state, size) in [(before, old_size), (after, new_size)] {
+            ensure!(
+                matches!(state_slot(plan, state, name), StateValue::Map(map) if map.size() == size),
+                "unexpected linked account map size"
+            );
+        }
+    }
+    let key = map_record(plan, before, "encryptionKeys", recipient);
+    let prior = map_record(plan, before, "pending", recipient);
+    let pending = map_record(plan, after, "pending", recipient);
+    let epochs = map_record(plan, after, "creditEpochs", recipient);
+    let (length, memos) = memo_records(plan, after, recipient);
+    ensure!(
+        key.len() == 2
+            && prior == empty
+            && map_record(plan, before, "balances", recipient) == empty,
+        "expected one freshly registered recipient"
+    );
+    ensure!(
+        pending.len() == 4
+            && epochs == [unit]
+            && length == 1
+            && memos.len() == 1
+            && memos[0].len() == 3,
+        "unexpected linked credit shape"
+    );
+    let old_supply = one(state_cell(plan, before, "totalSupply"))?;
+    let supply = one(state_cell(plan, after, "totalSupply"))?;
+    ensure!(
+        old_supply == zero && supply == Fr::from(amount),
+        "unexpected linked supply"
+    );
+    let old_count = state_cell(caller.plan, caller.before, "issuanceCount");
+    let count = state_cell(caller.plan, caller.after, "issuanceCount");
+    ensure!(
+        state_cell(caller.plan, caller.before, "route") == &AlignedValue::from(*route)
+            && old_count == &AlignedValue::from(0u64)
+            && count == &AlignedValue::from(1u64),
+        "unexpected linked route or caller count"
+    );
+
+    // $helper8 is the checked freshSeed reply in this pinned witness plan.
+    ensure!(
+        inputs["recipient"] == bytes(recipient)
+            && inputs["value"] == json!(amount.to_string())
+            && inputs["$helper8"] == bytes(seed)
+            && inputs["epoch"] == json!("1")
+            && inputs["recipientPk"] == point_json_from_coordinates([key[0], key[1]]),
+        "linked credit input mismatch"
+    );
+    for (field, value) in ["previousC1X", "previousC1Y", "previousC2X", "previousC2Y"]
+        .into_iter()
+        .zip(&prior)
+    {
+        ensure!(
+            inputs[field] == json!(field_decimal(*value)),
+            "linked prior ciphertext mismatch"
+        );
+    }
+    Ok(json!({
+        "recipient": hex::encode(recipient),
+        "seed": hex::encode(seed),
+        "amount": scalar(Fr::from(amount)),
+        "epoch": scalar(unit),
+        "key": fields(&key),
+        "pendingBefore": fields(&prior),
+        "pendingAfter": fields(&pending),
+        "memo": fields(&memos[0]),
+        "supplyBefore": scalar(old_supply),
+        "supplyAfter": scalar(supply),
+        "epochAfter": scalar(epochs[0]),
+        "countBefore": scalar(one(old_count)?),
+        "countAfter": scalar(one(count)?),
+        "route": hex::encode(route),
+    }))
 }
 
 fn linked_mint_target<P: ledger::structure::ProofKind<Db>>(
@@ -284,7 +441,16 @@ struct LinkedMintCase<'a> {
 }
 
 impl LinkedMintCase<'_> {
+    #[cfg(feature = "localnet")]
     fn check_and_write(self, case_dir: Option<&std::path::Path>) -> anyhow::Result<&'static str> {
+        self.write_case(case_dir, None)
+    }
+
+    fn write_case(
+        self,
+        case_dir: Option<&std::path::Path>,
+        successor: Option<&Json>,
+    ) -> anyhow::Result<&'static str> {
         use onchain_runtime::transcript::Transcript;
         use serialize::Serializable;
         use transient_crypto::repr::FieldRepr;
@@ -416,6 +582,10 @@ impl LinkedMintCase<'_> {
             if index == 0 {
                 case["mintAddress"] = Json::String(hex::encode(mint_address));
                 case["mintCommitment"] = Json::String(hex::encode(mint_commitment.as_le_bytes()));
+            }
+            if let Some(snapshot) = successor {
+                anyhow::ensure!(index == 1, "linked successor belongs to the mint case");
+                case["successor"] = snapshot.clone();
             }
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
