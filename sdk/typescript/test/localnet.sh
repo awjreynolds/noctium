@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 web="$work/web"
 sdk="$PWD/sdk/typescript"
 fixture="$NOCTIUM_REPLAY_FIXTURE"
-bash scripts/proofs/replay-sdk-scalar.sh "$work/scalar-profile"
+NOCTIUM_PAIR_WITNESS_PROOF_SRS="$fixture/web/srs" bash scripts/proofs/replay-sdk-scalar.sh "$work/scalar-profile"
 npm test --prefix sdk/node
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 --crate-type cdylib
@@ -44,7 +44,12 @@ cp "$fixture/web/srs" "$fixture/web/client.json" sdk/web/tests/{witness-smoke.ht
 cp sdk/web/tests/transaction-replay.mjs "$web/witness-smoke.js"
 cp "$sdk/test/proof/k7.mjs" "$work/"
 cp "$work/k7.mjs" "$web/"
-"$sdk/node_modules/.bin/esbuild" "$package/web/transaction.mjs" --bundle --format=esm --platform=browser --outfile="$web/transaction.mjs"
+# Keep esbuild's module comments independent of the random workspace name.
+(
+  cd "$work"
+  "$sdk/node_modules/.bin/esbuild" node_modules/@noctium/sdk/web/transaction.mjs \
+    --bundle --format=esm --platform=browser --outfile=web/transaction.mjs
+)
 # Serve only files listed by the pinned public manifest.
 node --input-type=module - "$fixture" "$web" <<'JS'
 import {createHash} from "node:crypto"

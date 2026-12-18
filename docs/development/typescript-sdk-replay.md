@@ -409,3 +409,19 @@ The [Lean proof](typed-witnesses.md#a-private-write-with-a-lost-reply)
 specifies the atomic store and reload assumptions. The chain checks compare
 the original inclusion across clients. This record covers development
 workers and synthetic private state.
+
+### Terminal journal replay, 18 December 2026
+
+The [terminal replay](sdk-scalar-terminal-2026-12-18.json) used the same
+`9bcf704c644c2894d27a7843f3a1f13fe19697432a65b82d6c3af01e99861c01`
+archive on four fresh Ledger 9 networks. Normal recovery advanced from
+7 to 8 on Node and 8 to 9 in Chrome. Both dropped calls entered block 8.
+Each host rejected two stale retries and applied one private update.
+
+Two build hashes changed from the private commit replay. The Node worker
+now checks one journal revision step from Accepted to Committed after
+the lost private reply. Another recovery must preserve every field of
+every terminal attempt. The browser adapter now builds from the install
+directory so esbuild omits random directory names from module comments.
+Two separate installations reproduced the new adapter hash. The browser
+worker and all other recorded build inputs matched the previous run.

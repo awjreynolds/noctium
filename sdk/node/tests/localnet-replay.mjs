@@ -310,6 +310,7 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
       assert.ok(retries === 1 && isDeepStrictEqual(included, inclusion) &&
         status.privateRevision === 'r2' && status.privateAcknowledged === true &&
         status.durableAcknowledged === true && state.attempts[attemptId].phase === 'Committed' &&
+        state.attempts[attemptId].revision === applied.attempts[attemptId].revision + 1 &&
         terminal.phase === 'Committed' && isDeepStrictEqual(terminal.cas, applied.receipts[attemptId]) &&
         isDeepStrictEqual(state.receipts, applied.receipts) &&
         isDeepStrictEqual(state.namespaces, applied.namespaces));
@@ -487,6 +488,8 @@ async function runRecovery(scratch) {
     assert.equal(later === finalizedHeight, laterHash === finalizedHash);
     const journalAfterRetry = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
     const lostPrivateCommitAcknowledgementRecovered = commitLoss?.verifyCommit(journalAfterRetry, retriedCommit) ?? false;
+    assert.ok(isDeepStrictEqual(journalAfterRetry.attempts, journalAfterCommit.attempts),
+      'repeat recovery changed a terminal journal record');
     const revisionAfterRetry = journalAfterRetry.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterRetry, revisionAfterCommit, 'retry changed the private namespace revision');
     const retriedPrivateBytes = localnet.privateValue(publicInfo.namespace, KEY);
