@@ -695,6 +695,15 @@ independent. Agreement on the five transcript groups forces both to equal x.
 The decoded plan replaces the cell with x and records the read. All five
 operations are active.
 
+The [reconstruction proof](../../proofs/SDKScalarReconstruction.lean)
+derives the operand bounds from successful evaluation. For any accepted
+list of private fields, the public input and the list determine a unique
+typed request. The source run produces the same value and successor.
+The prior cell still needs a UInt8 invariant because the write overwrites
+the old value without validating its width. Run the [SDK proof replay](proof-profiles.md#scalarwitnessclaim-development-profile)
+to check three accepted inputs and eleven refusals, including a non-byte
+operand and missing or extra private fields.
+
 This check covers the Lean models of the decoded files. The JSON reader,
 upstream synthesis, Rust execution, provider behavior, keys and finality
 fall outside the theorem.
