@@ -8,6 +8,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
+ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
 VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
@@ -15,14 +16,16 @@ FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
 require = SDK["require"]
 OP = SCALAR["OP"]
 PAIR_OP = PAIR["OP"]
-CHECKERS = {OP: SCALAR, PAIR_OP: PAIR}
-REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness"}
+ARGUMENT_OP = ARGUMENTS["OP"]
+CHECKERS = {OP: SCALAR, PAIR_OP: PAIR, ARGUMENT_OP: ARGUMENTS}
+REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments"}
 # The ScalarWitness checker measures its proof exports at replay time. Pin the
 # two exports from the reviewed report here, separately from the model pins.
 EXPORTS = {
     OP: ("b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
          "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef"),
     PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
+    ARGUMENT_OP: (ARGUMENTS["PROOFS"], ARGUMENTS["NATIVE_PROOFS"]),
 }
 
 # Constructors have an embedded initialization schema, no standalone call circuit.
@@ -81,6 +84,13 @@ def join_proofs(record, row):
     VERIFY["RENDER"]["validate"](record, expected)
     require([r["role"] for r in record["roles"]] == [r["role"] for r in expected],
             f"{operation} unexpected proof order")
+    # Only PairCallArguments soundness assumes a caller-supplied header.
+    # Completeness constructs this alignment from the source invocation.
+    premises = [(a["identity"], a["status"], a["usedBy"])
+                for a in record["assumptions"] if a["kind"] == "premise"]
+    required = [(checker["PREFIX"] + "HeaderMatches", "assumed", [checker["PREFIX"] + "soundness"])]
+    require(premises == (required if operation == ARGUMENT_OP else []),
+            f"{operation} unexpected proof premises")
     return {("source-policy" if role["role"] == "functional" else role["role"]): role["proofDeclaration"]
             for role in record["roles"]}
 
@@ -172,7 +182,7 @@ def markdown(result):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("directory", type=Path, help="SDK registry, ScalarWitness report and pair-witness/ report")
+    parser.add_argument("directory", type=Path, help="SDK registry and reports at the root, pair-witness/ and pair-arguments/")
     parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args()

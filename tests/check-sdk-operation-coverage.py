@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the offline SDK coverage CLI against an actual replay directory."""
 import copy
+from itertools import permutations
 import json
 from pathlib import Path
 import runpy
@@ -17,7 +18,8 @@ if not __debug__:
 DIRECTORY = Path(sys.argv[1])
 SCALAR = COVERAGE["OP"]
 PAIR = "TypedWitness.PairWitness.claim"
-OTHER_PAIR = "TypedWitness.PairCallArguments.claim"
+ARGUMENTS = "TypedWitness.PairCallArguments.claim"
+REPORTS = {SCALAR: "", PAIR: "pair-witness", ARGUMENTS: "pair-arguments"}
 SDK_TEST = ROOT / "sdk/typescript/test"
 sys.path.insert(0, str(SDK_TEST))
 try:
@@ -44,9 +46,9 @@ def check_reports():
     data = json.loads(development.stdout)
     assert data["releaseApproved"] is False
     assert data["schemaVersion"] == 2
-    assert set(data["reports"]) == {SCALAR, PAIR}
+    assert data["reports"].keys() == REPORTS.keys()
     reports = {}
-    for operation, prefix in ((SCALAR, ""), (PAIR, "pair-witness")):
+    for operation, prefix in REPORTS.items():
         assert set(data["reports"][operation]) == {"evidence", "sha256"}
         pin = data["reports"][operation]["sha256"]
         report = reports[operation] = data["reports"][operation]["evidence"]
@@ -54,6 +56,14 @@ def check_reports():
         assert report == json.loads((DIRECTORY / prefix / "proof-profile.json").read_bytes())
         assert pin == COVERAGE["VERIFY"]["PINS"][operation][0] and pin in human.stdout
         assert (DIRECTORY / prefix / "proof-profile.md").read_text() in human.stdout
+        premises = [a for a in report["assumptions"] if a["kind"] == "premise"]
+        if operation == ARGUMENTS:
+            premise, = premises
+            assert premise["identity"] == "Noctium.SDKPairArgumentsVerification.HeaderMatches"
+            assert premise["status"] == "assumed" and premise["identity"] in human.stdout
+            assert premise["usedBy"] == ["Noctium.SDKPairArgumentsVerification.soundness"]
+        else:
+            assert not premises
     rows = data["operations"]
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
@@ -95,8 +105,8 @@ def check_reports():
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    assert len(proofs) == len(set(proofs)) == 8
-    assert len(diagnostics) == 35
+    assert len(proofs) == len(set(proofs)) == 12
+    assert len(diagnostics) == 31
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -130,10 +140,8 @@ def check_pin(directory, filename, mutate):
 def check_join(data):
     # Exercise the actual join separately from the outer file pins.
     rows = {row["operation"]: row for row in data["operations"]}
-    assert rows[PAIR]["circuit"] == rows[OTHER_PAIR]["circuit"]
+    assert rows[PAIR]["circuit"] == rows[ARGUMENTS]["circuit"]
     mutations = [
-        lambda r, op: op.update(operation=OTHER_PAIR),
-        lambda r, op: op.update(declaration=rows[OTHER_PAIR]["declaration"]),
         lambda r, op: op.update(index=1),
         lambda r, op: op.update(index=False),
         lambda r, op: op.update(index=0.0),
@@ -148,12 +156,10 @@ def check_join(data):
         lambda r, op: op.update(source="proofs/SDKPairWitnessOperation.lean",
                                 sourceSha256=COVERAGE["PAIR"]["source_snapshot"]()["proofs/SDKPairWitnessOperation.lean"]),
         lambda r, op: r["roles"].pop(),
-        lambda r, op: r["roles"].reverse(),
         lambda r, op: r["roles"][1]["provenance"].update(artifactSha256={}),
         lambda r, op: r["roles"][-2]["provenance"].update(operation="TypedWitness.PairCaller.forward"),
         lambda r, op: r["roles"][-1]["provenance"].update(sourceSha256={}),
         lambda r, op: r["roles"][-1]["provenance"]["relatedEvidenceSha256"].update({"sdk-registry.json": "0" * 64}),
-        lambda r, op: r["roles"][0]["provenance"].update(artifactSha256=rows[OTHER_PAIR]["artifactSha256"]),
         lambda r, op: r["roles"][1].update(proofDeclaration="Wrong.privacy"),
     ]
 
@@ -164,16 +170,27 @@ def check_join(data):
             return
         raise AssertionError("accepted crossed SDK evidence")
 
-    for report, other in ((data["reports"][SCALAR]["evidence"], PAIR), (data["reports"][PAIR]["evidence"], SCALAR)):
-        row = rows[report["operation"]]
-        reject(report, rows[other])
-        swapped = copy.deepcopy(report)
-        swapped["roles"][2:] = swapped["roles"][2:][::-1]
-        reject(swapped, row)
-        # Cross both directions and both exports, keeping role identities intact.
-        other_report = data["reports"][SCALAR]["evidence"] if other == SCALAR else data["reports"][PAIR]["evidence"]
+    reports = {name: data["reports"][name]["evidence"] for name in REPORTS}
+    for operation, report in reports.items():
+        row = rows[operation]
+        others = [name for name in REPORTS if name != operation]
+        for other in others:
+            reject(report, rows[other])
+            reject(report, {**row, "operation": other})
+            reject(report, {**row, "declaration": rows[other]["declaration"]})
+            reject(report, {**row, "artifactSha256": rows[other]["artifactSha256"]})
+            for index, donor in enumerate(reports[other]["roles"]):
+                changed = copy.deepcopy(report)
+                changed["roles"][index] = donor
+                reject(changed, row)
+        for order in permutations(report["roles"]):
+            if list(order) != report["roles"]:
+                reject({**report, "roles": list(order)}, row)
+        # Cross every operation and both export families, keeping role identities intact.
         for index, role in enumerate(report["roles"]):
-            for donor in (other_report["roles"][index], report["roles"][(index + 2) % 4]):
+            donors = [reports[name]["roles"][index] for name in others]
+            donors.append(report["roles"][(index + 2) % 4])
+            for donor in donors:
                 for key in ("modelSha256", "proofExportSha256"):
                     changed = copy.deepcopy(report)
                     pin = donor["provenance"][key]
@@ -181,10 +198,19 @@ def check_join(data):
                     changed["roles"][index]["provenance"][key] = pin
                     reject(changed, row)
         for mutate in mutations:
-            record, op = copy.deepcopy((report, rows[report["operation"]]))
+            record, op = copy.deepcopy((report, row))
             mutate(record, op)
             reject(record, op)
-    reject(data["reports"][PAIR]["evidence"], rows[OTHER_PAIR])
+    report = reports[ARGUMENTS]
+    other_assumptions = [a for a in report["assumptions"] if a["kind"] != "premise"]
+    premise, = [a for a in report["assumptions"] if a["kind"] == "premise"]
+    reject({**report, "assumptions": other_assumptions}, rows[ARGUMENTS])
+    for change in ({"status": "checked"}, {"identity": "Noctium.SDKPairWitnessVerification.HeaderMatches"},
+                   {"usedBy": ["Noctium.SDKPairArgumentsVerification.completeness"]}):
+        reject({**report, "assumptions": [*other_assumptions, {**premise, **change}]}, rows[ARGUMENTS])
+    for name in (SCALAR, PAIR):
+        extra = {**premise, "usedBy": [reports[name]["roles"][2]["proofDeclaration"]]}
+        reject({**reports[name], "assumptions": [*reports[name]["assumptions"], extra]}, rows[name])
 
 
 def check_replay_binding(data):
@@ -246,10 +272,12 @@ check_join(data)
 stale = check_replay_binding(data)
 with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
     directory = Path(work)
-    (directory / "pair-witness").mkdir()
     paths = ("proof-profile.json", "proof-profile.md")
-    for path in ("sdk-registry.json", *paths, *("pair-witness/" + name for name in paths)):
-        shutil.copyfile(DIRECTORY / path, directory / path)
+    shutil.copyfile(DIRECTORY / "sdk-registry.json", directory / "sdk-registry.json")
+    for prefix in REPORTS.values():
+        (directory / prefix).mkdir(exist_ok=True)
+        for name in paths:
+            shutil.copyfile(DIRECTORY / prefix / name, directory / prefix / name)
     for change in (
         lambda r: r["sources"][0]["operations"].pop(),
         lambda r: r["sources"][0]["operations"].append(r["sources"][0]["operations"][1]),
@@ -259,20 +287,25 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
         lambda r: r["sources"][1]["operations"][0].update(kind="entrypoint"),
     ):
         check_pin(directory, "sdk-registry.json", change)
-    check_pin(directory, "proof-profile.json", lambda r: r["roles"][1].update(proposition="True"))
-    check_pin(directory, "pair-witness/proof-profile.json", lambda r: r.update(operation=OTHER_PAIR))
-    check_pin(directory, "pair-witness/proof-profile.json", lambda r: r["gates"].pop())
-    check_pin(directory, "pair-witness/proof-profile.json", lambda r: r["roles"][3].update(schemaVersion=True))
-    for name in paths:
-        for prefix, other in (("", "pair-witness"), ("pair-witness", "")):
+    for operation, prefix in REPORTS.items():
+        filename = str(Path(prefix) / "proof-profile.json")
+        for other in REPORTS:
+            if other != operation:
+                check_pin(directory, filename, lambda r: r.update(operation=other))
+        check_pin(directory, filename, lambda r: r["roles"][1].update(proposition="True"))
+        check_pin(directory, filename, lambda r: r["gates"].pop())
+        check_pin(directory, filename, lambda r: r["roles"][3].update(schemaVersion=True))
+        for name in paths:
             path = directory / prefix / name
             path.unlink()
             for policy in ("sdk-development-v1", "sdk-strict-v1"):
                 missing = run(directory, 2, policy)
                 assert not missing.stdout and str(path) in missing.stderr
-            shutil.copyfile(DIRECTORY / other / name, path)
-            crossed = run(directory, 2)
-            assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
+            for other in REPORTS.values():
+                if other != prefix:
+                    shutil.copyfile(DIRECTORY / other / name, path)
+                    crossed = run(directory, 2)
+                    assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, eight scoped proofs and 43 strict findings. "
+print(f"SDK coverage checked six operations, twelve scoped proofs and 43 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

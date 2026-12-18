@@ -214,7 +214,7 @@ compares all five entrypoints and the explicit constructor against the
 declarations. It checks the constructor initializers against the Impact
 plan, then binds each callable operation to its own circuit file, plan and
 ABI 1 TypeScript module. PairWitness.claim and PairCallArguments.claim
-share a circuit but require distinct bindings.
+share a source witness declaration. Their emitted circuits and bindings differ.
 
 The Lean reader also proves the exact ConstructorPreflight initializer
 expressions for any evaluation context with modulus above 65535. The
@@ -372,7 +372,7 @@ The command rejects exchanged source roles and rechecks the source and
 artifact hashes before writing proof-profile.json and proof-profile.md.
 The same directory holds sdk-registry.json. The [SDK coverage report](sdk-operation-coverage.md)
 checks all six operations against this registry. The table below describes ScalarWitness.claim.
-The pair-witness subdirectory holds separate evidence for PairWitness.claim. The Foundation release check
+The pair-witness and pair-arguments subdirectories hold independent reports. The Foundation release check
 evaluates a separate set of operations.
 
 | Role | What the kernel checks |
@@ -477,7 +477,7 @@ regenerates the production circuit and Impact plan, compares the exact
 bytes and checks all 36 instructions and five operations. The source result
 has two fields. The native call commits no arguments or return values.
 PairCallArguments uses the same witness circuit declaration with different
-call arguments and returns. Its operation receives no proof credit here.
+call arguments and returns. Its [separate evidence](#paircallargumentsclaim-development-profile) covers those differences.
 
 A [fresh kernel](../../scripts/proofs/AuditSDKPair.lean) checks soundness
 and completeness against independently measured model declarations. Each
@@ -523,7 +523,7 @@ parameters, then runs the [Rust proof test](../../runtime/tests/witness_checker.
 against the SDK replay's fresh artifacts. For the same test offline, set
 `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the absolute path of the K7 file
 before running `scripts/proofs/replay-sdk-scalar.sh`. Without this input,
-the script runs the two host checks and the Lean replay only.
+the script runs three host and assembly checks and the Lean replay.
 
 On 18 December 2026 the CLI and Rust generated the same keys from the
 36-instruction circuit. The prover used fresh randomness. The verifier
@@ -550,3 +550,57 @@ shasum -a 256 claim.prover claim.verifier
 
 This test uses one prepared execution. The processor and deployment gates
 stay open.
+
+## PairCallArguments.claim development profile
+
+The [source policy](../../proofs/SDKPairArgumentsPolicy.lean) selects two
+ordered inputs for the caller commitment. The request amount precedes the
+flag. The provider reply uses two private fields. On success, the reply
+amount equals the public expected value and its flag is true. The contract
+discloses the pair, returns the amount and writes the amount to total.
+Successful source outputs and final states agree for equal public input,
+context and initial state. The observer excludes argument openings,
+commitments, provider traffic and errors.
+
+The [decoded bridge](../../proofs/SDKPairArgumentsBridge.lean) covers the
+matched 34-instruction circuit and five Impact operations. Soundness
+requires `HeaderMatches`. Completeness constructs the header from the
+source request. The [reconstruction test](../../scripts/proofs/SDKPairArgumentsReconstruction.lean)
+keeps one accepted reply fixed and checks all 512 typed request pairs.
+Exactly one header matches the selected request. Swapping (1, 0) and (0, 1)
+produces two valid raw headers for different requests.
+
+### Linked caller and callee proofs
+
+The [Rust integration test](../../runtime/tests/witness_control.rs) assembles
+PairCaller.forward and PairCallArguments.claim in one native intent.
+Both proofs use its Ledger 9 preimages. The 22-field callee statement
+includes a communication commitment over the opening, ordered arguments
+and return. The separate public transcript output of 14 comes from the
+Impact Popeq operation. The caller's 36-field statement binds the route,
+entrypoint and callee commitment. Changing the opening, argument order,
+return, route or entrypoint invalidated verification.
+
+To run the linked proof offline, supply both reviewed parameter files and
+choose a new output directory.
+
+```sh
+export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$PARAMETERS/bls_midnight_2p7"
+export NOCTIUM_PAIR_CALLER_PROOF_SRS="$PARAMETERS/bls_midnight_2p8"
+bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-linked
+python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar build/experiments/sdk-linked
+```
+
+The workflow checks all six named Rust tests with both parameters.
+K7 alone selects five tests, including the callee proof. With neither
+file, three host and assembly checks run. The harness rejects K8 alone.
+
+| Product | Callee K7 | Caller K8 |
+| --- | --- | --- |
+| Rows | 108 | 234 |
+| Prover key SHA-256 | `a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc` | `0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e` |
+| Verifier key SHA-256 | `89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad` | `a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c` |
+
+These proofs cover one assembled intent. They establish neither settlement
+nor a general caller preservation theorem. The SDK report keeps processor,
+policy, host and deployment gates open.

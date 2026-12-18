@@ -14,6 +14,7 @@ trap 'rm -rf "$scratch"' EXIT
 unset LEAN_PATH LEAN_SRC_PATH
 python3 -B scripts/proofs/check-sdk-scalar.py --snapshot "$scratch/sources.json"
 python3 -B scripts/proofs/check-sdk-pair.py --snapshot "$scratch/pair-sources.json"
+python3 -B scripts/proofs/check-sdk-pair-arguments.py --snapshot "$scratch/pair-arguments-sources.json"
 lake build noctium Noctium.Frontend Noctium.Witness.Semantics Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -60,17 +61,30 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessOperation.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessReconstruction.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
+  for module in SDKPairArgumentsPolicy SDKPairArgumentsVerification SDKPairArgumentsRelation \
+    SDKPairArgumentsImpact SDKPairArgumentsBridge SDKPairArgumentsOperation SDKPairArgumentsReconstruction; do
+    lean -D Elab.async=false -D warningAsError=true \
+      -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
+  done
+  export_sdk_roles SDKPairArguments pair-arguments-
+  for driver in Verification Operation Reconstruction; do
+    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKPairArguments$driver.lean" "$scratch/first"
+  done
 )
-# Kernels read separate pinned exports. Wait for both before publishing either report.
+# Kernels read separate pinned exports. Finish all three checks before copying any report.
 python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$scratch/scalar-report" &
 scalar_pid=$!
 python3 -B scripts/proofs/check-sdk-pair.py "$scratch" "$scratch/pair-report" &
 pair_pid=$!
+python3 -B scripts/proofs/check-sdk-pair-arguments.py "$scratch" "$scratch/arguments-report" &
+arguments_pid=$!
 status=0
 wait "$scalar_pid" || status=$?
 wait "$pair_pid" || status=$?
+wait "$arguments_pid" || status=$?
 if [[ $status != 0 ]]; then exit "$status"; fi
 mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
+mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mkdir "$1"
 cp -R "$scratch/scalar-report/." "$1/"
 python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
