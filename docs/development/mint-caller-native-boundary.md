@@ -95,8 +95,12 @@ The Rust test checks both circuits, assembles the caller and mint, and
 rejects a changed recipient or amount. It also decodes and re-encodes both
 public offers and the ordered draft. Truncated bytes fail decoding.
 Reversing the offers, changing the target route or changing the mint
-commitment fails draft construction. The altered selector control runs in
-the Lean model only.
+commitment fails draft construction. The native selector check changes the
+entry name from `mint` to `burn` in the public offer, keeping the callee
+address and communication commitment fixed. The changed bytes round-trip
+and form a standalone draft. The original caller no longer selects this
+call, and combining both offers returns `InvalidIntent`. Standalone draft
+construction does not authorize execution of the renamed entry.
 
 ## Limits
 
