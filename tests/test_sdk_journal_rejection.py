@@ -252,6 +252,26 @@ class CellReplyReport(unittest.TestCase):
                 with self.subTest(name=name, key=key), self.assertRaises(ValueError):
                     corpus.retained_receipt_fields(changed, expected=name)
 
+    def test_newly_pinned_k7_records_must_still_qualify(self):
+        for name, (path, _) in SDK["K7_REPORTS"].items():
+            original = json.loads(path.read_bytes())
+            build = report(name)["buildSha256"]
+            for field, value in (
+                ("callbacksPerHost", 4), ("matchingTranscriptFields", 19),
+                ("publicStatementFields", 21), ("duplicateVerdictKeysRejected", 1),
+                ("individuallyCrossedHeadersRejected", 1), ("intentEnvelopeChangesRejectedPerHost", 3),
+                ("crossedStatementRejected", 1), ("pendingCancellation", False),
+                ("staleReplyRejected", False), ("publicIntents", {"node": original["publicIntents"]["node"]}),
+                ("publicIntents", {**original["publicIntents"], "node": "x" * 64}),
+                ("publicIntents", {**original["publicIntents"], "chrome": "0" * 63}),
+                ("rustIntentSha256", original["publicIntents"]["chrome"]), ("rustIntentSha256", "x" * 64),
+            ):
+                raw = json.dumps({**original, field: value}).encode()
+                with self.subTest(name=name, field=field, value=value), patch.dict(
+                    SDK["K7_REPORTS"], {name: (path, sha256(raw).hexdigest())}
+                ), self.assertRaisesRegex(ValueError, "unexpected K7|expected distinct K7"):
+                    SDK["check_k7_comparison"](build, raw, name)
+
     def test_reject_crossed_ledger_and_offline_records(self):
         for name, other in permutations(SDK["K7_REPORTS"], 2):
             current, prior = report(name), report(other)

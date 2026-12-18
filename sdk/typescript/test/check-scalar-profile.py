@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import runpy
 import sys
 
@@ -120,10 +121,29 @@ K7_SHARED_INPUTS = {
 }
 
 
+def check_k7_outcomes(comparison):
+    """Keep the qualification criteria independent of each retained file digest."""
+    expected = {
+        "callbacksPerHost": 5, "matchingTranscriptFields": 20, "publicStatementFields": 22,
+        "duplicateVerdictKeysRejected": 2, "individuallyCrossedHeadersRejected": 2,
+        "intentEnvelopeChangesRejectedPerHost": 4, "crossedStatementRejected": True,
+        "pendingCancellation": True, "staleReplyRejected": True,
+    }
+    for field, value in expected.items():
+        actual = comparison.get(field)
+        require(type(actual) is type(value) and actual == value, "unexpected K7 outcome: " + field)
+    hosts = comparison.get("publicIntents")
+    require(isinstance(hosts, dict) and set(hosts) == {"node", "chrome"}, "unexpected K7 hosts")
+    intents = [*hosts.values(), comparison.get("rustIntentSha256")]
+    require(all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in intents)
+            and len(set(intents)) == 3, "expected distinct K7 proof intents")
+
+
 def check_k7_comparison(build, raw, name="unique-config"):
     """Join only build inputs. The three offline intents are independent of ledger receipts."""
     require(sha(raw) == K7_REPORTS[name][1], "unreviewed K7 proof comparison")
     comparison = json.loads(raw)
+    check_k7_outcomes(comparison)
     for field, key in K7_SHARED_INPUTS.items():
         require(comparison[field] == build.get(key), "different K7 comparison input: " + key)
 

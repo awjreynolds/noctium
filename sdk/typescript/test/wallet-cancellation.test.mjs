@@ -11,6 +11,10 @@ import {approvals} from "../dist/transaction.js"
 const identity = {profile: "midnight-ledger-9-zkir-3.2.1", event: "Call",
   attemptId: "a".repeat(64), contractAddress: "b".repeat(64)}
 const operations = ["funding.native.v1", "approval.sign.v1"]
+const refusedReplies = new Map([
+  ["refuse", false], ["text", "true"], ["number", 1], ["object", {approved: true}],
+  ["missing", undefined], ["rejected", null]
+])
 const encode = value => Buffer.from(JSON.stringify(value))
 
 // Stop at a pending Rust wallet request. No provider, signing payload, journal
@@ -69,7 +73,8 @@ async function probe(adapter, operation, mode, cancelReply = {}) {
       actions.push(request.operation)
       if (mode === "pending") return decision.promise
       if (mode === "handoff") return true
-      if (mode === "refuse") return false
+      if (mode === "rejected") throw Error("private approval details")
+      if (refusedReplies.has(mode)) return refusedReplies.get(mode)
       controller.abort()
       if (mode === "throw") throw Error("private approval details")
       return mode === "allow"
@@ -82,7 +87,7 @@ async function probe(adapter, operation, mode, cancelReply = {}) {
     assert.deepEqual(actions, ["prepare", operation])
     controller.abort()
   }
-  const refused = mode === "refuse"
+  const refused = refusedReplies.has(mode)
   const code = refused ? "signing_refused" : Object.keys(cancelReply).length ? "provider_failed" : "cancelled"
   await assert.rejects(result, {code, message: code})
   assert.equal(pending, false)
@@ -165,7 +170,7 @@ async function probeLateWallet() {
 }
 
 if (isMainThread) {
-  test("wallet cancellation settles both adapters before funding or signing", {timeout: 10000}, async t => {
+  test("both adapters stop before funding or signing on cancellation or invalid approval", {timeout: 10000}, async t => {
     // The native adapter accepts only worker threads.
     const worker = new Worker(new URL(import.meta.url))
     t.after(() => worker.terminate())
@@ -173,7 +178,7 @@ if (isMainThread) {
     worker.on("message", count => { checked = count })
     const [code] = await once(worker, "exit")
     assert.equal(code, 0)
-    assert.equal(checked, 36)
+    assert.equal(checked, 56)
   })
 
   test("browser abort interrupts a pending wallet service and discards late replies", {timeout: 10000}, probeLateWallet)
@@ -200,7 +205,7 @@ if (isMainThread) {
   let checked = 0
   for (const adapter of [nativeAttempt, browserAttempt]) {
     for (const operation of operations) {
-      for (const mode of ["before", "pending", "allow", "deny", "throw", "handoff", "refuse"]) {
+      for (const mode of ["before", "pending", "allow", "deny", "throw", "handoff", ...refusedReplies.keys()]) {
         await probe(adapter, operation, mode)
         checked++
       }

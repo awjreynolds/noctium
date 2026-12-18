@@ -922,7 +922,10 @@ binds the same eight build inputs to separate Rust, Node and Chrome proofs.
 Separate tests exercise the cancellation and submission races.
 The [wallet tests](../../sdk/typescript/test/wallet-cancellation.test.mjs)
 use controlled clients to interrupt approval, a pending browser provider,
-and reply serialization. The journal tests hold the first acknowledgement
+and reply serialization. Both adapters reject a string, number, object,
+missing decision or rejected promise before reading private wallet arguments
+or requesting funding or signing. These tests exercise the approval callback
+with controlled clients. The journal tests hold the first acknowledgement
 in Rust and race two IndexedDB connections in Chrome. Only one fresh writer
 advances to Submitted for the same record. These tests do not establish
 how often an external provider processes a request.
@@ -944,3 +947,13 @@ Both Node and Chrome retained inclusion at height 8 after finality reached
 height 9. Both recovered the original transaction at height 8 after a
 dropped acknowledgement. The [offline K7 comparison](sdk-k7-recovery-dispatch-2026-12-18.json)
 shares eight reviewed build inputs with these runs.
+
+The [offline checker](../../sdk/typescript/test/check-scalar-profile.py)
+checks the results of all four retained K7 comparisons independently of
+their file hashes. Each record needs three distinct proof intents, five
+callbacks per SDK host, 20 matching transcript fields and 22 public
+statement fields. The checker also requires cancellation, stale reply and
+crossed statement controls, plus the recorded counts for duplicate keys,
+crossed headers and altered intent envelopes. The
+[negative tests](../../tests/test_sdk_journal_rejection.py) change each
+result and recompute the candidate hash before checking rejection.
