@@ -160,7 +160,10 @@ takes two checked traces with a winning submission in each. Equal standalone
 outcomes require the same amount, beneficiary and registration tag. The two
 owner ledgers also expose the registry address. Comparing complete committed
 reports requires both binding fields and both communication digests to agree.
-In the bounded test oracle, changing the opening from 11 to 12 changes the
+The [comparison driver](../../scripts/proofs/EligibilityEscrowCommittedComparison.lean)
+checks ordered hash operands against decoded ZKIR before applying the synthetic
+sum. Swapping operands leaves the sum unchanged, so the order check matters.
+Changing the opening from 11 to 12 changes the
 registry digest from 51 to 52. Both ledgers and the payout still agree. These
 are modeled reports, separate from native proof and receipt bytes.
 
