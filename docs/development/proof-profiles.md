@@ -274,8 +274,10 @@ The first command prints a candidate digest. For a trusted review, supply
 a digest from an independently approved model export. Recomputing a digest
 and passing the value straight back checks consistency only. The two report
 commands export both roles from fresh source modules, replay the exports,
-check the selected registration and compare both contracts’ emitted plans
-and circuits with the [escrow receipt](eligibility-escrow-funded-receipt.json).
+and join the Lean coverage rows to both emitted entrypoints. The
+`source-entrypoint-inventory` gate checks registry registrations and records
+both vault source roles as missing in this report. The replay compares both
+contracts’ emitted plans and circuits with the [escrow receipt](eligibility-escrow-funded-receipt.json).
 The `funded-receipt-reference` gate pins the complete saved receipt by SHA-256.
 The report lists the historical compiler revision, height and statement sizes.
 Related evidence includes the two recorded statement digests and the fresh
@@ -394,8 +396,10 @@ The command compiles [WitnessSource](../../tests/WitnessSource.lean) and
 checks the generated SDK inventory, the 30 decoded ZKIR instructions and the
 five Impact operations. It rebuilds the proof modules and exports declaration
 data. Two fresh Lean kernels replay the proofs against separate model pins.
-The command rejects exchanged source roles and rechecks the source and
-artifact hashes before writing proof-profile.json and proof-profile.md.
+The command rejects exchanged source roles. The [privacy test](../../tests/check-sdk-scalar-privacy-vacuity.sh)
+substitutes a theorem allowing every release and requires the kernel audit to
+reject the substitution with `wrong_obligation: privacy`. The replay rechecks
+source and artifact hashes before writing proof-profile.json and proof-profile.md.
 The same directory holds sdk-registry.json. The [SDK coverage report](sdk-operation-coverage.md)
 checks all six operations against this registry. The table below describes ScalarWitness.claim.
 The pair-witness and pair-arguments subdirectories hold independent reports. The Foundation release check

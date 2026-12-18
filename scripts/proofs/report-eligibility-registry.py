@@ -24,6 +24,7 @@ NS = "Noctium.EligibilityRegistryVerification"
 OP = "EligibilityRegistry.authorize"
 SELECTED = {"operation": OP, "contract": "EligibilityRegistry", "entrypoint": "authorize",
             "policy": f"{NS}.policy", "functionalProof": f"{NS}.functional", "privacyProof": f"{NS}.privacy"}
+OPERATIONS = [("EligibilityRegistry", 0, "authorize"), ("EscrowVault", 0, "release")]
 FILES = ("examples/EligibilityEscrowComposition.lean", "proofs/EligibilityEscrowComposition.lean",
          "proofs/EligibilityRegistryVerification.lean", "proofs/EligibilityRegistryPrivacy.lean",
          "proofs/EligibilityRegistryIdentity.lean", "proofs/EligibilityRegistryRelation.lean",
@@ -31,13 +32,26 @@ FILES = ("examples/EligibilityEscrowComposition.lean", "proofs/EligibilityEscrow
          "scripts/proofs/EligibilityRegistryCheck.lean", "scripts/proofs/check-eligibility-registry-native.sh")
 
 
-def check_registration(work: Path) -> dict:
+def check_registration(work: Path, operations: list[tuple[str, int, str]]) -> dict:
+    require(operations == OPERATIONS, "escrow_emitted_entrypoint_mismatch")
     reports = SOURCE["coverage_rows"]((work / "coverage.log").read_text())
-    selected = SOURCE["validate_source_coverage"]([("EligibilityRegistry", 0, "authorize")], reports)
-    GATE["validate_registration"](SELECTED, {"selectedOperations": selected, "sourceProofCoverage": reports})
-    require(reports[0]["invalidRegistrations"] == [] and reports[0]["nativeVerification"] is False
-            and reports[0]["deployedVerification"] is False, "invalid_registry_coverage")
-    return reports[0]
+    coverage = ARTIFACT["named_inventory"](reports, "contract", "escrow_coverage")
+    require(coverage.keys() == {contract for contract, _, _ in operations}, "escrow_coverage_contract_mismatch")
+    SOURCE["validate_selected_registration"](SELECTED, operations[:1], [coverage[SELECTED["contract"]]])
+    vault, index, entrypoint = operations[1]
+    missing = ["functional", "privacy"]
+    expected = {
+        "schemaVersion": 1, "kind": "source-proof-coverage", "contract": vault, "status": "incomplete",
+        "binding": SOURCE["COVERAGE_BINDING"], "invalidRegistrations": [], "sourceProofsRechecked": True,
+        "nativeVerification": False, "deployedVerification": False,
+        "entrypoints": [{"index": index, "entrypoint": entrypoint, "status": "incomplete",
+                         "policyPairing": "incomplete", "compatiblePolicyPairs": [],
+                         "mismatchedPolicyPairs": [], "missingRoles": missing, "ambiguousRoles": [],
+                         "roles": [dict(role=role, status="missing", duplicateRegistrationCount=0,
+                                        registrations=[]) for role in missing]}],
+    }
+    require(GATE["stable_json"](coverage[vault]) == GATE["stable_json"](expected), "vault_coverage_mismatch")
+    return coverage
 
 
 def check_audit(work: Path, pin: str) -> tuple[dict, bytes, list]:
@@ -93,23 +107,23 @@ def funded_reference(path: Path, registry: dict, vault: dict) -> tuple[str, dict
     return evidence, related
 
 
-def bind(directory: Path) -> tuple[dict, str, dict]:
+def bind(directory: Path) -> tuple[dict, list[tuple[str, int, str]], str, dict]:
     bound = ARTIFACT["bind_operation"](directory, SOURCE["TARGET"], SOURCE["TARGET_PROFILE_SHA256"],
                                        SELECTED["contract"], SELECTED["entrypoint"])
     manifest, raw = GATE["strict_object"](directory / "noctium.json", "manifest")
     entries = SOURCE["expected_source_operations"](manifest)
-    require(sha(raw) == bound["manifest"]["sha256"] and bound["operation"]["circuit"] == "authorizeEligibility"
-            and ("EligibilityRegistry", 0, "authorize") in entries, "registry_selection_mismatch")
+    require(sha(raw) == bound["manifest"]["sha256"] and bound["operation"]["circuit"] == "authorizeEligibility",
+            "registry_selection_mismatch")
     vault = ARTIFACT["bind_operation"](directory, SOURCE["TARGET"], SOURCE["TARGET_PROFILE_SHA256"],
                                        "EscrowVault", "release")
     evidence, related = funded_reference(RECEIPT, bound, vault)
-    return bound, evidence, related
+    return bound, entries, evidence, related
 
 
 def build(work: Path, pin: str) -> dict:
     audit, raw, roles = check_audit(work, pin)
-    coverage = check_registration(work)
-    bound, evidence, related = bind(work / "artifacts")
+    bound, entries, evidence, related = bind(work / "artifacts")
+    coverage = check_registration(work, entries)
     result = subprocess.run(["bash", str(HERE / "check-eligibility-registry-native.sh"),
                              str(work.resolve())], cwd=ROOT, stdout=subprocess.PIPE, check=False)
     require(result.returncode == 0 and result.stdout.splitlines() == [
@@ -128,6 +142,8 @@ def build(work: Path, pin: str) -> dict:
     ]
     checked = {"source-functional": "The export audit checked the registry transition and replay rejection.",
                "source-privacy": "The export audit checked the successful-only source privacy obligation.",
+               "source-entrypoint-inventory": "Lean coverage matches both emitted entrypoints at index 0. "
+                   "EscrowVault.release has neither source proof role in this coverage report.",
                "artifact-identity": "The selected registry plan and relation match the emitted manifest and reference.",
                "funded-receipt-reference": evidence,
                "registry-preservation": "Local Lean replay checked soundness, completeness and replay "
@@ -146,7 +162,10 @@ def build(work: Path, pin: str) -> dict:
                     "modelSha256": pin, "proofExportSha256": audit["proofExportSha256"],
                     "artifactSha256": {x["file"]: x["sha256"] for x in [bound["manifest"], *bound["artifacts"]]},
                     "relatedEvidenceSha256": {**related, "audit.json": sha(raw),
-                                              "registryCoverage": sha(GATE["stable_json"](coverage).encode())}},
+                                              "registryCoverage": sha(GATE["stable_json"](
+                                                  coverage[SELECTED["contract"]]).encode()),
+                                              "vaultCoverage": sha(GATE["stable_json"](
+                                                  coverage["EscrowVault"]).encode())}},
         gates=[dict(name=name, status="checked", evidence=evidence, repairAction=None)
                for name, evidence in checked.items()] +
               [dict(name=name, status="missing", evidence="Outside the selected source audit.", repairAction=action)

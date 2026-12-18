@@ -82,6 +82,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
       > "$scratch/${prefix}native-proofs.ndjson"
   }
   export_sdk_roles SDKScalar ""
+  bash tests/check-sdk-scalar-privacy-vacuity.sh "$scratch"
   for module in SDKPairWitnessPolicy SDKPairWitnessVerification SDKPairWitnessElaboration SDKPairWitnessControl \
     SDKPairWitnessRelation SDKPairWitnessImpact SDKPairWitnessBridge SDKPairWitnessOperation SDKPairWitnessReconstruction; do
     lean -D Elab.async=false -D warningAsError=true \
