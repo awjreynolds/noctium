@@ -1,0 +1,25 @@
+{
+  "addonSha256": "98116824e7363683f4ad0be94d39e3f52a48d401f7ca1ae86998691f933eaa42",
+  "applicationSha256": "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd",
+  "archiveSha256": "dc5cb56db6d689ac828fc8439c10b58a008442abfa3b507353e4767413baf56b",
+  "bindingSha256": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+  "callbacksPerHost": 5,
+  "crossedStatementRejected": true,
+  "duplicateVerdictKeysRejected": 2,
+  "fixtureSha256": "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d",
+  "individuallyCrossedHeadersRejected": 2,
+  "intentEnvelopeChangesRejectedPerHost": 4,
+  "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+  "matchingTranscriptFields": 20,
+  "nativeRuntimeSha256": "1cff4fe143771274a8f3fffda46aa0940ad78274acb3abfadf5f39751372bec5",
+  "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "pendingCancellation": true,
+  "publicIntents": {
+    "chrome": "b53cd616b5613f9e0967922f56efc1a27ab220f3dab3bfb0fb1b047c4aaa2a33",
+    "node": "aa5391123befb60ce4fb5b3009da82bdf7d87b4c9cc444eb2f727f2d1cbcd521"
+  },
+  "publicStatementFields": 22,
+  "rustIntentSha256": "f9573930cfdfee3b987f84c234cb6a30488b1e275c34f5b61d50fab5fde3f90d",
+  "staleReplyRejected": true,
+  "wasmSha256": "b0b6aa463df660edc832e2557361e3950d1a1241761a108da3cee5a930e5322d"
+}

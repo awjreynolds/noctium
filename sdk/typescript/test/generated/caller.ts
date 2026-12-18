@@ -57,8 +57,17 @@ await pair.client({...host, binding: pair.binding}, ["prove"], {
 }).prove(structured)
 await invalid(() => pair.schema.private.decode({request: {...wire, id: "Other"}}))
 
-const ctor: inspect.Constructor = {seedValue: 65535n}
-check(JSON.stringify(inspect.schema.constructor.encode(ctor)) === '{"seedValue":"65535"}')
+const codec = inspect.schema.constructor
+for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {
+  const ctor: inspect.Constructor = {seedValue}
+  const encoded = codec.encode(ctor)
+  check(JSON.stringify(encoded) === JSON.stringify({seedValue: String(seedValue)}))
+  check(codec.decode(encoded).seedValue === seedValue)
+}
+for (const seedValue of [-1n, 65536n]) await invalid(() => codec.encode({seedValue}))
+for (const seedValue of ["-1", "65536", "01", "1.0", 1, null]) {
+  await invalid(() => codec.decode({seedValue}))
+}
 const read: inspect.Input = {public: {allowCall: true}, private: {}, witnesses: {}}
 const amount: inspect.Result = inspect.schema.result.decode({amountResult: "11"})
 check(read.public.allowCall && amount.amountResult === 11n)

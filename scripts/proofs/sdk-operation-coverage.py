@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Review every operation in the pinned SDK fixture inventory offline."""
+import argparse
+import json
+from pathlib import Path
+import runpy
+import sys
+
+HERE = Path(__file__).resolve().parent
+PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
+ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
+INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
+SCALAR = PAIR["SCALAR"]
+SDK = SCALAR["SDK"]
+VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
+FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
+require = SDK["require"]
+OP = SCALAR["OP"]
+PAIR_OP = PAIR["OP"]
+ARGUMENT_OP = ARGUMENTS["OP"]
+INSPECT_OP = INSPECT["OP"]
+CALLER_OP, INIT_OP = DEDICATED["CALLER"], DEDICATED["INITIALIZER"]
+INIT_SCHEMA = "9e6d0991b3f21e3b99a8a34d9740c73260e1b323e9ed84864f60cd798cc7c7ec"
+# Independent of the generated registry. A shared circuit never selects a binding.
+CIRCUITS = {
+    OP: "TypedWitness.scalarRelation",
+    PAIR_OP: "TypedWitness.pairRelation",
+    ARGUMENT_OP: "TypedWitness.pairRelation",
+    CALLER_OP: "TypedWitness.pairClaimInputs",
+    INSPECT_OP: "constructorPreflightInputs",
+}
+CHECKERS = {**DEDICATED["CHECKERS"], INSPECT_OP: INSPECT, OP: SCALAR, PAIR_OP: PAIR, ARGUMENT_OP: ARGUMENTS}
+REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments",
+               INSPECT_OP: "constructor-inspect", CALLER_OP: "pair-caller", INIT_OP: "initializer"}
+# The ScalarWitness checker measures its proof exports at replay time. Pin the
+# two exports from the reviewed report here, separately from the model pins.
+EXPORTS = {
+    **{op: (spec["PROOFS"], spec["NATIVE_PROOFS"]) for op, spec in DEDICATED["CHECKERS"].items()},
+    INSPECT_OP: (INSPECT["PROOFS"], INSPECT["NATIVE_PROOFS"]),
+    OP: ("b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
+         "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef"),
+    PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
+    ARGUMENT_OP: (ARGUMENTS["PROOFS"], ARGUMENTS["NATIVE_PROOFS"]),
+}
+
+# Constructors have an embedded initialization schema, no standalone call circuit.
+CONSTRUCTOR_REPAIRS = {
+    "source-policy": "Register and replay an initialization policy for all admitted inputs.",
+    "elaboration": "Prove preservation of constructor arguments, initial writes and refusals.",
+    "native-soundness": "Relate accepted native initialization to the source initial state.",
+    "native-completeness": "Show native initialization supports every admitted source initialization.",
+    "privacy": "Define the initialization observer and prove its privacy obligation.",
+    "abi-witness": "Prove constructor parameter and initial state encoding conformance.",
+    "artifact-bytes": "Bind the embedded initializer to the exact deployment bytes.",
+    "deployed-identity": "Authenticate the deployed initial state and finalized deployment receipt.",
+}
+
+
+def artifacts(source, op):
+    files = source["files"]
+    selected = {"noctium.json": source["manifestSha256"]}
+    if op["kind"] == "constructor":
+        # Each entrypoint embeds the initializer in its plan and the input codec in its binding.
+        entries = [entry for entry in source["operations"]
+                   if entry["kind"] == "entrypoint" and entry["declaration"] == op["declaration"]]
+        require(bool(entries), f"{op['operation']} has no embedding plan")
+        for entry in entries:
+            for key in ("plan", "binding"):
+                path = entry[key]
+                selected[path] = files[path]
+    else:
+        selected.update({op[key]: files[op[key]] for key in ("binding", "plan", "zkir")})
+        for suffix in (".witness.json", ".witness.control.json"):
+            path = op["operation"] + suffix
+            if path in files:
+                selected[path] = files[path]
+    return selected
+
+
+def join_proofs(record, row):
+    """Never infer proof coverage from a circuit shared by two declarations."""
+    operation = row["operation"]
+    require(operation in CHECKERS and record["operation"] == operation, "wrong SDK proof subject")
+    source = ("tests/ConstructorPreflight.lean" if operation in {INSPECT_OP, INIT_OP}
+              else "tests/WitnessSource.lean")
+    if operation == INIT_OP:
+        require(row["kind"] == "constructor" and row["declaration"] == "ConstructorPreflight"
+                and row.get("schemaSha256") == INIT_SCHEMA and "index" not in row
+                and not {"circuit", "binding", "plan", "zkir"}.intersection(row),
+                "wrong SDK initializer")
+    else:
+        suffix = {INSPECT_OP: ".inspect", CALLER_OP: ".forward"}.get(operation, ".claim")
+        require(row["kind"] == "entrypoint" and operation == row["declaration"] + suffix
+                and type(row.get("index")) is int and row["index"] == 0 and "schemaSha256" not in row,
+                "wrong SDK entrypoint")
+        paths = {"binding": f"bindings/typescript/{operation}.ts",
+                 "plan": operation + ".impact.json", "zkir": operation + ".zkir"}
+        require(row.get("circuit") == CIRCUITS[operation], f"{operation} wrong SDK circuit")
+        for field, path in paths.items():
+            require(row.get(field) == path and path in row["artifactSha256"],
+                    f"{operation} wrong SDK {field} path")
+    checker = CHECKERS[operation]
+    sources = checker["source_snapshot"]()
+    require(row["source"] == source and sources[row["source"]] == row["sourceSha256"],
+            f"{operation} crossed SDK source")
+    expected = []
+    for prefix, proof_pin in zip(("", "NATIVE_"), EXPORTS[operation], strict=True):
+        provenance = {"sourceSha256": sources, "modelSha256": checker[prefix + "MODEL"],
+                      "proofExportSha256": proof_pin, "artifactSha256": row["artifactSha256"],
+                      "relatedEvidenceSha256": {"sdk-registry.json": SDK["registry_pin"]}}
+        expected.extend({**spec, "provenance": provenance} for spec in checker[prefix + "ROLES"])
+    # Validate the role schema, identity digest and complete provenance before
+    # crediting either direction of the decoded operation.
+    VERIFY["RENDER"]["validate"](record, expected)
+    require([r["role"] for r in record["roles"]] == [r["role"] for r in expected],
+            f"{operation} unexpected proof order")
+    # Only PairCallArguments soundness assumes a caller-supplied header.
+    # Completeness constructs this alignment from the source invocation.
+    premises = [(a["identity"], a["status"], a["usedBy"])
+                for a in record["assumptions"] if a["kind"] == "premise"]
+    prefix = checker["PREFIX"]
+    required = {
+        ARGUMENT_OP: [(prefix + "HeaderMatches", "assumed", [prefix + "soundness"])],
+        CALLER_OP: [(prefix + "HashAgrees", "assumed", [prefix + "completeness", prefix + "soundness"])],
+    }
+    require(premises == required.get(operation, []), f"{operation} unexpected proof premises")
+    return {("source-policy" if role["role"] == "functional" else role["role"]): role["proofDeclaration"]
+            for role in record["roles"]}
+
+
+def review(directory):
+    raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
+    registry = json.loads(raw)
+    require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
+    require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
+    require(CIRCUITS.keys() == CHECKERS.keys() - {INIT_OP}, "incomplete SDK circuit inventory")
+    reports = {op: VERIFY["verify"](op, directory / path) for op, path in REPORT_DIRS.items()}
+    # Reuse only the reviewed role vocabulary and repairs. The Foundation
+    # operation set, observer and discharges do not apply to SDK fixtures.
+    vocabulary, _, target = FOUNDATION["profile_data"]()
+    require(all(report["profile"] == {k: target[k] for k in ("name", "sha256")}
+                for report in reports.values()) and
+            target["sha256"] == registry["targetSha256"] == SDK["target_pin"],
+            "SDK target mismatch")
+    rows = []
+    for source in registry["sources"]:
+        path = f"tests/{source['source']}.lean"
+        VERIFY["checked"](SDK["ROOT"] / path, source["sourceSha256"])
+        for op in source["operations"]:
+            row = {**op, "source": path, "sourceSha256": source["sourceSha256"],
+                   "artifactSha256": artifacts(source, op), "roles": []}
+            report = reports.get(op["operation"])
+            proofs = join_proofs(report, row) if report is not None else {}
+            for spec in vocabulary["assuranceRoles"]:
+                name = spec["name"]
+                role = {"role": name}
+                if name in proofs:
+                    role.update(status="development-proof", proofDeclaration=proofs[name])
+                elif name == "artifact-bytes" and op["kind"] == "entrypoint":
+                    role.update(status="fixture-identity")
+                else:
+                    repair = CONSTRUCTOR_REPAIRS[name] if op["kind"] == "constructor" else spec["repairAction"]
+                    role.update(status="missing", repairAction=repair)
+                row["roles"].append(role)
+            rows.append(row)
+    index = SDK["inventory"](rows, "operation", "SDK coverage")
+    require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
+    return {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
+            "target": target, "registrySha256": SDK["registry_pin"],
+            "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
+            "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
+                        for op, report in reports.items()},
+            "operations": rows}
+
+
+def gaps(result):
+    for row in result["operations"]:
+        for item in row["roles"]:
+            if item["status"] == "missing":
+                yield row["operation"], item["role"], item["repairAction"]
+    for op in REPORT_DIRS:
+        report = result["reports"][op]["evidence"]
+        for gate in report["gates"]:
+            if gate["status"] == "missing":
+                yield report["operation"], "gate/" + gate["name"], gate["repairAction"]
+
+
+def markdown(result):
+    lines = ["# SDK fixture coverage v2", "",
+             "Development evidence only. Fixture hashes establish identity. See the proof scope and open gates below.",
+             "", f"Target `{result['target']['name']}` SHA-256 `{result['target']['sha256']}`.",
+             f"Registry SHA-256 `{result['registrySha256']}`.",
+             f"Role vocabulary SHA-256 `{result['roleVocabularySha256']}`.", ""]
+    for row in result["operations"]:
+        lines.extend([f"## {row['operation']}", "",
+                      f"`{row['source']}` SHA-256 `{row['sourceSha256']}`.",
+                      f"Lean declaration `{row['declaration']}`."])
+        if row["kind"] == "constructor":
+            lines.append(f"Embedded constructor schema SHA-256 `{row['schemaSha256']}`.")
+        else:
+            lines.append(f"Entrypoint {row['index']} uses `{row['circuit']}`.")
+        lines.append("")
+        for path, digest in row["artifactSha256"].items():
+            lines.append(f"- `{path}` SHA-256 `{digest}`")
+        lines.append("")
+        for role in row["roles"]:
+            detail = role.get("proofDeclaration") or role.get("repairAction", "")
+            lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
+        lines.append("")
+    for op in REPORT_DIRS:
+        report = result["reports"][op]
+        lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
+                      VERIFY["RENDER"]["render_markdown"](report["evidence"])])
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("directory", type=Path, help="SDK registry and reports at the root, pair-witness/ and pair-arguments/")
+    parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
+    parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    args = parser.parse_args()
+    try:
+        result = review(args.directory)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]
+    sys.stdout.write(render(result))
+    if args.policy == "sdk-strict-v1":
+        missing = list(gaps(result))
+        for operation, name, repair in missing:
+            print(f"{args.policy} {result['target']['name']} {operation} {name}: {repair}", file=sys.stderr)
+        return int(bool(missing))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

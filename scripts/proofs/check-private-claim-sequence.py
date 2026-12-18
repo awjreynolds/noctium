@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TARBALL_SHA256 = "f2f4d6c1aaa85e2d9cec1c9f204f4f47ae5c7650ef170a68b1675441ea037133"
 CHECKER_WASM_SHA256 = "3568fafaf225469dbbd038b0236d1b6b76e0da19da565caba33efe2ceb682cfc"
 NATIVE_ZKIR_SHA256 = "7396c9a368e70fb66cb91f39d1508c9f983cacc8d3bc27f7a94e12d9fe327c40"
+REBUILT_MANIFEST = "57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b"
+REBUILT_BINARY = "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
 SOURCE_PATHS = ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean"]
 APPROVED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -34,11 +36,25 @@ def digest(path: Path, algorithm: str = "sha256") -> str:
     return h.hexdigest()
 
 
+def verify_native(binary: Path, manifest: Path | None) -> str:
+    """Keep the historical binary and separately measured local build distinct."""
+    expected = NATIVE_ZKIR_SHA256
+    if manifest is not None:
+        if digest(manifest) != REBUILT_MANIFEST:
+            raise CheckFailure("infrastructure-failure", "native-zkir-build-manifest")
+        expected = REBUILT_BINARY
+    if digest(binary) != expected:
+        raise CheckFailure("infrastructure-failure", "native-zkir-pin")
+    return expected
+
+
 def run(args: list[str], cwd: Path, *, timeout: int = 240, allow_failure: bool = False) -> subprocess.CompletedProcess[str]:
     try:
         result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as error:
         raise CheckFailure("infrastructure-failure", "command-start-or-timeout") from error
+    if result.returncode < 0:
+        raise CheckFailure("infrastructure-failure", "command-signal")
     if result.returncode and not allow_failure:
         raise CheckFailure("infrastructure-failure", "command-result")
     return result
@@ -123,11 +139,88 @@ end PrivateClaimSequenceSourceCheck
 '''
 
 
+# Failure details are public only when the child reports a known boundary and field.
+DIFFERENCES = {
+    "artifact-decode": {"plan-or-call-json"},
+    "impact-state-layout": {"state-length", "state-schema"},
+    "native-call-decode": {"zkir-call"},
+    "artifact-shape": {"operation-or-instruction-count"},
+    "native-call": {"communications-commitment"},
+    "impact-expression": {"unsupported-expression"},
+    "impact-alignment": {"alignment"},
+    "impact-plan": {"unsupported-operation", "operation-conversion"},
+    "zkir-checker-control": {"wrong-expected-read"},
+    "native-query": {"plan-execution", "read.length", *(f"read[{i}]" for i in range(6))},
+    "native-acceptance": {"accepted-transcript"},
+    "claim-result": {"outputs.nullifier", "outcome", "boundary", "field"},
+    "claim-effect": {"acceptedRoot", "campaignId", "spent[nullifier]", "outcome", "boundary", "field"},
+    "claim-trace": {"trace.length"},
+    "replay": {"status", "ledger-rejection-reason"},
+    "replay-control": {"expected-status-sensitivity"},
+}
+for state in ("accepted-state", "initial-state", "replay-state"):
+    DIFFERENCES[state] = {"acceptedRoot", "campaignId", "consumedNullifier", "unrelatedEntry"}
+FAILURES = {
+    "candidate-difference": DIFFERENCES,
+    "checker-rejection": {"zkir-assignment-check": {"accepted-fixture", "active-impact-groups"}},
+    "infrastructure-failure": {"native-sample-input": {"artifact-or-fixture-read"},
+                               "zkir-checker-load": {"official-module"}},
+}
+
+
+def expected_sample(plan: Path, call: Path) -> dict:
+    return {
+        "status": "passed", "classification": "candidate-match", "witnessValuesReported": False,
+        "nativeChecker": {"packageVersion": "3.2.1", "wasmSha256": CHECKER_WASM_SHA256,
+                          "assignmentAccepted": True, "activeImpactGroups": 21, "wrongExpectedReadRejected": True},
+        "ledger": {"packageVersion": "1.0.2", "stateQueryExecuted": True, "transcriptApplied": True},
+        "artifact": {"planSha256": digest(plan), "callSha256": digest(call)},
+        "sourceVsNative": {"traceSteps": 5, "tracesEqual": True, "publicOutputEqual": True,
+                           "projectedStateEqual": True,
+                           "nativeReturnBoundary": "supplied-nullifier echo; the native call Output vector is empty"},
+        "acceptedState": {"configuredCellsPreserved": True, "nullifierInsertedTrue": True,
+                          "unrelatedEntryPreserved": True, "initialStatePreserved": True},
+        "replay": {"sourceExpectedRejected": True, "nativeRejected": True,
+                   "acceptedStatePreservedAfterRejection": True, "changedExpectedResultDetected": True,
+                   "controlDivergence": {"boundary": "replay", "step": 1, "field": "status"},
+                   "rejectionKind": "expected-ledger-read-mismatch"},
+    }
+
+
+def check_sample(sample: subprocess.CompletedProcess[str], expected: dict) -> dict:
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("duplicate field")
+        return obj
+
+    invalid = CheckFailure("infrastructure-failure", "native-sample-report")
+    try:
+        report = json.loads(sample.stdout, object_pairs_hook=unique)
+        if sample.returncode == 0 and json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True):
+            return expected
+    except (ValueError, RecursionError):
+        raise invalid from None
+    if (sample.returncode != 2 or type(report) is not dict or report.get("status") != "failed"
+            or report.keys() != {"status", "classification", "firstDivergence"}):
+        raise invalid
+    kind, detail = report["classification"], report["firstDivergence"]
+    if type(kind) is not str or type(detail) is not dict or detail.keys() != {"boundary", "step", "field"}:
+        raise invalid
+    boundary, step, field = detail["boundary"], detail["step"], detail["field"]
+    if (type(step) is not int or not 1 <= step <= 22 or type(boundary) is not str or type(field) is not str
+            or field not in FAILURES.get(kind, {}).get(boundary, set())):
+        raise invalid
+    raise CheckFailure(kind, boundary, step, field)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lake-cache-root", type=Path, required=True)
     parser.add_argument("--noctium", type=Path, required=True)
     parser.add_argument("--native-zkir", type=Path, required=True)
+    parser.add_argument("--native-build-manifest", type=Path,
+                        help="select the separately pinned macOS 3.2.1 rebuild used for funded mint")
     parser.add_argument("--checker-package", type=Path, required=True)
     parser.add_argument("--checker-tarball", type=Path, required=True)
     parser.add_argument("--ledger-package", type=Path, required=True)
@@ -156,14 +249,15 @@ def main() -> int:
         if ledger_metadata.get("version") != "1.0.2" or actual_sri != sri:
             raise CheckFailure("infrastructure-failure", "ledger-package-pin")
         verify_tar_package(a.ledger_tarball, a.ledger_package, "ledger-package-members")
-        if digest(a.native_zkir) != NATIVE_ZKIR_SHA256:
-            raise CheckFailure("infrastructure-failure", "native-zkir-pin")
+        native_pin = verify_native(a.native_zkir, a.native_build_manifest)
         checker = a.checker_package / "midnight_zkir_wasm_fs.js"
         ledger_module = a.ledger_package / "midnight_ledger_wasm_v9_fs.js"
         if not checker.is_file() or not ledger_module.is_file():
             raise CheckFailure("infrastructure-failure", "pinned-module-missing")
 
-        with tempfile.TemporaryDirectory(prefix="noctium-private-claim-sequence-") as temp:
+        experiments = ROOT / "build/experiments"
+        experiments.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="private-claim-sequence-", dir=experiments) as temp:
             scratch = Path(temp)
             fixture = scratch / "fixture.json"
             prep = run(["node", str(ROOT / "tests/private-claim-sequence-checker.mjs"), "prepare",
@@ -213,18 +307,11 @@ def main() -> int:
             native = run([str(a.native_zkir), "mock-compile", str(call)], a.lake_cache_root, allow_failure=True)
             if native.returncode:
                 raise CheckFailure("checker-rejection", "native-zkir-3.2.1-mock-compile")
+            expected = expected_sample(plan, call)
             sample = run(["node", str(ROOT / "tests/private-claim-sequence-checker.mjs"), "compare",
                           str(ledger_module), str(checker), str(plan), str(call), str(fixture)],
                          ROOT, allow_failure=True)
-            try:
-                report = json.loads(sample.stdout)
-            except json.JSONDecodeError as error:
-                raise CheckFailure("infrastructure-failure", "native-sample-report") from error
-            if sample.returncode or report.get("status") != "passed":
-                detail = report.get("firstDivergence") or {}
-                raise CheckFailure(report.get("classification", "infrastructure-failure"),
-                                   detail.get("boundary", "native-sample"), detail.get("step", 1),
-                                   detail.get("field", "sample"))
+            report = check_sample(sample, expected)
 
             summary = {
                 "status": "passed",
@@ -234,7 +321,9 @@ def main() -> int:
                 "comparison": report["sourceVsNative"],
                 "acceptedState": report["acceptedState"],
                 "replay": report["replay"],
-                "nativeChecker": {"packageVersion": "3.2.1", "wasmSha256": wasm_sha,
+                "nativeChecker": {"nativeCliSha256": native_pin,
+                                  "buildManifestSha256": REBUILT_MANIFEST if a.native_build_manifest else None,
+                                  "packageVersion": "3.2.1", "wasmSha256": wasm_sha,
                                   "assignmentAccepted": True,
                                   "archiveMemberBytesCompared": True,
                                   "wrongExpectedReadRejected": report["nativeChecker"]["wrongExpectedReadRejected"],
@@ -246,7 +335,6 @@ def main() -> int:
                                           "candidateDifferenceControl": report["replay"]["controlDivergence"],
                                           "infrastructureFailures": "reported separately"},
                 "witnessValuesReported": False,
-                "ordinaryAndAssuranceWorkflowsChanged": False,
             }
             print(json.dumps(summary, sort_keys=True))
         return 0

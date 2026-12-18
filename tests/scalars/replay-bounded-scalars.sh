@@ -13,7 +13,7 @@ unset LEAN_PATH
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification \
   Noctium.Verification.ScalarNormalization Noctium.Verification.SourceEffects \
   Noctium.Verification.BoundedScalarsImpact Noctium.Verification.BoundedScalarsRelation \
-  Noctium.Verification.ArtifactCertificate
+  Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactDecimal
 imports="$scratch/imports"
 mkdir -p "$imports/examples" "$imports/proofs"
 lake_path="$(lake env printenv LEAN_PATH)"
@@ -21,6 +21,8 @@ export LEAN_PATH="$imports:$lake_path"
 lean -D Elab.async=false -o "$imports/examples/BoundedScalars.olean" examples/BoundedScalars.lean
 lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsVerification.olean" \
   proofs/BoundedScalarsVerification.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsSourceHistory.olean" proofs/BoundedScalarsSourceHistory.lean
+lean -D Elab.async=false -D warningAsError=true proofs/BoundedScalarsElaboration.lean
 lean tests/scalars/BoundedScalarsPolicy.lean
 
 # The independent sequence observer imports BoundedScalars without the examples prefix.
@@ -41,6 +43,27 @@ lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsIdentity.olean" \
   proofs/BoundedScalarsIdentity.lean
 lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsOperation.olean" \
   proofs/BoundedScalarsOperation.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsPolicyBridge.olean" \
+  proofs/BoundedScalarsPolicyBridge.lean
+lean -D Elab.async=false -D warningAsError=true scripts/proofs/BoundedScalarsPolicyBridge.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsReconstruction.olean" \
+  proofs/BoundedScalarsReconstruction.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsABI.olean" \
+  proofs/BoundedScalarsABI.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsRawABI.olean" \
+  proofs/BoundedScalarsRawABI.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedSoundness.olean" \
+  proofs/BoundedScalarsObservedSoundness.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedHistory.olean" \
+  proofs/BoundedScalarsObservedHistory.lean
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsHistoryReplay.lean "$generated" "$scratch/history.json"
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsReconstruction.lean "$generated"
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsABI.lean "$generated" "$scratch/abi.json"
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsRawABI.lean "$scratch/raw-abi.json"
 lean --run tests/scalars/BoundedScalarsIdentity.lean "$generated"
 
 # The report driver checks these exports against independent, reviewed pins.
@@ -71,12 +94,17 @@ if actual != expected:
     raise SystemExit("BoundedScalars.apply differs from the retained operation record")
 PY
 
-NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" \
+NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" NOCTIUM_BOUNDED_SCALARS_ABI="$scratch/abi.json" \
+  NOCTIUM_BOUNDED_SCALARS_RAW_ABI="$scratch/raw-abi.json" \
+  NOCTIUM_BOUNDED_SCALARS_HISTORY="$scratch/history.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test bounded_scalars_replay \
-    -- --ignored --show-output --color never --format pretty | tee "$scratch/native.log"
+    --no-default-features --features zkir-321 --test bounded_scalars_replay --test bounded_scalars_abi \
+    -- --include-ignored --show-output --color never --format pretty | tee "$scratch/native.log"
 
 for name in \
+  bounded_scalars_private_config_rejects_duplicate_fields \
+  bounded_scalars_raw_abi_matches_lean_projection \
+  bounded_scalars_abi_matches_lean_projection \
   bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected \
   zero_sum_replay_then_positive_write_and_state_rejection_match_native_321
 do
@@ -85,3 +113,5 @@ do
     exit 1
   }
 done
+
+grep -Fxq 'BoundedScalars native processor matched 6 Lean history steps.' "$scratch/native.log"

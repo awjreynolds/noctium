@@ -1,0 +1,407 @@
+"""Offline controls for current and retained SDK journal-rejection evidence."""
+from copy import deepcopy
+from hashlib import sha256
+from itertools import permutations
+import json
+from pathlib import Path
+import runpy
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = next(parent for parent in Path(__file__).resolve().parents
+            if (parent / "sdk/typescript/test/replay_corpus.py").is_file())
+with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
+    SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
+    import replay_corpus as corpus
+    from replay_host import journal_passed
+    from replay_build import compare_build
+
+WORKERS = {
+    "nodeWorker": ROOT / "sdk/node/tests/localnet-replay.mjs",
+    "browserWorker": ROOT / "sdk/web/tests/transaction-replay.mjs",
+}
+PROGRESS_FLAGS = (
+    "preparedProgressInterruptedOnBothHosts",
+    "committedProgressInterruptedOnBothHosts",
+    "staleJournalRevisionRejectedOnBothHosts",
+)
+
+
+def report(name):
+    raw = SDK["head_report"](name)
+    if sha256(raw).hexdigest() != SDK["HEAD_REPORTS"][name]:
+        raise ValueError(f"unexpected retained {name} report")
+    return json.loads(raw)
+
+
+class RetainedBuild(unittest.TestCase):
+    def test_build_comparison_is_separate_from_live_evidence(self):
+        current = report("recovery-dispatch")
+        build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
+        operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
+                               separators=(",", ":")).encode()
+        result = compare_build(build, protocols, versions, operation)
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"]["recovery-dispatch"])
+        self.assertEqual((result["buildInputs"], result["installedFiles"]), (31, 24))
+        self.assertIs(result["liveLedgerRun"], False)
+        self.assertIs(result["releaseApproved"], False)
+        self.assertNotIn("publicReceipts", result)
+        for key in build:
+            with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "buildSha256"):
+                compare_build({k: v for k, v in build.items() if k != key}, protocols, versions, operation)
+        for changed in (report("wallet-cancel")["buildSha256"], dict(build, extra="unknown"),
+                        dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
+            with self.assertRaisesRegex(ValueError, "buildSha256"):
+                compare_build(changed, protocols, versions, operation)
+        for version in (True, 1.0, 2):
+            with self.assertRaisesRegex(ValueError, "protocolVersions"):
+                compare_build(build, dict(protocols, abiVersion=version), versions, operation)
+        with self.assertRaisesRegex(ValueError, "toolVersions"):
+            compare_build(build, protocols, dict(versions, node="0.0.0"), operation)
+        with self.assertRaisesRegex(ValueError, "operation profile"):
+            compare_build(build, protocols, versions, operation + b" ")
+
+
+class BrowserJournalVerdict(unittest.TestCase):
+    def test_requires_every_observed_counter_and_no_extra_fields(self):
+        result = {
+            "passed": True, "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17,
+            "retained": 2, "crossedRejected": 6, "competingRetries": 4,
+            "competingRefusals": 6, "terminalRefusals": 12,
+        }
+        self.assertTrue(journal_passed(result))
+        for bad in [None, [], {"passed": True}, dict(result, extra="private")]:
+            self.assertFalse(journal_passed(bad))
+        for key, value in result.items():
+            with self.subTest(key=key):
+                self.assertFalse(journal_passed({k: v for k, v in result.items() if k != key}))
+                for wrong in [value - 1, value + 1, float(value), str(value), None, False]:
+                    self.assertFalse(journal_passed({**result, key: wrong}))
+        self.assertFalse(journal_passed(dict(result, passed=1)))
+
+
+class WorkerPinSeparation(unittest.TestCase):
+    def test_live_worker_validation_rejects_the_historical_browser(self):
+        live = {name: sha256(path.read_bytes()).hexdigest() for name, path in WORKERS.items()}
+        corpus.verify_replay_workers(live)
+        old = report("read-guard")["buildSha256"]
+        self.assertNotEqual(live["browserWorker"], old["browserWorker"])
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            corpus.verify_replay_workers(dict(live, browserWorker=old["browserWorker"]))
+
+    def test_historical_reports_do_not_follow_a_live_worker_update(self):
+        cases = (
+            ("progress", corpus.progress_fields),
+            ("bootstrap", lambda summary: corpus.progress_fields(summary, bootstrap=True)),
+            ("read-guard", corpus.read_guard_fields),
+        )
+        live = dict(corpus.REPLAY_WORKERS, browserWorker="1" * 64, nodeWorker="2" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, live):
+            corpus.verify_replay_workers(live)
+            for name, validate in cases:
+                with self.subTest(report=name):
+                    summary = report(name)
+                    validate(summary)
+                    crossed = deepcopy(summary)
+                    crossed["buildSha256"]["browserWorker"] = live["browserWorker"]
+                    with self.assertRaises(ValueError):
+                        validate(crossed)
+
+
+class JournalRejectionReport(unittest.TestCase):
+    def setUp(self):
+        self.read_guard = report("read-guard")
+        self.journal = report("journal-rejection")
+
+    def test_projection_preserves_read_guard_edition_scope(self):
+        projection = corpus.audit_fields(self.journal, bootstrap=True, read_guard_edition=True)
+        with self.assertRaises(ValueError):
+            corpus.audit_fields(self.journal, bootstrap=True, current_edition=True)
+        self.assertEqual(
+            corpus.journal_rejection_fields(self.journal),
+            dict(projection, sdkSupplementSha256=self.journal["sdkSupplementSha256"],
+                 **dict.fromkeys(PROGRESS_FLAGS, True)),
+        )
+        self.assertNotEqual(self.journal["publicReceipts"], self.read_guard["publicReceipts"])
+
+    def test_crossed_artifact_and_worker_pins_fail_on_both_reports(self):
+        for validate, summary, other in (
+            (corpus.journal_rejection_fields, self.journal, self.read_guard),
+            (corpus.read_guard_fields, self.read_guard, self.journal),
+        ):
+            for keys in (
+                ("browserWorker",),
+                ("browserAdapter",),
+                ("archive",),
+                ("installedFiles",),
+                ("browserWorker", "browserAdapter", "archive", "installedFiles"),
+            ):
+                with self.subTest(check=validate.__name__, keys=keys):
+                    original = summary["buildSha256"]
+                    substituted = other["buildSha256"]
+                    self.assertTrue(all(original[key] != substituted[key] for key in keys))
+                    crossed = deepcopy(summary)
+                    crossed["buildSha256"].update((key, substituted[key]) for key in keys)
+                    with self.assertRaises(ValueError):
+                        validate(crossed)
+
+    def test_retained_journal_report_does_not_follow_a_live_worker_update(self):
+        expected = corpus.journal_rejection_fields(self.journal)
+        live = dict(corpus.REPLAY_WORKERS, browserWorker="1" * 64, nodeWorker="2" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, live):
+            corpus.verify_replay_workers(live)
+            with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+                corpus.verify_replay_workers(self.journal["buildSha256"])
+            self.assertEqual(corpus.journal_rejection_fields(self.journal), expected)
+
+    def test_required_progress_claims_are_strict_booleans(self):
+        for field in PROGRESS_FLAGS:
+            missing = self.journal.copy()
+            del missing[field]
+            with self.subTest(field=field, mode="missing"), self.assertRaises(ValueError):
+                corpus.journal_rejection_fields(missing)
+            for invalid in (False, 1, "true"):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                    corpus.journal_rejection_fields(dict(self.journal, **{field: invalid}))
+
+
+class TerminalLossReport(unittest.TestCase):
+    def test_retained_terminal_family_dispatch_uses_both_workers(self):
+        names = ("journal-rejection", "terminal-loss", "terminal-crossed", "terminal-node-crossed")
+        node_crossed_name = "terminal-node-crossed"
+        records = {name: report(name) for name in names}
+        node_crossed = corpus.TERMINAL_NODE_CROSSED_WORKERS
+        chrome_crossed = records["terminal-crossed"]["buildSha256"]
+        self.assertIn(node_crossed_name, corpus.RETAINED_SCENARIO_NAMES)
+        self.assertEqual(node_crossed["browserWorker"], chrome_crossed["browserWorker"])
+        self.assertNotEqual(node_crossed["nodeWorker"], chrome_crossed["nodeWorker"])
+
+        with patch.dict(corpus.REPLAY_WORKERS, dict.fromkeys(WORKERS, "0" * 64)):
+            for name, summary in records.items():
+                self.assertEqual(corpus.retained_receipt_fields(summary),
+                                 corpus.retained_receipt_fields(summary, expected=name))
+                for other in names:
+                    if other != name:
+                        with self.subTest(report=name, expected=other), self.assertRaises(ValueError):
+                            corpus.retained_receipt_fields(summary, expected=other)
+
+        mixed = deepcopy(records["terminal-loss"])
+        # Neither report uses the new Node worker with the old terminal-loss browser worker.
+        mixed["buildSha256"]["nodeWorker"] = node_crossed["nodeWorker"]
+        for expected in (None, "terminal-loss", node_crossed_name):
+            with self.subTest(expected=expected), self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(mixed, expected=expected)
+
+    def test_coherent_terminal_downgrade_cannot_rebind_the_retained_report(self):
+        terminal_name = "terminal-node-crossed"
+        older_name = "journal-rejection"
+        terminal = report(terminal_name)
+        older = report(older_name)
+        downgraded = deepcopy(terminal)
+        for name in WORKERS:
+            downgraded["buildSha256"][name] = older["buildSha256"][name]
+        del downgraded[corpus.TERMINAL_LOSS_CLAIM]
+
+        # A complete older worker pair plus its own claim set reaches the older
+        # structural validator. The terminal receipts do not acquire that history.
+        self.assertIs(corpus.retained_receipt_fields(terminal, expected=terminal_name)[corpus.TERMINAL_LOSS_CLAIM],
+                      True)
+        projection = corpus.retained_receipt_fields(downgraded, expected=older_name)
+        self.assertEqual(projection["publicReceipts"], terminal["publicReceipts"])
+        self.assertNotIn(corpus.TERMINAL_LOSS_CLAIM, projection)
+        with self.assertRaises(ValueError):
+            corpus.retained_receipt_fields(downgraded, expected=terminal_name)
+
+        raw = json.dumps(downgraded, sort_keys=True).encode()
+        for name in (terminal_name, older_name):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                SDK["check_qualification"](Path("unused-for-pin-check"), raw, name)
+
+    def test_terminal_crossed_requires_the_new_browser_and_same_node_worker(self):
+        old = report("terminal-loss")
+        new = report("terminal-crossed")
+        field = corpus.TERMINAL_LOSS_CLAIM
+        self.assertIs(corpus.terminal_crossed_fields(new)[field], True)
+        for key in ("archive", "installedFiles", "nodeWorker"):
+            self.assertEqual(old["buildSha256"][key], new["buildSha256"][key])
+        for invalid in (False, 1, "true", None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                corpus.terminal_crossed_fields({**new, field: invalid})
+        for validate, original, other in (
+            (corpus.terminal_crossed_fields, new, old),
+            (corpus.terminal_loss_fields, old, new),
+        ):
+            crossed = deepcopy(original)
+            crossed["buildSha256"]["browserWorker"] = other["buildSha256"]["browserWorker"]
+            with self.subTest(check=validate.__name__), self.assertRaises(ValueError):
+                validate(crossed)
+
+    def test_one_package_but_distinct_drivers(self):
+        before = report("journal-rejection")
+        after = report("terminal-loss")
+        for field in ("archive", "installedFiles", "browserAdapter"):
+            self.assertEqual(before["buildSha256"][field], after["buildSha256"][field])
+        for validate, original, other in (
+            (corpus.terminal_loss_fields, after, before),
+            (corpus.journal_rejection_fields, before, after),
+        ):
+            validate(original)
+            for worker in WORKERS:
+                crossed = deepcopy(original)
+                crossed["buildSha256"][worker] = other["buildSha256"][worker]
+                with self.subTest(worker=worker, check=validate.__name__), self.assertRaises(ValueError):
+                    validate(crossed)
+
+    def test_terminal_claim_requires_exact_true_and_new_workers(self):
+        field = corpus.TERMINAL_LOSS_CLAIM
+        terminal = report("terminal-loss")
+        self.assertIs(corpus.terminal_loss_fields(terminal)[field], True)
+        del terminal[field]
+        with self.assertRaises(ValueError):
+            corpus.terminal_loss_fields(terminal)
+        for invalid in (1, False, "true", None):
+            with self.subTest(value=invalid), self.assertRaises(ValueError):
+                corpus.terminal_loss_fields({**terminal, field: invalid})
+        with self.assertRaises(ValueError):
+            corpus.journal_rejection_fields({**report("journal-rejection"), field: True})
+
+
+class CellReplyReport(unittest.TestCase):
+    def test_reject_each_changed_build_input_before_profile_comparison(self):
+        for name in SDK["K7_REPORTS"]:
+            current = report(name)
+            for key in current["buildSha256"]:
+                changed = deepcopy(current)
+                build = changed["buildSha256"]
+                if key == "installedFiles":
+                    build[key]["README.md"] = "0" * 64
+                else:
+                    build[key] = "0" * 64
+                with self.subTest(name=name, key=key), self.assertRaises(ValueError):
+                    corpus.retained_receipt_fields(changed, expected=name)
+
+    def test_newly_pinned_k7_records_must_still_qualify(self):
+        for name, (path, _) in SDK["K7_REPORTS"].items():
+            original = json.loads(path.read_bytes())
+            build = report(name)["buildSha256"]
+            for field, value in (
+                ("callbacksPerHost", 4), ("matchingTranscriptFields", 19),
+                ("publicStatementFields", 21), ("duplicateVerdictKeysRejected", 1),
+                ("individuallyCrossedHeadersRejected", 1), ("intentEnvelopeChangesRejectedPerHost", 3),
+                ("crossedStatementRejected", 1), ("pendingCancellation", False),
+                ("staleReplyRejected", False), ("publicIntents", {"node": original["publicIntents"]["node"]}),
+                ("publicIntents", {**original["publicIntents"], "node": "x" * 64}),
+                ("publicIntents", {**original["publicIntents"], "chrome": "0" * 63}),
+                ("rustIntentSha256", original["publicIntents"]["chrome"]), ("rustIntentSha256", "x" * 64),
+            ):
+                raw = json.dumps({**original, field: value}).encode()
+                with self.subTest(name=name, field=field, value=value), patch.dict(
+                    SDK["K7_REPORTS"], {name: (path, sha256(raw).hexdigest())}
+                ), self.assertRaisesRegex(ValueError, "unexpected K7|expected distinct K7"):
+                    SDK["check_k7_comparison"](build, raw, name)
+
+    def test_reject_crossed_ledger_and_offline_records(self):
+        for name, other in permutations(SDK["K7_REPORTS"], 2):
+            current, prior = report(name), report(other)
+            corpus.retained_receipt_fields(current, expected=name)
+            with self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(current, expected=other)
+            build = current["buildSha256"]
+            check = SDK["check_k7_comparison"]
+            raw = SDK["K7_REPORTS"][name][0].read_bytes()
+            check(build, raw, name)
+            with self.assertRaisesRegex(ValueError, "unreviewed K7 proof comparison"):
+                check(build, raw, other)
+            with self.assertRaisesRegex(ValueError, "different K7 comparison input"):
+                check(prior["buildSha256"], raw, name)
+            for key in build.keys() & prior["buildSha256"].keys():
+                if build[key] == prior["buildSha256"][key]:
+                    continue
+                crossed = deepcopy(current)
+                crossed["buildSha256"][key] = prior["buildSha256"][key]
+                with self.subTest(name=name, key=key), self.assertRaises(ValueError):
+                    corpus.retained_receipt_fields(crossed, expected=name)
+
+
+class UniqueConfigReport(unittest.TestCase):
+    def setUp(self):
+        self.current = report("unique-config")
+        self.historical = report("terminal-node-crossed")
+
+    def check(self, summary):
+        return corpus.retained_receipt_fields(summary, expected="unique-config")
+
+    def test_offline_k7_proofs_share_the_eight_reviewed_inputs(self):
+        raw = SDK["K7_COMPARISON"].read_bytes()
+        build = self.current["buildSha256"]
+        check = SDK["check_k7_comparison"]
+        check(build, raw)
+        evidence = json.loads(raw)
+        self.assertEqual(set(evidence["publicIntents"]), {"node", "chrome"})
+        self.assertEqual(len({*evidence["publicIntents"].values(), evidence["rustIntentSha256"]}), 3)
+        self.assertEqual(evidence["matchingTranscriptFields"], 20)
+        self.assertEqual(evidence["publicStatementFields"], 22)
+        self.assertIs(evidence["crossedStatementRejected"], True)
+        for key in ("archive", "application", "binding", "fixture", "nativeRuntime",
+                    "nodeAddon", "wasm", "proofParameters"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "different K7 comparison input"):
+                check(dict(build, **{key: "0" * 64}), raw)
+        with self.assertRaisesRegex(ValueError, "unreviewed K7 proof comparison"):
+            check(build, raw + b" ")
+        with self.assertRaisesRegex(ValueError, "different K7 comparison input"):
+            check(self.historical["buildSha256"], raw)
+
+    def test_retained_record_survives_a_new_live_edition(self):
+        with patch.dict(corpus.EDITION, RECORD=corpus.EDITION["READ_GUARD_RECORD"],
+                        RECORD_PIN=corpus.EDITION["READ_GUARD_RECORD_PIN"]):
+            self.check(self.current)
+            with self.assertRaises(ValueError):
+                corpus.audit_fields(self.current, bootstrap=True, current_edition=True)
+
+    def test_selected_current_report_rejects_crossed_provenance(self):
+        self.assertEqual(self.check(self.current)["publicReceipts"], self.current["publicReceipts"])
+        self.assertEqual(self.current["buildSha256"]["scalarDevelopmentEdition"], corpus.EDITION["UNIQUE_CONFIG_RECORD_PIN"])
+
+        for label, changes in (
+            ("preceding edition", {"scalarDevelopmentEdition": self.historical["buildSha256"]["scalarDevelopmentEdition"]}),
+            ("historical archive", {"archive": self.historical["buildSha256"]["archive"]}),
+            ("foreign native runtime", {"nativeRuntime": sha256(b"different runtime").hexdigest()}),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                crossed = deepcopy(self.current)
+                crossed["buildSha256"].update(changes)
+                self.check(crossed)
+
+        crossed = deepcopy(self.current)
+        crossed["buildSha256"]["installedFiles"]["README.md"] = sha256(b"different installed member").hexdigest()
+        # An otherwise valid member map still has the wrong reviewed identity.
+        corpus._audit_fields(crossed, bootstrap=True, edition="UNIQUE_CONFIG_")
+        with self.assertRaises(ValueError):
+            self.check(crossed)
+
+        corpus.retained_receipt_fields(self.historical, expected="terminal-node-crossed")
+        with self.assertRaises(ValueError):
+            self.check(self.historical)
+        with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+            SDK["check_qualification"](Path("unused-for-pin-check"), SDK["head_report"]("terminal-node-crossed"),
+                                       "unique-config")
+
+    def test_selected_current_report_requires_exact_terminal_and_conflict_claims(self):
+        for field in (
+            corpus.TERMINAL_LOSS_CLAIM,
+            "staleJournalRevisionRejectedOnBothHosts",
+            "stalePrivateRevisionRejectedOnBothHosts",
+        ):
+            self.assertIs(self.check(self.current)[field], True)
+            without = self.current.copy()
+            del without[field]
+            with self.subTest(field=field, missing=True), self.assertRaises(ValueError):
+                self.check(without)
+            for invalid in (False, 1, "true"):
+                with self.subTest(field=field, value=invalid), self.assertRaises(ValueError):
+                    self.check({**self.current, field: invalid})
+
+
+if __name__ == "__main__":
+    unittest.main()

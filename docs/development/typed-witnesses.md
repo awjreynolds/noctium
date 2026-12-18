@@ -416,7 +416,7 @@ Register a circuit with:
 noctium_witness_circuit scalarRelation from scalarProgram entry "scalar"
 ```
 
-The registered circuit also works inside the existing `noctium_contract` declaration. The source program stays available to the compiler for fresh type and disclosure checks.
+This direct program form stores the checked circuit as a Lean value. Proofs reduce the circuit without rerunning the witness compiler. The registered circuit also works inside the existing `noctium_contract` declaration. The source program stays available to the compiler for fresh type and disclosure checks.
 
 ```sh
 lake exe noctium compile tests/WitnessSource.lean --output /tmp/noctium-witnesses
@@ -626,6 +626,85 @@ refusal, timing, logs and network traffic. The model assumes digest binding,
 atomic storage and retained receipts. It does not establish a refinement
 from Rust or IndexedDB to Lean.
 
+The [ScalarWitness finality proof](../../proofs/SDKScalarFinality.lean)
+links the completed control program to the store request. A waiting or
+failed invocation authorizes no write. A successful invocation freezes
+one entry, `cache/last`, with the expected UInt8 in decimal. A changed
+key, value or extra entry fails the equality check. Given native model
+acceptance, a correlated request, authenticated finality and a fresh
+matching revision with room to advance, the store applies this write
+once. A lost acknowledgement followed by other requests still yields
+the original cached receipt on retry. A competing writer produces a
+retained conflict. The host must authenticate the request and bind the
+typed journal to its digest. These Lean checks run alongside the four
+profile roles and grant no additional release approval.
+
+The [decoded receipt model](../../proofs/SDKReceiptIdentity.lean)
+distinguishes the inclusion block from the observed finalized head.
+Within one commit, both must match the observation. On a later recovery,
+the head may advance. The pinned inclusion height, block hash and state
+digest must still match. The model assumes authenticated ancestry,
+decoded fields, successful progress callbacks and an uncancelled call.
+The host tests check restart behavior independently.
+
+The [persistence model](../../proofs/SDKPersistence.lean) distinguishes
+an absent revision from revision zero. A lost first acknowledgement leaves
+the caller without a token. Replaying identical bytes with no token retains
+revision 1. The Submitted phase requires the current token. Two fresh
+writers starting from revision 1 compete for revision 2. Only one succeeds.
+The Rust test delays the first acknowledgement through the other writer’s
+broadcast. The browser test races two IndexedDB connections and checks the
+single successful write. Changed bytes require the current positive revision, and a
+new write at the maximum revision fails. The model assumes a serialized
+store, byte-binding digests and separate phase and receipt checks.
+These revisions track journal records, independently of private state.
+
+The [driver model](../../proofs/SDKPersistenceDriver.lean) follows the
+initial journal request after signing. It stops at refusal, cancellation
+or the first request to broadcast. The [Rust comparison](../../runtime/src/native_client/persistence_tests.rs)
+checks 54 schedules against Lean. A lost first acknowledgement permits
+one automatic retry for submission. Cancellation needs an explicit retry.
+The Submitted record changes bytes, so an acknowledgement repeating
+revision 1 must stop the driver before broadcast. No trace contains a
+transaction, witness or wallet key.
+
+The [terminal persistence proof](../../proofs/SDKTerminalPersistence.lean)
+starts with a validated private commit and a fixed chain receipt. A stale
+reply leaves the pending retry untouched. The matching retry writes or
+retains the terminal entry. Publishing the receipt through the model and
+detaching require the runtime acknowledgement. The model assumes serialized
+storage and digests bound to record bytes. It excludes reload and chain
+authentication.
+
+The [terminal journal audit](../../scripts/proofs/check-sdk-terminal-persistence.sh)
+checks separate digests for the model and the proofs. An empty Lean kernel
+replays `terminal_retry`, `late_reply_preserves` and `retry_runtime_retains`.
+The journal command prints the recovered propositions and transitive axioms
+before comparing native behavior. The audit covers the Lean transitions.
+The directory journal and browser tests exercise concrete schedules.
+
+The [terminal schedules](../../scripts/proofs/SDKTerminalPersistenceDriver.lean)
+start after private state commits at r1. Rust compares five retry schedules
+with Lean using a directory journal. Failure before the terminal write leaves
+attempt revision 3. Retry writes revision 4. Losing the acknowledgement
+after the write leaves revision 4, which retry retains. Rust also rejects
+a wrong digest and a stale revision on the current acknowledgement. Both
+leave revision 4 in storage and block detachment until retry succeeds.
+The first four paths preserve the original chain receipt and private revision.
+The comparison checks receipt visibility separately from access to the
+current state. Rust exposes the observed receipt through `status()` even
+after failure. The call to `current_state_context()` fails until the retry
+succeeds. The three paths with a first write also reject a late reply
+during retry. No path issues another service request after success.
+
+The fifth schedule accepts a valid journal acknowledgement at revision 4.
+A test runtime restored from the same attempt has a different pending
+compare-and-swap request ID. Rust rejects the mismatch. The observed receipt
+stays visible and access to current state stays blocked. Restoring the
+original runtime and retrying retains journal revision 4 and private
+revision r1, then releases the state. The test injects the runtime mismatch
+directly. The Lean proof models the runtime acknowledgement as a Boolean.
+
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)
 uses synthetic records and real IndexedDB. Both commit at r1, record a
@@ -643,3 +722,60 @@ The command needs Lean, Rust and the private SDK package described in the
 npm ci --prefix sdk/typescript --ignore-scripts
 sdk/typescript/test/journal.sh build/packages/noctium-sdk-0.1.0.tgz
 ```
+
+## ScalarWitness.claim circuit and ledger checks
+
+Run `bash tests/typescript-bindings.sh` after building `noctium` and installing
+the TypeScript SDK development dependencies. The [Lean check](../../scripts/proofs/SDKScalarNative.lean)
+reads the same ZKIR and Impact files as the pinned SDK inventory. It checks
+30 instructions and five ordered ledger operations. The rejection cases remove
+a lookup assertion, widen the seed, cross the two lookup slots, change a guard,
+malform an operand, replace the write or reorder public operations.
+
+[SDKScalarRelation.sound](../../proofs/SDKScalarRelation.lean) starts from an
+arbitrary satisfying assignment. For a public expected value x the private
+fields must be [seed, 1, 1, x, 1, x]. Both seed and x fit UInt8. The converse
+constructs an assignment for every such pair. The ledger CALL has no circuit
+return fields. The public transcript carries the write.
+
+[SDKScalarImpact.accepted_iff](../../proofs/SDKScalarImpact.lean) assumes the
+checked relation and matching plan, a single prior field cell, and UInt8
+operands for the public input and proposed result. The two operands start
+independent. Agreement on the five transcript groups forces both to equal x.
+The decoded plan replaces the cell with x and records the read. All five
+operations are active.
+
+The [reconstruction proof](../../proofs/SDKScalarReconstruction.lean)
+derives the operand bounds from successful evaluation. For any accepted
+list of private fields, the public input and the list determine a unique
+typed request. The source run produces the same value and successor.
+The prior cell still needs a UInt8 invariant because the write overwrites
+the old value without validating its width. Run the [SDK proof replay](proof-profiles.md#scalarwitnessclaim-development-profile)
+to check three accepted inputs and eleven refusals, including a non-byte
+operand and missing or extra private fields.
+
+This check covers the Lean models of the decoded files. The JSON reader,
+upstream synthesis, Rust execution, provider behavior, keys and finality
+fall outside the theorem.
+
+### A private write with a lost reply
+
+The [recovery proof](../../proofs/SDKCommitRecovery.lean) separates the
+attempt journal from the private namespace. The journal still holds
+Accepted when the atomic private write succeeds and its acknowledgement
+goes missing. The store retains the original receipt. After an authenticated
+reload and another observation, the next exchange returns the cached
+receipt. The journal advances once to Committed. A later committed reload
+requires no further exchange. An intervening writer keeps its own updates.
+
+Matching the cache key alone does not establish the original batch. The
+model requires the exact decoded journal body and the authorized writes.
+It also assumes a serialized store, durable receipt retention, room for
+the next journal revision and an authenticated chain observation. Accepted
+does not store a complete inclusion snapshot. Comparing the original
+inclusion across clients requires evidence outside this theorem.
+
+The [driver](../../scripts/proofs/SDKCommitRecovery.lean) checks the two
+namespace baselines. IndexedDB starts at r0. The filesystem store starts at
+r1 after deployment. A missing response leaves the runtime uncertain until
+the original receipt and the terminal journal write are acknowledged.

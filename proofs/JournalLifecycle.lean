@@ -209,6 +209,9 @@ def apply (state : State) : Event → Option Step
   | .executionSucceeded digest =>
       if state.phase == .open && canonicalHash digest then
         transitionStep ({state with phase := .prepared, stagedWrites := [], frozenWrites := some state.stagedWrites, journalDigest := some digest, successfulExecution := true}) .none
+      else if state.phase == .prepared && state.successfulExecution &&
+          state.journalDigest == some digest then
+        transitionStep state .none
       else none
   | .executionFailed =>
       if state.phase == .open then
@@ -284,6 +287,17 @@ def apply (state : State) : Event → Option Step
         transitionStep state .none
       else none
 
+/-- Rust receives a repeated success notification without a new journal.
+The digest belongs to the already frozen journal. A different digest cannot
+replace the original, even before the host binds a transaction. -/
+theorem prepared_retry_iff (state : State) (digest : String) (step : Step)
+    (prepared : state.phase = .prepared) :
+    apply state (.executionSucceeded digest) = some step ↔
+      state.successfulExecution = true ∧ state.journalDigest = some digest ∧
+      step = ⟨state, .none⟩ := by
+  simp [apply, prepared, transitionStep, and_assoc]
+  exact fun _ _ => eq_comm
+
 def run (state : State) : List Event → Option (State × Effect)
   | [] => some (state, .none)
   | event :: events => do
@@ -353,17 +367,21 @@ theorem apply_preserves_authorizedWritesFrom (context : Context) (state : State)
     intro writes frozen
     exact frozenAuthorized writes (by simpa using frozen)
   | executionSucceeded digest =>
-    simp [apply, transitionStep] at made
-    rcases made with ⟨⟨_, _⟩, stepEq⟩
-    cases stepEq
-    rcases invariant with ⟨contextEq, stagedAuthorized, _⟩
-    refine ⟨contextEq, ?_, ?_⟩
-    · intro write member
-      simp at member
-    · intro writes frozen
-      injection frozen with writesEq
-      subst writes
-      exact stagedAuthorized
+    dsimp [apply, transitionStep] at made
+    split at made
+    · cases made
+      rcases invariant with ⟨contextEq, stagedAuthorized, _⟩
+      refine ⟨contextEq, ?_, ?_⟩
+      · intro write member
+        simp at member
+      · intro writes frozen
+        injection frozen with writesEq
+        subst writes
+        exact stagedAuthorized
+    · split at made
+      · cases made
+        exact invariant
+      · cases made
   | _ =>
     dsimp [apply, transitionStep] at made
     repeat' split at made

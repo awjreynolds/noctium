@@ -58,3 +58,11 @@ end ScopedGenericHelper
 noctium_contract ScopedGenericHelper where
   entry compare from ScopedGenericHelper.scopedCompare.specializedProgram entry "compare" end
 end
+
+-- The kernel sees the bounded inputs and flattened tuple without running specialization.
+example : ScopedGenericHelper.scopedCompare.name = "ScopedGenericHelper.scopedCompare" := rfl
+example : ScopedGenericHelper.scopedCompare.inputs.map (·.ty) =
+    [.uint 255, .uint 65535, .native, .native] := rfl
+example : ScopedGenericHelper.scopedCompare.outputs.map (fun o => (o.name, o.ty)) =
+    [("result.0", .native), ("result.1", .native)] := rfl
+example : ScopedGenericHelper.scopedCompare.constraints.length = 6 := rfl

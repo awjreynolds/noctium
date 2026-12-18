@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "initial": {
+    "registry": {
+      "eligibleBeneficiary": 7,
+      "eligibilityTag": 33,
+      "used": false
+    },
+    "vault": {
+      "registry": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "locked": 42,
+      "credited": 0,
+      "payee": 0
+    }
+  },
+  "inputs": {
+    "request": {
+      "opening": 11,
+      "beneficiary": 7,
+      "tag": 33,
+      "credential": 9
+    },
+    "orderedChildCommitments": [
+      52,
+      51,
+      51
+    ]
+  },
+  "steps": [
+    {
+      "accepted": false,
+      "used": false,
+      "locked": 42,
+      "credited": 0,
+      "payee": 0
+    },
+    {
+      "accepted": true,
+      "used": true,
+      "locked": 0,
+      "credited": 42,
+      "payee": 7
+    },
+    {
+      "accepted": false,
+      "used": true,
+      "locked": 0,
+      "credited": 42,
+      "payee": 7
+    }
+  ]
+}

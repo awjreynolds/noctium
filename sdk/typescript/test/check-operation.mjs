@@ -6,10 +6,17 @@ import {reviewOperation} from "./operation-profile.mjs"
 
 const [work, bundle] = process.argv.slice(2)
 const compiled = join(work, "compiled")
-const record = reviewOperation(compiled, bundle)
+const inventory = join(work, "sdk-registry.json")
+const record = reviewOperation(compiled, bundle, inventory)
 const scratch = mkdtempSync(join(work, "negative-"))
 try {
   cpSync(compiled, scratch, {recursive: true})
+  const crossed = join(scratch, "crossed.json")
+  const data = JSON.parse(readFileSync(inventory))
+  const source = data.sources.find(row => row.source === "WitnessSource")
+  source.operations.find(row => row.operation === record.operation).declaration = "TypedWitness.PairWitness"
+  writeFileSync(crossed, JSON.stringify(data) + "\n")
+  assert.throws(() => reviewOperation(compiled, bundle, crossed), /wrong Lean operation inventory/)
   const registry = join(scratch, "noctium.json")
   const original = readFileSync(registry)
   for (const edit of [
@@ -22,18 +29,19 @@ try {
     const data = JSON.parse(original)
     edit(data)
     writeFileSync(registry, JSON.stringify(data))
-    assert.throws(() => reviewOperation(scratch, bundle), /wrong compiler registry/)
+    assert.throws(() => reviewOperation(scratch, bundle, inventory), /wrong compiler registry/)
   }
   writeFileSync(registry, original)
   for (const [file, message] of [
     ["bindings/typescript/" + record.operation + ".ts", /wrong .* binding/],
     [record.operation + ".impact.json", /wrong plan/],
     [record.operation + ".zkir", /wrong circuit/],
+    ["TypedWitness.PairWitness.claim.zkir", /wrong inventory file/],
     [record.operation + ".witness.json", /wrong witnessBinding/],
     [record.operation + ".witness.control.json", /wrong witnessControl/]
   ]) {
     appendFileSync(join(scratch, file), " ")
-    assert.throws(() => reviewOperation(scratch, bundle), message)
+    assert.throws(() => reviewOperation(scratch, bundle, inventory), message)
     cpSync(join(compiled, file), join(scratch, file))
   }
   const altered = join(scratch, "altered-bundle")
@@ -44,7 +52,7 @@ try {
   }
   writeFileSync(join(altered, "manifest.json"), manifest)
   appendFileSync(join(altered, "keys/entrypoint.verifier"), " ")
-  assert.throws(() => reviewOperation(compiled, altered), /wrong bundle verifierKey/)
+  assert.throws(() => reviewOperation(compiled, altered, inventory), /wrong bundle verifierKey/)
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

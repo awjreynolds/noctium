@@ -153,6 +153,13 @@ pub(crate) enum ServiceReply {
     Cas(CasReceipt),
     Failure,
 }
+// A preparation binds both wallet decisions to the same local host context
+// and primary contract action, before a transaction identifier exists.
+struct ApprovalSubject {
+    attempt_id: String,
+    contract_address: String,
+    event: client::ContractEvent,
+}
 pub(crate) struct Request {
     pub id: u64,
     pub operation: &'static str,
@@ -160,10 +167,27 @@ pub(crate) struct Request {
     pub schema: &'static str,
     pub policy: NetworkPolicy,
     pub data: RequestData,
+    approval: Option<Arc<ApprovalSubject>>,
 }
 impl Request {
     pub fn metadata(&self) -> Json {
-        json!({"abiVersion":1,"status":"need_host","requestId":self.id.to_string(),"operation":self.operation,"capability":self.capability,"schema":self.schema,"profile":crate::profile::NAME,"hasPrivateArguments":matches!(self.data,RequestData::Fund{..}|RequestData::Sign{..}|RequestData::Load(_)|RequestData::Persist{..}|RequestData::Cas(_))})
+        let mut metadata = json!({
+            "abiVersion": 1,
+            "status": "need_host",
+            "requestId": self.id.to_string(),
+            "operation": self.operation,
+            "capability": self.capability,
+            "schema": self.schema,
+            "profile": crate::profile::NAME,
+            "hasPrivateArguments": matches!(self.data, RequestData::Fund { .. } | RequestData::Sign { .. }
+                | RequestData::Load(_) | RequestData::Persist { .. } | RequestData::Cas(_)),
+        });
+        if let Some(subject) = &self.approval {
+            metadata["attemptId"] = json!(subject.attempt_id);
+            metadata["contractAddress"] = json!(subject.contract_address);
+            metadata["event"] = json!(subject.event);
+        }
+        metadata
     }
     pub fn accepts(&self, reply: &ServiceReply) -> bool {
         matches!(
@@ -209,6 +233,7 @@ struct Adapter {
     mailbox: Arc<Mutex<Mailbox>>,
     capabilities: Capabilities,
     policy: NetworkPolicy,
+    approval: Option<Arc<ApprovalSubject>>,
 }
 impl Adapter {
     async fn exchange(&self, data: RequestData) -> Result<ServiceReply, HostFailure> {
@@ -254,6 +279,12 @@ impl Adapter {
                 "native.cas-receipt.v1",
             ),
         };
+        let approval = match &data {
+            RequestData::Fund { .. } | RequestData::Sign { .. } => {
+                Some(self.approval.clone().ok_or(HostFailure)?)
+            }
+            _ => None,
+        };
         let (sender, receiver) = oneshot::channel();
         {
             let mut m = self.mailbox.lock().map_err(|_| HostFailure)?;
@@ -266,6 +297,7 @@ impl Adapter {
             m.count += 1;
             m.pending = Some(Pending {
                 request: Arc::new(Request {
+                    approval,
                     id,
                     operation,
                     capability: capability.clone(),
@@ -355,14 +387,22 @@ impl JournalStore for Adapter {
         r: &RecoveryRecord,
         expected_revision: Option<u64>,
     ) -> Result<StoreAcknowledgement, HostFailure> {
-        match self
-            .exchange(RequestData::Persist {
+        let initial = expected_revision.is_none();
+        let request = || -> Result<_, HostFailure> {
+            Ok(RequestData::Persist {
                 record: record_copy(r)?,
                 expected_revision,
             })
-            .await?
-        {
-            ServiceReply::Persisted(a) => Ok(a),
+        };
+        let mut reply = self.exchange(request()?).await?;
+        // Retry only the initial journal write, before broadcast. A fresh request ID
+        // prevents a late acknowledgement from completing the retry.
+        if initial && r.phase() == Phase::Prepared && matches!(reply, ServiceReply::Failure) {
+            reply = self.exchange(request()?).await?;
+        }
+        // Both Prepared and Cancelled can be the first durable record.
+        match reply {
+            ServiceReply::Persisted(a) if !initial || a.revision == 1 => Ok(a),
             _ => Err(HostFailure),
         }
     }
@@ -373,27 +413,35 @@ impl JournalStore for Adapter {
         }
     }
 }
-fn address(c: &Contract) -> Result<(String, String), client::Error> {
+fn contract_identity(
+    c: &Contract,
+) -> Result<(String, String, client::ContractEvent), client::Error> {
+    use client::ContractEvent;
     use ledger::structure::ContractAction;
-    let (a, entry) = match c {
+    let (a, entry, event) = match c {
         Contract::Proved(i) => match i.actions.iter_deref().next() {
             Some(ContractAction::Call(c)) => (
                 c.address,
                 String::from_utf8(c.entry_point.0.clone()).map_err(|_| client::Error::Identity)?,
+                ContractEvent::Call,
             ),
-            Some(ContractAction::Deploy(d)) => (d.address(), "claim".into()),
+            Some(ContractAction::Deploy(d)) => (d.address(), "claim".into(), ContractEvent::Deploy),
             _ => return Err(client::Error::Identity),
         },
         Contract::Deployment { intent, entrypoint } => match intent.actions.iter_deref().next() {
-            Some(ContractAction::Deploy(d)) => (d.address(), entrypoint.clone()),
+            Some(ContractAction::Deploy(d)) => {
+                (d.address(), entrypoint.clone(), ContractEvent::Deploy)
+            }
             _ => return Err(client::Error::Identity),
         },
         Contract::Maintenance { intent, entrypoint } => match intent.actions.iter_deref().next() {
-            Some(ContractAction::Maintain(update)) => (update.address, entrypoint.clone()),
+            Some(ContractAction::Maintain(update)) => {
+                (update.address, entrypoint.clone(), ContractEvent::Maintain)
+            }
             _ => return Err(client::Error::Identity),
         },
     };
-    Ok((hex::encode(a.0.0), entry))
+    Ok((hex::encode(a.0.0), entry, event))
 }
 struct State {
     policy: NetworkPolicy,
@@ -605,20 +653,35 @@ async fn step(
     let result = async {
         match command {
             Command::Prepare => {
-                let contract = match &state.contract {
-                    Some(Contract::Proved(i))
-                    | Some(Contract::Deployment { intent: i, .. })
-                    | Some(Contract::Maintenance { intent: i, .. }) => i,
-                    _ => return Err(client::Error::State),
+                let contract = state.contract.as_ref().ok_or(client::Error::State)?;
+                let (contract_address, _, event) = contract_identity(contract)?;
+                let subject = Arc::new(ApprovalSubject {
+                    attempt_id: recovery_host_context(&state.context)?.attempt_id,
+                    contract_address,
+                    event,
+                });
+                let adapter = Adapter {
+                    approval: Some(subject.clone()),
+                    ..adapter
+                };
+                let intent = match contract {
+                    Contract::Proved(i)
+                    | Contract::Deployment { intent: i, .. }
+                    | Contract::Maintenance { intent: i, .. } => i,
                 };
                 let bound = BoundTransaction::prepare(
-                    contract,
+                    intent,
                     state.policy.clone(),
                     &adapter,
                     &adapter,
                     &adapter,
                 )
                 .await?;
+                require(
+                    bound.contract_address() == subject.contract_address
+                        && bound.event() == subject.event,
+                    client::Error::Identity,
+                )?;
                 if bound.event() == client::ContractEvent::Maintain {
                     check_maintenance_successor(
                         state
@@ -628,10 +691,9 @@ async fn step(
                         bound.expected_state(),
                     )?;
                 }
-                let ctx = recovery_host_context(&state.context)?;
                 state.attempt = Some(SubmissionAttempt::new(
                     bound,
-                    &ctx.attempt_id,
+                    &subject.attempt_id,
                     state.runtime.as_mut().ok_or(client::Error::State)?,
                 )?);
             }
@@ -658,15 +720,22 @@ async fn step(
                     Command::Observe => {
                         let terminal =
                             matches!(attempt.phase()?, Phase::Committed | Phase::Conflicted);
-                        if let Some(receipt) =
-                            attempt.observe_once(runtime, &adapter, &adapter).await?
-                        {
-                            if let ObservedReceipt::Full(receipt) = receipt {
-                                state.receipt = Some(receipt);
+                        match attempt.observe_once(runtime, &adapter, &adapter).await {
+                            Ok(Some(receipt)) => {
+                                if let ObservedReceipt::Full(receipt) = receipt {
+                                    state.receipt = Some(receipt);
+                                }
+                                if !terminal {
+                                    state.durable = true;
+                                }
                             }
-                            if !terminal {
-                                state.durable = true
+                            Ok(None) => {}
+                            // observe_once returns Rejected only after validating the
+                            // store acknowledgement. A phase alone cannot prove durability.
+                            Err(client::Error::Rejected) if attempt.phase()? == Phase::Rejected => {
+                                state.durable = true;
                             }
+                            Err(error) => return Err(error),
                         }
                     }
                     Command::Commit => {
@@ -740,7 +809,7 @@ impl Driver {
         let context = Zeroizing::new(
             serde_json::to_vec(&raw["hostContext"]).map_err(|_| client::Error::Identity)?,
         );
-        let (target, entry) = address(&contract)?;
+        let (target, entry, _) = contract_identity(&contract)?;
         let mut runtime = host::Runtime::new(setup.host_context, &BTreeMap::new(), target, entry)
             .map_err(|_| client::Error::Identity)?;
         for stage in setup.stages {
@@ -789,7 +858,7 @@ impl Driver {
         contract: Contract,
     ) -> Result<Self, client::Error> {
         Self::validate_descriptor(&descriptor)?;
-        let (target, entrypoint) = address(&contract)?;
+        let (target, entrypoint, _) = contract_identity(&contract)?;
         let source_runtime = runtime.as_ref().ok_or(client::Error::State)?;
         if !source_runtime.has_target(&target, &entrypoint) {
             return Err(client::Error::Identity);
@@ -841,7 +910,7 @@ impl Driver {
     ) -> Result<(), client::Error> {
         use ledger::structure::ContractAction;
 
-        let (address, operation) = address(contract)?;
+        let (address, operation, _) = contract_identity(contract)?;
         let deployment = matches!(contract, Contract::Deployment { .. });
         let explicit_action = match contract {
             Contract::Proved(intent) => {
@@ -880,6 +949,7 @@ impl Driver {
             task: None,
             recovery_binding: None,
             adapter: Adapter {
+                approval: None,
                 mailbox: Arc::new(Mutex::new(Mailbox {
                     pending: None,
                     count: 0,
@@ -1122,7 +1192,7 @@ impl Driver {
                         }));
                 }
             } else if let Some(contract) = &state.contract {
-                if let Ok((a, e)) = address(contract) {
+                if let Ok((a, e, _)) = contract_identity(contract) {
                     status["contractAddress"] = json!(a);
                     status["entrypoint"] = json!(e)
                 }
@@ -1233,6 +1303,8 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    include!("native_client/approval_tests.rs");
+    include!("native_client/persistence_tests.rs");
     use base_crypto::{hash::HashOutput, time::Timestamp};
     use rand::{Rng, SeedableRng, rngs::StdRng};
     use storage::arena::Sp;
@@ -1491,6 +1563,7 @@ mod tests {
             max_dust: 1,
         };
         let request = Request {
+            approval: None,
             id: 9_007_199_254_740_993,
             operation: "chain.snapshot.v1",
             capability: "chain".into(),
@@ -1514,8 +1587,109 @@ mod tests {
         }
     }
     #[test]
-    fn cancellation_racing_completed_preparation_retries_undurable_terminal_record() {
+    fn observed_rejection_requires_a_correlated_durable_acknowledgement() {
         let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
+        let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+        let descriptor = || Descriptor {
+            policy: attempt.transaction().policy().clone(),
+            ..witness_test_descriptor()
+        };
+        let identity = attempt.record().identity();
+        let reload = |private_bytes, revision| {
+            let mut driver = Driver::recover(descriptor(), &context).unwrap();
+            driver.poll().unwrap();
+            let request = driver.request().unwrap();
+            assert!(matches!(&request.data, RequestData::Load(id) if id == &identity.attempt_id));
+            driver
+                .complete(
+                    request.id,
+                    ServiceReply::Loaded(StoredRecord {
+                        private_bytes,
+                        revision,
+                    }),
+                )
+                .unwrap();
+            driver.poll().unwrap();
+            driver
+        };
+        let check_rejected = |driver: &Driver| {
+            let status = driver.status();
+            assert_eq!(status["status"], "step_done");
+            assert_eq!(status["phase"], "Rejected");
+            assert_eq!(status["attemptId"], identity.attempt_id);
+            assert_eq!(status["transactionId"], identity.transaction_id);
+            assert_eq!(status["durableAcknowledged"], true);
+            assert!(status.get("receipt").is_none());
+            assert!(status.get("privateCommitted").is_none());
+            assert!(driver.detachable());
+        };
+
+        for phase in ["Submitted", "Uncertain"] {
+            // Start from an already broadcast fixture. Exercise the native request
+            // and journal protocol without signing or submitting another transaction.
+            let mut record: Json =
+                serde_json::from_slice(&attempt.record().private_bytes().unwrap()).unwrap();
+            record["phase"] = json!(phase);
+            for outcome in ["acknowledged", "missing", "crossed", "wrong_digest"] {
+                let mut driver = reload(Zeroizing::new(serde_json::to_vec(&record).unwrap()), 3);
+                assert_eq!(driver.status()["phase"], phase);
+                driver.command(Command::Observe).unwrap();
+                driver.poll().unwrap();
+                let observe = driver.request().unwrap();
+                assert!(matches!(&observe.data, RequestData::Observe(tx)
+                    if tx.transaction_id() == identity.transaction_id));
+                driver
+                    .complete(observe.id, ServiceReply::Observed(Observation::Rejected))
+                    .unwrap();
+                driver.poll().unwrap();
+                let persist = driver.request().unwrap();
+                let RequestData::Persist {
+                    record,
+                    expected_revision,
+                } = &persist.data
+                else {
+                    panic!("expected durable rejection");
+                };
+                assert_eq!(*expected_revision, Some(3));
+                assert_eq!(record.phase(), Phase::Rejected);
+                assert!(!driver.detachable());
+                let bytes = record.private_bytes().unwrap();
+                let mut ack = StoreAcknowledgement {
+                    identity: identity.clone(),
+                    record_sha256: crate::artifacts::digest(&bytes),
+                    revision: 4,
+                };
+                match outcome {
+                    "crossed" => ack.identity.transaction_id = "0".repeat(64),
+                    "wrong_digest" => ack.record_sha256 = "0".repeat(64),
+                    _ => {}
+                }
+                let reply = if outcome == "missing" {
+                    ServiceReply::Failure
+                } else {
+                    ServiceReply::Persisted(ack)
+                };
+                driver.complete(persist.id, reply).unwrap();
+                driver.poll().unwrap();
+                if outcome == "acknowledged" {
+                    check_rejected(&driver);
+                    check_rejected(&reload(bytes, 4));
+                } else {
+                    let status = driver.status();
+                    assert_eq!(status["status"], "step_error");
+                    assert_eq!(status["durableAcknowledged"], false);
+                    assert!(!driver.detachable());
+                }
+            }
+        }
+    }
+
+    fn prepared_driver() -> Driver {
+        let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
+        prepared_driver_for(attempt, runtime)
+    }
+
+    fn prepared_driver_for(attempt: SubmissionAttempt, runtime: host::Runtime) -> Driver {
         let policy = attempt.transaction().policy().clone();
         let descriptor = Descriptor {
             abi_version: 1,
@@ -1539,7 +1713,193 @@ mod tests {
             durable: false,
             cancelled: false,
         };
-        let mut driver = Driver::new(descriptor, state);
+        Driver::new(descriptor, state)
+    }
+
+    fn test_snapshot(policy: NetworkPolicy) -> Snapshot {
+        Snapshot {
+            chain: client::ChainIdentity {
+                network_id: policy.network_id,
+                genesis: policy.genesis,
+                spec_version: policy.spec_version,
+                transaction_version: policy.transaction_version,
+                profile: policy.profile,
+            },
+            finalized_hash: "2".repeat(64),
+            height: 20,
+            state: ledger::structure::LedgerState::new("undeployed"),
+            block: Default::default(),
+        }
+    }
+
+    fn begin_submission() -> Driver {
+        begin_submission_for(prepared_driver())
+    }
+
+    fn begin_submission_for(mut driver: Driver) -> Driver {
+        let snapshot = test_snapshot(driver.adapter.policy.clone());
+        driver.command(Command::Submit).unwrap();
+        driver.poll().unwrap();
+        let request = driver.request().unwrap();
+        assert!(matches!(request.data, RequestData::Snapshot));
+        driver
+            .complete(request.id, ServiceReply::Snapshot(snapshot))
+            .unwrap();
+        driver.poll().unwrap();
+        driver
+    }
+
+    fn persist_ack(
+        request: &Request,
+        phase: Phase,
+        expected: Option<u64>,
+        revision: u64,
+    ) -> StoreAcknowledgement {
+        let RequestData::Persist {
+            record,
+            expected_revision,
+        } = &request.data
+        else {
+            panic!("expected journal persist")
+        };
+        assert_eq!(record.phase(), phase);
+        assert_eq!(*expected_revision, expected);
+        StoreAcknowledgement {
+            identity: record.identity().clone(),
+            record_sha256: crate::artifacts::digest(&record.private_bytes().unwrap()),
+            revision,
+        }
+    }
+
+    #[test]
+    fn initial_persist_retry_reuses_record_before_one_broadcast() {
+        let mut driver = begin_submission();
+        let first = driver.request().unwrap();
+        let ack = persist_ack(&first, Phase::Prepared, None, 1);
+        driver.complete(first.id, ServiceReply::Failure).unwrap();
+        driver.poll().unwrap();
+        let retry = driver.request().unwrap();
+        assert_ne!(retry.id, first.id);
+        assert!(first.private_bytes().unwrap() == retry.private_bytes().unwrap());
+        assert!(!driver.detachable());
+        assert!(
+            driver
+                .complete(first.id, ServiceReply::Persisted(ack))
+                .is_err()
+        );
+        let ack = persist_ack(&retry, Phase::Prepared, None, 1);
+        driver
+            .complete(retry.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        let pre = driver.request().unwrap();
+        let ack = persist_ack(&pre, Phase::Submitted, Some(1), 2);
+        let transaction_id = ack.identity.transaction_id.clone();
+        driver
+            .complete(pre.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        let submit = driver.request().unwrap();
+        assert!(
+            matches!(&submit.data, RequestData::Submit(tx) if tx.transaction_id() == transaction_id)
+        );
+        driver
+            .complete(submit.id, ServiceReply::Submitted(Submission::Broadcast))
+            .unwrap();
+        driver.poll().unwrap();
+        let post = driver.request().unwrap();
+        let ack = persist_ack(&post, Phase::Submitted, Some(2), 2);
+        assert!(pre.private_bytes().unwrap() == post.private_bytes().unwrap());
+        driver
+            .complete(post.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        assert!(driver.detachable());
+        assert_eq!(driver.status()["status"], "step_done");
+        assert_eq!(driver.status()["phase"], "Submitted");
+        assert_eq!(driver.status()["durableAcknowledged"], true);
+    }
+
+    #[test]
+    fn initial_persist_retry_stops_on_mismatched_ack_repeat_failure_or_later_write() {
+        for outcome in [
+            "crossed",
+            "wrong_digest",
+            "wrong_revision",
+            "twice",
+            "later",
+        ] {
+            let mut driver = begin_submission();
+            let first = driver.request().unwrap();
+            let mut ack = persist_ack(&first, Phase::Prepared, None, 1);
+            match outcome {
+                "crossed" => ack.identity.transaction_id = "0".repeat(64),
+                "wrong_digest" => ack.record_sha256 = "0".repeat(64),
+                "wrong_revision" => ack.revision = 2,
+                _ => {}
+            }
+            let reply = if outcome == "twice" {
+                ServiceReply::Failure
+            } else {
+                ServiceReply::Persisted(ack)
+            };
+            driver.complete(first.id, reply).unwrap();
+            driver.poll().unwrap();
+            if outcome == "twice" || outcome == "later" {
+                let next = driver.request().unwrap();
+                if outcome == "twice" {
+                    persist_ack(&next, Phase::Prepared, None, 1);
+                } else {
+                    persist_ack(&next, Phase::Submitted, Some(1), 2);
+                }
+                driver.complete(next.id, ServiceReply::Failure).unwrap();
+                driver.poll().unwrap();
+            }
+            assert!(driver.request().is_none(), "{outcome}");
+            assert_eq!(driver.status()["status"], "step_error");
+            assert_eq!(driver.status()["durableAcknowledged"], false);
+            assert!(!driver.detachable());
+        }
+    }
+
+    #[test]
+    fn fresh_cancellation_requires_revision_one_and_explicit_retry() {
+        let mut driver = prepared_driver();
+        driver.command(Command::Cancel).unwrap();
+        driver.poll().unwrap();
+        let first = driver.request().unwrap();
+        let ack = persist_ack(&first, Phase::Cancelled, None, 2);
+        driver
+            .complete(first.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        assert_eq!(driver.status()["status"], "step_error");
+        assert_eq!(driver.status()["phase"], "Cancelled");
+        assert_eq!(driver.status()["durableAcknowledged"], false);
+        assert!(!driver.detachable());
+        assert!(driver.command(Command::Submit).is_err());
+
+        driver.command(Command::Cancel).unwrap();
+        driver.poll().unwrap();
+        let retry = driver.request().unwrap();
+        assert_ne!(retry.id, first.id);
+        assert!(first.private_bytes().unwrap() == retry.private_bytes().unwrap());
+        let ack = persist_ack(&retry, Phase::Cancelled, None, 1);
+        driver
+            .complete(retry.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        assert_eq!(driver.status()["phase"], "Cancelled");
+        assert_eq!(driver.status()["durableAcknowledged"], true);
+        assert!(driver.detachable());
+    }
+
+    #[test]
+    fn cancellation_racing_completed_preparation_retries_undurable_terminal_record() {
+        let mut driver = prepared_driver();
         let state = driver.state.take().unwrap();
         driver.task = Some(Box::pin(futures::future::ready((
             state,

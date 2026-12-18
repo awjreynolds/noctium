@@ -1919,6 +1919,9 @@ buffers!(
 );
 
 #[cfg(test)]
+mod witness_status_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]

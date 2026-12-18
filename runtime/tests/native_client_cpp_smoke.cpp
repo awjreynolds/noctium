@@ -35,14 +35,68 @@ static std::string context(const std::string& id,const std::string& ns,bool stal
 static std::string setup(const std::string& ctx){return "{\"hostContext\":"+ctx+",\"stages\":[{\"abiVersion\":1,\"operation\":\"private_state.stage.v1\",\"capability\":\"store\",\"key\":\"claims/accepted\",\"type\":\"Bool\",\"value\":true}]}";}
 static std::string metadata(const std::string& s){return "{\"abiVersion\":1,\"requestId\":\""+field(s,"requestId")+"\",\"operation\":\""+field(s,"operation")+"\",\"capability\":\""+field(s,"capability")+"\",\"schema\":\""+field(s,"schema")+"\",\"profile\":\""+field(s,"profile")+"\"}";}
 static uint64_t open_adapter(const Bytes& config,bool wallet){Bytes seed(32);seed[31]=1;uint64_t a=0;assert(noctium_localnet_open(config.data(),config.size(),wallet?seed.data():nullptr,wallet?seed.size():0,&a)==NOCTIUM_NATIVE_OK);wipe(seed);return a;}
-struct Host{explicit Host(uint64_t a):adapter(a){} uint64_t adapter;bool lose_submit_ack=false,adversarial=true;std::vector<std::string> operations;size_t largest_private=0;};
+enum class RecoveryStep { ordinary, prepare_call, drop_submit, reload, observe, commit };
+
+struct Host {
+  explicit Host(uint64_t adapter) : adapter(adapter) {}
+  uint64_t adapter;
+  bool lose_submit_ack = false;
+  bool adversarial = true;
+  std::vector<std::string> operations;
+  size_t largest_private = 0;
+  RecoveryStep recovery_step = RecoveryStep::ordinary;
+  unsigned recovery_dispatches = 0;
+  unsigned recovery_loads = 0;
+};
+
+static bool allows_service(const Host& host, const std::string& op) {
+  switch (host.recovery_step) {
+  case RecoveryStep::ordinary: return true;
+  case RecoveryStep::prepare_call:
+    return op == "chain.snapshot.v1" || op == "funding.native.v1" || op == "approval.sign.v1";
+  case RecoveryStep::drop_submit:
+    return op == "chain.snapshot.v1" || op == "journal.persist.v1" ||
+           (op == "chain.submit.v1" && host.recovery_dispatches == 0 && host.lose_submit_ack);
+  case RecoveryStep::reload:
+    return op == "journal.load.v1" && host.recovery_loads == 0;
+  case RecoveryStep::observe:
+    return op == "chain.observe.v1" || op == "journal.persist.v1";
+  case RecoveryStep::commit:
+    return op == "journal.persist.v1" || op == "private_state.compare_exchange.v1";
+  }
+  return false;
+}
 static std::string drive(uint64_t c,Host& h,std::string status={}){
   for(unsigned steps=0;steps<2048;++steps){
     if(status.empty()){uint64_t token=0;assert(noctium_client_advance(c,&token)==NOCTIUM_NATIVE_OK);status=text(take(token));}
     if(field(status,"status")!="need_host")return status;
-    const auto op=field(status,"operation");h.operations.push_back(op);uint64_t request=0;assert(noctium_client_request(c,&request)==NOCTIUM_NATIVE_OK);
+    const auto op = field(status, "operation");
+    assert(allows_service(h, op));
+    if (h.recovery_step == RecoveryStep::drop_submit && op == "chain.submit.v1") {
+      assert(number(status, "abiVersion") == "1");
+      assert(field(status, "capability") == "localnet");
+      assert(field(status, "schema") == "native.submission.v1");
+      assert(field(status, "profile") == "midnight-ledger-9-zkir-3.2.1");
+      ++h.recovery_dispatches;
+    }
+    if (h.recovery_step == RecoveryStep::reload) ++h.recovery_loads;
+    h.operations.push_back(op);
+    uint64_t request = 0;
+    assert(noctium_client_request(c, &request) == NOCTIUM_NATIVE_OK);
     if(status.find("\"hasPrivateArguments\":true")!=std::string::npos){uint64_t p=0;if(noctium_client_private_request(request,&p)==NOCTIUM_NATIVE_OK){size_t n=0;assert(noctium_native_result_length(p,&n)==NOCTIUM_NATIVE_INVALID_HANDLE);assert(noctium_native_private_length(p,&n)==NOCTIUM_NATIVE_OK);h.largest_private=std::max(h.largest_private,n);assert(noctium_native_private_free(p)==NOCTIUM_NATIVE_OK);}}
-    auto entropy=coins();uint64_t reply=0;const auto result=noctium_localnet_resolve(h.adapter,request,1,entropy.data(),entropy.size(),&reply);wipe(entropy);if(result!=NOCTIUM_NATIVE_OK){std::cerr<<"native host service failed op="<<op<<" code="<<result<<std::endl;assert(false);}
+    const auto ordinary = h.recovery_step == RecoveryStep::ordinary;
+    const auto approve = ordinary || (h.recovery_step == RecoveryStep::prepare_call && op == "approval.sign.v1");
+    const auto needs_entropy = approve || (h.recovery_step == RecoveryStep::prepare_call && op == "funding.native.v1");
+    auto entropy = needs_entropy ? coins() : Bytes{};
+    uint64_t reply = 0;
+    const auto result = noctium_localnet_resolve(h.adapter, request, approve ? 1 : 0,
+                                                needs_entropy ? entropy.data() : nullptr,
+                                                entropy.size(), &reply);
+    wipe(entropy);
+    if (result != NOCTIUM_NATIVE_OK) {
+      std::cerr << "native host service failed op=" << op << " code=" << result << std::endl;
+      assert(false);
+    }
     if(h.lose_submit_ack&&op=="chain.submit.v1"){assert(noctium_client_service_free(reply)==NOCTIUM_NATIVE_OK);assert(noctium_client_service_failure(request,&reply)==NOCTIUM_NATIVE_OK);h.lose_submit_ack=false;}
     const auto meta=metadata(status);
     if(h.adversarial){uint64_t out=99;auto wrong=meta;auto p=wrong.find("\"capability\":\"")+14;wrong.insert(p,"wrong.");assert(noctium_client_resume(c,reinterpret_cast<const uint8_t*>(wrong.data()),wrong.size(),reply,&out)==NOCTIUM_NATIVE_INVALID_RESPONSE&&out==0);uint64_t ordinary=0;assert(noctium_client_advance(c,&ordinary)==NOCTIUM_NATIVE_OK);assert(noctium_client_resume(c,reinterpret_cast<const uint8_t*>(meta.data()),meta.size(),ordinary,&out)==NOCTIUM_NATIVE_INVALID_HANDLE&&out==0);take(ordinary);}
@@ -409,8 +463,191 @@ static int modules(int argc, char** argv, bool recovery, bool typed = false) {
   return 0;
 }
 
+
+// PrivateClaim uses a completed phase-A proof for both development
+// transactions. There are no staged private-state writes in this fixture.
+static std::string finalize_private_claim(uint64_t source, uint32_t kind,
+                                          const Bytes& descriptor, Host& host,
+                                          const char* event, size_t state_size,
+                                          const char* state_digest,
+                                          const Bytes* recovery_config = nullptr,
+                                          const std::string& deployment_address = {}) {
+    const auto attempt = attempt_id();
+    const auto name_space = "cpp-claim-" + attempt.substr(0, 16);
+    const auto setup_json = "{\"hostContext\":" + context(attempt, name_space) + ",\"stages\":[]}";
+    uint64_t client = 0;
+    require_ok(noctium_client_start(source, kind, descriptor.data(), descriptor.size(),
+                                    bytes(setup_json), setup_json.size(), &client),
+               "start PrivateClaim development transaction");
+    if (recovery_config) {
+      assert(kind == 1 && !deployment_address.empty());
+      uint64_t token = 0;
+      require_ok(noctium_client_advance(client, &token), "read PrivateClaim call target before preparation");
+      const auto ready = text(take(token));
+      assert(field(ready, "status") == "ready" && field(ready, "entrypoint") == "claim");
+      assert(field(ready, "contractAddress") == deployment_address);
+      host.recovery_step = RecoveryStep::prepare_call;
+    }
+    const auto prepared = command(client, "prepare", host);
+    assert(field(prepared, "status") == "step_done" && field(prepared, "phase") == "Prepared");
+    const auto id = field(prepared, "transactionId");
+    const auto address = field(prepared, "contractAddress");
+    Bytes sealed;
+    if (recovery_config) {
+      assert(field(prepared, "event") == "Call" && address == deployment_address);
+      assert(field(prepared, "attemptId") == attempt);
+      sealed = transaction(client);
+      uint64_t token = 0;
+      require_ok(noctium_client_recovery_context(client, &token), "export PrivateClaim recovery context");
+      auto recovery_context = take(token, true);
+
+      host.recovery_step = RecoveryStep::drop_submit;
+      host.lose_submit_ack = true;
+      const auto uncertain = command(client, "submit", host);
+      assert(host.recovery_dispatches == 1 && !host.lose_submit_ack);
+      const auto check_uncertain = [&](const std::string& status) {
+        assert(field(status, "status") == "step_done" && field(status, "phase") == "Uncertain");
+        assert(status.find("\"durableAcknowledged\":true") != std::string::npos);
+        assert(field(status, "attemptId") == attempt && field(status, "transactionId") == id);
+        assert(field(status, "contractAddress") == address && field(status, "event") == "Call");
+        assert(status.find("\"receipt\":") == std::string::npos);
+      };
+      check_uncertain(uncertain);
+      require_ok(noctium_client_detach(client), "detach uncertain PrivateClaim");
+      require_ok(noctium_localnet_free(host.adapter), "close wallet adapter");
+      host.adapter = open_adapter(*recovery_config, false);
+      host.recovery_step = RecoveryStep::reload;
+      require_ok(noctium_client_recover(descriptor.data(), descriptor.size(),
+                                        recovery_context.data(), recovery_context.size(), &client),
+                 "recover PrivateClaim without wallet");
+      wipe(recovery_context);
+      check_uncertain(drive(client, host));
+      assert(host.recovery_loads == 1 && transaction(client) == sealed);
+      host.recovery_step = RecoveryStep::observe;
+    } else {
+      const auto submitted = command(client, "submit", host);
+      assert(field(submitted, "status") == "step_done");
+      assert(field(submitted, "phase") == "Submitted");
+      assert(field(submitted, "transactionId") == id);
+    }
+    const auto observed = observe(client, host);
+    assert(field(observed, "status") == "step_done");
+    const auto receipt = object(observed, "receipt");
+    assert(field(receipt, "transactionId") == id);
+    assert(field(receipt, "contractAddress") == address);
+    assert(field(receipt, "event") == event);
+    assert(number(receipt, "contractStateBytes") == std::to_string(state_size));
+    assert(field(receipt, "contractStateSha256") == state_digest);
+    const auto finalized_state = state(client);
+    assert(finalized_state.size() == state_size);
+    if (recovery_config) {
+      assert(transaction(client) == sealed);
+      host.recovery_step = RecoveryStep::commit;
+    }
+    const auto committed = command(client, "commit", host);
+    assert(field(committed, "phase") == "Committed");
+    assert(field(committed, "transactionId") == id);
+    if (recovery_config) {
+      assert(field(committed, "status") == "step_done");
+      assert(committed.find("\"durableAcknowledged\":true") != std::string::npos);
+      assert(host.recovery_dispatches == 1);
+    }
+    assert(state(client) == finalized_state);
+    require_ok(noctium_client_detach(client), "detach PrivateClaim development transaction");
+    return receipt;
+}
+
+static int private_claim(const std::filesystem::path& fixture, bool drop_call_submit) {
+    assert(fixture.is_absolute() && std::filesystem::canonical(fixture) == fixture);
+    auto fixture_file = [&fixture](const char* name) {
+        const auto path = fixture / name;
+        assert(std::filesystem::canonical(path) == path && std::filesystem::is_regular_file(path));
+        return read(path.c_str());
+    };
+
+    // The receipt runner digest-checks the synthetic configuration and stages
+    // the reviewed bundle and parameters. The proof ABI authenticates the
+    // manifest and SRS again against this descriptor.
+    auto target = text(fixture_file("target.json"));
+    const auto client = fixture_file("client.json");
+    const auto localnet = fixture_file("localnet.json");
+    const auto parameters = fixture_file("srs");
+    auto config = fixture_file("synthetic-claim.json");
+    const auto settings = text(localnet);
+    assert(field(target, "profile") == "midnight-ledger-9-zkir-3.2.1");
+    assert(number(target, "k") == "9" && number(target, "ttl") == "1");
+    assert(field(target, "trustedManifestSha256") ==
+           "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523");
+    assert(field(target, "proofParametersSha256") ==
+           "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd");
+    assert(field(target, "bundleDirectory") == (fixture / "bundle").string());
+    assert(field(target, "proofServiceCapability") == "host.prover");
+    assert(field(settings, "endpoint") == "http://127.0.0.1:39944");
+    assert(field(settings, "parameterSource") == "http://127.0.0.1:39944");
+    assert(field(settings, "parameterCache") == (fixture / "params").string());
+    assert(field(settings, "journalDirectory") == (fixture / "journal").string());
+    assert(!std::filesystem::exists(fixture / "journal"));
+    Bytes recovery_config;
+    if (drop_call_submit) {
+      auto seedless = settings;
+      for (const auto key : {"parameterCache", "parameterSource", "dustSrsSha256"}) {
+        const auto value = field(seedless, key);
+        seedless.replace(value_start(seedless, key), value.size() + 2, "null");
+      }
+      recovery_config.assign(seedless.begin(), seedless.end());
+    }
+
+    Host host{open_adapter(localnet, true)};
+    host.adversarial = false;
+    const auto ttl = std::to_string(chain_ttl(host));
+    target.replace(value_start(target, "ttl"), number(target, "ttl").size(), ttl);
+    const Bytes proof_descriptor(target.begin(), target.end());
+
+    // Match the Swift and Android negative control on the synthetic secret.
+    auto rejected_config = text(config);
+    auto inputs = object(rejected_config, "inputs");
+    assert(field(inputs, "secret") == "42");
+    const auto secret = value_start(rejected_config, "inputs") + value_start(inputs, "secret");
+    rejected_config.replace(secret, 4, "\"0\"");
+    for (volatile auto& byte : inputs) byte = 0;
+    auto entropy = coins();
+    uint64_t rejected = 99;
+    const auto status = noctium_native_begin(
+        proof_descriptor.data(), proof_descriptor.size(), bytes(rejected_config), rejected_config.size(),
+        parameters.data(), parameters.size(), entropy.data(), entropy.size(), &rejected);
+    wipe(entropy);
+    for (volatile auto& byte : rejected_config) byte = 0;
+    assert(status == NOCTIUM_NATIVE_INVALID_ARGUMENT && rejected == 0);
+
+    const auto source = prove_source(proof_descriptor, config, parameters);
+    wipe(config);
+    const auto deployment = finalize_private_claim(
+        source, 0, client, host, "Deploy", 1689,
+        "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e");
+    const auto call = finalize_private_claim(
+        source, 1, client, host, "Call", 1874,
+        "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3",
+        drop_call_submit ? &recovery_config : nullptr, field(deployment, "contractAddress"));
+    assert(field(deployment, "contractAddress") == field(call, "contractAddress"));
+    require_ok(noctium_native_free(source), "free PrivateClaim proof session");
+    require_ok(noctium_localnet_free(host.adapter), "close PrivateClaim development adapter");
+    std::cout << "{\"deployment\":" << deployment << ",\"call\":" << call;
+    if (drop_call_submit) {
+      std::cout << ",\"recovery\":{\"boundary\":\"lostSubmitAcknowledgement\","
+                << "\"callSubmitDispatches\":" << host.recovery_dispatches
+                << ",\"recoveredSameTransaction\":true,\"seedless\":true}";
+    }
+    std::cout << "}" << std::endl;
+    return 0;
+}
+
 int main(int argc,char** argv){
   assert(argc>=2);const std::string mode=argv[1];
+  if (mode == "private-claim") {
+    if (argc == 3) return private_claim(argv[2], false);
+    assert(argc == 4 && std::string(argv[2]) == "--drop-call-submit");
+    return private_claim(argv[3], true);
+  }
   if (mode == "modules-run" || mode == "modules-recover") {
     return modules(argc, argv, mode == "modules-recover");
   }

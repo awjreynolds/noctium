@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "status": "candidate",
+  "operation": "EscrowVault.release",
+  "childOperation": "EligibilityRegistry.authorize",
+  "independentPolicyReviewVerified": false,
+  "releaseApproved": false,
+  "scope": {
+    "operation": {
+      "name": "EscrowVault.release",
+      "arguments": [
+        {
+          "name": "opening",
+          "type": "Native"
+        },
+        {
+          "name": "beneficiary",
+          "type": "Native"
+        },
+        {
+          "name": "tag",
+          "type": "Native"
+        }
+      ],
+      "result": "Unit"
+    },
+    "childOperation": {
+      "name": "EligibilityRegistry.authorize",
+      "arguments": [
+        {
+          "name": "beneficiary",
+          "type": "Native"
+        },
+        {
+          "name": "tag",
+          "type": "Native"
+        }
+      ],
+      "result": "Unit"
+    },
+    "frame": {
+      "owners": [
+        "EligibilityRegistry",
+        "EscrowVault"
+      ],
+      "registryState": [
+        "eligibleBeneficiary",
+        "eligibilityTag",
+        "used"
+      ],
+      "vaultState": [
+        "registry",
+        "locked",
+        "credited",
+        "payee"
+      ],
+      "vaultStorageFrame": "the modeled address slot is retained; payout cells update only the listed locked, credited, and payee entries",
+      "allocation": "escrowAllocation preserved"
+    },
+    "initialConditions": [
+      "same opening, beneficiary, and tag are used for the vault call, registry call, and authenticated child",
+      "hash eligibility holds: h([17, credential, beneficiary]) = tag",
+      "registered beneficiary equals request beneficiary",
+      "registered tag equals request tag",
+      "registry used flag is false",
+      "locked amount is positive and less than 2^64",
+      "prior credited amount is zero",
+      "vault registry pointer identifies the EligibilityRegistry child",
+      "hash calls agree under the source model and paged bindings are empty",
+      "provider-side host authenticates the independently supplied child against the installed operation",
+      "provider-side host atomically commits both owners"
+    ],
+    "allowedTransitions": [
+      {
+        "when": "within the stated scope, with an enabled request and supplied child matching target, selector, commitment, beneficiary, and tag derived from the ordered vault claim",
+        "result": "registry used becomes true; vault locked becomes zero; credited becomes the full prior locked amount; payee becomes beneficiary; registration fields, registry pointer, vault storage frame, and escrow allocation remain unchanged"
+      }
+    ],
+    "refusedTransitions": [
+      {
+        "when": "within the stated scope and supplied child is not enabled, including a credential mismatch, ineligible request, nonmatching registration, spent registry, or changed child field",
+        "result": "return false and preserve both owners unchanged"
+      },
+      {
+        "when": "standalone EscrowVault.release is evaluated without an authenticated registry child",
+        "result": "the single-contract evaluator refuses execution; no standalone successful vault source run is claimed"
+      }
+    ],
+    "replay": {
+      "when": "retry from owners after a successful transition",
+      "result": "refuse and preserve the spent state; the registry used flag prevents a second payout"
+    },
+    "observers": {
+      "sourceClaim": {
+        "channel": "vault.successful-source-claim-and-ledgers",
+        "fields": [
+          "claim target",
+          "claim selector",
+          "claim commitment",
+          "both final owner ledgers"
+        ],
+        "refused": "no observation for a refused source submission",
+        "twoRunScope": "same entering state; each run has its own hash agreement and successful submission",
+        "privacy": "under those premises, observation equality iff child commitments match"
+      },
+      "committedPair": {
+        "channel": "vault.committed-pair",
+        "compared": "winner statements and both final owner ledgers",
+        "equalityCharacterization": [
+          "same standalone payout result",
+          "same registry address stored in vault",
+          "same binding fields",
+          "same communication digests"
+        ],
+        "premises": "both runs satisfy Checked/CommittedTrace premises; same evaluation context"
+      },
+      "separation": "source claim and committed-pair observations are distinct evidence channels"
+    },
+    "visibility": {
+      "public": [
+        "contract target",
+        "entrypoint selector",
+        "commitment",
+        "successful payout ledger state for both owners",
+        "committed winner fields"
+      ],
+      "private": [
+        "opening",
+        "credential"
+      ],
+      "qualification": "modeled observation relations and fixtures only; the theorems establish the stated equality relations, not confidentiality of opening or credential in a deployed host"
+    },
+    "exclusions": [
+      "independent policy review",
+      "release approval",
+      "standalone source functional or privacy roles for EscrowVault.release",
+      "actual hash agreement",
+      "provider-side installed-child authentication",
+      "provider-side atomic host commit",
+      "deployed contract identity or deployment authorization",
+      "native circuit qualification or proof verification",
+      "ledger finality",
+      "host confidentiality and side-channel behavior",
+      "general privacy beyond the stated observation relations",
+      "security of the hash oracle",
+      "arbitrary contexts, paged bindings, and states outside the listed bounds"
+    ],
+    "audience": {
+      "sourceClaim": "observer of a successful source claim and resulting public owner ledgers",
+      "committedPair": "observer of committed winner statements and both public owner ledgers",
+      "host": "provider-side host performs installed-child authentication and atomic commit; host properties are assumptions, not theorem results"
+    }
+  },
+  "evidence": {
+    "reportSha256": "fe311b28176d35aaa0ba4e094529e9a2a05be89fbdf134fe6d66f1f31933633b",
+    "roots": [
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.functional",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.progress",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.preservation",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.refusal",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.replay_refused",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.funded_witness",
+        "kind": "example"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.changed_child_control",
+        "kind": "example"
+      },
+      {
+        "channel": "vault.linked-transition",
+        "declaration": "Noctium.EligibilityEscrowLinkedFunctional.standalone_progress_impossible",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.successful-source-claim-and-ledgers",
+        "declaration": "Noctium.EligibilityEscrowLinkedPrivacy.successful_observation",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.successful-source-claim-and-ledgers",
+        "declaration": "Noctium.EligibilityEscrowLinkedPrivacy.successful_two_run_iff",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.successful-source-claim-and-ledgers",
+        "declaration": "Noctium.EligibilityEscrowLinkedPrivacy.refused",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.successful-source-claim-and-ledgers",
+        "declaration": "Noctium.EligibilityEscrowLinkedPrivacy.distinct_witnesses_same_observation",
+        "kind": "example"
+      },
+      {
+        "channel": "vault.committed-pair",
+        "declaration": "Noctium.EligibilityEscrowCommittedComparison.standalone_eq_iff",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.committed-pair",
+        "declaration": "Noctium.EligibilityEscrowCommittedComparison.owner_ledgers_eq_iff",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.committed-pair",
+        "declaration": "Noctium.EligibilityEscrowCommittedComparison.committed_observations_eq_iff",
+        "kind": "universal"
+      },
+      {
+        "channel": "vault.committed-pair",
+        "declaration": "Noctium.EligibilityEscrowCommittedComparison.changed_opening_separates_child_commitments",
+        "kind": "example"
+      },
+      {
+        "channel": "vault.committed-pair",
+        "declaration": "Noctium.EligibilityEscrowCommittedComparison.changed_opening_separates_committed_reports",
+        "kind": "example"
+      }
+    ]
+  },
+  "sourceSha256": {
+    "examples/EligibilityEscrowComposition.lean": "7fac194c3d31b3a98c42f83faa78ad2f6e8e179432e0cf1df9cd0a80bf391391",
+    "proofs/EligibilityEscrowPair.lean": "c07122015fa65897d3e4218bb34682394da51d6b3a4127e8a265813f4830202e",
+    "proofs/EligibilityEscrowPairHistory.lean": "4d74db4413374f3cfa9e0f935ec434a03570251c6c3680b8b6c52532753e2ed2",
+    "proofs/EligibilityEscrowAuthenticated.lean": "d2843445fb4ed23b498a946ab4bdfa253109029b93eb4866604c91644e51ee97",
+    "proofs/EligibilityEscrowLinkedFunctional.lean": "8979d8aa084b2370f21df397c8b2c490d5748a8f88fb0a4545218c46c8350f39",
+    "proofs/EligibilityEscrowLinkedPrivacy.lean": "9aee86e5dd6875fd77a5725433ac30951dca0832d6a01a47254539aab807f824",
+    "proofs/EligibilityEscrowObserver.lean": "28e469e87bb0a054839958718dbfdede76ef7dd1392d009934b20f56756637f8",
+    "proofs/EligibilityEscrowCommittedComparison.lean": "daa0c96f118bae458ac2a909f771d02a04ec6fa42979a1ea0bf10f3c216250af",
+    "proofs/EligibilityEscrowPayoutBridge.lean": "1acd542ec8605a6ba3954f468d8ea2d9a1d46cc6bfef8a96c0e4811ed60ce5c2",
+    "proofs/EscrowVaultIdentity.lean": "aedbf9fa9f848e0100a45b2a71a8d26a841ca6954d156f1eac00834bd8bc8125",
+    "proofs/EscrowVaultSchedule.lean": "6f30a88ec763bf848b1326ea1f35cfd14dd02dfbccc6ea8a326c5dac24d208a1",
+    "proofs/EligibilityRegistryOperation.lean": "7e369c99c953e40afe8d71eb1ab8cbd1b5b480bb23b6b5e6ded4397babcf8662",
+    "proofs/EligibilityRegistryImpact.lean": "e6510984382341e7327f043ca64e1723599e167c15deea62f1e3ec1f1c3d6d15",
+    "proofs/EligibilityRegistryIdentity.lean": "00d49e5e797e5bf1bee66ce24e02855acbc55d7b52fca101bd4352aa64c01dc4"
+  },
+  "artifactSha256": {
+    "noctium.json": "3771f796aa9188ad902971a0b37d12102c53bc7e66f648feebd9f8cacb380f37",
+    "EligibilityRegistry.authorize.impact.json": "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78",
+    "EligibilityRegistry.authorize.zkir": "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
+    "EscrowVault.release.impact.json": "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76",
+    "EscrowVault.release.zkir": "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a"
+  },
+  "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+}

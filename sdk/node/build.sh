@@ -6,7 +6,8 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 output="${1:-$repo/build/node-sdk/noctium_node.node}"
 mkdir -p "$(dirname "$output")"
 case "$(uname -s)" in
-  Darwin) link=(-undefined dynamic_lookup) ;;
+  # The default Mach-O install name embeds the absolute staging path.
+  Darwin) link=(-undefined dynamic_lookup -Wl,-install_name,@rpath/noctium_node.node) ;;
   Linux) link=(-ldl) ;;
   *) echo "Unsupported Node addon build host" >&2; exit 2 ;;
 esac

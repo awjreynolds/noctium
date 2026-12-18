@@ -78,4 +78,12 @@ theorem baseline_admitted_claim_and_replay :
   · simpa [policy, subject_entry] using success
   · simpa [policy, subject_entry] using replay
 
+run_cmd do
+  for root in [``mutant_changes_only_enabled, ``disabled_progress_vacuous,
+      ``disabled_reachability_empty, ``disabled_policy_not_functional,
+      ``baseline_admitted_claim_and_replay] do
+    for ax in ← Lean.collectAxioms root do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+        throwError "unapproved axiom {ax} in {root}"
+
 end Noctium.PrivateClaimReachability

@@ -18,7 +18,10 @@ use rand::rngs::OsRng;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
-use transient_crypto::{curve::Fr, hash::transient_hash};
+use transient_crypto::{commitment::Pedersen, curve::Fr, hash::transient_hash};
+
+#[path = "support/eligibility_escrow_fields.rs"]
+mod escrow_fields;
 
 fn bytes(value: &[u8; 32]) -> serde_json::Value {
     json!({"kind":"bytes", "values": value.as_slice()})
@@ -83,7 +86,8 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let (vault_plan, vault_circuit) = load("EscrowVault.release")?;
     assert_eq!(registry_plan.entrypoint, "authorize");
     assert_eq!(vault_plan.entrypoint, "release");
-    let registry = ContractAddress(HashOutput([0xaau8; 32]));
+    // Distinct bytes expose byte-order and limb-order errors in the claim.
+    let registry = ContractAddress(HashOutput(std::array::from_fn(|i| i as u8)));
     let vault = ContractAddress(HashOutput([0xbbu8; 32]));
     let beneficiary = Fr::from(7u64);
     let credential = Fr::from(9u64);
@@ -310,6 +314,36 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let child = calls.next().expect("checked registry");
     assert!(parent.calls(child));
     assert!(calls.next().is_none());
+    let binding: Pedersen = checked.binding_commitment.into();
+    let vault_statement = parent.public_inputs(binding)?;
+    let registry_statement = child.public_inputs(binding)?;
+    assert_eq!(
+        vault_statement.get(29),
+        Some(&child.communication_commitment)
+    );
+    for (call, statement, execution, output) in [
+        (
+            parent,
+            &vault_statement,
+            &vault_execution,
+            "NOCTIUM_ASSEMBLED_VAULT_FIELDS",
+        ),
+        (
+            child,
+            &registry_statement,
+            &registry_execution,
+            "NOCTIUM_ASSEMBLED_REGISTRY_FIELDS",
+        ),
+    ] {
+        assert_eq!(
+            statement.get(2..),
+            Some(execution.preimage.public_transcript_inputs.as_slice())
+        );
+        let public = escrow_fields::public_case(call, binding, statement, tag)?;
+        if let Some(path) = env::var_os(output) {
+            serde_json::to_writer(fs::File::create_new(path)?, &public)?;
+        }
+    }
     let mutant_pair = assemble_checked_calls(
         &[
             CheckedNativeCall {

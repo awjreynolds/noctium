@@ -1,0 +1,327 @@
+"""Review the public development corpus without starting a node or loading a native library."""
+from functools import partial
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+
+from installed.archive import validate_archive_pins
+from replay_versions import validate_versions
+
+ROOT = Path(__file__).resolve().parents[3]
+PROOFS = ROOT / "scripts/proofs"
+FINALITY = runpy.run_path(str(PROOFS / "check-sdk-scalar-finality.py"))
+EDITION = runpy.run_path(str(PROOFS / "check-sdk-scalar-edition.py"))
+READ_GUARD_BINDING = "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6"
+BINDING_BY_EDITION = {
+    EDITION["READ_GUARD_RECORD_PIN"]: READ_GUARD_BINDING,
+    EDITION["UNIQUE_CONFIG_RECORD_PIN"]: READ_GUARD_BINDING,
+    EDITION["CELL_REPLY_RECORD_PIN"]: "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c",
+}
+PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
+PACKED = {
+    "nodeAdapter": "node/transaction.mjs", "nodeProofWorker": "node/proof-worker.mjs",
+    "browserProofWorker": "web/proof-worker.mjs", "transactionCore": "typescript/dist/transaction.js",
+    "nodeAddon": "node/noctium_node.node", "wasm": "web/noctium_witness_bg.wasm",
+    "wasmLoader": "web/noctium_witness.js",
+}
+PUBLIC = {
+    "archive", "application", "binding", "browserAdapter", "browserJournal", "browserProvider",
+    "browserWorker", "clientDescriptor", "fixture", "nativeRuntime", "nodeContractRequest", "nodeWorker",
+    "proofParameters", "receiptAuditor", "recovery", "scalarDevelopmentEdition", "sdkBoundaryReport",
+    "web/app.js", "web/recover.js", "web/TypedWitness.ScalarWitness.claim.js", *PACKED,
+}
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("invalid SDK audit corpus")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+BOOTSTRAP = {
+    "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
+    "browserController": "869982e6428194775547dfa34ab081a8c6a09576674af7202361675330f1c550",
+}
+
+AUDIT_ARCHIVE = "7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951"
+AUDIT_WORKERS = {
+    "nodeWorker": "32b983384f0b8bdf998c1343692e25ecd545eaad4dee90876e25a519aa928247",
+    "browserWorker": "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9",
+}
+DELAYED_WORKERS = {
+    "nodeWorker": "3fcb133824b952b6892c577a372387552dfc025b94fb63c49b2f5235bbe99bbd",
+    "browserWorker": "8582128bf9606c45afd8f963980f1600e84547ee5a5f256be22e98c52e963767",
+}
+PROGRESS_ARCHIVE = "b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61"
+PROGRESS_WORKERS = {
+    "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
+    "browserWorker": "19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a",
+}
+
+
+REPLAY_WORKERS = {
+    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf"
+}
+
+
+def verify_replay_workers(build):
+    if any(build.get(name) != expected for name, expected in REPLAY_WORKERS.items()):
+        raise ValueError("unexpected SDK replay worker")
+
+
+REPLAY_BROWSER_ADAPTER = "12b3011d7f9f573fd8ed77eaf2140a2dd8cf2619ae2a55d50ad9c9a860bcf7e1"
+
+
+def verify_replay_browser_adapter(path):
+    with path.open("rb") as stream:
+        pin = hashlib.file_digest(stream, "sha256").hexdigest()
+    if pin != REPLAY_BROWSER_ADAPTER:
+        raise ValueError("unexpected SDK replay browser adapter")
+    return pin
+
+
+def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_edition=False):
+    require(all(type(flag) is bool for flag in (bootstrap, current_edition, read_guard_edition))
+            and not (current_edition and read_guard_edition))
+    edition = ""
+    if read_guard_edition:
+        edition = "READ_GUARD_"
+    elif not current_edition:
+        edition = "PREVIOUS_"
+    return _audit_fields(summary, bootstrap=bootstrap, edition=edition)
+
+
+def _audit_fields(summary, *, bootstrap, edition):
+    heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
+    FINALITY["validate_fresh_corpus"](receipts, heads, starts)
+    versions = validate_versions(summary["toolVersions"])
+    protocols = summary["protocolVersions"]
+    require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
+    build = dict(summary["buildSha256"])
+    files = validate_archive_pins(build.pop("installedFiles"))
+    if bootstrap:
+        for field, expected in BOOTSTRAP.items():
+            require(build.pop(field, None) == expected)
+    extras = build.keys() - PUBLIC
+    require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
+    require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
+    require(all(build[k] == files[name] for k, name in PACKED.items()))
+    if edition != "PREVIOUS_":
+        # Native binaries vary by host. The reviewed TypeScript output is common.
+        require(files["typescript/dist/binding.js"] == BINDING_BY_EDITION.get(EDITION[edition + "RECORD_PIN"]))
+    require(build["proofParameters"] == FINALITY["SRS"] and
+            build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
+            build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
+    return dict(publicReceipts=receipts, startHeads=starts, toolVersions=versions, protocolVersions=protocols)
+
+
+def retained_fields(summary, *, delayed=False):
+    """Archive-specific checks supplement the digest of the complete reviewed record."""
+    fields = audit_fields(summary)
+    build = summary["buildSha256"]
+    require(build["receiptAuditor"] == "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a")
+    require(build["archive"] == AUDIT_ARCHIVE)
+    workers = DELAYED_WORKERS if delayed else AUDIT_WORKERS
+    require(all(build.get(name) == expected for name, expected in workers.items()))
+    require(build["browserAdapter"] == "18b87993b412f2c61c4d7d18b91f1ef31e617e861c4eecd8c41962b6fc2d2b4f")
+    require(build["nodeContractRequest"] == "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36")
+    if delayed:
+        supplement = "26c228792b82233b6cb79d7b4ca5fd8e3eda749a78a5f738c7fc1f85d2428a40"
+        require(summary.get("sdkSupplementSha256") == supplement)
+        require(summary.get("staleJournalRevisionRejectedOnBothHosts") is True)
+        fields.update(sdkSupplementSha256=supplement, staleJournalRevisionRejectedOnBothHosts=True)
+    else:
+        require("sdkSupplementSha256" not in summary and "staleJournalRevisionRejectedOnBothHosts" not in summary)
+    encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
+    require(digest(encoded) == "ab24c51d660d94fc0572ee5513b7eec316dace13bb90c7be417b49b217ea03af")
+    return fields
+
+
+def progress_fields(summary, *, bootstrap=False):
+    """Pin the independently rebuilt package, bundled adapter and interruption probes."""
+    return _progress(summary, bootstrap, PROGRESS_ARCHIVE,
+                     "b7c20cd1e3ee4e4f00cdad22590fd3d1e1480de5002b4387e0da3857665cd970",
+                     "dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81" if bootstrap else
+                     "91ddd2aabeb05b1db9d1210aafad406e7c3d5e6b5ef262761957f8f09e4f0e03")
+
+
+READ_ARCHIVE = "e11222f8fed18765ac6ebad5377b46077773c46de22702670aa8b90ce46d46f6"
+JOURNAL_REJECTION_ARCHIVE = "2f37e1396556436db1615de6d2629be5f70bf58c98abbf5699ef4f25e636c212"
+READ_GUARD_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+PROGRESS_BROWSER_ADAPTER = "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7"
+
+# Keep this retained worker pair independent of the workers for a new live replay.
+JOURNAL_REJECTION_WORKERS = {
+    "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
+    "browserWorker": "edb5bf6a7e78eb7160d22d9808ea884040a6b739e69f216ac0ae0922b39f84fb",
+}
+TERMINAL_LOSS_WORKERS = {
+    "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "browserWorker": "87ee693b8ad0fb6f75692ca64ac2fc2cd92d1a95fbc3494ed5f93a872ef2a894"
+}
+# The crossed-acknowledgement replay is a separate retained worker pair.
+TERMINAL_CROSSED_WORKERS = {
+    "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
+}
+# The Node crossed replay follows the browser crossed replay and retains its own pair.
+TERMINAL_NODE_CROSSED_WORKERS = {
+    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
+}
+TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
+
+# Keep the new archive separate from the earlier run with identical worker scripts.
+RECOVERY_DISPATCH_ARCHIVE = "0b40c0af84a5a74e66e52fdcf410e0eccb33833c44738876b4c36d41d1acd097"
+RECOVERY_DISPATCH_BUILD = "4090b53f0c9ea2cf317b39ff4fe2876579cdcb98748cdb9ec1e3fdadc250fbc7"
+WALLET_CANCEL_ARCHIVE = "b8f891af8cf8a01353afc593f405b3bd9c500be2541de1eee840c471755fc162"
+WALLET_CANCEL_BUILD = "b488637f8a364399c330a7a3c56a3d944b11c094367e5f61ba9d0c8a80a5d11e"
+CELL_REPLY_ARCHIVE = "dc5cb56db6d689ac828fc8439c10b58a008442abfa3b507353e4767413baf56b"
+CELL_REPLY_BUILD = "a8acc974f0923e657c6187c3f829280536f2cefd0559c7b17692815f0959b674"
+UNIQUE_CONFIG_ARCHIVE = "f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a"
+UNIQUE_CONFIG_BUILD = "bcb8b01f00981e3741a483487868f15c38766edfa62768f456f87ed6d85471dc"
+UNIQUE_CONFIG_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+UNIQUE_CONFIG_WORKERS = {
+    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
+}
+
+
+def _configuration_fields(summary, *, edition, archive, build_pin):
+    fields = _audit_fields(summary, bootstrap=True, edition=edition)
+    build = summary["buildSha256"]
+    require(build["archive"] == archive)
+    require(all(build[name] == expected for name, expected in UNIQUE_CONFIG_WORKERS.items()))
+    # Include host executables and generated web bundles alongside the installed files.
+    encoded = json.dumps(build, sort_keys=True, separators=(",", ":")).encode()
+    require(digest(encoded) == build_pin)
+    require(summary.get("sdkSupplementSha256") == UNIQUE_CONFIG_SUPPLEMENT)
+    fields["sdkSupplementSha256"] = UNIQUE_CONFIG_SUPPLEMENT
+    for flag in (
+        "crossedApprovalsRefusedOnBothHosts", "preparedCancellationDurableOnBothHosts",
+        "preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+        "lostInitialPersistAcknowledgementRecoveredOnBothHosts",
+        "lostPrivateCommitAcknowledgementRecoveredOnBothHosts", TERMINAL_LOSS_CLAIM,
+        "staleJournalRevisionRejectedOnBothHosts", "stalePrivateRevisionRejectedOnBothHosts",
+    ):
+        require(summary.get(flag) is True)
+        fields[flag] = True
+    return fields
+
+
+def read_guard_fields(summary):
+    """The read revocation build used a new binding and 110 supplemental statements."""
+    return _progress(summary, True, READ_ARCHIVE,
+                     "03e5a7d8bcac8e76a3b5d72a401c8dfd9b88c220b9088ee542825ea7c2b3a0b7",
+                     READ_GUARD_SUPPLEMENT, read_guard_edition=True)
+
+
+def journal_rejection_fields(summary):
+    """Bind the journal rejection replay to its installed package and workers."""
+    require(TERMINAL_LOSS_CLAIM not in summary)
+    return _journal_recovery_fields(summary, JOURNAL_REJECTION_WORKERS)
+
+
+def terminal_loss_fields(summary):
+    """Bind terminal persistence acknowledgement recovery to its own workers."""
+    return _terminal_recovery_fields(summary, TERMINAL_LOSS_WORKERS)
+
+
+def terminal_crossed_fields(summary):
+    """Keep the crossed acknowledgement worker identity separate from terminal loss."""
+    return _terminal_recovery_fields(summary, TERMINAL_CROSSED_WORKERS)
+
+
+def _terminal_recovery_fields(summary, workers):
+    require(summary.get(TERMINAL_LOSS_CLAIM) is True)
+    fields = _journal_recovery_fields(summary, workers)
+    fields[TERMINAL_LOSS_CLAIM] = True
+    return fields
+
+
+def _journal_recovery_fields(summary, workers):
+    build = summary["buildSha256"]
+    require(build.get("clientDescriptor") == "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
+            and build.get("fixture") == "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d")
+    return _progress(
+        summary, True, JOURNAL_REJECTION_ARCHIVE,
+        "b99d57c02788234b2bcfddf95abf5f39202d60e73527a4dc295f5f7ec4695d84",
+        READ_GUARD_SUPPLEMENT, read_guard_edition=True,
+        browser_adapter="b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
+        workers=workers,
+    )
+
+
+def _progress(summary, bootstrap, archive, inventory, supplement, *, read_guard_edition=False,
+              browser_adapter=PROGRESS_BROWSER_ADAPTER, workers=PROGRESS_WORKERS):
+    fields = audit_fields(summary, bootstrap=bootstrap, read_guard_edition=read_guard_edition)
+    build = summary["buildSha256"]
+    pins = {
+        "archive": archive,
+        "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
+        "browserAdapter": browser_adapter,
+        "nodeContractRequest": "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36",
+        "receiptAuditor": "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a",
+    }
+    require(all(build[name] == value for name, value in pins.items()))
+    require(all(build.get(name) == expected for name, expected in workers.items()))
+    encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
+    require(digest(encoded) == inventory)
+    require(summary.get("sdkSupplementSha256") == supplement)
+    fields["sdkSupplementSha256"] = supplement
+    for flag in ("preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+                 "staleJournalRevisionRejectedOnBothHosts"):
+        require(summary.get(flag) is True)
+        fields[flag] = True
+    return fields
+
+
+def _retained_build(archive, workers, bootstrap=False):
+    return archive, workers.get("nodeWorker"), workers.get("browserWorker"), bootstrap
+
+
+RETAINED_SCENARIOS = {
+    _retained_build(AUDIT_ARCHIVE, AUDIT_WORKERS): ("audit", retained_fields),
+    _retained_build(AUDIT_ARCHIVE, DELAYED_WORKERS): ("delayed", partial(retained_fields, delayed=True)),
+    _retained_build(PROGRESS_ARCHIVE, PROGRESS_WORKERS): ("progress", progress_fields),
+    _retained_build(PROGRESS_ARCHIVE, PROGRESS_WORKERS, True):
+        ("bootstrap", partial(progress_fields, bootstrap=True)),
+    _retained_build(READ_ARCHIVE, PROGRESS_WORKERS, True): ("read-guard", read_guard_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, JOURNAL_REJECTION_WORKERS, True):
+        ("journal-rejection", journal_rejection_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_LOSS_WORKERS, True):
+        ("terminal-loss", terminal_loss_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_CROSSED_WORKERS, True):
+        ("terminal-crossed", terminal_crossed_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_NODE_CROSSED_WORKERS, True):
+        ("terminal-node-crossed", partial(_terminal_recovery_fields, workers=TERMINAL_NODE_CROSSED_WORKERS)),
+    _retained_build(UNIQUE_CONFIG_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "unique-config", partial(_configuration_fields, edition="UNIQUE_CONFIG_",
+                                 archive=UNIQUE_CONFIG_ARCHIVE, build_pin=UNIQUE_CONFIG_BUILD)),
+    _retained_build(RECOVERY_DISPATCH_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "recovery-dispatch", partial(_configuration_fields, edition="CELL_REPLY_",
+                                     archive=RECOVERY_DISPATCH_ARCHIVE, build_pin=RECOVERY_DISPATCH_BUILD)),
+    _retained_build(WALLET_CANCEL_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "wallet-cancel", partial(_configuration_fields, edition="CELL_REPLY_",
+                                 archive=WALLET_CANCEL_ARCHIVE, build_pin=WALLET_CANCEL_BUILD)),
+    _retained_build(CELL_REPLY_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "cell-reply", partial(_configuration_fields, edition="CELL_REPLY_",
+                              archive=CELL_REPLY_ARCHIVE, build_pin=CELL_REPLY_BUILD)),
+}
+RETAINED_SCENARIO_NAMES = frozenset(name for name, _ in RETAINED_SCENARIOS.values())
+
+
+def retained_receipt_fields(summary, *, expected=None):
+    """Validate the complete build identity and any externally selected scenario name."""
+    build = summary["buildSha256"]
+    identity = _retained_build(build.get("archive"), build, "browserBootstrap" in build)
+    require(all(type(value) is str for value in identity[:3]) and identity in RETAINED_SCENARIOS)
+    name, validate = RETAINED_SCENARIOS[identity]
+    require(expected is None or name == expected)
+    return validate(summary)

@@ -159,8 +159,10 @@ class ProofProfileV1Tests(unittest.TestCase):
     def test_both_operation_reporters_build_the_shared_contract(self):
         reference = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
         bounded = runpy.run_path(str(ROOT / "scripts/proofs/report-bounded-scalars.py"))
+        registration = runpy.run_path(str(ROOT / "tests/test_bounded_scalars_registration.py"))
         source = dict(reference, roleRecords=copy.deepcopy(reference["roleRecords"]))
         source.update(operation="BoundedScalars.apply", trustedModelSha256="1" * 64,
+                      selectedOperations=["BoundedScalars.apply"], sourceProofCoverage=[registration["coverage"]()],
                       proofExportSha256="2" * 64)
         operation_checker = runpy.run_path(str(ROOT / "scripts/proofs/check-bounded-scalars-operation.py"))
         report_globals = bounded["checked_operation_roles"].__globals__

@@ -34,6 +34,8 @@ for host in node browser; do
   "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
     --target ES2022 "${opts[@]}" "$dir"/*.ts
 done
+cp "$sdk/test/"{recovery-read-epoch,recovery-dispatch}.test.mjs "$scratch/node/"
+node --test "$scratch/node/"{recovery-read-epoch,recovery-dispatch}.test.mjs
 node "$sdk/test/installed/verify.mjs" "$scratch" "$package" "$NOCTIUM_REPLAY_FIXTURE"
 node "$scratch/node/node.mjs"
 web="$scratch/public"
@@ -42,5 +44,5 @@ for mode in normal broken; do
     printf 'incompatible wasm' > "$web/noctium_witness_bg.wasm"
   fi
   printf '<!doctype html><html data-mode="%s"><script type="module" src="./main.js"></script></html>' "$mode" > "$web/index.html"
-  python3 sdk/web/tests/proof-replay.py "$web" "$CHROME"
+  python3 sdk/web/tests/proof-replay.py "$web" "$CHROME" "--installed-$mode"
 done

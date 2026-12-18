@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 lake env lean tests/Modules.lean
 lake env lean tests/modules/PublicModuleAliases.lean
-scratch=$(mktemp -d)
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/module-ledger.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake exe noctium compile tests/modules/Native.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -20,6 +21,13 @@ LEAN_PATH="$scratch:$PWD/.lake/build/lib/lean" .lake/build/bin/noctium compile "
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --output "$scratch/second"
 diff -r "$scratch/first" "$scratch/second"
+lake build Noctium.Verification
+mkdir -p "$scratch/imports/tests/modules"
+lake env lean -D Elab.async=false -o "$scratch/imports/tests/modules/Native.olean" tests/modules/Native.lean
+lake env env "LEAN_PATH=$scratch/imports:$(lake env printenv LEAN_PATH)" \
+  lean -D Elab.async=false -D warningAsError=true tests/modules/OperationCoverage.lean > "$scratch/coverage.log"
+python3 -B tests/modules/test-operation-coverage.py "$scratch/first" "$scratch/coverage.log"
+bash tests/modules/positive-coverage.sh "$scratch/imports" "$scratch/first"
 node - "$scratch/first/noctium.json" <<'JS'
 const fs = require('node:fs');
 const manifest = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));

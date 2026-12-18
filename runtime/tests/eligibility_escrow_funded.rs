@@ -13,8 +13,8 @@ use noctium_runtime::{
     assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
     check,
     client::{
-        BoundTransaction, ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy,
-        PublicTransactionReference, Submission,
+        BoundTransaction, ChainAdapter, ContractEvent, Error as ClientError, FinalizedReceipt,
+        NetworkPolicy, PublicTransactionReference, Submission,
     },
     create_state, field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
@@ -245,6 +245,19 @@ fn node() -> Result<Node> {
     )?)
 }
 
+fn check_owner_snapshot_digest(
+    snapshot: &ContractState<Db>,
+    deployment_sha256: Option<&str>,
+) -> Result<()> {
+    let mut entering = Vec::new();
+    tagged_serialize(snapshot, &mut entering)?;
+    ensure!(
+        deployment_sha256 == Some(hex::encode(Sha256::digest(&entering)).as_str()),
+        "owner snapshot differs from finalized deployment"
+    );
+    Ok(())
+}
+
 async fn owner_worker(role: &str) -> Result<()> {
     let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
     let material = material(Path::new(&root), role)?;
@@ -263,6 +276,7 @@ async fn owner_worker(role: &str) -> Result<()> {
         .get(&contract)
         .context("missing owner contract")?
         .clone();
+    check_owner_snapshot_digest(&initial, request["deploymentStateSha256"].as_str())?;
     let values = if role == "registry" {
         BTreeMap::from([
             ("beneficiary".into(), json!("7")),
@@ -636,6 +650,32 @@ fn audit_reference(
     Ok(live)
 }
 
+fn audit_installed_operations(
+    deployed: &ContractState<Db>,
+    finalized: &ContractState<Db>,
+    entrypoint: &str,
+    verifier: VerifierKey,
+) -> Result<()> {
+    let expected = ContractState::<Db>::default().operations.insert(
+        EntryPointBuf(entrypoint.as_bytes().to_vec()),
+        ContractOperation::new(Some(verifier), None),
+    );
+    ensure!(
+        deployed.operations == expected && finalized.operations == expected,
+        "installed operation slot differs from regenerated verifier"
+    );
+    Ok(())
+}
+
+fn audit_deployment_data(
+    role: &str,
+    deployed: &ChargedState<Db>,
+    expected: &ChargedState<Db>,
+) -> Result<()> {
+    ensure!(deployed == expected, "{role} deployment data mismatch");
+    Ok(())
+}
+
 fn audit_public(
     node: &Node,
     registry: &Material,
@@ -676,37 +716,41 @@ fn audit_public(
             && call.intent_id == expected["intentId"].as_str().context("intent ID")?,
         "deployment or call reference mismatch"
     );
-    for (role, material, deployed, finalized) in [
+    let registry_address = address(&registry_deploy.contract_address)?;
+    for (role, material, deployed, finalized, entering, paid) in [
         (
             "registry",
             registry,
             &registry_deploy,
             call.secondary_states
-                .get(
-                    expected["registryAddress"]
-                        .as_str()
-                        .context("registry address")?,
-                )
+                .get(&registry_deploy.contract_address)
                 .context("registry call state")?,
+            registry_state(&registry.plan, false)?,
+            registry_state(&registry.plan, true)?,
         ),
-        ("vault", vault, &vault_deploy, &call.contract_state),
+        (
+            "vault",
+            vault,
+            &vault_deploy,
+            &call.contract_state,
+            vault_state(&vault.plan, &registry_address, false)?,
+            vault_state(&vault.plan, &registry_address, true)?,
+        ),
     ] {
         audit_material(material, expected, role)?;
         let deployed_state = decoded_state(&deployed.contract_state)?;
+        audit_deployment_data(role, &deployed_state.data, &entering)?;
         let final_state = decoded_state(finalized)?;
+        ensure!(final_state.data == paid, "{role} finalized data mismatch");
         let mut key = material.bundle.file(Role::VerifierKey)?;
         let verifier: VerifierKey = tagged_deserialize(&mut key)?;
         ensure!(key.is_empty(), "verifier trailing bytes");
-        let mut expected_operations = ContractState::<Db>::default().operations;
-        expected_operations = expected_operations.insert(
-            EntryPointBuf(material.plan.entrypoint.as_bytes().to_vec()),
-            ContractOperation::new(Some(verifier), None),
-        );
-        ensure!(
-            deployed_state.operations == expected_operations
-                && final_state.operations == expected_operations,
-            "installed operation slot differs from regenerated verifier"
-        );
+        audit_installed_operations(
+            &deployed_state,
+            &final_state,
+            &material.plan.entrypoint,
+            verifier,
+        )?;
         let latest = node.finalized_contract_state(
             expected[format!("{role}Address")]
                 .as_str()
@@ -804,21 +848,155 @@ fn verify_included_calls(
             path,
             escrow_fields::public_case(&**call, binding, &fields, tag_field())?,
         ));
-        fields[0] = if fields[0] == Fr::from(0u64) {
-            Fr::from(1u64)
-        } else {
-            Fr::from(0u64)
-        };
-        ensure!(
-            verifier
-                .verify(&material.verifier_parameters, proof, fields.into_iter())
-                .is_err(),
-            "included proof accepted a different binding"
-        );
+        // The first two fields are the binding and communication headers.
+        // Field two belongs to the first active operation.
+        for (index, field) in [(0, "binding"), (2, "active operation")] {
+            let original = fields[index];
+            fields[index] = original + Fr::from(1u64);
+            ensure!(
+                verifier
+                    .verify(&material.verifier_parameters, proof, fields.iter().copied())
+                    .is_err(),
+                "included proof accepted a changed {field}"
+            );
+            fields[index] = original;
+        }
     }
     for (path, case) in exports {
         serde_json::to_writer(fs::File::create_new(path)?, &case)?;
     }
+    Ok(())
+}
+
+fn audit_call_order_controls(
+    transaction: &[u8],
+    after_height: u64,
+    expected_calls: [(&[u8], &[u8], &[u8]); 2],
+) -> Result<()> {
+    let read = |bytes: &[u8], calls| {
+        PublicTransactionReference::from_composed_calls(policy(), bytes, after_height, calls)
+    };
+    ensure!(
+        read(transaction, [expected_calls[1], expected_calls[0]]).err()
+            == Some(ClientError::Identity),
+        "crossed operation slots did not fail identity validation"
+    );
+
+    let native: SealedTransaction = tagged_deserialize(transaction)?;
+    let Transaction::Standard(stx) = &native else {
+        anyhow::bail!("expected a standard funded transaction");
+    };
+    let contract_intent = stx
+        .intents
+        .get(&CONTRACT_SEGMENT)
+        .context("missing contract intent")?;
+    let actions = contract_intent
+        .actions
+        .iter_deref()
+        .cloned()
+        .collect::<Vec<_>>();
+    let [parent, child] = actions.as_slice() else {
+        anyhow::bail!("expected exactly two included actions");
+    };
+    for (actions, reason, case) in [
+        (
+            vec![child.clone(), parent.clone()],
+            ClientError::Identity,
+            "reversed native calls",
+        ),
+        (
+            vec![parent.clone(), child.clone(), child.clone()],
+            ClientError::InvalidTransaction,
+            "extra native call",
+        ),
+    ] {
+        let mut altered = native.clone();
+        let Transaction::Standard(stx) = &mut altered else {
+            anyhow::bail!("expected a standard funded transaction");
+        };
+        let mut intent = (*contract_intent).clone();
+        intent.actions = actions.into();
+        stx.intents = stx.intents.insert(CONTRACT_SEGMENT, intent);
+        let mut bytes = Vec::new();
+        tagged_serialize(&altered, &mut bytes)?;
+        ensure!(
+            read(&bytes, expected_calls).err() == Some(reason),
+            "{case} did not fail native call validation"
+        );
+    }
+    Ok(())
+}
+
+// Exercise the data check directly so receipt authentication cannot mask a
+// wrong beneficiary or locked balance.
+fn audit_deployment_data_controls(
+    registry: &Plan,
+    vault: &Plan,
+    registry_address: &ContractAddress,
+) -> Result<()> {
+    let wrong_registry = create_state(
+        registry,
+        &BTreeMap::from([
+            ("eligibleBeneficiary".into(), json!("8")),
+            ("eligibilityTag".into(), json!(tag())),
+            ("used".into(), json!(false)),
+        ]),
+    )?;
+    let wrong_vault = create_state(
+        vault,
+        &BTreeMap::from([
+            ("registry".into(), bytes(&registry_address.0.0)),
+            ("locked".into(), json!("41")),
+            ("credited".into(), json!("0")),
+            ("payee".into(), json!("0")),
+        ]),
+    )?;
+    for (role, wrong, entering) in [
+        ("registry", wrong_registry, registry_state(registry, false)?),
+        (
+            "vault",
+            wrong_vault,
+            vault_state(vault, registry_address, false)?,
+        ),
+    ] {
+        let rejected = audit_deployment_data(role, &wrong, &entering)
+            .err()
+            .context("altered deployment data accepted")?;
+        ensure!(
+            rejected.to_string() == format!("{role} deployment data mismatch"),
+            "wrong deployment data rejection"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn owner_snapshot_digest_rejects_a_different_full_state() -> Result<()> {
+    use coin_structure::coin::{TokenType, UnshieldedTokenType};
+
+    let fixture = |state: &ContractState<Db>| -> Result<_> {
+        let mut bytes = Vec::new();
+        tagged_serialize(state, &mut bytes)?;
+        let snapshot = tagged_deserialize::<ContractState<Db>>(bytes.as_slice())?;
+        Ok((snapshot, hex::encode(Sha256::digest(&bytes))))
+    };
+    let deployment = ContractState::<Db>::default();
+    let (snapshot, deployment_sha256) = fixture(&deployment)?;
+    check_owner_snapshot_digest(&snapshot, Some(&deployment_sha256))?;
+
+    let mut other = deployment.clone();
+    let token = TokenType::Unshielded(UnshieldedTokenType(HashOutput([1; 32])));
+    other.balance = other.balance.insert(token, 1);
+    let (other_snapshot, other_sha256) = fixture(&other)?;
+    assert_eq!(snapshot.data, other_snapshot.data);
+    assert_eq!(snapshot.operations, other_snapshot.operations);
+    check_owner_snapshot_digest(&other_snapshot, Some(&other_sha256))?;
+    let rejected =
+        check_owner_snapshot_digest(&other_snapshot, Some(&deployment_sha256)).unwrap_err();
+    assert_eq!(
+        rejected.to_string(),
+        "owner snapshot differs from finalized deployment"
+    );
     Ok(())
 }
 
@@ -834,6 +1012,15 @@ fn independently_audit_funded_public_run() -> Result<()> {
     let expected: Json =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_ELIGIBILITY_EXPECTED_PATH")?)?)?;
     audit_public(&node, &registry, &vault, &public, &expected)?;
+    audit_deployment_data_controls(
+        &registry.plan,
+        &vault.plan,
+        &address(
+            expected["registryAddress"]
+                .as_str()
+                .context("registry address")?,
+        )?,
+    )?;
     let call: FinalizedReceipt = serde_json::from_value(public["fundedCall"]["receipt"].clone())?;
     let transaction = hex::decode(
         public["fundedCall"]["transaction"]
@@ -855,20 +1042,32 @@ fn independently_audit_funded_public_run() -> Result<()> {
                 .context("registry address")?,
         )
         .context("registry state")?;
+    audit_call_order_controls(
+        &transaction,
+        public["fundedCall"]["afterHeight"]
+            .as_u64()
+            .context("after height")?,
+        [
+            (&vault_address, b"release", &call.contract_state),
+            (&registry_address, b"authorize", registry_state),
+        ],
+    )?;
+    // Keep both canonical callee states and the authorize slot. Substitute
+    // only the verifier previously audited for the vault's installed operation.
+    let registry_deployment: FinalizedReceipt =
+        serde_json::from_value(public["registryDeployment"]["receipt"].clone())?;
+    let mut vault_key = vault.bundle.file(Role::VerifierKey)?;
+    let wrong_verifier: VerifierKey = tagged_deserialize(&mut vault_key)?;
+    ensure!(vault_key.is_empty(), "vault verifier trailing bytes");
     ensure!(
-        PublicTransactionReference::from_composed_calls(
-            policy(),
-            &transaction,
-            public["fundedCall"]["afterHeight"]
-                .as_u64()
-                .context("after height")?,
-            [
-                (&registry_address, b"authorize", registry_state),
-                (&vault_address, b"release", &call.contract_state)
-            ],
+        audit_installed_operations(
+            &decoded_state(&registry_deployment.contract_state)?,
+            &decoded_state(registry_state)?,
+            &registry.plan.entrypoint,
+            wrong_verifier,
         )
         .is_err(),
-        "crossed operation slots accepted"
+        "installed registry accepted the vault verifier in the authorize slot"
     );
     for (field, altered) in [
         ("genesis", json!("00".repeat(32))),
@@ -1014,11 +1213,12 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             registry_owner.child.id() != vault_owner.child.id(),
             "owner processes coincide"
         );
-        for (owner, address) in [
-            (&mut vault_owner, vault_address),
-            (&mut registry_owner, registry_address),
+        for (owner, address, deployment) in [
+            (&mut vault_owner, vault_address, second_receipt),
+            (&mut registry_owner, registry_address, first_receipt),
         ] {
             owner.send(&json!({"kind":"start", "address":hex::encode(address.0.0),
+                "deploymentStateSha256":hex::encode(Sha256::digest(&deployment.contract_state)),
                 "registry":hex::encode(registry_address.0.0), "ttl":ttl}))?;
         }
         let vault_message = vault_owner.receive()?;

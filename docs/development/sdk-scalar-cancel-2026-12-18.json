@@ -1,0 +1,58 @@
+{
+  "buildSha256": {
+    "application": "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd",
+    "archive": "111268d3fde9be662929869b0f0326f6595b7746dc8ca6deb5ab914a5041495e",
+    "binding": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+    "browserAdapter": "652cf5c3df57eb43978696942dc35642b8d7b927e64572a0a3d345bd0bd005e0",
+    "browserJournal": "39100a2deedfe05fae7f1b8a216b47656fd059f7644f2c2bdb569593c9c42592",
+    "browserProvider": "da19513a77daf6774f4c5f2064f83a4920a06472668c0fa9fbae0213d3063783",
+    "browserWorker": "72b2f5f73172f13cde923d226e21d48849c4774c5b0a5ff581d2b0854cf14399",
+    "clientDescriptor": "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd",
+    "fixture": "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d",
+    "nativeRuntime": "35ed8e6ac8b10ecee9d79e04e49e3b52149b91cc36e80eb03b4ac4d4f44d8291",
+    "nodeAddon": "98116824e7363683f4ad0be94d39e3f52a48d401f7ca1ae86998691f933eaa42",
+    "nodeWorker": "ccd6cdfc6af5904dd25f40507ba94b35557d7bb208999eca1439ffa19f17649f",
+    "proofParameters": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "recovery": "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd",
+    "wasm": "7d4c414f14ead496204efd7aa0d4be8d6659f892af27b1ff086d71fc236e517a",
+    "wasmLoader": "9e03771c3e22ccb21b9d1f74c0bf3b8ddee18e9cb250661cb17555d1e259f161",
+    "web/TypedWitness.ScalarWitness.claim.js": "623b03ebc469f23e304eed76e064c71502e0227ff3b57631c743eea19f7f9326",
+    "web/app.js": "5384312013f5273fec2b08cafa4e90bc1906e578144976e66eec246cf6a8fb02",
+    "web/chunk-7WJJVCOS.js": "2b92a542de919fab818995c6c963fd537d16995f516cbb73b8d4150b0206b1c0",
+    "web/recover.js": "09885d3b4f91e962998bba18ea166e5c6fbbf4c3dc1656df679334ce81287d5e"
+  },
+  "developmentReviewSha256": "1c758fe78b031ce15e70583be40969f738149bff7b5b5b4916aed6632111378b",
+  "finalizedHeads": {
+    "dropped": {
+      "browser": [
+        "8",
+        null,
+        "8"
+      ],
+      "node": [
+        "8",
+        null,
+        "8"
+      ]
+    },
+    "normal": {
+      "browser": [
+        "9",
+        "9",
+        "10"
+      ],
+      "node": [
+        "8",
+        "8",
+        "9"
+      ]
+    }
+  },
+  "localnetProjectionSha256": "6e35cc12bd3e61caec4b8ac5c2dad6b432442be5e272dbf2f399b4121c55ea60",
+  "lostInitialPersistAcknowledgementRecoveredOnBothHosts": true,
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "proofProfileSha256": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
+  "releaseApproved": false,
+  "scope": "development-replay",
+  "stalePrivateRevisionRejectedOnBothHosts": true
+}

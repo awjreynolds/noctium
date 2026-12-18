@@ -1,0 +1,180 @@
+"""Compare the retained public subject with synthetic SDK receipt reports."""
+
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import sys
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts/proofs"))
+try:
+    READER = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-evidence-join.py"))
+finally:
+    sys.path.pop(0)
+RECEIPT = runpy.run_path(str(ROOT / "tests/test_private_claim_receipt_report.py"))
+PROOF = runpy.run_path(str(ROOT / "tests/test_private_claim_host_reader.py"))
+
+
+class EvidenceJoinTest(unittest.TestCase):
+    def setUp(self):
+        fixture = RECEIPT["ReportTest"]()
+        fixture.setUp()
+        self.receipts = fixture.report
+        self.proofs = PROOF["synthetic"]()
+        self.deployment_raw = (ROOT / "tests/private-claim-current.json").read_bytes()
+        self.deployment = json.loads(self.deployment_raw)
+
+    def compare(self, *, receipts=None, proofs=None, deployment=None, **overrides):
+        receipt_bytes = json.dumps(self.receipts if receipts is None else receipts).encode()
+        proof_bytes = json.dumps(self.proofs if proofs is None else proofs).encode()
+        deployment_bytes = self.deployment_raw if deployment is None else deployment
+        pins = {
+            "receipt_pin": sha256(receipt_bytes).hexdigest(),
+            "proof_pin": sha256(proof_bytes).hexdigest(),
+            "deployment_pin": sha256(deployment_bytes).hexdigest(),
+            "receipt_mode": "both", "proof_mode": "all", "auditor_pin": RECEIPT["AUDITOR"],
+            "binary_pins": RECEIPT["BINARIES"], "proof_android_pin": PROOF["AAR"],
+        }
+        return READER["join"](receipt_bytes, proof_bytes, deployment_bytes, **(pins | overrides))
+
+    def test_compares_only_overlapping_hosts_and_preserves_scope(self):
+        result = self.compare()
+        self.assertEqual(result["comparedHosts"].keys(), {"swift", "android"})
+        self.assertEqual(result["offlineProofHosts"], ["android", "cpp", "rust", "swift"])
+        self.assertEqual(result["profile"], self.deployment["specification"]["policy"]["profile"])
+        self.assertEqual(result["checkedReceipts"], 4)
+        self.assertEqual(result["publicStateSha256"], {
+            row["event"]: row["contractStateSha256"] for row in self.deployment["audit"]["observations"]
+        })
+        for host, item in result["comparedHosts"].items():
+            self.assertEqual(item["offlineProof"]["verification"], "SDK self-verification")
+            self.assertIs(item["offlineProof"]["submitted"], False)
+            self.assertEqual(item["receiptRun"]["mode"], "disposableDevelopmentReplay")
+            self.assertEqual(item["receiptRun"]["receiptCount"], 2)
+            self.assertEqual(item["offlineProof"]["binaries"], self.proofs["hosts"][host]["binaries"])
+            self.assertEqual(item["receiptRun"]["binaries"], self.receipts["hosts"][host]["binaries"])
+        for key in ("liveNodeInvoked", "proofsReverified", "statementEquivalenceChecked",
+                    "sharedBinaryIdentityChecked", "releaseApproved"):
+            self.assertIs(result[key], False)
+
+    def test_single_host_receipts_compare_against_broader_offline_proofs(self):
+        for host, row in self.receipts["hosts"].items():
+            with self.subTest(host=host):
+                receipt = self.receipts | {"hosts": {host: row}}
+                result = self.compare(receipts=receipt, receipt_mode=host, binary_pins=row["binaries"])
+                self.assertEqual(result["comparedHosts"].keys(), {host})
+                self.assertEqual(result["checkedReceipts"], 2)
+
+    def test_requires_independent_input_pins(self):
+        for field in ("receipt_pin", "proof_pin", "deployment_pin"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.compare(**{field: sha256(field.encode()).hexdigest()})
+
+    def test_rejects_archived_address_and_receipts_even_with_new_receipt_pin(self):
+        archive = self.deployment["audit"]
+        for field in ("transactionId", "extrinsicHash", "contractAddress"):
+            with self.subTest(field=field):
+                report = deepcopy(self.receipts)
+                pair = report["hosts"]["swift"]["receipts"]
+                if field == "contractAddress":
+                    for row in pair.values():
+                        row[field] = archive["address"]
+                else:
+                    pair["call"][field] = archive["observations"][1][field]
+                with self.assertRaises(ValueError):
+                    self.compare(receipts=report)
+
+    def test_rejects_identity_reuse_across_hosts_and_events(self):
+        for field in ("transactionId", "extrinsicHash", "intentId"):
+            with self.subTest(field=field):
+                report = deepcopy(self.receipts)
+                swift = report["hosts"]["swift"]["receipts"]
+                android = report["hosts"]["android"]["receipts"]
+                android["call"][field] = swift["deployment"][field]
+                # Both pairs are individually valid with freshly measured report pins.
+                for host, row in report["hosts"].items():
+                    single = report | {"hosts": {host: row}}
+                    reviewed = self.compare(receipts=single, receipt_mode=host, binary_pins=row["binaries"])
+                    self.assertEqual(reviewed["checkedReceipts"], 2)
+                with self.assertRaises(ValueError):
+                    self.compare(receipts=report)
+
+    def test_rejects_nonoverlap_and_crossed_evidence_scope(self):
+        receipts = deepcopy(self.receipts)
+        del receipts["hosts"]["swift"]
+        offline = deepcopy(self.proofs)
+        offline["hosts"] = {"swift": offline["hosts"]["swift"]}
+        with self.assertRaises(ValueError):
+            self.compare(receipts=receipts, proofs=offline, receipt_mode="android", proof_mode="swift",
+                         binary_pins=receipts["hosts"]["android"]["binaries"], proof_android_pin=None)
+        for field, value in (("profile", "other-profile"), ("newFinalityVerified", True),
+                             ("releaseApproved", 1), ("deploymentSha256", "f" * 64)):
+            with self.subTest(field=field):
+                changed = deepcopy(self.proofs)
+                changed[field] = value
+                with self.assertRaises(ValueError):
+                    self.compare(proofs=changed)
+        changed = deepcopy(self.deployment)
+        changed["audit"]["consensusLightClient"] = True
+        with self.assertRaises(ValueError):
+            self.compare(deployment=json.dumps(changed).encode())
+
+
+    def test_retained_intent_digest_matches_do_not_establish_statement_equivalence(self):
+        docs = ROOT / "docs/development"
+        proof_raw = (docs / "private-claim-hosts-all-2026-12-18.json").read_bytes()
+        proofs = json.loads(proof_raw)
+        proof_pin = "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"
+        batches = (
+            ("private-claim-receipts-2026-12-18.json", "both",
+             "4a089e2300a60b6d65c8c915d7346a55dfd45601c4d00988173c94089231c395"),
+            ("private-claim-desktop-receipts-2026-12-18.json", "rust-cpp",
+             "cf3cc44dd3ec8c6d2cbb396c16d94e4a8e584fc31f40cbb9106375564b49f7fd"),
+        )
+        for filename, mode, receipt_pin in batches:
+            with self.subTest(mode=mode):
+                receipt_raw = (docs / filename).read_bytes()
+                receipts = json.loads(receipt_raw)
+                hosts = receipts["hosts"]
+                options = dict(
+                    receipt_pin=receipt_pin, receipt_mode=mode, proof_mode="all",
+                    deployment_pin=READER["PROOF"]["RECORD"],
+                    auditor_pin=receipts["auditorSha256"],
+                    binary_pins={key: value for row in hosts.values() for key, value in row["binaries"].items()},
+                    proof_android_pin=proofs["hosts"]["android"]["binaries"]["androidAar"],
+                    proof_cpp_pin=proofs["hosts"]["cpp"]["binaries"]["cppRuntime"],
+                )
+
+                def join(candidate, pin):
+                    return READER["join"](receipt_raw, candidate, self.deployment_raw, proof_pin=pin, **options)
+
+                retained = join(proof_raw, proof_pin)
+                self.assertIs(retained["statementEquivalenceChecked"], False)
+                crossed = deepcopy(proofs)
+                for host, row in hosts.items():
+                    receipt_intent = row["receipts"]["call"]["intentId"]
+                    self.assertNotEqual(crossed["hosts"][host]["publicIntentSha256"], receipt_intent)
+                    crossed["hosts"][host]["publicIntentSha256"] = receipt_intent
+                crossed_raw = json.dumps(crossed).encode()
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    join(crossed_raw, proof_pin)
+
+                # A candidate pin validates the candidate's bytes. Equal digest text
+                # still supplies no ordered proof inputs or verification.
+                candidate = join(crossed_raw, sha256(crossed_raw).hexdigest())
+                self.assertIs(candidate["statementEquivalenceChecked"], False)
+                self.assertIs(candidate["proofsReverified"], False)
+                self.assertEqual(candidate["comparedHosts"].keys(), hosts.keys())
+
+                crossed["statementEquivalenceChecked"] = True
+                claimed_raw = json.dumps(crossed).encode()
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    join(claimed_raw, sha256(claimed_raw).hexdigest())
+
+
+if __name__ == "__main__":
+    unittest.main()

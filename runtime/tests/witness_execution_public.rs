@@ -22,7 +22,10 @@ use std::{
     process::{Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
 };
-use transient_crypto::proofs::{ParamsVerifier, VerifierKey};
+use transient_crypto::{
+    curve::Fr,
+    proofs::{ParamsVerifier, VerifierKey},
+};
 
 #[allow(dead_code)]
 #[path = "fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"]
@@ -190,37 +193,62 @@ fn inputs(expected: &str) -> BTreeMap<String, Json> {
     ])
 }
 
+fn scalar_reply(request: &Json, attempt_id: &str) -> Json {
+    let value = match request["name"].as_str().unwrap() {
+        "cache" => "1",
+        "lookup" => "14",
+        other => panic!("unexpected provider {other}"),
+    };
+    json!({
+        "protocolVersion": 2,
+        "requestId": request["requestId"],
+        "attemptId": attempt_id,
+        "outcome": "value",
+        "operation": request["operation"],
+        "capability": request["capability"],
+        "schema": request["schema"],
+        "value": value,
+    })
+}
+
 fn complete_source(
     execution: &mut WitnessExecution,
     attempt_id: &str,
 ) -> Option<(Json, Vec<String>)> {
     let mut callbacks = Vec::new();
+    let mut previous: Option<Json> = None;
     for _ in 0..64 {
         let status = execution.advance().unwrap();
         match status["status"].as_str().unwrap() {
-            "completed" => return Some((status["result"].clone(), callbacks)),
+            "completed" => {
+                assert_eq!(callbacks, ["cache", "cache", "lookup", "cache", "lookup"]);
+                return Some((status["result"].clone(), callbacks));
+            }
             "failed" => return None,
             "need_host" => {
                 let request = &status["request"];
                 let name = request["name"].as_str().unwrap();
+                let response = scalar_reply(request, attempt_id);
+                if callbacks.is_empty() {
+                    previous = Some(response.clone());
+                } else if let Some(stale) = previous.take() {
+                    // The second cache operation is identical except for its request ID.
+                    assert!(stale["requestId"] != response["requestId"]);
+                    let mut expected = response.clone();
+                    expected["requestId"] = stale["requestId"].clone();
+                    assert!(stale == expected);
+                    let private = execution.private_request().unwrap();
+                    assert!(matches!(
+                        execution.resume_typed(serde_json::from_value(stale).unwrap()),
+                        Err(Error::InvalidSource)
+                    ));
+                    assert!(execution.advance().unwrap().as_json() == status.as_json());
+                    assert!(execution.private_request().unwrap().as_json() == private.as_json());
+                }
                 callbacks.push(name.to_owned());
-                let value = match name {
-                    "cache" => json!("1"),
-                    "lookup" => json!("14"),
-                    other => panic!("unexpected provider {other}"),
-                };
-                let response: TypedResponse = serde_json::from_value(json!({
-                    "protocolVersion": 2,
-                    "requestId": request["requestId"],
-                    "attemptId": attempt_id,
-                    "outcome": "value",
-                    "operation": request["operation"],
-                    "capability": request["capability"],
-                    "schema": request["schema"],
-                    "value": value,
-                }))
-                .unwrap();
-                execution.resume_typed(response).unwrap();
+                execution
+                    .resume_typed(serde_json::from_value(response).unwrap())
+                    .unwrap();
             }
             other => panic!("unexpected source status {other}"),
         }
@@ -357,7 +385,16 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         TTL,
     )
     .unwrap();
+    let pending = cancelled.advance().unwrap();
+    assert_eq!(pending["status"], "need_host");
+    let late = scalar_reply(&pending["request"], &"c".repeat(64));
+    assert!(cancelled.private_request().is_ok());
     assert_eq!(cancelled.cancel().unwrap()["status"], "cancelled");
+    assert!(matches!(
+        cancelled.resume_typed(serde_json::from_value(late).unwrap()),
+        Err(Error::State)
+    ));
+    assert!(matches!(cancelled.private_request(), Err(Error::State)));
     assert!(matches!(cancelled.advance(), Err(Error::State)));
     assert!(matches!(
         cancelled.prepare_proof(&bundle, TTL, &mut rng),
@@ -480,6 +517,172 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
     ));
 }
 
+// The five unguarded ScalarWitness groups for total = 14, independent of
+// either host's transcript encoder. Both complete statements already verified.
+fn compare_scalar_statements(host: &[Fr], rust: &[Fr], rejects: impl Fn(&[Fr]) -> bool) {
+    let f = Fr::from;
+    let marker = -f(2u64);
+    #[rustfmt::skip]
+    let expected = [
+        f(16), f(1), f(1), marker, f(14),
+        f(12), f(1), marker, f(14),
+        f(16), f(1), f(1), marker, f(0),
+        f(17), f(1), f(1), marker, f(14),
+        f(145),
+    ];
+    for statement in [host, rust] {
+        assert_eq!(statement.len(), 22);
+        assert_eq!(statement[2..], expected);
+    }
+    // Replace the binding input and communication commitment independently,
+    // then cross both together. Each proof is tied to its own randomization.
+    for slot in 0..2 {
+        assert_ne!(host[slot], rust[slot]);
+        let mut changed = host.to_vec();
+        changed[slot] = rust[slot];
+        assert!(rejects(&changed), "accepted crossed header field {slot}");
+    }
+    assert!(rejects(rust), "accepted both crossed header fields");
+}
+
+// The generated TypeScript API returns a public intent and a void result.
+// Never substitute a host-supplied source result for the independent Rust run.
+#[test]
+#[ignore = "requires fresh Node and Chrome public intents, authenticated scalar bundle and K7 SRS"]
+fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
+    use base_crypto::time::Timestamp;
+    use ledger::{dust::DustActions, structure::UnshieldedOffer};
+    use storage::arena::Sp;
+
+    let (bundle, parameters) = fixture();
+    let plan: Json = serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
+    let mut rng = OsRng;
+    let target = WitnessTarget::from_state_config(
+        &bundle,
+        br#"{"state":{"total":"0"}}"#,
+        &parameters,
+        TTL,
+        &mut rng,
+    )
+    .unwrap();
+    let attempt = "a".repeat(64);
+    let (inputs, context) = source_inputs_and_context(&plan, "14", &attempt);
+    let mut rust =
+        WitnessExecution::from_target(&bundle, target, inputs, context, &parameters, TTL).unwrap();
+    assert_eq!(rust.entrypoint(), "claim");
+    let (result, callbacks) = complete_source(&mut rust, &attempt).unwrap();
+    assert_eq!(result, json!("14"));
+    let mut prepared = rust.prepare_proof(&bundle, TTL, &mut rng).unwrap();
+    let proved = block_on(prepared.prove(
+        &proof::LocalProver::new(OsRng),
+        &parameters,
+        1_048_576,
+        future::pending(),
+    ))
+    .unwrap();
+    let rust_bytes = proved.public_serialized().unwrap();
+    let parameter_bytes = std::fs::read(required_env("NOCTIUM_WITNESS_PUBLIC_PARAMETERS")).unwrap();
+    let digest = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
+    assert_eq!(digest(&parameter_bytes), parameters.sha256());
+    let params = ParamsVerifier::read(parameter_bytes.as_slice()).unwrap();
+    let verifier: VerifierKey =
+        tagged_deserialize(bundle.file(Role::VerifierKey).unwrap()).unwrap();
+    verifier.init().unwrap();
+    // A native CALL proof does not authenticate the whole intent envelope.
+    // Require the same unfunded fixture on Rust and both SDK hosts.
+    let decode = |bytes: &[u8]| {
+        let intent: proof::PublicProvedNativeIntent = tagged_deserialize(bytes).unwrap();
+        let mut canonical = Vec::new();
+        tagged_serialize(&intent, &mut canonical).unwrap();
+        assert!(canonical == bytes);
+        (intent.ttl == Timestamp::from_secs(TTL)
+            && intent.guaranteed_unshielded_offer.is_none()
+            && intent.fallible_unshielded_offer.is_none()
+            && intent.dust_actions.is_none())
+        .then_some(intent)
+    };
+    let verify = |intent: &proof::PublicProvedNativeIntent| {
+        assert_eq!(intent.actions.len(), 1);
+        let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
+            panic!("expected one public CALL");
+        };
+        let ProofVersioned::V3(native_proof) = &call.proof else {
+            panic!("expected a native V3 proof");
+        };
+        let statement = call.public_inputs(intent.binding_commitment).unwrap();
+        verifier
+            .verify(&params, native_proof, statement.iter().copied())
+            .unwrap();
+        (call.clone(), statement)
+    };
+    let (reference, statement) = verify(&decode(&rust_bytes).expect("unexpected Rust envelope"));
+    let mut digests = BTreeSet::from([digest(&rust_bytes)]);
+    let mut previous_headers = None;
+    let mut reports = json!({});
+    for host in ["node", "chrome"] {
+        let path =
+            Path::new(&required_env("NOCTIUM_TYPESCRIPT_PROOFS")).join(format!("{host}.intent"));
+        let bytes = std::fs::read(path).unwrap();
+        let sha256 = digest(&bytes);
+        assert!(digests.insert(sha256.clone()), "reused public intent");
+        let intent = decode(&bytes).expect("unexpected SDK envelope");
+        let (call, fields) = verify(&intent);
+        let reject = |changed: proof::PublicProvedNativeIntent| {
+            let mut crossed = Vec::new();
+            tagged_serialize(&changed, &mut crossed).unwrap();
+            assert!(decode(&crossed).is_none(), "accepted altered SDK envelope");
+        };
+        let mut changed = intent.clone();
+        changed.ttl = Timestamp::from_secs(TTL + 1);
+        reject(changed);
+        let offer = Sp::new(UnshieldedOffer {
+            inputs: Default::default(),
+            outputs: Default::default(),
+            signatures: Default::default(),
+        });
+        let mut changed = intent.clone();
+        changed.guaranteed_unshielded_offer = Some(offer.clone());
+        reject(changed);
+        let mut changed = intent.clone();
+        changed.fallible_unshielded_offer = Some(offer);
+        reject(changed);
+        let mut changed = intent;
+        changed.dust_actions = Some(Sp::new(DustActions {
+            spends: Default::default(),
+            registrations: Default::default(),
+            ctime: changed.ttl,
+        }));
+        reject(changed);
+        assert_eq!(call.entry_point, reference.entry_point);
+        assert_eq!(call.guaranteed_transcript, reference.guaranteed_transcript);
+        assert_eq!(call.fallible_transcript, reference.fallible_transcript);
+        let ProofVersioned::V3(native_proof) = &call.proof else {
+            unreachable!();
+        };
+        compare_scalar_statements(&fields, &statement, |changed| {
+            verifier
+                .verify(&params, native_proof, changed.iter().copied())
+                .is_err()
+        });
+        if let Some((binding, communication)) = previous_headers {
+            assert!(fields[0] != binding && fields[1] != communication);
+        }
+        previous_headers = Some((fields[0], fields[1]));
+        reports[host] = json!({
+            "publicIntentSha256": sha256,
+            "intentEnvelopeChangesRejected": 4,
+            "publicStatementFields": fields.len(),
+            "matchingTranscriptFields": fields.len() - 2,
+            "individuallyCrossedHeadersRejected": 2,
+            "crossedStatementRejected": true,
+        });
+    }
+    println!(
+        "{}",
+        json!({"hosts": reports, "rustIntentSha256": digest(&rust_bytes), "callbacks": callbacks})
+    );
+}
+
 #[test]
 #[ignore = "requires the packaged C++ smoke, authenticated scalar bundle and pinned K7 SRS"]
 fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
@@ -531,6 +734,7 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
     );
     let cpp: Json = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(cpp["crossedCallbackRejected"], true);
+    assert_eq!(cpp["staleReplyRejected"], true);
     let cpp_proof = &cpp["proof"];
     assert_eq!(cpp_proof["abiVersion"], 1);
     assert_eq!(cpp_proof["status"], "proved");
@@ -613,24 +817,18 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
         rust_call.guaranteed_transcript
     );
     assert_eq!(cpp_call.fallible_transcript, rust_call.fallible_transcript);
-    assert!(rust_statement.len() > 2);
-    // Each independently randomized call has its own binding and communication commitments.
-    // The remaining fields encode the selected public transcript programs in ledger order.
-    assert_ne!(&cpp_statement[..2], &rust_statement[..2]);
-    assert_eq!(&cpp_statement[2..], &rust_statement[2..]);
-
     let ProofVersioned::V3(cpp_native_proof) = &cpp_call.proof else {
         unreachable!();
     };
-    assert!(
+    compare_scalar_statements(&cpp_statement, &rust_statement, |changed| {
         verifier
             .verify(
                 &verifier_parameters,
                 cpp_native_proof,
-                rust_statement.iter().copied()
+                changed.iter().copied(),
             )
             .is_err()
-    );
+    });
     println!(
         "{}",
         json!({
@@ -638,6 +836,9 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
             "callbacks": callbacks,
             "publicStatementFields": rust_statement.len(),
             "matchingTranscriptFields": rust_statement.len() - 2,
+            "rustStaleReplyRejected": true,
+            "hostReportedStaleReplyRejected": true,
+            "individuallyCrossedHeadersRejected": 2,
             "crossedCallbackRejected": true,
             "crossedStatementRejected": true,
         })
@@ -654,6 +855,7 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
     let swift: Json =
         serde_json::from_slice(&std::fs::read(required_env("NOCTIUM_SWIFT_RUST_REPORT")).unwrap())
             .unwrap();
+    assert_eq!(swift["staleReplyRejected"], true);
     assert_eq!(corpus["abiVersion"], 1);
     assert_eq!(corpus["inputs"], json!({"expected":"14","seed":"7"}));
     let inputs: BTreeMap<String, Json> = serde_json::from_value(corpus["inputs"].clone()).unwrap();
@@ -751,22 +953,14 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
         swift_call.fallible_transcript,
         rust_call.fallible_transcript
     );
-    assert_eq!(swift_statement.len(), rust_statement.len());
-    assert!(swift_statement.len() > 2);
-    assert_ne!(&swift_statement[..2], &rust_statement[..2]);
-    assert_eq!(&swift_statement[2..], &rust_statement[2..]);
     let ProofVersioned::V3(swift_proof) = &swift_call.proof else {
         unreachable!();
     };
-    assert!(
+    compare_scalar_statements(&swift_statement, &rust_statement, |changed| {
         verifier
-            .verify(
-                &verifier_parameters,
-                swift_proof,
-                rust_statement.iter().copied(),
-            )
+            .verify(&verifier_parameters, swift_proof, changed.iter().copied())
             .is_err()
-    );
+    });
     println!(
         "{}",
         json!({
@@ -778,6 +972,9 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
             "rustIntentSha256":hex::encode(Sha256::digest(&rust_bytes)),
             "publicStatementFields":rust_statement.len(),
             "matchingTranscriptFields":rust_statement.len() - 2,
+            "rustStaleReplyRejected": true,
+            "hostReportedStaleReplyRejected": true,
+            "individuallyCrossedHeadersRejected":2,
             "crossedReplyRejected":true,
             "mismatchedBundleRejected":true,
             "crossedStatementRejected":true,

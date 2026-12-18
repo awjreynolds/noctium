@@ -114,6 +114,7 @@ export interface Verified<Result> {
   readonly publicIntent: Uint8Array
 }
 
+/** Identifies the finalized inclusion block, even after the chain head advances. */
 export interface Receipt {
   readonly attemptId: string
   readonly transactionId: string

@@ -26,10 +26,14 @@ fi
 check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
   proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
-  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement
+  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement \
+  proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintFreshSupply
+isolated_lean -DElab.async=false -DwarningAsError=true proofs/ConfidentialTokenMintFailureFrame.lean
+isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/ConfidentialTokenMintSuccessor.lean
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
+import proofs.ConfidentialTokenMintFreshSupply
 import proofs.ConfidentialTokenReviewedSettlement
 import proofs.ConfidentialTokenMintPairRollback
 import proofs.ConfidentialTokenMintProcessorStatement
@@ -61,6 +65,11 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.source_preview_complete,
     ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_callee_failure_rolls_back,
     ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_overflow_is_nonvacuous,
+    ``OpenZeppelinPort.ConfidentialTokenMintFreshSupply.matching_read,
+    ``OpenZeppelinPort.ConfidentialTokenMintFreshSupply.failed_read,
+    ``OpenZeppelinPort.ConfidentialTokenMintFreshSupply.distinct_fresh_offer_after_positive_mint,
+    ``OpenZeppelinPort.ConfidentialTokenMintFreshSupply.distinct_fresh_offers_control,
+    ``OpenZeppelinPort.ConfidentialTokenMintFreshSupply.checked_plan_supply_control,
     ``OpenZeppelinPort.ConfidentialTokenClaimProcessor.replay_bound,
     ``OpenZeppelinPort.ConfidentialTokenClaimBinding.request_bounds,
     ``OpenZeppelinPort.ConfidentialTokenClaimBinding.operands_exact,
@@ -172,6 +181,9 @@ EOF
   isolated_lean --run "$scratch/CheckArtifacts.lean" \
     "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint" \
     "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint"
+  isolated_lean -DElab.async=false -DwarningAsError=true --run \
+    scripts/proofs/ConfidentialTokenMintFreshSupply.lean \
+    "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.impact.json"
 fi
 
 shasum -a 256 \
@@ -207,4 +219,10 @@ if [[ $linked == 1 ]]; then
     "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
     "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.zkir" \
     "$scratch/cases"
+  isolated_lean -DElab.async=false -DwarningAsError=true --run \
+    scripts/proofs/ConfidentialTokenMintLinkedObservers.lean \
+    "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.zkir" "$scratch/cases"
+  isolated_lean -DElab.async=false -DwarningAsError=true --run \
+    scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean \
+    "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.impact.json" "$scratch/cases"
 fi

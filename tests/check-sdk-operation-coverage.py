@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Exercise the offline SDK coverage CLI against an actual replay directory."""
+import copy
+from itertools import permutations
+import json
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / "scripts/proofs/sdk-operation-coverage.py"
+COVERAGE = runpy.run_path(str(CLI))
+if not __debug__:
+    raise RuntimeError("Run coverage checks with Python assertions enabled")
+DIRECTORY = Path(sys.argv[1])
+SCALAR = COVERAGE["OP"]
+PAIR = "TypedWitness.PairWitness.claim"
+ARGUMENTS = "TypedWitness.PairCallArguments.claim"
+INSPECT = "ConstructorPreflight.inspect"
+CONSTRUCTOR = "ConstructorPreflight.constructor"
+CALLER = "TypedWitness.PairCaller.forward"
+REPORTS = {SCALAR: "", PAIR: "pair-witness", ARGUMENTS: "pair-arguments",
+           INSPECT: "constructor-inspect", CALLER: "pair-caller", CONSTRUCTOR: "initializer"}
+SDK_TEST = ROOT / "sdk/typescript/test"
+sys.path.insert(0, str(SDK_TEST))
+try:
+    REPLAY = runpy.run_path(str(SDK_TEST / "check-scalar-profile.py"))
+finally:
+    sys.path.pop(0)
+
+
+def run(directory, code, policy="sdk-development-v1", output="json"):
+    result = subprocess.run([sys.executable, "-B", str(CLI), str(directory), "--policy", policy,
+                             "--format", output], capture_output=True, text=True)
+    if result.returncode != code:
+        raise AssertionError((policy, output, result.returncode, result.stderr))
+    return result
+
+
+def check_reports():
+    development = run(DIRECTORY, 0)
+    strict = run(DIRECTORY, 1, "sdk-strict-v1")
+    human = run(DIRECTORY, 1, "sdk-strict-v1", "markdown")
+    assert not development.stderr and development.stdout == strict.stdout
+    assert strict.stderr == human.stderr
+    assert run(DIRECTORY, 0, output="markdown").stdout == human.stdout
+    data = json.loads(development.stdout)
+    assert data["releaseApproved"] is False
+    assert data["schemaVersion"] == 2
+    assert data["reports"].keys() == REPORTS.keys()
+    reports = {}
+    for operation, prefix in REPORTS.items():
+        assert set(data["reports"][operation]) == {"evidence", "sha256"}
+        pin = data["reports"][operation]["sha256"]
+        report = reports[operation] = data["reports"][operation]["evidence"]
+        assert report["operation"] == operation
+        assert report == json.loads((DIRECTORY / prefix / "proof-profile.json").read_bytes())
+        assert pin == COVERAGE["VERIFY"]["PINS"][operation][0] and pin in human.stdout
+        assert (DIRECTORY / prefix / "proof-profile.md").read_text() in human.stdout
+        premises = [a for a in report["assumptions"] if a["kind"] == "premise"]
+        if operation == ARGUMENTS:
+            premise, = premises
+            assert premise["identity"] == "Noctium.SDKPairArgumentsVerification.HeaderMatches"
+            assert premise["status"] == "assumed" and premise["identity"] in human.stdout
+            assert premise["usedBy"] == ["Noctium.SDKPairArgumentsVerification.soundness"]
+        elif operation == CALLER:
+            premise, = premises
+            prefix = "Noctium.SDKPairCallerVerification."
+            assert premise["identity"] == prefix + "HashAgrees" and premise["status"] == "assumed"
+            assert premise["usedBy"] == [prefix + "completeness", prefix + "soundness"]
+        else:
+            assert not premises
+        if operation in (CALLER, CONSTRUCTOR):
+            prefix = "Noctium.SDK" + ("PairCaller" if operation == CALLER else "Initializer") + "Verification."
+            for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
+                assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
+    rows = data["operations"]
+    registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
+    expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
+    assert len(rows) == len(expected) == 6
+    diagnostics = []
+    proofs = []
+    for row, (source, op) in zip(rows, expected, strict=True):
+        assert all(row[key] == value for key, value in op.items())
+        name = row["operation"]
+        assert human.stdout.count(f"## {name}\n") == 1
+        section = human.stdout.split(f"## {name}\n")[1].split("\n#")[0]
+        assert row["source"] == f"tests/{source['source']}.lean"
+        assert row["sourceSha256"] == source["sourceSha256"]
+        assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
+        if op["kind"] == "constructor":
+            embeddings = [item for item in source["operations"]
+                          if item["kind"] == "entrypoint" and item["declaration"] == op["declaration"]]
+            assert embeddings and op["schemaSha256"] in section
+            paths = {item[key] for item in embeddings for key in ("plan", "binding")}
+        else:
+            paths = {op["zkir"], op["binding"], op["plan"]}
+            paths.update(path for path in source["files"] if path.startswith(name + ".witness."))
+        artifacts = {path: source["files"][path] for path in paths}
+        artifacts["noctium.json"] = source["manifestSha256"]
+        assert row["artifactSha256"] == artifacts, name
+        assert all(f"- `{path}` SHA-256 `{digest}`" in section for path, digest in artifacts.items())
+        assert [role["role"] for role in row["roles"]] == COVERAGE["FOUNDATION"]["ASSURANCE_ROLE_NAMES"]
+        for role in row["roles"]:
+            key = role["role"]
+            if key == "artifact-bytes" and op["kind"] == "entrypoint":
+                assert role["status"] == "fixture-identity"
+            elif name in reports and key in ("source-policy", "privacy", "native-soundness", "native-completeness"):
+                assert role["status"] == "development-proof"
+                proof = next(item for item in reports[name]["roles"]
+                             if item["role"] == ("functional" if key == "source-policy" else key))
+                assert role["proofDeclaration"] == proof["proofDeclaration"]
+                assert proof["proposition"] in human.stdout
+                proofs.append(proof["proofDeclaration"])
+            else:
+                assert role["status"] == "missing" and role["repairAction"] in section
+                diagnostics.append((name, key, role["repairAction"]))
+    assert len(proofs) == len(set(proofs)) == 24
+    assert len(diagnostics) == 19
+    for operation, report in reports.items():
+        checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
+        assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
+        missing = [gate for gate in report["gates"] if gate["status"] == "missing"]
+        assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
+        for gate in missing:
+            diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
+    assert len(diagnostics) == 19 + 24
+    assert strict.stderr.splitlines() == [
+        f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
+        for name, key, repair in diagnostics]
+    return data
+
+
+def check_pin(directory, filename, mutate):
+    path = directory / filename
+    original = path.read_bytes()
+    try:
+        value = json.loads(original)
+        mutate(value)
+        render = COVERAGE["SDK"]["encoded"] if filename == "sdk-registry.json" else (
+            lambda record: COVERAGE["VERIFY"]["RENDER"]["render_json"](record).encode())
+        assert render(json.loads(original)) == original
+        path.write_bytes(render(value))
+        result = run(directory, 2)
+        assert not result.stdout and filename in result.stderr and "differs from reviewed evidence" in result.stderr
+    finally:
+        path.write_bytes(original)
+
+
+def check_join(data):
+    # Exercise the actual join separately from the outer file pins.
+    rows = {row["operation"]: row for row in data["operations"]}
+    assert rows[PAIR]["circuit"] == rows[ARGUMENTS]["circuit"]
+    def change_observer(record, _operation):
+        role = record["roles"][1]
+        role["policyDeclaration"] = "Wrong.observer"
+        render = COVERAGE["VERIFY"]["RENDER"]
+        identity = render["_stable"](render["_role_identity"](role)).encode()
+        role["provenance"]["roleIdentitySha256"] = COVERAGE["SDK"]["digest"](identity)
+
+    mutations = [
+        lambda r, op: op.update(index=1),
+        lambda r, op: op.update(index=False),
+        lambda r, op: op.update(index=0.0),
+        lambda r, op: r.update(schemaVersion=True),
+        lambda r, op: r["roles"][2].update(schemaVersion=True),
+        lambda r, op: r["roles"][3].update(schemaVersion=1.0),
+        lambda r, op: r["roles"][2].update(proposition="True"),
+        lambda r, op: r["roles"][3].update(proofDeclaration=r["roles"][2]["proofDeclaration"]),
+        change_observer,
+        lambda r, op: r["roles"][2]["provenance"].update(
+            roleIdentitySha256=r["roles"][3]["provenance"]["roleIdentitySha256"]),
+        lambda r, op: r["roles"][2].update(provenance=r["roles"][3]["provenance"]),
+        lambda r, op: r["roles"][2].update(provenance=r["roles"][0]["provenance"]),
+        lambda r, op: op.update(kind="entrypoint" if op["kind"] == "constructor" else "constructor"),
+        lambda r, op: op.update(source="proofs/SDKPairWitnessOperation.lean",
+                                sourceSha256=COVERAGE["PAIR"]["source_snapshot"]()["proofs/SDKPairWitnessOperation.lean"]),
+        lambda r, op: r["roles"].pop(),
+        lambda r, op: r["roles"][1]["provenance"].update(artifactSha256={}),
+        lambda r, op: r["roles"][-2]["provenance"].update(operation=SCALAR if op["operation"] == CALLER else CALLER),
+        lambda r, op: r["roles"][-1]["provenance"].update(sourceSha256={}),
+        lambda r, op: r["roles"][-1]["provenance"]["relatedEvidenceSha256"].update({"sdk-registry.json": "0" * 64}),
+        lambda r, op: r["roles"][1].update(proofDeclaration="Wrong.privacy"),
+    ]
+
+    def reject(record, row):
+        try:
+            COVERAGE["join_proofs"](record, row)
+        except ValueError:
+            return
+        raise AssertionError("accepted crossed SDK evidence")
+
+    reports = {name: data["reports"][name]["evidence"] for name in REPORTS}
+    for operation, report in reports.items():
+        row = rows[operation]
+        # Keep the report and its provenance unchanged. The displayed circuit
+        # and artifact paths must still identify this exact operation.
+        for field in ("index", "circuit", "binding", "plan", "zkir"):
+            if operation == CONSTRUCTOR:
+                reject(report, {**row, field: rows[INSPECT][field]})
+            else:
+                reject(report, {k: v for k, v in row.items() if k != field})
+                for donor in rows.values():
+                    if field in donor and donor[field] != row[field]:
+                        reject(report, {**row, field: donor[field]})
+        others = [name for name in REPORTS if name != operation]
+        for other in others:
+            reject(report, rows[other])
+            reject(report, {**row, "operation": other})
+            if row["declaration"] != rows[other]["declaration"]:
+                reject(report, {**row, "declaration": rows[other]["declaration"]})
+            reject(report, {**row, "artifactSha256": rows[other]["artifactSha256"]})
+            for index, donor in enumerate(reports[other]["roles"]):
+                changed = copy.deepcopy(report)
+                changed["roles"][index] = donor
+                reject(changed, row)
+        for order in permutations(report["roles"]):
+            if list(order) != report["roles"]:
+                reject({**report, "roles": list(order)}, row)
+        # Cross every operation and both export families, keeping role identities intact.
+        for index, role in enumerate(report["roles"]):
+            donors = [reports[name]["roles"][index] for name in others]
+            donors.append(report["roles"][(index + 2) % 4])
+            for donor in donors:
+                for key in ("modelSha256", "proofExportSha256"):
+                    changed = copy.deepcopy(report)
+                    pin = donor["provenance"][key]
+                    assert pin != role["provenance"][key]
+                    changed["roles"][index]["provenance"][key] = pin
+                    reject(changed, row)
+        for mutate in mutations:
+            record, op = copy.deepcopy((report, row))
+            mutate(record, op)
+            try:
+                reject(record, op)
+            except AssertionError as error:
+                raise AssertionError((operation, mutate.__code__.co_firstlineno)) from error
+    # The inspection plan embeds the initializer, and both rows use the same
+    # source declaration. A proof for one operation never discharges the other.
+    inspect, constructor = rows[INSPECT], rows[CONSTRUCTOR]
+    assert inspect["declaration"] == constructor["declaration"] == "ConstructorPreflight"
+    assert inspect["source"] == constructor["source"] == "tests/ConstructorPreflight.lean"
+    assert constructor["artifactSha256"].items() < inspect["artifactSha256"].items()
+    reject(reports[CONSTRUCTOR], {**constructor, "schemaSha256": "0" * 64})
+    reject(reports[CONSTRUCTOR], {**constructor, "zkir": inspect["zkir"]})
+    reject(reports[CONSTRUCTOR], inspect)
+    reject(reports[INSPECT], constructor)
+    reject(reports[INSPECT], {**inspect, "operation": CONSTRUCTOR})
+    reject(reports[INSPECT], {**inspect, "artifactSha256": constructor["artifactSha256"]})
+    for name in (SCALAR, PAIR, ARGUMENTS, CALLER):
+        for operation, donor in ((name, INSPECT), (INSPECT, name)):
+            reject(reports[operation], {**rows[operation], "source": rows[donor]["source"],
+                                        "sourceSha256": rows[donor]["sourceSha256"]})
+    report = reports[ARGUMENTS]
+    other_assumptions = [a for a in report["assumptions"] if a["kind"] != "premise"]
+    premise, = [a for a in report["assumptions"] if a["kind"] == "premise"]
+    reject({**report, "assumptions": other_assumptions}, rows[ARGUMENTS])
+    for change in ({"status": "checked"}, {"identity": "Noctium.SDKPairWitnessVerification.HeaderMatches"},
+                   {"usedBy": ["Noctium.SDKPairArgumentsVerification.completeness"]}):
+        reject({**report, "assumptions": [*other_assumptions, {**premise, **change}]}, rows[ARGUMENTS])
+    caller = reports[CALLER]
+    other = [a for a in caller["assumptions"] if a["kind"] != "premise"]
+    required, = [a for a in caller["assumptions"] if a["kind"] == "premise"]
+    reject({**caller, "assumptions": other}, rows[CALLER])
+    for change in ({"status": "checked"}, {"identity": premise["identity"]},
+                   {"usedBy": required["usedBy"][:1]}, {"usedBy": required["usedBy"][1:]}):
+        reject({**caller, "assumptions": [*other, {**required, **change}]}, rows[CALLER])
+    for name in (SCALAR, PAIR, INSPECT, CONSTRUCTOR):
+        extra = {**premise, "usedBy": [reports[name]["roles"][2]["proofDeclaration"]]}
+        reject({**reports[name], "assumptions": [*reports[name]["assumptions"], extra]}, rows[name])
+
+
+def check_replay_binding(data):
+    # Check the actual approved subject even when a caller keeps the old pin
+    # after substituting one role's proof, operation or artifact in memory.
+    review = REPLAY["reviewed_policy"]
+    report = data["reports"][SCALAR]["evidence"]
+    approved = REPLAY["REVIEW"].read_bytes()
+    assert review(report) == REPLAY["sha"](approved)
+    stale = 0
+    paths = ("noctium.json", SCALAR + ".zkir", SCALAR + ".witness.json", SCALAR + ".witness.control.json")
+    for index in range(len(report["roles"])):
+        for key in ("proofExportSha256", "operation", *paths):
+            changed = copy.deepcopy(report)
+            provenance = changed["roles"][index]["provenance"]
+            if key == "operation":
+                provenance[key] = "TypedWitness.PairWitness.claim"
+            elif key == "proofExportSha256":
+                provenance[key] = "0" * 64
+            else:
+                assert key in provenance["artifactSha256"]
+                provenance["artifactSha256"][key] = "0" * 64
+            try:
+                review(changed)
+            except ValueError as error:
+                assert "does not cover" in str(error), error
+                stale += 1
+            else:
+                raise AssertionError(f"accepted stale {key} on {report['roles'][index]['role']}")
+
+    # Join the approved host projections to the freshly generated inventory.
+    # A shared circuit or matching manifest alone cannot select an entrypoint.
+    claim = next(row for row in data["operations"] if row["operation"] == SCALAR)
+    index = json.loads(approved)["entrypointIndex"]
+    assert type(index) is int and index == claim["index"]
+    files = claim["artifactSha256"]
+    expected = {
+        "operation": SCALAR, "declaration": claim["declaration"], "entrypointIndex": claim["index"],
+        "registrySha256": data["registrySha256"], "targetSha256": data["target"]["sha256"],
+        "sourceSha256": claim["sourceSha256"], "metadataSha256": files["noctium.json"],
+        "bindingSha256": files[claim["binding"]], "planSha256": files[claim["plan"]],
+        "excludedOperations": [row["operation"] for row in data["operations"]
+                               if row["source"] == claim["source"] and row["operation"] != SCALAR],
+    }
+    for name in ("RECORD", "RECOVERY"):
+        pin = REPLAY["REPLAY_PIN" if name == "RECORD" else "RECOVERY_PIN"]
+        rows = json.loads(COVERAGE["VERIFY"]["checked"](REPLAY[name], pin))
+        assert len(rows) == 2
+        for row in rows:
+            operation = row["operationProfile"]
+            assert REPLAY["sha"](json.dumps(operation, separators=(",", ":")).encode()) == REPLAY["OPERATION_SHA256"]
+            for key, value in expected.items():
+                assert type(operation[key]) is type(value) and operation[key] == value, (name, key)
+    return stale
+
+
+data = check_reports()
+check_join(data)
+stale = check_replay_binding(data)
+with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+    directory = Path(work)
+    paths = ("proof-profile.json", "proof-profile.md")
+    shutil.copyfile(DIRECTORY / "sdk-registry.json", directory / "sdk-registry.json")
+    for prefix in REPORTS.values():
+        (directory / prefix).mkdir(exist_ok=True)
+        for name in paths:
+            shutil.copyfile(DIRECTORY / prefix / name, directory / prefix / name)
+    for change in (
+        lambda r: r["sources"][0]["operations"].pop(),
+        lambda r: r["sources"][0]["operations"].append(r["sources"][0]["operations"][1]),
+        lambda r: r["sources"][0]["operations"][2].update(operation="TypedWitness.PairWitness.alias"),
+        lambda r: r["sources"][0]["operations"][2].update(binding=r["sources"][0]["operations"][1]["binding"]),
+        lambda r: r["sources"][1]["operations"].pop(0),
+        lambda r: r["sources"][1]["operations"][0].update(kind="entrypoint"),
+    ):
+        check_pin(directory, "sdk-registry.json", change)
+    for operation, prefix in REPORTS.items():
+        filename = str(Path(prefix) / "proof-profile.json")
+        for other in REPORTS:
+            if other != operation:
+                check_pin(directory, filename, lambda r: r.update(operation=other))
+        check_pin(directory, filename, lambda r: r["roles"][1].update(proposition="True"))
+        check_pin(directory, filename, lambda r: r["gates"].pop())
+        check_pin(directory, filename, lambda r: r["roles"][3].update(schemaVersion=True))
+        for name in paths:
+            path = directory / prefix / name
+            path.unlink()
+            for policy in ("sdk-development-v1", "sdk-strict-v1"):
+                missing = run(directory, 2, policy)
+                assert not missing.stdout and str(path) in missing.stderr
+            for other in REPORTS.values():
+                if other != prefix:
+                    shutil.copyfile(DIRECTORY / other / name, path)
+                    crossed = run(directory, 2)
+                    assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
+            shutil.copyfile(DIRECTORY / prefix / name, path)
+print(f"SDK coverage checked six operations, 24 scoped proofs and 43 strict findings. "
+      f"Rejected crossed or missing reports and {stale} stale replay bindings.")

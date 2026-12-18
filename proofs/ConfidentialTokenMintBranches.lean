@@ -1,6 +1,7 @@
 import proofs.ConfidentialTokenMintTranscript
 import proofs.ConfidentialTokenMintImpactMachine
 import proofs.ConfidentialTokenMintSourceInputs
+import proofs.ConfidentialTokenMintRelease
 
 /-! Replay both artifacts for each combination of memo and epoch presence.
 The circuit witness is synthesized from the chosen tapes. Its groups supply
@@ -19,6 +20,7 @@ open ConfidentialTokenMintAssignment ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintTranscript (instantiateTranscript)
 open ConfidentialTokenMintSupply (mintEntry)
 open ConfidentialTokenMintSourceInputs (reconstruct)
+open ConfidentialTokenMintRelease (observe recover)
 
 def streams (memos epochs : _root_.Bool) : InputStreams :=
   {capStreams with publicValues := historyTape memos epochs}
@@ -138,6 +140,25 @@ private def exercise (p : MintProgram) (plan : Plan) (memos epochs : _root_.Bool
   unless ops.length == activeCount memos epochs &&
       execute before ops == some ⟨after, historyReads memos epochs⟩ do
     throw (IO.userError "mint branch statement disagrees with the source transition")
+  let some released := recover (observe groups)
+    | throw (IO.userError "mint branch membership release did not decode")
+  unless env.lookup "recipient" == some (.bytes 32 released.address) &&
+      released.hasMemos == memos && released.hasEpoch == epochs do
+    throw (IO.userError "mint branch membership release disagrees with the source call")
+  -- Change only the low recipient chunk in the header. The alternative
+  -- header must bind and project before comparison with the original statement.
+  let changedArgs := capArguments.set 1 (scalar 10)
+  let some changedEnv := ConfidentialTokenMintNativeReads.bind plan changedArgs tape.publicValues outputs
+    | throw (IO.userError "mint crossed recipient header did not bind")
+  let some (_, changedGroups) := project testContext changedEnv plan
+    | throw (IO.userError "mint crossed recipient header did not project")
+  let some changed := recover (observe changedGroups)
+    | throw (IO.userError "mint crossed recipient projection did not decode")
+  unless changed.address == 10 :: List.replicate 31 0 && changed.address != released.address &&
+      changed.hasMemos == memos && changed.hasEpoch == epochs do
+    throw (IO.userError "mint crossed recipient projection changed the wrong fields")
+  if (instantiateTranscript testContext plan changedArgs tape groups).isSome then
+    throw (IO.userError "mint accepted the original statement under a different recipient")
   -- Keep the statement fixed. Neither another history's ledger nor its public
   -- tape may pass, even when the branch has the same expected epoch.
   for (otherMemos, otherEpochs) in [(!memos, epochs), (memos, !epochs), (!memos, !epochs)] do
@@ -160,5 +181,6 @@ def run (zkirPath impactPath : System.FilePath) : IO Unit := do
     for epochs in [Bool.true, Bool.false] do
       exercise p plan memos epochs
   IO.println "Mint replay matched four histories and rejected 24 mismatched tapes or ledgers"
+  IO.println "Mint replay recovered four membership releases and rejected four crossed recipient headers"
 
 end OpenZeppelinPort.ConfidentialTokenMintBranches

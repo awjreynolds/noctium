@@ -2,7 +2,22 @@
 
 `proofs/PrivateClaim.lean` imports the actual `examples/PrivateClaim.lean` contract and proves properties of its executable Lean semantics. The proofs refer to the imported entrypoint. They do not substitute the policy-only `Claim.marked_isSpent` lemma for a contract execution theorem.
 
-Run the local checks from the repository:
+## Follow a claim through the source
+
+Start with the [authoring example](../../examples/NoctiumPrivateClaim.lean).
+The claimant supplies a private secret, two Merkle siblings and two direction
+bits. The circuit checks the public root and nullifier. The ledger checks the
+root and campaign, requires an unused nullifier and records the claim.
+The spent map is public.
+
+For a checked example, open [the contract](../../examples/PrivateClaim.lean)
+beside [its proof](../../proofs/PrivateClaim.lean). Find
+`absent spent[nullifier]` and the corresponding `effects_reject_recorded`
+clause. The replay removes this check from a temporary copy. The changed
+contract still compiles, but the proof must fail at that clause. The teaching
+copy carries no proof or deployment qualification.
+
+Run the source checks from the repository root.
 
 ```sh
 bash scripts/proofs/check-private-claim.sh
@@ -139,3 +154,79 @@ The report records the source proof checks. Native preservation, artifact identi
 
 Pass `--proof-export PATH` to check a candidate proof export. The checker exits with an error naming `PrivateClaim.claim` and the missing `privacy` role when the candidate lacks that proof. A rejected run writes the diagnostic to stderr and exits with a nonzero status. Pass `--output-dir PATH` to retain exports and checker artifacts for debugging. Report mode removes generated exports when no output directory is supplied.
 Review changes to the exported model before updating `proofs/PrivateClaimVerification.model.sha256`.
+
+## Check the declaration and decision rule
+
+The [elaboration proof](../../proofs/PrivateClaimElaboration.lean)
+compares the declaration after removing source locations with a reviewed
+contract. The comparison covers all eight inputs, their visibility,
+the two hash constraints, the nullifier output, the six ordered effects
+and the empty entrypoint return list. Two mutations bypass the spent-key
+guard or expose a direction bit. Both fail the comparison.
+
+For canonical inputs and stored root and campaign values below the field
+modulus, the decision theorem compares source execution with direct hash
+expression evaluation, stored-value checks and spent-key absence. A
+successful call returns the circuit output and inserts the nullifier.
+A refusal yields no successor. The theorem uses the supplied evaluation
+context and excludes diagnostic strings, parser correctness and native
+hash implementation equivalence.
+
+Run the [kernel checker](../../scripts/proofs/check-foundation-elaboration.py)
+after building the Foundation dependencies.
+
+```sh
+python3 -B scripts/proofs/check-foundation-elaboration.py PrivateClaim.claim
+```
+
+The [four-root record](private-claim-elaboration.json) lists each statement
+and its transitive axioms. The Foundation profile keeps elaboration open.
+
+## Replay after intervening claims
+
+[PrivateClaimHistory](../../proofs/PrivateClaimHistory.lean) tracks a
+finite sequence of successful canonical claims under one evaluation
+context. Every occupied nullifier retains its value. After a successful
+claim, another witness for the same nullifier fails even after other
+users claim. A concrete history includes three successes and a retry
+with a different sibling and direction.
+
+The source checks the circuit first, then the root and campaign, then
+key presence. An existing key blocks insertion even when its stored bit
+is false. This last control deliberately lies outside the usual invariant.
+The [driver](../../scripts/proofs/PrivateClaimHistory.lean) checks a
+successful state change and 21 ordered failures. This result concerns
+the source entrypoint. Host rollback and transaction finality require
+separate evidence.
+
+## Compare the synthetic state transition
+
+The [sequence checker](../../scripts/proofs/check-private-claim-sequence.py)
+compares five steps, the supplied nullifier and the projected state. It
+checks the two Native cells and the spent map's key and value types before
+using the native fixture. Changing the map value from Bool to Native fails
+at slot three. A missing checker API or a process killed by a signal counts
+as an infrastructure failure.
+
+Use the unpacked official checker release from the
+[3.2.1 profile](../../profiles/midnight-ledger-9-zkir-3.2.1.json) and the
+Ledger 9 package from the [lockfile](../../scripts/zkir/package-lock.json).
+Point each package variable at the directory containing package.json.
+The replay checks the archive and all extracted members.
+
+```sh
+python3 -B scripts/proofs/check-private-claim-sequence.py \
+  --lake-cache-root "$PWD" --noctium "$PWD/.lake/build/bin/noctium" \
+  --native-zkir "$native_zkir" \
+  --checker-package "$checker_package" --checker-tarball "$checker_tarball" \
+  --ledger-package "$ledger_package" --ledger-tarball "$ledger_tarball"
+```
+
+The default requires the historical CLI digest. For the separately pinned
+macOS build used in the funded mint replay, supply its executable and add
+`--native-build-manifest "$native_build_manifest"`. This mode checks both
+build-manifest and executable digests. The 18 December development replay
+used this second build. The CLI accepted mock compilation and the official
+checker accepted the assignment and rejected an incorrect expected read.
+The native call has no output fields. The comparison uses the supplied
+nullifier as an echo and provides no finality evidence.

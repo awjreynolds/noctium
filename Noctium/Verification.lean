@@ -236,14 +236,12 @@ private def ppAuditType (expression : Lean.Expr) : CommandElabM Format :=
     (Meta.ppExpr expression)
 
 private def wrongObligationMessage (environment : Environment) (policy proof : Name)
-    (role : Audit.Role) : CommandElabM MessageData := do
+    (role : Audit.Role) (operation : String) (sourceSpan : Option SourceSpan) : CommandElabM MessageData := do
   let some proofInfo := environment.toKernelEnv.find? proof
     | return m!"wrong_obligation: unknown proof {proof}"
   let submitted ← ppAuditType proofInfo.type
   let expectedType := mkApp (mkConst role.obligation) (mkConst policy)
   let expected ← ppAuditType expectedType
-  let (operation, sourceSpan) :=
-    (registrationOperation environment policy).getD ("<unavailable>", none)
   let location := (sourceSpan.map fun span =>
     s!"\noperation source location: {span.file}:{span.line}:{span.column}").getD ""
   return m!"wrong_obligation: submitted proof '{proof}' has proposition:\n  {submitted}\nexpected {roleLabel role} proposition:\n  {expected}\ncontract/operation: {operation}{location}"
@@ -254,7 +252,9 @@ private def register (proof policy : TSyntax `ident) (role : Audit.Role) : Comma
   let environment ← getEnv
   match Audit.check environment policyName proofName role with
   | .error "wrong_obligation" =>
-    throwErrorAt proof (← wrongObligationMessage environment policyName proofName role)
+    let (operation, sourceSpan) :=
+      (registrationOperation environment policyName).getD ("<unavailable>", none)
+    throwErrorAt proof (← wrongObligationMessage environment policyName proofName role operation sourceSpan)
   | .error message => throwError "{message}"
   | .ok registration =>
     modifyEnv fun environment => proofRegistry.addEntry environment registration
@@ -321,16 +321,23 @@ private unsafe def selectProofTarget (roleSyntax policySyntax contractSyntax : I
   | _ => throwErrorAt contractSyntax
     "proof_scaffold_contract_mismatch: selected contract is not kernel-equal to the policy contract"
   let contractValue ← evalConstCheck Contract ``Contract contractName
+  let policyEntry := policyValue.subject.entry
+  let policyTarget : ProofTarget :=
+    ⟨policyName, role, s!"{contractValue.name}.{policyEntry.name}",
+      policyValue.subject.entrypoint.val, policyEntry.span⟩
   let matches' := contractValue.entrypoints.zipIdx.filter fun (entry, _) =>
     entry.name == operationSyntax.getString
   let [(selected, operationIndex)] := matches' |
     let reason := if matches'.isEmpty then "proof_scaffold_operation_missing"
       else "proof_scaffold_operation_ambiguous"
-    throwErrorAt operationSyntax s!"{reason}: {contractValue.name}.{operationSyntax.getString}"
-  unless policyValue.subject.entrypoint.val == operationIndex do
     throwErrorAt operationSyntax
-      s!"proof_scaffold_policy_entrypoint_mismatch: policy selects index {policyValue.subject.entrypoint.val}, named operation is at index {operationIndex}"
-  return ⟨policyName, role, s!"{contractValue.name}.{selected.name}", operationIndex, selected.span⟩
+      s!"{reason}: {contractValue.name}.{operationSyntax.getString}\npolicy target: {policyTarget.description}"
+  let requested : ProofTarget :=
+    ⟨policyName, role, s!"{contractValue.name}.{selected.name}", operationIndex, selected.span⟩
+  unless policyTarget.index == operationIndex do
+    throwErrorAt operationSyntax
+      s!"proof_scaffold_policy_entrypoint_mismatch: requested {requested.description}\npolicy target: {policyTarget.description}"
+  return requested
 
 @[command_elab noctiumProofScaffoldCommand] unsafe def elabProofScaffold : CommandElab := fun stx => do
   match stx with
@@ -356,15 +363,29 @@ syntax (name := noctiumAuthorCommand)
     let label := roleLabel target.role
     match candidate with
     | none =>
-      IO.println s!"import {mod.getId}\n\n-- {target.description}"
-      IO.println s!"theorem {target.theoremName} : {expected} := {proofScaffoldBody target.role}"
-      IO.println s!"\n#noctium_register_{label} {target.theoremName} for {target.policy}"
+      let tokens := Parser.getTokenTable (← getEnv)
+      let renderName (name : Name) := name.toStringWithToken (isToken := fun part =>
+        (tokens.find? part).isSome)
+      let theoremName := renderName target.theoremName
+      let policyName := renderName target.policy
+      let conclusion := s!"{renderName target.role.obligation} {policyName}"
+      IO.println s!"import {renderName mod.getId}\n\n-- {target.description}"
+      IO.println s!"theorem {theoremName} : {conclusion} := {proofScaffoldBody target.role}"
+      IO.println s!"\n#noctium_register_{label} {theoremName} for {policyName}"
     | some proof =>
       let environment ← getEnv
-      let name := proof.getId
+      let candidates ← liftCoreM <| preprocessSyntaxAndResolve proof fun name => do
+        let resolved ← resolveGlobalName name
+        return resolved.filterMap fun (candidate, fields) =>
+          if fields.isEmpty then some candidate else none
+      let name ←
+        if candidates.isEmpty then pure proof.getId
+        else liftCoreM <| ensureNonAmbiguous proof candidates
       match Audit.check environment target.policy name target.role with
       | .error "wrong_obligation" =>
-        throwErrorAt proof (← wrongObligationMessage environment target.policy name target.role)
+        let sourceSpan := if target.span.file.isEmpty then none else some target.span
+        throwErrorAt proof (← wrongObligationMessage environment target.policy name target.role
+          target.operation sourceSpan)
       | .error message =>
         throwErrorAt proof m!"{message}: {name}\noperation: {target.description}\nexpected {label} proposition: {expected}"
       | .ok _ =>

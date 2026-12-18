@@ -2016,6 +2016,10 @@ pub trait JournalStore {
     /// Importing unauthenticated caller bytes must never implement this operation.
     async fn load(&self, attempt_id: &str) -> std::result::Result<StoredRecord, HostFailure>;
     /// Durably retain exact bytes before acknowledging. Existing attempt bodies are immutable.
+    /// Start with a positive revision, retain it for identical bytes and increment it
+    /// by one for changed bytes. Serialize the comparison and write. For Submitted,
+    /// require the current revision even for identical bytes. A predecessor retry
+    /// would authorize a second fresh client to broadcast the same transaction.
     async fn persist(
         &self,
         record: &RecoveryRecord,
@@ -2036,9 +2040,13 @@ pub struct StoreAcknowledgement {
     pub record_sha256: String,
     pub revision: u64,
 }
+struct PersistedVersion {
+    revision: u64,
+    record_sha256: String,
+}
 pub struct SubmissionAttempt {
     record: RecoveryRecord,
-    store_revision: Option<u64>,
+    last_persisted: Option<PersistedVersion>,
     observed: bool,
 }
 impl SubmissionAttempt {
@@ -2085,7 +2093,7 @@ impl SubmissionAttempt {
         };
         let attempt = Self {
             record,
-            store_revision: None,
+            last_persisted: None,
             observed: false,
         };
         attempt.model()?;
@@ -2171,7 +2179,10 @@ impl SubmissionAttempt {
         }
         let attempt = Self {
             record,
-            store_revision: Some(revision),
+            last_persisted: Some(PersistedVersion {
+                revision,
+                record_sha256: hash(bytes),
+            }),
             observed: false,
         };
         attempt.model()?;
@@ -2324,21 +2335,24 @@ impl SubmissionAttempt {
     }
     async fn persist(&mut self, store: &impl JournalStore) -> Result<()> {
         let digest = hash(&self.record.private_bytes()?);
-        let previous = self.store_revision;
+        let previous = self.last_persisted.as_ref();
         let ack = store
-            .persist(&self.record, previous)
+            .persist(&self.record, previous.map(|old| old.revision))
             .await
             .map_err(|_| Error::Persistence)?;
+        let valid_revision = match previous {
+            None => ack.revision > 0,
+            Some(old) if old.record_sha256 == digest => ack.revision == old.revision,
+            Some(old) => old.revision.checked_add(1) == Some(ack.revision),
+        };
         require(
-            ack.identity == self.record.identity
-                && ack.record_sha256 == digest
-                && ack.revision > 0
-                && previous.is_none_or(|old| {
-                    ack.revision == old || old.checked_add(1) == Some(ack.revision)
-                }),
+            ack.identity == self.record.identity && ack.record_sha256 == digest && valid_revision,
             Error::Identity,
         )?;
-        self.store_revision = Some(ack.revision);
+        self.last_persisted = Some(PersistedVersion {
+            revision: ack.revision,
+            record_sha256: digest,
+        });
         Ok(())
     }
     /// Before retry, restore a host runtime with the same prepared reads/writes and replay
@@ -2654,6 +2668,9 @@ pub(crate) mod tests {
     };
     use storage::arena::Sp;
 
+    #[cfg(all(feature = "localnet", unix))]
+    include!("client/competing_attempts.rs");
+
     fn policy() -> NetworkPolicy {
         NetworkPolicy {
             network_id: "undeployed".into(),
@@ -2742,10 +2759,46 @@ pub(crate) mod tests {
         runtime
     }
     pub(crate) fn prepared_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
-        let bound = bound();
+        prepared_driver_fixture_for(bound())
+    }
+    pub(crate) fn prepared_native_state_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
+        let mut transaction = bound();
+        transaction.data.expected_state = encode(&ContractState::<Db>::default()).unwrap();
+        prepared_driver_fixture_for(transaction)
+    }
+    fn prepared_driver_fixture_for(bound: BoundTransaction) -> (SubmissionAttempt, host::Runtime) {
         let mut runtime = runtime('a', bound.contract_address(), "11");
         let attempt = SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap();
         (attempt, runtime)
+    }
+    pub(crate) fn committed_driver_fixture()
+    -> (SubmissionAttempt, host::Runtime, Vec<u8>, FinalizedReceipt) {
+        let mut bound = bound();
+        bound.data.expected_state = encode(&ContractState::<Db>::default()).unwrap();
+        let mut runtime = runtime('a', bound.contract_address(), "11");
+        let mut attempt = SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap();
+        let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+        let finalized = receipt(&attempt.transaction());
+        let chain = FakeChain::new();
+        let store = MemoryStore::default();
+        block_on(async {
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            attempt
+                .observe_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            assert!(
+                attempt
+                    .commit_private(&mut runtime, &store, 1)
+                    .await
+                    .unwrap()
+                    .committed
+            );
+        });
+        (attempt, runtime, context, finalized)
     }
     struct FakeChain {
         identity: RefCell<ChainIdentity>,
@@ -2963,6 +3016,7 @@ pub(crate) mod tests {
         hashes: RefCell<BTreeMap<String, String>>,
         cas_calls: Cell<usize>,
         fail_committed_persist: Cell<bool>,
+        next_ack_revision: Cell<Option<u64>>,
     }
     impl JournalStore for MemoryStore {
         async fn load(&self, attempt_id: &str) -> std::result::Result<StoredRecord, HostFailure> {
@@ -3022,7 +3076,7 @@ pub(crate) mod tests {
             Ok(StoreAcknowledgement {
                 identity: record.identity.clone(),
                 record_sha256,
-                revision,
+                revision: self.next_ack_revision.take().unwrap_or(revision),
             })
         }
         async fn compare_exchange(
@@ -3522,6 +3576,87 @@ pub(crate) mod tests {
         });
     }
     #[test]
+    fn accepted_revision_must_advance_once_and_stay_fixed_before_private_cas() {
+        block_on(async {
+            let (mut attempt, mut host) = prepared_driver_fixture();
+            let id = attempt.record.identity.attempt_id.clone();
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+            let store = MemoryStore::default();
+            attempt
+                .submit_once(&mut host, &chain, &store)
+                .await
+                .unwrap();
+            let submitted = store.load(&id).await.unwrap().revision;
+
+            // The store retained Accepted but replied with the old Submitted token.
+            store.next_ack_revision.set(Some(submitted));
+            assert_eq!(
+                attempt.observe_once(&mut host, &chain, &store).await.err(),
+                Some(Error::Identity)
+            );
+            assert_eq!(store.cas_calls.get(), 0);
+            assert_eq!(attempt.last_persisted.as_ref().unwrap().revision, submitted);
+            drop((attempt, host));
+
+            let mut recovered = SubmissionAttempt::recover(&store, &id).await.unwrap();
+            let mut restored = runtime('a', recovered.transaction().contract_address(), "11");
+            recovered.restore_runtime(&mut restored).unwrap();
+            let accepted = store.load(&id).await.unwrap().revision;
+            assert_eq!(accepted, submitted + 1);
+            // Re-observation and the pre-CAS check both repeat the loaded Accepted bytes.
+            store.next_ack_revision.set(Some(accepted + 1));
+            assert_eq!(
+                recovered
+                    .observe_once(&mut restored, &chain, &store)
+                    .await
+                    .err(),
+                Some(Error::Identity)
+            );
+            recovered
+                .observe_once(&mut restored, &chain, &store)
+                .await
+                .unwrap();
+            store.next_ack_revision.set(Some(accepted + 1));
+            assert_eq!(
+                recovered
+                    .commit_private(&mut restored, &store, 1)
+                    .await
+                    .err(),
+                Some(Error::Identity)
+            );
+            assert_eq!(store.cas_calls.get(), 0);
+            assert_eq!(store.applies.get(), 0);
+            recovered
+                .commit_private(&mut restored, &store, 1)
+                .await
+                .unwrap();
+            assert_eq!(store.cas_calls.get(), 1);
+            assert_eq!(store.applies.get(), 1);
+            assert_eq!(chain.sent.borrow().len(), 1);
+        });
+    }
+
+    #[test]
+    fn recovery_compares_against_exact_loaded_bytes_before_reserializing() {
+        block_on(async {
+            let (mut attempt, _) = prepared_driver_fixture();
+            let id = attempt.record.identity.attempt_id.clone();
+            let store = MemoryStore::default();
+            attempt.persist(&store).await.unwrap();
+            let mut bytes = store.saved.borrow()[&id].clone();
+            bytes.push(b'\n');
+            store.hashes.borrow_mut().insert(id.clone(), hash(&bytes));
+            store.saved.borrow_mut().insert(id.clone(), bytes);
+            let mut loaded = SubmissionAttempt::recover(&store, &id).await.unwrap();
+            loaded.persist(&store).await.unwrap();
+            assert_eq!(store.load(&id).await.unwrap().revision, 2);
+            loaded.persist(&store).await.unwrap();
+            assert_eq!(store.load(&id).await.unwrap().revision, 2);
+        });
+    }
+
+    #[test]
     fn private_cas_preflights_runtime_journal_and_pending_request() {
         block_on(async {
             let tx = bound();
@@ -3698,6 +3833,142 @@ pub(crate) mod tests {
             assert_eq!(store.cas_calls.get(), 1);
         });
     }
+    #[cfg(all(feature = "localnet", unix))]
+    #[test]
+    fn directory_journal_retries_lost_initial_persist_acknowledgement() {
+        use crate::localnet::journal::DirectoryJournal;
+        use std::time::Duration;
+        let root = std::env::temp_dir().join(format!(
+            "noctium-journal-retry-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        block_on(async {
+            let open = || DirectoryJournal::new(&root, Duration::from_millis(100)).unwrap();
+            let tx = bound();
+            let mut runtime = runtime('a', tx.contract_address(), "42");
+            let id = "a".repeat(64);
+            let mut attempt = SubmissionAttempt::new(tx, &id, &mut runtime).unwrap();
+
+            // The first durable write reached disk, but its acknowledgement never reached the client.
+            attempt.record.phase = DurablePhase::Persisted;
+            let first = open().persist(attempt.record(), None).await.unwrap();
+            assert_eq!(first.revision, 1);
+            let store = open();
+            let retry = store.persist(attempt.record(), None).await.unwrap();
+            assert_eq!(retry.revision, 1);
+            assert!(retry.identity == first.identity);
+            assert_eq!(retry.record_sha256, first.record_sha256);
+            assert!(store.persist(attempt.record(), Some(0)).await.is_err());
+
+            // The same immutable body with a different phase is a new write, not a retry.
+            attempt.record.phase = DurablePhase::Submitted;
+            assert!(store.persist(attempt.record(), None).await.is_err());
+            assert_eq!(store.load(&id).await.unwrap().revision, 1);
+            attempt.record.phase = DurablePhase::Persisted;
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            assert_eq!(chain.sent.borrow().len(), 1);
+            assert!(store.persist(attempt.record(), None).await.is_err());
+            assert!(store.persist(attempt.record(), Some(1)).await.is_err());
+            let replay = store.persist(attempt.record(), Some(2)).await.unwrap();
+            assert_eq!(replay.revision, 2);
+            let loaded = store.load(&id).await.unwrap();
+            assert_eq!(loaded.revision, 2);
+            assert!(loaded.private_bytes == attempt.record().private_bytes().unwrap());
+            assert_eq!(store.revision("test").unwrap(), "r0");
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(all(feature = "localnet", unix))]
+    #[test]
+    fn directory_journal_only_one_fresh_attempt_dispatches_identical_bytes() {
+        use crate::localnet::journal::DirectoryJournal;
+        use futures::{channel::oneshot, pin_mut, poll};
+        use std::time::Duration;
+
+        struct HoldFirstAcknowledgement<'a> {
+            store: &'a DirectoryJournal,
+            release: Cell<Option<oneshot::Receiver<()>>>,
+        }
+
+        impl JournalStore for HoldFirstAcknowledgement<'_> {
+            async fn load(&self, attempt_id: &str) -> std::result::Result<StoredRecord, HostFailure> {
+                self.store.load(attempt_id).await
+            }
+
+            async fn persist(
+                &self,
+                record: &RecoveryRecord,
+                expected_revision: Option<u64>,
+            ) -> std::result::Result<StoreAcknowledgement, HostFailure> {
+                let acknowledgement = self.store.persist(record, expected_revision).await?;
+                if let Some(release) = self.release.take() {
+                    assert_eq!(expected_revision, None);
+                    assert_eq!(acknowledgement.revision, 1);
+                    release.await.map_err(|_| HostFailure)?;
+                }
+                Ok(acknowledgement)
+            }
+
+            async fn compare_exchange(
+                &self,
+                record: &RecoveryRecord,
+            ) -> std::result::Result<CasReceipt, HostFailure> {
+                self.store.compare_exchange(record).await
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!(
+            "noctium-journal-identical-attempts-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        block_on(async {
+            let open = || DirectoryJournal::new(&root, Duration::from_millis(100)).unwrap();
+            let first_store = open();
+            let second_store = open();
+            let (release, held) = oneshot::channel();
+            let paused_store = HoldFirstAcknowledgement {
+                store: &first_store,
+                release: Cell::new(Some(held)),
+            };
+            let (mut first, mut first_host) = prepared_driver_fixture();
+            let (mut second, mut second_host) = prepared_driver_fixture();
+            assert!(
+                first.record().private_bytes().unwrap() == second.record().private_bytes().unwrap()
+            );
+            let id = first.record().identity().attempt_id.clone();
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+
+            let first_submit = first.submit_once(&mut first_host, &chain, &paused_store);
+            pin_mut!(first_submit);
+            assert!(poll!(&mut first_submit).is_pending());
+            assert_eq!(second_store.load(&id).await.unwrap().revision, 1);
+            assert_eq!(
+                second
+                    .submit_once(&mut second_host, &chain, &second_store)
+                    .await
+                    .unwrap(),
+                Submission::Broadcast
+            );
+
+            release.send(()).unwrap();
+            assert_eq!(first_submit.await.err(), Some(Error::Persistence));
+            assert_eq!(chain.sent.borrow().len(), 1);
+            let saved = second_store.load(&id).await.unwrap();
+            assert_eq!(saved.revision, 2);
+            assert!(saved.private_bytes == second.record().private_bytes().unwrap());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[cfg(feature = "localnet")]
     #[test]
     fn directory_journal_restart_stale_writer_conflict_and_private_permissions() {

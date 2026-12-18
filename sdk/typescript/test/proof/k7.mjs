@@ -24,3 +24,16 @@ export const k7 = {
     commitCapability: "private"
   }
 }
+
+// Keep this comparison inside each private test run. Different chains have
+// different transaction and block identities, even for the same public state.
+export function receiptIdentity(receipt) {
+  const {attemptId, transactionId, contractAddress, finalizedHeight, finalizedHash, contractStateSha256} = receipt
+  if (typeof finalizedHeight !== "bigint" || finalizedHeight <= 0n || finalizedHeight >= 1n << 64n ||
+      typeof contractAddress !== "string" || !contractAddress ||
+      ![attemptId, transactionId, finalizedHash, contractStateSha256].every(
+        field => typeof field === "string" && /^[0-9a-f]{64}$/.test(field)))
+    throw Error("invalid receipt identity")
+  return JSON.stringify([attemptId, transactionId, contractAddress, String(finalizedHeight),
+    finalizedHash, contractStateSha256])
+}

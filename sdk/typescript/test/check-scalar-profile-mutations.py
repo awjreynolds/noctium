@@ -1,0 +1,265 @@
+"""Negative controls for a freshly replayed SDK operation report."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import runpy
+import sys
+import unittest
+from unittest.mock import patch
+
+checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
+
+
+class Profile(unittest.TestCase):
+    def test_join(self):
+        result = checker["check"](profile, record, recovery)
+        self.assertIs(result["releaseApproved"], False)
+        self.assertEqual(result["scope"], "development-replay")
+
+    def test_crossed_run(self):
+        with self.assertRaisesRegex(ValueError, "recovery projection"):
+            checker["check"](profile, record, record)
+        with self.assertRaisesRegex(ValueError, "wrong localnet outcome"):
+            checker["compare"](json.loads(profile), json.loads(recovery))
+
+    def test_live_profile(self):
+        rows = json.loads(recovery)
+        result = checker["check_live"](directory, rows)
+        self.assertEqual(result["localnetProjectionSha256"], checker["RECOVERY_PIN"])
+        self.assertIs(result["releaseApproved"], False)
+        rows[0]["browserFinalizedHeight"] = "12"
+        self.assertNotEqual(result, checker["check_live"](directory, rows))
+        for field, value in (("privateCommitsPerCall", True), ("extra", "unreviewed"),
+                             ("browserFinalizedHeight", "0"), ("nodeFinalizedHeight", "08"),
+                             ("nodeFinalizedHeight", str(2**64)), ("droppedAcknowledgement", True)):
+            changed = deepcopy(rows)
+            changed[0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                checker["check_live"](directory, changed)
+        for changed in (rows[:1], rows[::-1], rows + rows):
+            with self.assertRaises(ValueError):
+                checker["check_live"](directory, changed)
+
+    def test_head_advancement(self):
+        rows = checker["replay_rows"]
+        heads = {"normal": {"node": ["7", "8", "9"], "browser": ["6", "6", "10"]},
+                 "dropped": {"node": ["5", None, "5"], "browser": ["8", None, "9"]}}
+        self.assertEqual(rows(heads)[0]["browserFinalizedHeight"], "6")
+        for host in ("node", "browser"):
+            for scenario, values in (("normal", ["8", "8", "8"]), ("normal", ["8", "7", "9"]),
+                                     ("dropped", ["8", "8", "9"]), ("dropped", ["9", None, "8"])):
+                changed = deepcopy(heads)
+                changed[scenario][host] = values
+                with self.subTest(host=host, values=values), self.assertRaises(ValueError):
+                    rows(changed)
+
+    def test_audited_public_corpus(self):
+        from replay_corpus import retained_fields
+        original = json.loads(checker["head_report"]("audit"))
+        retained_fields(original)
+        for path, value in (
+            (("protocolVersions", "abiVersion"), True),
+            (("toolVersions", "node"), "unknown"),
+            (("buildSha256", "receiptAuditor"), "0" * 64),
+            (("buildSha256", "scalarDevelopmentEdition"), "0" * 64),
+            (("buildSha256", "sdkBoundaryReport"), "0" * 64),
+            (("buildSha256", "nodeWorker"), "0" * 64),
+            (("buildSha256", "nodeContractRequest"), "0" * 64),
+            (("buildSha256", "wasm"), "0" * 64),
+            (("buildSha256", "installedFiles", "web/transaction.mjs"), "0" * 64),
+            (("publicReceipts", "normal", "node", "call", "extra"), "unexpected"),
+            (("startHeads", "normal", "browser", "height"), "999"),
+        ):
+            changed = deepcopy(original)
+            target = changed
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                retained_fields(changed)
+        # The whole-record pin also rejects a well-shaped replacement for a historical hash.
+        original["buildSha256"]["nativeRuntime"] = "1" * 64
+        retained_fields(original)
+        raw = (json.dumps(original, indent=2, sort_keys=True) + "\n").encode()
+        with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+            checker["check_qualification"](directory, raw, "audit")
+
+    def test_delayed_replay_scope(self):
+        from replay_corpus import retained_fields
+        old = json.loads(checker["head_report"]("audit"))
+        for field in ("sdkSupplementSha256", "staleJournalRevisionRejectedOnBothHosts"):
+            with self.subTest(unearned=field), self.assertRaises(ValueError):
+                retained_fields({**old, field: True})
+        with self.assertRaises(ValueError):
+            retained_fields(old, delayed=True)
+        new = json.loads(checker["head_report"]("delayed"))
+        retained_fields(new, delayed=True)
+        with self.assertRaises(ValueError):
+            retained_fields(new)
+        for label in ("nodeWorker", "browserWorker"):
+            changed = deepcopy(new)
+            changed["buildSha256"][label] = old["buildSha256"][label]
+            with self.subTest(worker=label), self.assertRaises(ValueError):
+                retained_fields(changed, delayed=True)
+        for result in (False, 1, "true", None):
+            with self.subTest(result=result), self.assertRaises(ValueError):
+                retained_fields(dict(new, staleJournalRevisionRejectedOnBothHosts=result), delayed=True)
+        with self.assertRaises(ValueError):
+            retained_fields(dict(new, sdkSupplementSha256=new["buildSha256"]["sdkBoundaryReport"]), delayed=True)
+
+    def test_progress_interruptions(self):
+        from replay_corpus import progress_fields, retained_fields
+        current = json.loads(checker["head_report"]("progress"))
+        previous = json.loads(checker["head_report"]("delayed"))
+        progress_fields(current)
+        with self.assertRaises(ValueError):
+            progress_fields(previous)
+        with self.assertRaises(ValueError):
+            retained_fields(current, delayed=True)
+        for key in ("preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+                    "staleJournalRevisionRejectedOnBothHosts"):
+            changed = deepcopy(current)
+            del changed[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                progress_fields(changed)
+            for bad in (False, 1, "true", None):
+                with self.subTest(field=key, value=bad), self.assertRaises(ValueError):
+                    progress_fields({**current, key: bad})
+        for key in ("archive", "nodeWorker", "browserWorker", "browserAdapter", "transactionCore", "installedFiles"):
+            changed = deepcopy(current)
+            changed["buildSha256"][key] = previous["buildSha256"][key]
+            with self.subTest(crossed=key), self.assertRaises(ValueError):
+                progress_fields(changed)
+        with self.assertRaises(ValueError):
+            progress_fields(dict(current, sdkSupplementSha256=previous["sdkSupplementSha256"]))
+        # Even a caller who recalculates the outer digest must not elevate an integer to a boolean.
+        for key in ("crossedApprovalsRefusedOnBothHosts", "stalePrivateRevisionRejectedOnBothHosts",
+                    "preparedCancellationDurableOnBothHosts", "releaseApproved"):
+            raw = json.dumps({**current, key: int(current[key])}).encode()
+            with self.subTest(nonboolean=key), self.assertRaisesRegex(ValueError, "wrong SDK qualification"):
+                with patch.dict(checker["HEAD_REPORTS"], progress=checker["sha"](raw)):
+                    checker["check_qualification"](directory, raw, "progress")
+
+    def test_retained_heads(self):
+        verify = checker["check_qualification"]
+        for name, pin in checker["HEAD_REPORTS"].items():
+            raw = checker["head_report"](name)
+            self.assertEqual(verify(directory, raw, name), pin)
+            changed = json.loads(raw)
+            changed["buildSha256"]["archive"] = json.loads(checker["QUALIFICATION"].read_bytes())["buildSha256"]["archive"]
+            with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                verify(directory, (json.dumps(changed, indent=2, sort_keys=True) + "\n").encode(), name)
+
+    def test_terminal_crossed_record_requires_its_reviewed_workers(self):
+        from replay_corpus import REPLAY_WORKERS
+
+        verify = checker["check_qualification"]
+        pins = checker["HEAD_REPORTS"]
+        retained = checker["head_report"]("terminal-loss")
+        crossed = checker["head_report"]("terminal-crossed")
+        candidate = json.loads(crossed)
+        with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+            verify(directory, retained, "terminal-crossed")
+        with patch.dict(REPLAY_WORKERS, {"browserWorker": "0" * 64}):
+            self.assertEqual(verify(directory, crossed, "terminal-crossed"), pins["terminal-crossed"])
+            self.assertEqual(verify(directory, retained, "terminal-loss"), pins["terminal-loss"])
+
+        journal_workers = json.loads(checker["head_report"]("journal-rejection"))["buildSha256"]
+        candidate["buildSha256"]["nodeWorker"] = journal_workers["nodeWorker"]
+        mixed = json.dumps(candidate).encode()
+        for kind, raw in (
+            ("terminal-crossed", retained),
+            ("terminal-crossed", mixed),
+            ("terminal-loss", crossed),
+            ("terminal-node-crossed", crossed),
+            ("terminal-node-crossed", retained),
+        ):
+            with (self.subTest(kind=kind), patch.dict(pins, {kind: checker["sha"](raw)}),
+                  self.assertRaisesRegex(ValueError, "invalid SDK audit corpus")):
+                verify(directory, raw, kind)
+
+    def test_retained_qualification(self):
+        raw = checker["QUALIFICATION"].read_bytes()
+        verify = checker["check_qualification"]
+        self.assertEqual(verify(directory, raw), checker["QUALIFICATION_PIN"])
+        for key, value in (("releaseApproved", True), ("operation", "other"),
+                           ("stalePrivateRevisionRejectedOnBothHosts", False),
+                           ("archive", "0" * 64), ("chunk", None)):
+            changed = json.loads(raw)
+            build = changed["buildSha256"]
+            if key == "chunk":
+                del build[next(k for k in build if k.startswith("web/chunk-"))]
+            elif key == "archive":
+                build[key] = value
+            else:
+                changed[key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                verify(directory, (json.dumps(changed, indent=2) + "\n").encode())
+
+    def test_development_review(self):
+        review = json.loads(checker["REVIEW"].read_bytes())
+        for field, value in (("releaseApproved", True), ("observer", "all outcomes"),
+                             ("entrypointIndex", 1), ("reviewedRevision", "0" * 40)):
+            changed = (json.dumps({**review, field: value}, indent=2) + "\n").encode()
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unreviewed"):
+                checker["verify_review"](changed, json.loads(profile), checker["REPORT_PIN"],
+                                         checker["OPERATION_SHA256"], review["reviewedProjections"])
+        changed = json.loads(profile)
+        changed["roles"][1]["provenance"]["modelSha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "does not cover"):
+            checker["reviewed_policy"](changed)
+
+    def test_changed_run(self):
+        original = json.loads(record)
+        self.assertEqual((json.dumps(original, indent=2) + "\n").encode(), record)
+        for field, value in (("droppedAcknowledgement", False), ("privateCommitsPerCall", 2),
+                             ("contractStateSha256", "0" * 64), ("recovered", False)):
+            changed = deepcopy(original)
+            changed[1][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "localnet projection"):
+                checker["check"](profile, (json.dumps(changed, indent=2) + "\n").encode(), recovery)
+
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "wrong localnet outcome"):
+                checker["compare"](json.loads(profile), changed)
+
+    def test_crossed_identity(self):
+        for index in range(4):
+            changed = json.loads(profile)
+            changed["roles"][index]["provenance"]["artifactSha256"]["noctium.json"] = "0" * 64
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "crossed SDK identity"):
+                checker["compare"](changed, json.loads(record))
+        changed = json.loads(profile)
+        changed["roles"][2:] = changed["roles"][2:][::-1]
+        with self.assertRaisesRegex(ValueError, "missing role"):
+            checker["compare"](changed, json.loads(record))
+
+    def test_changed_role(self):
+        original = json.loads(profile)
+        render = checker["SCALAR"]["PROFILE"]["render_json"]
+        self.assertEqual(render(original).encode(), profile)
+        for mutation in ("omit", "swap", "observer", "premise", "artifact", "approval"):
+            changed = deepcopy(original)
+            roles = changed["roles"]
+            if mutation == "omit":
+                roles.pop()
+            elif mutation == "swap":
+                roles[2]["proofDeclaration"] = roles[3]["proofDeclaration"]
+            elif mutation == "observer":
+                roles[1]["policyDeclaration"] = "all-outcomes"
+            elif mutation == "premise":
+                roles[2]["policyNormalizedProposition"] = "True"
+            elif mutation == "artifact":
+                roles[0]["provenance"]["artifactSha256"]["noctium.json"] = "0" * 64
+            else:
+                changed["gates"][-1].update(status="checked", repairAction=None)
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "proof profile"):
+                checker["check"](render(changed).encode(), record, recovery)
+
+
+if __name__ == "__main__":
+    path = Path(sys.argv.pop(1))
+    directory = path.parent
+    profile = path.read_bytes()
+    record = checker["RECORD"].read_bytes()
+    recovery = checker["RECOVERY"].read_bytes()
+    unittest.main()

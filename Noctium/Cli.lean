@@ -97,12 +97,16 @@ private def error (message : String) : IO UInt32 := do
 private def runFrontend (input source command : String) : IO IO.Process.Output := do
   -- Only load a library Lake considers current for this workspace.
   let shared ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "Noctium:shared"]}
-  let mut args := #["env", "lean"]
+  -- A second Lake environment prepends the workspace cache and shadows
+  -- isolated imports whenever both contain the same top-level namespace.
+  let isolated := (← IO.getEnv "NOCTIUM_USE_LEAN_PATH") == some "1" &&
+    (← IO.getEnv "LEAN_PATH").getD "" != ""
+  let mut args := if isolated then #[] else #["env", "lean"]
   if shared.exitCode == 0 then
     if let .ok (.str path) := Lean.Json.parse shared.stdout then
       args := args.push ("--load-dynlib=" ++ path)
   IO.Process.output
-    {cmd := "lake", args := args ++ #["-D", "Elab.async=false", "--stdin", input]}
+    {cmd := (if isolated then "lean" else "lake"), args := args ++ #["-D", "Elab.async=false", "--stdin", input]}
     (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
 
 private def compile (opts : Options) (source profileLiteral : String) : IO IO.Process.Output := do

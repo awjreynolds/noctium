@@ -12,6 +12,29 @@ The machine implements the claim's push, popeq, dup, index, member and insert op
 
 `Trace` admits only successful step equations, and `trace_iff_run` proves equivalence to the executable VM. A trace starting from another state or reporting fabricated reads does not satisfy this relation. Canonical source/native encodings are stated through `sourceValues`, `encodedEntries`, `mark_encoding`, `encoded_mark` and `absence_encoding`.
 
+## Production Impact lowering
+
+[PrivateClaimImpactLowering](../../proofs/PrivateClaimImpactLowering.lean)
+proves the production Impact lowerer returns the expected plan for the
+pruned claim. The six effect boundaries are 9, 9, 12, 12, 17 and 21.
+The result fixes all 21 operations, six public reads and three guards.
+The ZKIR wrapper uses this plan whenever emission succeeds. A successful
+strict decode of the plan returns the independent symbolic program.
+
+The [replay](../../scripts/proofs/PrivateClaimImpactLowering.lean) checks
+those success premises on a separate ledger-only build. It matches the
+manifest, circuit and Impact plan against the [reviewed file digests](private-claim-ledger-review-2026-12-18.json).
+The decoder sees all 55 relation instructions. Six rejection controls
+change the read order, guard order and four operations. The proof leaves general ZKIR emission
+and byte parsing outside its scope.
+
+The state checker also compiles the combined output from the same source.
+Both builds must emit identical call bytes. Parsed plans must agree in
+every field except `circuit.file`. Only the combined plan names the
+standalone `claimRelation.zkir`. The checker retains the original parsed
+tree for the state certificate. The archived native sample carries older
+file digests and supplies no evidence for this comparison.
+
 ## Actual program and ordered statement
 
 `proofs/PrivateClaimNativeState.lean` independently specifies the actual ledger-call instruction list and VM plan. `actual_schema_order` and `actual_effect_order` bind the proof to the imported source declaration, including state names, slot order, cell types, map types and every ordered effect.
@@ -79,3 +102,18 @@ The admission predicate bounds 21 operations and the prior map length plus the i
 `tests/private-claim-state-checker.mjs` consumes the fresh actual plan/call, obtains six reads by executing native QueryContext, checks the official 3.2.1 call relation, replays the native transcript, checks both configured cells, checks the new key and an unrelated key, and rejects replay plus wrong configured root/campaign and a present key with false value. Eight transcript mutations reject in the official relation checker. All 21 native activity entries report active.
 
 The sample also invokes native `PreTranscript` and `partitionTranscripts`, the interfaces used by `runtime/src/assembly.rs`. Partitioning preserves the exact 21-op sequence and reaches the same successor. Initial parameters allocate all 21 operations to the guaranteed transcript. Production construction separately requires the assembly path to preserve this order, use the same context/state/entrypoint, bind the same public/private streams, and carry the same empty input/output commitment and randomness through `ContractCallPrototype`. The existing assembly implementation checks its real preimage with the official checker. This package does not relabel that Rust path as a proved compiler or deployment certificate.
+
+## Linked claim executions
+
+[PrivateClaimNativeHistory](../../proofs/PrivateClaimNativeHistory.lean) connects
+successive executions through the persistent stack. Each call starts with a
+fresh read tape. The proof fixes the decoded plan and relation throughout
+the history and assumes agreement between the source and circuit hashes.
+After a successful claim, no execution with the same nullifier succeeds,
+even after any finite sequence of successful intervening claims.
+
+The history proof admits arbitrary Boolean map entries. The source invariant
+separately requires unique keys and true spent flags. The
+[driver](../../scripts/proofs/PrivateClaimNativeHistory.lean) checks two
+linked executions, two wrong successors, a changed witness stream and a
+retry. These checks establish neither SNARK verification nor ledger admission.

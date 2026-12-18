@@ -48,8 +48,12 @@ CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
     "scripts/proofs/replay-confidential-token-mint-case.py":
         "fe173dc280182af59ac51073bd2076a1747f8f4b143ac04de5b9aef047fc7f38",
+    "scripts/proofs/native/dust_projection.rs":
+        "2e6ace32372f5526f1eccb00b2ffa58cd2075e656674d636c31af743e99645e3",
+    "scripts/proofs/native/settled_release.rs":
+        "7550d57513c07316c3199496e3c9ebb7bf384156e91bda263d7bd51edc4e11e9",
     "scripts/proofs/native/receipts.rs":
-        "ca58c2e6a5b4d73ebe6c7a3c339479bede9f1d7a13bfe354879b9ede6b290b4e",
+        "01c498914dd4ba01d7b7d9ed24220ab23bfca79175ff4e7d52c21ca98f52bc47",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
         "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
@@ -59,11 +63,27 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/funded_fields.rs":
         "cd6ed3c581d3cfbfb02536cde902f2d24236e54f99a19dc30a8fbe79bff47b7c",
     "scripts/proofs/native/linked.rs":
-        "edbd02162d430e824f5298e944755c1642050189c7723b13ca96b4c91090732d",
+        "5bec6ad6d3021fcfcf42ce584c8d1a972bbbe3f912257cbdc78ffed7d157c434",
     "scripts/proofs/native/harness.patch":
-        "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
+        "1bd1b6dac3a4840ffea93ebf586af03120cbbf8ebed48f249e84af6341d28414",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "0dcb93f63312074403cbd7d027d0d8b8c22787cfe2f8f68704b97db46900a8de",
+        "f5f1c33a9a791751b3c228db51bfcfbc8ab608fbd09ba15ae693fbef56abf151",
+    "proofs/ConfidentialTokenMintFailureFrame.lean":
+        "0b52358ebd5a1c23db15f53ab3ce44eb3473d3ef1e18ac650ae8be073d6e89aa",
+    "proofs/ConfidentialTokenMintFreshSupply.lean":
+        "08a6cb18e958ce47d868bad788c86a4bfcde76ee748d495bfc77dc6086213d2e",
+    "scripts/proofs/ConfidentialTokenMintFreshSupply.lean":
+        "d12b4de82272fd5fa0dbc23b94350fff32188ef01f59acc91cfbafcf93cf0f1b",
+    "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean":
+        "1c249cdbcafa4cefb1ea2be45778e1b8dbc603fecfc3d31810bcff6343f6ad3c",
+    "proofs/ConfidentialTokenMintNativeObservers.lean":
+        "5851193bdc0c6597cd9795be4547da54e0d1e19eeea73fbd80fbf265d8cccf9e",
+    "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean":
+        "a829b9d4bc41eba14b9b9a3e0db949f6a3d75c556b8be79e2da530acc2700ad6",
+    "proofs/ConfidentialTokenMintSuccessor.lean":
+        "2cfbc1ebf02c14923ce4fc5e642feb53d2fa747717de5a80bf87b677c793f643",
+    "scripts/proofs/ConfidentialTokenMintSuccessor.lean":
+        "ff580cb9cc1317ada89ff93fd5b0ca94d0ef0aeda79d0080ce56e7dacfcb37ba",
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
@@ -163,7 +183,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintComparison.lean":
         "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "8749e9c20c8c232ee5fea2168fe80e27f901dc84202fe059e206e98fe78e534f",
+        "019d87fbd0b935c1d3f15667ba899cbe3d3ed430ee155748511e099b6c2ad171",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }
@@ -520,8 +540,8 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     }
 
 
-def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
-    """Validate the runner's bounded, sanitized same-HEAD result."""
+def validate_nonfunded_record(evidence: dict[str, Any]) -> dict[str, Any]:
+    """Check the sanitized proof, history and compiler record without asserting live HEAD."""
     expected_top = {
         "schemaVersion", "status", "revision", "runs", "fundedObserver",
         "freshArtifactSha256", "worktreeCleanAtEnd",
@@ -539,7 +559,7 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
             "same_head_nonfunded_evidence_incomplete")
     require(evidence["fundedObserver"] == {
         "status": "pending", "sameHeadResultSupplied": False,
-    }, "funded_observer_must_remain_pending")
+    } and evidence["fundedObserver"]["sameHeadResultSupplied"] is False, "funded_observer_must_remain_pending")
 
     runs = evidence["runs"]
     require(isinstance(runs, dict) and set(runs) == {
@@ -563,7 +583,8 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
             "processorMutationControls": 8,
             "casePayloadsRetained": False,
         },
-    }, "same_head_history_marker_mismatch")
+    } and runs["processorHistory"]["stdoutMarkers"]["casePayloadsRetained"] is False,
+            "same_head_history_marker_mismatch")
     require(runs["freshArtifacts"] == {"exitCode": 0},
             "same_head_artifact_emission_failed")
     require(runs["artifactChecker"] == {
@@ -576,6 +597,24 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     require(evidence["freshArtifactSha256"] == ARTIFACT_SHA256,
             "same_head_fresh_artifact_bytes_mismatch")
 
+    return {
+        "status": "pending_funded_observer",
+        "caseStatus": "pending_exact_head_replay",
+        "revision": revision,
+        "processorProofExitCode": runs["processorProof"]["exitCode"],
+        "processorHistoryExitCode": runs["processorHistory"]["exitCode"],
+        "artifactEmissionExitCode": runs["freshArtifacts"]["exitCode"],
+        "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
+        "freshArtifactSha256": evidence["freshArtifactSha256"],
+        "fundedObserver": "pending",
+        "rawHistoryPayloadsRetained": False,
+    }
+
+
+def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
+    """Validate the runner's bounded, sanitized same-HEAD result."""
+    reviewed = validate_nonfunded_record(evidence)
+    revision = reviewed["revision"]
     try:
         head = subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD"], cwd=root, check=True,
@@ -589,18 +628,7 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
         raise CaseError("same_head_snapshot_unavailable") from error
     require(head == revision, "same_head_revision_changed_after_replay")
     require(status == "", "same_head_worktree_dirty_after_replay")
-    return {
-        "status": "pending_funded_observer",
-        "caseStatus": "pending_exact_head_replay",
-        "revision": revision,
-        "processorProofExitCode": runs["processorProof"]["exitCode"],
-        "processorHistoryExitCode": runs["processorHistory"]["exitCode"],
-        "artifactEmissionExitCode": runs["freshArtifacts"]["exitCode"],
-        "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
-        "freshArtifactSha256": evidence["freshArtifactSha256"],
-        "fundedObserver": "pending",
-        "rawHistoryPayloadsRetained": False,
-    }
+    return reviewed
 
 
 def validate_funded_public_report(report: dict[str, Any], revision: str,

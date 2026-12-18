@@ -2017,6 +2017,20 @@ fn fixed_composite_arguments_and_results_keep_component_types_and_private_leaves
 #[test]
 #[ignore = "requires fresh WitnessSource Lean artifacts"]
 fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
+    let artifacts = std::path::PathBuf::from(
+        std::env::var_os("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS").unwrap(),
+    );
+    assemble_pair_arguments(|name| std::fs::read(artifacts.join(name)).unwrap());
+}
+
+#[cfg(feature = "zkir-321")]
+fn assemble_pair_arguments(
+    read: impl Fn(&str) -> Vec<u8>,
+) -> (
+    noctium_runtime::assembly::NativeIntent,
+    noctium_runtime::zkir::IrSource,
+    noctium_runtime::zkir::IrSource,
+) {
     use base_crypto::hash::HashOutput;
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;
@@ -2028,25 +2042,18 @@ fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
-    use std::{fs, path::PathBuf};
     use transient_crypto::curve::Fr;
 
-    let artifacts = PathBuf::from(std::env::var_os("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS").unwrap());
     let load = |stem: &str| {
-        let plan = serde_json::from_slice::<Plan>(
-            &fs::read(artifacts.join(format!("{stem}.impact.json"))).unwrap(),
-        )
-        .unwrap();
-        let circuit =
-            IrSource::load(fs::File::open(artifacts.join(format!("{stem}.zkir"))).unwrap())
-                .unwrap();
-        (plan, circuit)
+        let plan = serde_json::from_slice::<Plan>(&read(&format!("{stem}.impact.json"))).unwrap();
+        (plan, read(&format!("{stem}.zkir")))
     };
     let callee_stem = "TypedWitness.PairCallArguments.claim";
-    let (callee_plan, callee_circuit) = load(callee_stem);
-    let (caller_plan, caller_circuit) = load("TypedWitness.PairCaller.forward");
-    let control =
-        fs::read_to_string(artifacts.join(format!("{callee_stem}.witness.control.json"))).unwrap();
+    let (callee_plan, callee_bytes) = load(callee_stem);
+    let (caller_plan, caller_bytes) = load("TypedWitness.PairCaller.forward");
+    let callee_circuit = IrSource::load(callee_bytes.as_slice()).unwrap();
+    let caller_circuit = IrSource::load(caller_bytes.as_slice()).unwrap();
+    let control = String::from_utf8(read(&format!("{callee_stem}.witness.control.json"))).unwrap();
     let request = pair_value("7");
     let inputs = BTreeMap::from([
         ("expected".into(), json!("14")),
@@ -2055,15 +2062,17 @@ fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
     let attempt = "f".repeat(64);
     let (mut session, control) = bound_session(&control, inputs.clone(), &attempt);
     let pending = session.advance().unwrap();
+    assert_eq!(pending["request"]["name"], "pair");
     assert_eq!(session.private_request().unwrap()["arguments"]["request"], request);
     session
         .resume_typed(reply(&pending["request"], &attempt, "value", Some(pair_value("14"))))
         .unwrap();
     assert_eq!(session.advance().unwrap()["status"], "completed");
-    let handoff = session
-        .private_completion(&binding(&control)["nativeRelation"])
-        .unwrap();
-    let callee_address = ContractAddress(HashOutput([9; 32]));
+    let relation = serde_json::from_slice::<Json>(&callee_bytes).unwrap();
+    assert_eq!(binding(&control)["nativeRelation"], relation);
+    let handoff = session.private_completion(&relation).unwrap();
+    // Match the invocation target used by bound_session.
+    let callee_address = ContractAddress(HashOutput([0xaa; 32]));
     let caller_address = ContractAddress(HashOutput([8; 32]));
     let callee_state =
         create_state(&callee_plan, &BTreeMap::from([("total".into(), json!("1"))])).unwrap();
@@ -2077,20 +2086,24 @@ fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
     .unwrap();
     assert_eq!(callee.preimage.inputs, [Fr::from(7u64), Fr::from(1u64)]);
     assert_eq!(callee.preimage.private_transcript, [Fr::from(14u64), Fr::from(1u64)]);
-    assert_eq!(callee.returns_json()["amount"], "14");
+    assert_eq!(callee.returns_json(), BTreeMap::from([("amount".into(), json!("14"))]));
+    assert_eq!(
+        callee.after.state,
+        create_state(&callee_plan, &BTreeMap::from([("total".into(), json!("14"))])).unwrap()
+    );
     let caller_state = create_state(
         &caller_plan,
         &BTreeMap::from([("route".into(), json!({"kind":"bytes", "values":callee_address.0.0}))]),
     )
     .unwrap();
-    let assemble = |amount: &str| {
+    let assemble = |amount: &str, okay: bool, expected: &str| {
         let caller = prepare(
             &caller_plan,
             &BTreeMap::from([
                 ("opening".into(), json!("101")),
                 ("requestAmount".into(), json!(amount)),
-                ("requestOkay".into(), json!(true)),
-                ("expected".into(), json!("14")),
+                ("requestOkay".into(), json!(okay)),
+                ("expected".into(), json!(expected)),
             ]),
             &caller_state,
             &INITIAL_PARAMETERS,
@@ -2119,10 +2132,15 @@ fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
             &mut OsRng,
         )
     };
-    let intent = assemble("7").unwrap();
-    let mut calls = intent.calls();
-    assert!(calls.next().unwrap().calls(calls.next().unwrap()));
-    assert!(assemble("6").is_err());
+    let intent = assemble("7", true, "14").unwrap();
+    {
+        let mut calls = intent.calls();
+        assert!(calls.next().unwrap().calls(calls.next().unwrap()));
+        assert!(calls.next().is_none());
+    }
+    assert!(assemble("6", true, "14").is_err());
+    assert!(assemble("7", false, "14").is_err());
+    assert!(assemble("7", true, "13").is_err());
 
     for fields in [
         json!(["request.okay", "request.amount"]),
@@ -2150,6 +2168,416 @@ fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
         };
         assert!(error.to_string().contains("all leaves in layout order"), "{error:#}");
     }
+    (intent, callee_circuit, caller_circuit)
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh WitnessSource artifacts and the pinned Ledger 9 K7 SRS"]
+fn aggregate_argument_proves_the_assembled_callee_commitment() -> anyhow::Result<()> {
+    prove_pair_arguments(None)
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh WitnessSource artifacts and pinned K7 callee and K8 caller parameters"]
+fn aggregate_argument_proves_the_assembled_caller_and_callee_commitments() -> anyhow::Result<()> {
+    let srs = std::fs::read(std::env::var("NOCTIUM_PAIR_CALLER_PROOF_SRS")?)?;
+    prove_pair_arguments(Some(&srs))
+}
+
+#[cfg(feature = "zkir-321")]
+fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
+    use base_crypto::fab::AlignedValue;
+    use futures::executor::block_on;
+    use ledger::structure::ProofPreimageVersioned;
+    use noctium_runtime::{artifacts::digest, field_value, proof::TrustedParameters};
+    use onchain_runtime::communication_commitment;
+    use rand::rngs::OsRng;
+    use serialize::tagged_serialize;
+    use std::{env, fs, path::PathBuf};
+    use transient_crypto::{
+        curve::Fr,
+        proofs::{ParamsVerifier, Zkir},
+    };
+
+    assert_eq!(
+        digest(include_bytes!("../../tests/WitnessSource.lean")),
+        "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+    );
+    assert_eq!(
+        digest(include_bytes!(
+            "../../profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+        )),
+        "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+    );
+    let artifacts = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
+    let read = |name: &str| {
+        let pin = match name {
+            "noctium.json" => "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+            "TypedWitness.PairCallArguments.claim.impact.json" => {
+                "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab"
+            }
+            "TypedWitness.PairCallArguments.claim.witness.control.json" => {
+                "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d"
+            }
+            "TypedWitness.PairCallArguments.claim.witness.json" => {
+                "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544"
+            }
+            "TypedWitness.PairCallArguments.claim.zkir" => {
+                "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc"
+            }
+            "TypedWitness.PairCaller.forward.impact.json" => {
+                "e96479a39fb6c8c841dc6fc10258e1829e3e2bc2632b6026b0e6d3701a68d391"
+            }
+            "TypedWitness.PairCaller.forward.zkir" => {
+                "17f67e8a40aa0396941dc22f7a63ed05a88ac986481c3356d5378825f83a9efa"
+            }
+            _ => panic!("unreviewed artifact {name}"),
+        };
+        let bytes = fs::read(artifacts.join(name)).unwrap();
+        assert_eq!(digest(&bytes), pin, "{name}");
+        bytes
+    };
+    read("noctium.json");
+    read("TypedWitness.PairCallArguments.claim.witness.json");
+    let (intent, circuit, caller_circuit) = assemble_pair_arguments(read);
+    assert_eq!(circuit.k(), 7);
+    let callee = intent.calls().nth(1).unwrap();
+    let ProofPreimageVersioned::V2(preimage) = &callee.proof else {
+        panic!("expected the assembled Ledger 9 callee preimage")
+    };
+    let preimage = &**preimage;
+    assert_eq!(preimage.inputs, [7u64, 1].map(Fr::from));
+    assert_eq!(preimage.private_transcript, [14u64, 1].map(Fr::from));
+    assert_eq!(preimage.public_transcript_outputs, [Fr::from(14u64)]);
+
+    // Reconstruct the caller's ordered argument and return with its test opening.
+    let commit = |amount: u64, okay: u64, result: u64, opening: u64| {
+        let inputs = [amount, okay].map(|n| field_value(Fr::from(n)));
+        communication_commitment(
+            AlignedValue::concat(inputs.iter()),
+            field_value(Fr::from(result)),
+            Fr::from(opening),
+        )
+    };
+    let commitment = commit(7, 1, 14, 101);
+    assert_eq!(callee.communication_commitment, commitment);
+    assert_eq!(
+        preimage.communications_commitment,
+        Some((commitment, Fr::from(101u64)))
+    );
+    // Recommit each altered request so the native width checks stand on their own.
+    for (amount, okay, valid) in [(6, 1, true), (7, 0, true), (256, 1, false), (7, 2, false)] {
+        let mut changed = preimage.clone();
+        changed.inputs = [amount, okay].map(Fr::from).to_vec();
+        changed.communications_commitment = Some((commit(amount, okay, 14, 101), Fr::from(101u64)));
+        assert_eq!(changed.check(&circuit).is_ok(), valid);
+    }
+    for (slot, value) in [(0, 13u64), (1, 0)] {
+        let mut changed = preimage.clone();
+        changed.private_transcript[slot] = Fr::from(value);
+        assert!(changed.check(&circuit).is_err());
+    }
+
+    let srs = fs::read(env::var("NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS")?)?;
+    let params = TrustedParameters::from_bytes(
+        &srs,
+        circuit.k(),
+        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    )?;
+    let verifier_params = ParamsVerifier::read(srs.as_slice())?;
+    let (pk, vk) = block_on(circuit.keygen(&params))?;
+    // Independently generated by the pinned 3.2.1 CLI for this 108-row circuit.
+    let mut pk_bytes = Vec::new();
+    let mut vk_bytes = Vec::new();
+    tagged_serialize(&pk, &mut pk_bytes)?;
+    tagged_serialize(&vk, &mut vk_bytes)?;
+    assert_eq!(
+        digest(&pk_bytes),
+        "a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc"
+    );
+    assert_eq!(
+        digest(&vk_bytes),
+        "89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad"
+    );
+
+    // Five unguarded Impact operations follow the two public header fields.
+    let f = Fr::from;
+    let field_tag = -f(2u64);
+    #[rustfmt::skip]
+    let statement = [
+        f(0), commitment,
+        f(16), f(1), f(1), field_tag, f(14),
+        f(12), f(1), field_tag, f(14),
+        f(16), f(1), f(1), field_tag, f(0),
+        f(17), f(1), f(1), field_tag, f(14),
+        f(145),
+    ];
+    assert_eq!(preimage.binding_input, statement[0]);
+    assert_eq!(preimage.public_transcript_inputs, statement[2..]);
+    let (proof, proved, activity) = block_on(circuit.prove(OsRng, &params, pk, preimage))?;
+    assert_eq!(activity, [None; 5]);
+    assert_eq!(proved, statement);
+    vk.verify(&verifier_params, &proof, statement.into_iter())?;
+    let altered = [
+        commit(6, 1, 14, 101),
+        commit(7, 0, 14, 101),
+        commit(1, 7, 14, 101),
+        commit(7, 1, 13, 101),
+        commit(7, 1, 14, 102),
+    ];
+    for (slot, value) in [(0, f(1)), (6, f(13)), (10, f(13)), (20, f(13))]
+        .into_iter()
+        .chain(altered.map(|value| (1, value)))
+    {
+        let mut changed = statement;
+        changed[slot] = value;
+        assert!(
+            vk.verify(&verifier_params, &proof, changed.into_iter())
+                .is_err()
+        );
+    }
+    if let Some(srs) = caller_srs {
+        prove_pair_caller(&intent, &caller_circuit, read, srs, &altered)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "zkir-321")]
+fn prove_pair_caller(
+    intent: &noctium_runtime::assembly::NativeIntent,
+    circuit: &noctium_runtime::zkir::IrSource,
+    read: impl Fn(&str) -> Vec<u8>,
+    srs: &[u8],
+    altered_commitments: &[transient_crypto::curve::Fr],
+) -> anyhow::Result<()> {
+    use base_crypto::fab::AlignedValue;
+    use futures::executor::block_on;
+    use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned};
+    use noctium_runtime::{artifacts::digest, create_state, prepare, proof::TrustedParameters};
+    use onchain_runtime::{communication_commitment, state::EntryPointBuf};
+    use rand::rngs::OsRng;
+    use serialize::tagged_serialize;
+    use transient_crypto::{
+        curve::Fr,
+        hash::transient_hash,
+        proofs::{ParamsVerifier, Zkir},
+    };
+
+    let mut calls = intent.calls();
+    let caller = calls.next().unwrap();
+    let callee = calls.next().unwrap();
+    assert!(caller.calls(callee) && calls.next().is_none());
+    assert_eq!(&caller.entry_point[..], b"forward");
+    assert_eq!(&callee.entry_point[..], b"claim");
+    assert_eq!(callee.address.0.0, [0xaa; 32]);
+    let ProofPreimageVersioned::V2(preimage) = &caller.proof else {
+        panic!("expected the assembled Ledger 9 caller preimage")
+    };
+    let preimage = &**preimage;
+    let f = Fr::from;
+    assert!(preimage.inputs.is_empty());
+    assert_eq!(preimage.private_transcript, [101u64, 7, 1, 14].map(f));
+    let empty = AlignedValue::concat(&[]);
+    let own = communication_commitment(empty.clone(), empty, f(53));
+    assert_eq!(caller.communication_commitment, own);
+    assert_eq!(preimage.communications_commitment, Some((own, f(53))));
+
+    // Bytes32 uses the last byte first, then the low 31 bytes in little-endian order.
+    let limbs = |bytes: [u8; 32]| {
+        let mut low = bytes;
+        low[31] = 0;
+        [f(u64::from(bytes[31])), Fr::from_le_bytes(&low).unwrap()]
+    };
+    let [route_hi, route_lo] = limbs([0xaa; 32]);
+    let [entry_hi, entry_lo] = limbs(EntryPointBuf(b"claim".to_vec()).ep_hash().0);
+    let linked = callee.communication_commitment;
+    let field_tag = -f(2);
+    // Reconstruct the route read and the exact claimed call from the same intent.
+    #[rustfmt::skip]
+    let statement = [
+        f(0), own,
+        f(48), f(80), f(1), field_tag, f(0),
+        f(12), f(1), f(32), route_hi, route_lo,
+        f(64), f(128), f(1), f(1), f(3), f(48), f(4),
+        f(16), f(1), f(3), f(32), f(32), field_tag, route_hi, route_lo,
+        entry_hi, entry_lo, linked,
+        f(23), f(160), f(16), f(0), f(162), f(64),
+    ];
+    assert_eq!(preimage.binding_input, statement[0]);
+    assert_eq!(preimage.public_transcript_inputs, statement[2..]);
+    assert_eq!(preimage.public_transcript_outputs, [route_hi, route_lo]);
+    assert_eq!(entry_hi, f(138));
+    assert_eq!(transient_hash(&preimage.private_transcript), linked);
+
+    // The assembled address repeats a byte. Prepare an asymmetric route to
+    // distinguish both limb order and byte order in the production read.
+    let impact = read("TypedWitness.PairCaller.forward.impact.json");
+    let plan = serde_json::from_slice(&impact)?;
+    let route: [u8; 32] = std::array::from_fn(|i| i as u8);
+    let state = create_state(
+        &plan,
+        &BTreeMap::from([("route".into(), json!({"kind":"bytes","values":route}))]),
+    )?;
+    let alternate = prepare(
+        &plan,
+        &BTreeMap::from([
+            ("opening".into(), json!("101")),
+            ("requestAmount".into(), json!("7")),
+            ("requestOkay".into(), json!(true)),
+            ("expected".into(), json!("14")),
+        ]),
+        &state,
+        &INITIAL_PARAMETERS,
+        caller.address,
+    )?;
+    let mut tape = statement[2..].to_vec();
+    let route_fields = limbs(route);
+    tape[8..10].copy_from_slice(&route_fields);
+    tape[23..25].copy_from_slice(&route_fields);
+    assert_eq!(alternate.preimage.public_transcript_outputs, route_fields);
+    assert_eq!(alternate.preimage.public_transcript_inputs, tape);
+    let alternate_activity = alternate.preimage.check(circuit)?;
+    assert_eq!(alternate_activity, [None; 12]);
+
+    // Keep the read, the claim and both proposed route fields consistent.
+    // Only the caller's 8- and 248-bit constraints distinguish these cases.
+    let mut limit = [0u8; 32];
+    limit[31] = 1;
+    let limit = Fr::from_le_bytes(&limit).unwrap();
+    for (hi, lo, valid) in [
+        (f(255), limit - f(1), true),
+        (f(256), route_lo, false),
+        (route_hi, limit, false),
+    ] {
+        let mut changed = preimage.clone();
+        changed.public_transcript_outputs.copy_from_slice(&[hi, lo]);
+        for offset in [8, 23] {
+            changed.public_transcript_inputs[offset..offset + 2].copy_from_slice(&[hi, lo]);
+        }
+        assert_eq!(changed.check(circuit).is_ok(), valid);
+    }
+    // Recompute the linked digest to distinguish a range error from a
+    // mismatch with the original public claim. No new callee is assembled.
+    for (slot, value, valid) in [
+        (1, 255, true),
+        (1, 256, false),
+        (2, 0, true),
+        (2, 2, false),
+        (3, 255, true),
+        (3, 256, false),
+    ] {
+        let mut changed = preimage.clone();
+        changed.private_transcript[slot] = f(value);
+        changed.public_transcript_inputs[27] = transient_hash(&changed.private_transcript);
+        assert_eq!(changed.check(circuit).is_ok(), valid);
+    }
+    for lane in 0..4 {
+        let mut changed = preimage.clone();
+        match lane {
+            0 => changed.inputs.push(f(0)),
+            1 => changed.private_transcript.push(f(0)),
+            2 => changed.public_transcript_outputs.push(f(0)),
+            _ => changed.public_transcript_inputs.push(f(0)),
+        }
+        assert!(changed.check(circuit).is_err());
+    }
+    for (slot, value) in [(0, 102), (1, 6), (2, 0), (3, 13)] {
+        let mut changed = preimage.clone();
+        changed.private_transcript[slot] = f(value);
+        assert!(changed.check(circuit).is_err());
+    }
+    assert_eq!(circuit.k(), 8);
+    let params = TrustedParameters::from_bytes(
+        srs,
+        circuit.k(),
+        "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+    )?;
+    let verifier_params = ParamsVerifier::read(srs)?;
+    let (pk, vk) = block_on(circuit.keygen(&params))?;
+    // Independently regenerated by the pinned 3.2.1 CLI for the 234-row caller.
+    let mut pk_bytes = Vec::new();
+    let mut vk_bytes = Vec::new();
+    tagged_serialize(&pk, &mut pk_bytes)?;
+    tagged_serialize(&vk, &mut vk_bytes)?;
+    assert_eq!(
+        digest(&pk_bytes),
+        "0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e"
+    );
+    assert_eq!(
+        digest(&vk_bytes),
+        "a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c"
+    );
+    let (proof, proved, activity) = block_on(circuit.prove(OsRng, &params, pk, preimage))?;
+    assert_eq!(activity, [None; 12]);
+    assert_eq!(proved, statement);
+    vk.verify(&verifier_params, &proof, statement.into_iter())?;
+    // The same altered headers, return and opening rejected by the callee
+    // must also invalidate the caller's claimed call.
+    for (slot, value) in [(0, f(1)), (1, linked)]
+        .into_iter()
+        .chain([10, 11, 25, 26, 27, 28].map(|slot| (slot, f(0))))
+        .chain(altered_commitments.iter().map(|&value| (29, value)))
+    {
+        let mut changed = statement;
+        changed[slot] = value;
+        assert!(
+            vk.verify(&verifier_params, &proof, changed.into_iter())
+                .is_err()
+        );
+    }
+    if let Some(path) = std::env::var_os("NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE") {
+        use noctium_runtime::field_decimal;
+        use std::io::Write;
+        use transient_crypto::{proofs::ProofPreimage, repr::FieldRepr};
+
+        // Fixed synthetic samples only. Neither proof bytes nor random
+        // prover material enter the cross-language comparison.
+        let decimals = |xs: &[Fr]| xs.iter().copied().map(field_decimal).collect::<Vec<_>>();
+        let sample = |address: [u8; 32],
+                      input: &ProofPreimage,
+                      groups: Vec<Vec<Fr>>,
+                      activity: &[Option<usize>]| {
+            assert!(input.inputs.is_empty());
+            assert_eq!(input.private_transcript, [101u64, 7, 1, 14].map(f));
+            assert_eq!(input.public_transcript_outputs, limbs(address));
+            assert_eq!(groups.len(), 12);
+            assert_eq!(groups.concat(), input.public_transcript_inputs);
+            json!({
+                "route":address, "callInputs":decimals(&input.inputs),
+                "privateTape":decimals(&input.private_transcript),
+                "publicOutputs":decimals(&input.public_transcript_outputs),
+                "publicInputs":decimals(&input.public_transcript_inputs),
+                "groups":groups.iter().map(|g| decimals(g)).collect::<Vec<_>>(),
+                "activity":activity,
+            })
+        };
+        let assembled = caller
+            .guaranteed_transcript
+            .iter()
+            .chain(&caller.fallible_transcript)
+            .flat_map(|part| part.program.iter_deref())
+            .map(|op| op.field_vec())
+            .collect();
+        let prepared = alternate
+            .guaranteed
+            .iter()
+            .chain(&alternate.fallible)
+            .flat_map(|part| part.program.iter_deref())
+            .map(|op| op.field_vec())
+            .collect();
+        let fixture = json!({
+            "schemaVersion":1, "operation":"TypedWitness.PairCaller.forward", "k":circuit.k(),
+            "impactSha256":digest(&impact),
+            "callSha256":digest(&read("TypedWitness.PairCaller.forward.zkir")),
+            "assembled":sample(callee.address.0.0, preimage, assembled, &activity),
+            "prepared":sample(route, &alternate.preimage, prepared, &alternate_activity),
+            "proofStatement":decimals(&proved),
+        });
+        std::fs::File::create_new(path)?.write_all(&serde_json::to_vec(&fixture)?)?;
+    }
+    Ok(())
 }
 
 #[test]

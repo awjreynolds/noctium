@@ -88,6 +88,12 @@ noctium-runtime PRIVATE_ARTIFACT_DIRECTORY --check-state FETCHED_STATE.bin --exp
 
 This mode decodes the supplied `ContractState`, then requires execution or official checking to reject against its data. It returns public JSON containing `rejected: true`, the supplied state digest and an unchanged-state check. An accepted execution exits unsuccessfully, as do file, parse, trailing-byte and input-schema failures. The mode does not reconstruct `config.state` or load the golden initial/predicted state files. The `supplied_state` integration test exercises these distinctions through the executable.
 
+The ZKIR 3.2.1 PrivateClaim regression derives a spent state from an
+accepted synthetic claim. Changing only the secret fails circuit checking
+on fresh state. Both inputs fail native preparation on spent state. They
+return byte-identical public refusal JSON and leave the supplied bytes
+unchanged.
+
 The original private one-time claim also passed real-key native assembly with 21 guaranteed operations, k9, no fallible operations and predicted state SHA-256 `d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3`. Its reassembled directory passed the native runtime's five invalid cases and replay check, with no Node invocation or additional deployment.
 
 The `verified_assembly` real-key qualification test is opt-in because its key bundle and private execution configuration are external fixtures. Set `NOCTIUM_TEST_BUNDLE`, `NOCTIUM_TEST_MANIFEST_SHA256` and `NOCTIUM_TEST_PRIVATE_CONFIG`, then run:

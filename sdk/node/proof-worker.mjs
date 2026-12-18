@@ -20,7 +20,7 @@ function pinned(path, digest) {
   return data
 }
 
-let native, target, control, proof, descriptor, srs, pending
+let native, target, control, proof, descriptor, srs, pending, signatures
 let failure = "unavailable_capability"
 function start() {
   native = createRequire(import.meta.url)(config.addonPath)
@@ -47,24 +47,45 @@ function start() {
   failure = "invalid_value"
   const begin = {abiVersion: 1, inputs: config.inputs, hostContext: config.hostContext}
   control = secret(json(begin), data => native.controlBegin(target, witness, data))
+  // Read signatures from the same pinned control payload Rust accepted.
+  signatures = parse(witness).witnesses
   advance()
 }
 
 function advance() {
   failure = "invalid_reply"
   const step = parse(native.controlAdvance(control))
+  check(step?.abiVersion === 1)
   if (step.status === "completed") {
     port.postMessage({kind: "proving"})
     return prove()
   }
   check(step.status === "need_host")
   const request = step.request
-  const hidden = parse(native.controlPrivate(control))
   const {attemptId, requestId, operation, capability, schema, name} = request
-  check(attemptId === config.hostContext.attemptId && hidden.requestId === requestId &&
-    hidden.attemptId === attemptId && hidden.name === name)
+  const {namespace} = config.hostContext
+  const signature = signatures.find(item => item.name === name)
+  check(request.protocolVersion === 2 && typeof attemptId === "string" && /^[0-9a-f]{64}$/.test(attemptId) &&
+    attemptId === config.hostContext.attemptId && typeof namespace === "string" && /^[a-zA-Z0-9_.:-]{1,128}$/.test(namespace) &&
+    typeof requestId === "string" && /^[1-9][0-9]{0,19}$/.test(requestId) && BigInt(requestId) < 1n << 64n &&
+    signature && signature.operation === operation && signature.capability === capability &&
+    signature.resultType === schema)
+  const parameters = request.arguments
+  check(Array.isArray(parameters) && parameters.length === signature.parameters.length &&
+    parameters.every((arg, i) => Object.keys(arg).length === 2 &&
+      arg.name === signature.parameters[i].name && arg.type === signature.parameters[i].type))
+  const hidden = parse(native.controlPrivate(control))
+  check(hidden.protocolVersion === 2 && hidden.namespace === namespace &&
+    hidden.requestId === requestId && hidden.attemptId === attemptId && hidden.name === name &&
+    hidden.operation === operation && hidden.capability === capability)
+  const args = hidden.arguments
+  const keyed = signature.privateKey != null
+  check(args && typeof args === "object" && !Array.isArray(args) &&
+    Object.keys(args).length === parameters.length + Number(keyed) &&
+    parameters.every(arg => Object.hasOwn(args, arg.name)) &&
+    (!keyed || args.key === signature.privateKey))
   pending = {attemptId, requestId, operation, capability, schema}
-  port.postMessage({kind: "witness", name, args: hidden.arguments,
+  port.postMessage({kind: "witness", name, args,
     request: {attemptId, requestId, operation, capability}})
 }
 

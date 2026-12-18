@@ -14,7 +14,7 @@ jobs:
   native-proof:
     name: Native 3.2.1 keygen and proof binding
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -47,12 +47,87 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Check generated TypeScript clients under Node and browser resolution
         run: |
           set -euo pipefail
           lake build noctium
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
           tests/typescript-bindings.sh
+      - name: Replay SDK proof roles and check retained cross-host evidence offline
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-evidence.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$scratch/bls_midnight_2p7"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p7 --output "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+          printf '%s  %s\n' \
+            e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d \
+            "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" | sha256sum --check --status
+          export NOCTIUM_PAIR_CALLER_PROOF_SRS="$scratch/bls_midnight_2p8"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p8 --output "$NOCTIUM_PAIR_CALLER_PROOF_SRS"
+          printf '%s  %s\n' \
+            909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
+            "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
+          npm test --prefix sdk/typescript
+          node --test sdk/node/tests/contract-request.test.mjs
+          python3 -B tests/test_mint_sequence.py
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --no-default-features --features localnet,zkir-321 \
+            composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact \
+            | tee "$scratch/mint-offer-test.log"
+          grep -Fq 'test result: ok. 1 passed;' "$scratch/mint-offer-test.log"
+          python3 -B tests/test_sdk_scalar_finality.py
+          python3 -B tests/test_sdk_module_quotation_rebuild.py
+          python3 -B tests/test_sdk_bootstrap.py
+          python3 -B tests/test_sdk_qualification_inputs.py
+          python3 -B tests/test_sdk_read_guard_crossed_tuples.py
+          python3 -B tests/test_sdk_journal_rejection.py
+          python3 -B tests/test_k7_host_receipt_inventory.py
+          python3 -B tests/test_native_k9_cpp.py
+          python3 -B tests/test_native_k9_android.py
+          for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_batches sequence_boundary receipt_retention evidence_join receipt_diagnostics advanced_head ledger_review; do
+            python3 -B "tests/test_private_claim_${suite}.py"
+          done
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features localnet,zkir-321 --example sdk_private_claim_receipt_audit --example sdk_private_claim_localnet
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features zkir-321 --test supplied_state
+          bash tests/check-private-claim-retained-receipts.sh
+          for suite in audit retained swift android; do
+            python3 -B "tests/test_native_k7_${suite}.py"
+          done
+          python3 -B sdk/typescript/test/test_replay_versions.py
+          python3 -B sdk/typescript/test/test_installed_archive.py
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features localnet,zkir-321 --example sdk_scalar_receipt_audit
+          delayed=delayed_acceptance_distinguishes_stale_revision_from_terminal_phase
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --test delayed_acceptance \
+            --no-default-features --features localnet,zkir-321 "$delayed" -- --exact --color never \
+            | tee "$scratch/delayed.log"
+          grep -Fxq "test $delayed ... ok" "$scratch/delayed.log"
+          bash scripts/proofs/check-sdk-approval.sh
+          export NOCTIUM_SDK_BOUNDARY_REPORT="$scratch/sdk-boundaries.json"
+          bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
+          bash scripts/proofs/replay-journal-lifecycle.sh
+          bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
+          python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
+          python3 -B sdk/typescript/test/check-replay-evidence.py --retained
+          python3 -B sdk/typescript/test/check-k7-hosts.py "$scratch/report"
+          npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
+          node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
+      - name: Verify standalone escrow release against decoded Impact and ZKIR
+        run: |
+          lake build Noctium.Cli Noctium.Frontend Noctium.Verification \
+            Noctium.Verification.SourceEffects \
+            Noctium.Verification.ImpactScheduleComparison Noctium.Verification.NativeRelationJson
+          python3 -B tests/test_eligibility_escrow_source_audit.py
+          bash scripts/proofs/replay-eligibility-escrow-artifact.sh
       - name: Verify a source-generated guarded-read proof
         run: |
           set -euo pipefail

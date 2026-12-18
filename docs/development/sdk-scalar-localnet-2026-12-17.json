@@ -1,0 +1,60 @@
+[
+  {
+    "operationProfile": {
+      "schemaVersion": 2,
+      "scope": "development-replay",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "metadataSha256": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+      "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+      "declaration": "TypedWitness.ScalarWitness",
+      "entrypointIndex": 0,
+      "sourceSha256": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+      "targetSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "bindingSha256": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+      "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+      "planSha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+      "excludedOperations": [
+        "TypedWitness.PairWitness.claim",
+        "TypedWitness.PairCallArguments.claim",
+        "TypedWitness.PairCaller.forward"
+      ]
+    },
+    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "nodeFinalizedHeight": "8",
+    "browserFinalizedHeight": "8",
+    "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+    "recovered": true,
+    "privateCommitsPerCall": 1,
+    "droppedAcknowledgement": false
+  },
+  {
+    "operationProfile": {
+      "schemaVersion": 2,
+      "scope": "development-replay",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "metadataSha256": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+      "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+      "declaration": "TypedWitness.ScalarWitness",
+      "entrypointIndex": 0,
+      "sourceSha256": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+      "targetSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "bindingSha256": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+      "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+      "planSha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+      "excludedOperations": [
+        "TypedWitness.PairWitness.claim",
+        "TypedWitness.PairCallArguments.claim",
+        "TypedWitness.PairCaller.forward"
+      ]
+    },
+    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "nodeFinalizedHeight": "8",
+    "browserFinalizedHeight": "8",
+    "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+    "recovered": true,
+    "privateCommitsPerCall": 1,
+    "droppedAcknowledgement": true
+  }
+]

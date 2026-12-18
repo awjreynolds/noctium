@@ -15,6 +15,18 @@ expect_failure() {
 
 "$cli" --version
 "$cli" check examples/PrivateClaim.lean
+
+# The workspace already owns the Noctium namespace. A nested lake env
+# would hide this isolated module behind the workspace build directory.
+mkdir -p "$scratch/imports/Noctium"
+ln -s "$PWD"/.lake/build/lib/lean/Noctium/* "$scratch/imports/Noctium/"
+printf 'def isolatedImportProbe : Nat := 1\n' > "$scratch/imports/Noctium/IsolatedImportProbe.lean"
+lean --root="$scratch/imports" -o "$scratch/imports/Noctium/IsolatedImportProbe.olean" \
+  "$scratch/imports/Noctium/IsolatedImportProbe.lean"
+{ printf 'import Noctium.IsolatedImportProbe\n'; cat examples/PrivateClaim.lean; } > "$scratch/isolated.lean"
+NOCTIUM_USE_LEAN_PATH=1 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)" \
+  "$cli" check "$scratch/isolated.lean"
+
 "$cli" compile examples/PrivateClaim.lean --output "$scratch/first"
 mkdir "$scratch/second"
 "$cli" compile examples/PrivateClaim.lean --output "$scratch/second/"

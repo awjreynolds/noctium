@@ -1782,6 +1782,100 @@ mod tests {
         assert!(!path.exists());
     }
 
+    #[cfg(feature = "zkir-321")]
+    #[test]
+    #[ignore = "requires fresh ConstructorPreflight artifacts and pinned K7 parameters"]
+    fn constructor_deployment_bytes_match_both_targets() -> Result<()> {
+        use crate::{artifacts::digest, proof::TrustedParameters};
+        use onchain_runtime::state::{ChargedState, StateValue};
+        use storage::arena::Sp;
+
+        let dir = PathBuf::from(std::env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+        let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+        let circuit = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
+        assert_eq!(
+            digest(&impact),
+            "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+        );
+        assert_eq!(
+            digest(&circuit),
+            "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+        );
+        let plan: Plan = serde_json::from_slice(&impact)?;
+        let circuit = IrSource::load(circuit.as_slice())?;
+        let params = TrustedParameters::from_bytes(
+            &fs::read(std::env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?,
+            circuit.k(),
+            "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+        )?;
+        let (_, vk) = futures::executor::block_on(circuit.keygen(&params))?;
+        assert_eq!(
+            digest(&bytes(&vk)?),
+            "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+        );
+
+        // Only test data uses fixed entropy. Compare both production paths
+        // against the source layout and a single independently named operation.
+        let operation = ContractOperation::new(Some(vk.clone()), None);
+        let mut corpus = Sha256::new();
+        for seed in [0u64, 19, 65535] {
+            let args = BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]);
+            let single = prepare_deployment_target(
+                &plan,
+                &args,
+                vk.clone(),
+                2_000_000_000,
+                &mut ConstantRng(1, 0),
+            )?;
+            let mapped = prepare_operation_map_deployment_target(
+                &plan,
+                "ConstructorPreflight",
+                &args,
+                &["inspect".into()],
+                vec![("inspect".into(), operation.clone())],
+                2_000_000_000,
+                &mut ConstantRng(1, 0),
+            )?;
+            let reference = |amount: u64, keyed: bool, nonce: u8| {
+                let cells = [amount, 0].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+                let mut state = ContractState::<Db>::default();
+                state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
+                let inspect = if keyed {
+                    operation.clone()
+                } else {
+                    ContractOperation::new(None, None)
+                };
+                state.operations = state
+                    .operations
+                    .insert(EntryPointBuf(b"inspect".to_vec()), inspect);
+                ContractDeploy::new(&mut ConstantRng(nonce, 0), state)
+            };
+            let expected = reference(seed, true, 1);
+            let raw = bytes(&expected)?;
+            let address = digest(&raw);
+            assert_eq!(single.address, address);
+            assert_eq!(mapped.address, address);
+            for intent in [&single.intent, &mapped.intent] {
+                let mut actions = intent.actions.iter_deref();
+                let Some(ContractAction::Deploy(actual)) = actions.next() else {
+                    panic!("missing constructor deployment");
+                };
+                assert!(actions.next().is_none());
+                assert_eq!(bytes(actual)?, raw);
+                assert_eq!(hex::encode(actual.address().0.0), address);
+            }
+            assert_ne!(expected.address(), reference(seed ^ 1, true, 1).address());
+            assert_ne!(expected.address(), reference(seed, false, 1).address());
+            assert_ne!(expected.address(), reference(seed, true, 2).address());
+            corpus.update(expected.address().0.0);
+        }
+        assert_eq!(
+            hex::encode(corpus.finalize()),
+            "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
+        );
+        Ok(())
+    }
+
     #[test]
     fn operation_map_deployment_requires_complete_unique_bounded_valid_names() {
         let (plan, config, _) = sample();

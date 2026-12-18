@@ -10,6 +10,44 @@ The receipt describes that exact published commit. Later documentation or unrela
 
 The separate [deployment audit](private-claim-deployment-audit.md) now joins this source authority to qualified native keys and a finalized claim operation. Native implementation, parser and cryptographic assumptions remain explicit. No unqualified verified-contract label follows from this package. `compiledContractVerified` stays false.
 
+## Current ledger emission
+
+The [artifact checker](../../scripts/proofs/check-private-claim-artifacts.py)
+compiles the same immutable input twice. Ledger emission produces the
+schema 3 manifest, Impact plan and native call used by Foundation.
+Standalone emission supplies the auxiliary 27-instruction relation.
+The target profile completes the five-file inventory. The standalone
+file stays outside the ledger manifest. Combined emission adds a circuit
+filename to the Impact plan and changes its digest.
+
+An independent build must reproduce the reviewed source tree, toolchain,
+compiler, imports, model, theorem closure, five files, certificate, axiom
+list and kernel replay log. The verifier checks both copies of the logs.
+The historical combined-emission record below applies only to its named
+revision.
+
+### Local development replay on 18 December 2026
+
+The [ledger correspondence review](private-claim-ledger-review.md) covers
+commit `9d12ae53614e70f1e7179397e6c05ce2f3ed65e1`. An independent reviewer
+matched 4,680 Git blobs, 10,194 toolchain files and 74 imported products.
+The measurement, isolated authority rebuild and independent candidate
+produced the same certificate.
+
+| Development input | SHA-256 |
+| --- | --- |
+| Measurement | `7de5b9808c891760c1cfbcb9cea112587ccf738a797c54fefb3a500edccf8705` |
+| Local authority | `d4b09b4a1ec32c02c85abec08774592d6c1692ee5aea9e81c7277f4cb1175fe5` |
+| Certificate | `2cd6211c2ff37d37443a5227d3c756108e2e48650a75a81386b55a0a2a46f04b` |
+
+The regression run rejected ten changes covering artifact bytes, source,
+specification, theorem, import, target, axiom list, replay log and certificate.
+A whitespace change passed parsing but failed retained byte equality.
+Removing the root assertion failed kernel equality. Lean and serde_json
+agreed on nine samples. The pinned 3.2.1 checker accepted four parser
+variants. These comparisons cover the tested inputs. They leave parser
+equivalence, key identity and deployment outside this review.
+
 ## Exact byte semantics
 
 `Noctium/Verification/ArtifactBytes.lean` defines `Bytes := List UInt8` and a total, fuel-bounded parser. No UTF-8 conversion or whitespace normalization precedes parsing. The accepted qualification subset is:
@@ -59,7 +97,7 @@ The authority records the immutable commit/tree, public source closure, exact po
 
 Both builds must start with fresh output directories. The source closure and actual source files are checked, not merely claimed source digests. Imported products are checked both in the retained product collection and at the paths loaded by the trusted checker. Toolchain measurement covers executable identities, shared libraries and installed Lean object/IR products. The current checker/controller/helper source must match the published source revision.
 
-The source manifest hashes regular files as before. It records the seven repository skill aliases under `.claude/skills/` separately as typed symlink entries with their exact relative targets. The archive extractor accepts only those exact aliases, rejects other links and path escapes, and does not extract or follow any link. Build and proof inputs must remain regular files.
+The source manifest hashes regular files as before. For older revisions the extractor handles seven historical aliases under `.claude/skills/` separately as typed symlink entries with their exact relative targets. The archive extractor accepts only those exact aliases, rejects other links and path escapes, and does not extract or follow any link. Build and proof inputs must remain regular files.
 
 The independent data process imports only trusted checker code and authenticated products. Candidate modules and initializers are never imported. It parses data exports, compares declarations against the independently pinned model, replays terms in a fresh kernel, enforces the transitive axiom allowlist and checks exact required statements. Only `propext`, `Classical.choice` and `Quot.sound` qualify.
 

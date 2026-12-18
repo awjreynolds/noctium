@@ -164,6 +164,10 @@ function decode<T>(codec: Codec<unknown>, raw: unknown): T {
   catch { throw new SdkError("invalid_reply") }
 }
 
+// Keep authorization with this read across the await and generated codec.
+// A later read must never replace an earlier result's guard.
+const readGuards = new WeakMap<object, () => void>()
+
 export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
   type I = InputOf<S>
   type R = ValueOf<S["result"]>
@@ -175,7 +179,13 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
     const selected = connect<EncodedCall, unknown, unknown, unknown, C>(host, binding, capabilities, transport)
     const raw: Partial<Operations<EncodedCall, unknown, unknown, unknown>> = selected
     const operations: Operations<I, R, State, D> = {
-      async read(options) { return decode<State>(schema.state, await raw.read!(options)) },
+      async read(options) {
+        const value = await raw.read!(options)
+        const guard = value && typeof value === "object" ? readGuards.get(value) : undefined
+        guard?.()
+        try { return decode<State>(schema.state, value) }
+        finally { guard?.() }
+      },
       async prove(input, options) {
         const verified = await raw.prove!(prepare(schema, input), options)
         return {publicIntent: verified.publicIntent, result: decode<R>(schema.result, verified.result)}
@@ -216,37 +226,60 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
       const current = latest = Symbol()
       stateSha256 = undefined
       if (id !== attemptId) invalid()
-      const uncertain = () => new SdkError("uncertain", attemptId)
-      if (options?.signal?.aborted) throw uncertain()
+      const signal = options?.signal
+      const requireCurrent = () => {
+        const aborted = signal?.aborted
+        if (current !== latest || aborted) throw new SdkError("uncertain", attemptId)
+      }
+      requireCurrent()
       const reply = await source.recover(transactionId, options)
-      if (current !== latest || options?.signal?.aborted) throw uncertain()
+      requireCurrent()
       if (!reply || reply.attemptId !== attemptId || reply.transactionId !== transactionId ||
           reply.contractAddress !== contractAddress) throw new SdkError("invalid_reply")
       const {finalizedHeight, finalizedHash, contractStateSha256} = reply
       if (!digest(contractStateSha256) || !digest(finalizedHash) || typeof finalizedHeight !== "bigint" ||
-          finalizedHeight < 0n || finalizedHeight >= 1n << 64n ||
+          finalizedHeight <= 0n || finalizedHeight >= 1n << 64n ||
           (finalized && (finalized.contractStateSha256 !== contractStateSha256 ||
             finalized.finalizedHash !== finalizedHash || finalized.finalizedHeight !== finalizedHeight)))
         throw new SdkError("invalid_reply")
-      if (current !== latest || options?.signal?.aborted) throw uncertain()
+      requireCurrent()
       finalized ??= Object.freeze({attemptId, transactionId, contractAddress,
         finalizedHeight, finalizedHash, contractStateSha256})
       stateSha256 = contractStateSha256
       return finalized
     },
     async read(options) {
+      const current = latest
       const pin = stateSha256
       if (!pin) throw new SdkError("unavailable_capability")
-      if (options?.signal?.aborted) throw new SdkError("cancelled")
-      return Object.fromEntries(state.names.map(name => {
-        let cell: unknown
-        try { cell = source.readCell({abiVersion: protocolVersions.abiVersion, name, keys: [], planSha256, stateSha256: pin}) }
+      const signal = options?.signal
+      const requireActive = () => {
+        const aborted = signal?.aborted
+        if (current !== latest) throw new SdkError("unavailable_capability")
+        if (aborted) throw new SdkError("cancelled")
+      }
+      function provider<T>(get: () => T): T {
+        try { return get() }
         catch { throw new SdkError("provider_failed") }
-        if (!cell || typeof cell !== "object" || !("kind" in cell) || cell.kind !== "cell" ||
-            !("abiVersion" in cell) || cell.abiVersion !== protocolVersions.abiVersion || !("value" in cell))
+        finally { requireActive() }
+      }
+      requireActive()
+      const result = Object.fromEntries(state.names.map(name => {
+        const readCell = provider(() => source.readCell)
+        const cell = provider(() => Reflect.apply(readCell, source,
+          [{abiVersion: protocolVersions.abiVersion, name, keys: [], planSha256, stateSha256: pin}]))
+        if (!cell || typeof cell !== "object") throw new SdkError("invalid_reply")
+        const field = (key: string): unknown => {
+          if (!provider(() => Reflect.has(cell, key))) throw new SdkError("invalid_reply")
+          return provider(() => Reflect.get(cell, key))
+        }
+        if (field("kind") !== "cell" || field("abiVersion") !== protocolVersions.abiVersion)
           throw new SdkError("invalid_reply")
-        return [name, cell.value]
+        return [name, field("value")]
       }))
+      requireActive()
+      readGuards.set(result, requireActive)
+      return result
     }
   }
 }

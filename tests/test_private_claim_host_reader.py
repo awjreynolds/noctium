@@ -1,0 +1,191 @@
+"""Read-only controls for the public K9 reader. No devices, prover or build required."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "check-private-claim-hosts.py"
+CHECK = runpy.run_path(str(SCRIPT))["check"]
+AAR = sha256(b"synthetic AAR").hexdigest()
+
+
+def encode(obj):
+    return json.dumps(obj, sort_keys=True).encode()
+
+
+def synthetic():
+    record = (HERE / "private-claim-current.json").read_bytes()
+    row = json.loads(record)
+    audit, m = row["audit"], row["material"]
+    result = dict(
+        scope="offline PrivateClaim development proofs and retained state replay", operation=row["operation"],
+        k=9, profile="midnight-ledger-9-zkir-3.2.1", auditedSourceCommit=audit["sourceAudit"]["sourceCommit"],
+        reviewedRecordSha256=sha256(record).hexdigest(),
+        syntheticInputsSha256="b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20",
+        deploymentSha256=row["deploymentSha256"], nativeManifestSha256=m["manifestSha256"],
+        proverKeySha256=m["proverKeySha256"], verifierKeySha256=m["verifierKeySha256"],
+        planSha256=m["planSha256"], circuitSha256=m["callCircuitSha256"], releaseApproved=False,
+        independentProofRevalidation=False, newFinalityVerified=False, statementEquivalenceChecked=False,
+        alteredPayloadScope="bundle digest rejection before proving", hosts={},
+        stateReplay=dict(checkerSha256="b" * 64, initialStateSha256=m["initialContractStateSha256"],
+            finalStateSha256=audit["observations"][1]["contractStateSha256"], deployment="retained audited address",
+            counts=dict(operations=21, guaranteedOperations=21, fallibleOperations=0, activityGroups=21,
+                        privateInputCount=5, publicTranscriptInputCount=75, publicTranscriptOutputCount=6),
+            negativeCases=["secret", "path", "direction", "root", "nullifier"], negativeControls=5,
+            initialAccepted=True, exactStateTransition=True, replayRejected=True, stateUnchangedOnRejection=True,
+            trailingBytesRefused=True, nodeInvoked=False))
+    for i, name in enumerate(("swift", "android", "cpp", "rust")):
+        result["hosts"][name] = dict(
+            platform="macOS arm64" if name != "android" else "AOSP Android 35 ARM64 emulator",
+            operation=row["operation"], status="proved", profile=result["profile"], k=9,
+            manifestSha256=m["manifestSha256"], proofParametersSha256=m["srsSha256"], proofVerified=True,
+            wrongSecretRejected=True, alteredPlanRefused=True, alteredVerifierRefused=True,
+            submitted=False, transactionSubmitted=False, funded=False,
+            publicIntentSha256=sha256(name.encode()).hexdigest(), deployment="fresh local SDK deployment",
+            verification="SDK self-verification", binaries={name + "Runtime": str(i + 1) * 64, name + "Tests": str(i + 5) * 64})
+    result["hosts"]["android"].update(aarSource="caller-supplied with SHA-256",
+                                      binaries={"androidAar": AAR, "androidApk": "a" * 64})
+    return result
+
+
+def fields(obj, path=()):
+    yield path, obj
+    if type(obj) is dict:
+        for key, value in obj.items():
+            yield from fields(value, (*path, key))
+    if type(obj) is list:
+        for i, value in enumerate(obj):
+            yield from fields(value, (*path, i))
+
+
+def replace(obj, path, value, drop=False):
+    out = deepcopy(obj)
+    parent = out
+    for key in path[:-1]:
+        parent = parent[key]
+    if drop:
+        del parent[path[-1]]
+    else:
+        parent[path[-1]] = value
+    return out
+
+
+def controls(raw, **options):
+    pin = sha256(raw).hexdigest()
+    if CHECK(raw, **options) != pin or CHECK(raw, report_sha256=pin, **options) != pin:
+        raise AssertionError("reader changed report identity")
+    data = json.loads(raw)
+    count = 0
+
+    def refuse(candidate, **overrides):
+        nonlocal count
+        try:
+            CHECK(candidate, **(options | overrides))
+        except (KeyError, ValueError, TypeError, IndexError, RecursionError):
+            count += 1
+            return
+        raise AssertionError("reader accepted a mutation")
+
+    for path, field in fields(data):
+        if path:
+            refuse(encode(replace(data, path, None, drop=True)))
+        if type(field) is dict:
+            crossed = field | {"private-sentinel": "unexpected"}
+            refuse(encode(replace(data, path, crossed) if path else crossed))
+            first = next(iter(field))
+            prefix = json.dumps(first).encode() + b": "
+            body = encode(data)
+            whole = encode(field)
+            duplicate = b"{" + prefix + encode(field[first]) + b", " + whole[1:]
+            refuse(body.replace(whole, duplicate, 1))
+        elif type(field) is list:
+            refuse(encode(replace(data, path, list(reversed(field)))))
+            refuse(encode(replace(data, path, [field[0]] * len(field))))
+        else:
+            if type(field) is bool:
+                changed = [int(field), not field, str(field)]
+            elif type(field) is int:
+                changed = [float(field), field + 1, bool(field)]
+            elif type(field) is str and len(field) == 64:
+                changed = ["A" * 64, "0" * 64, "a" * 63, True]
+                if "binaries" not in path and path[-1] not in ("checkerSha256", "publicIntentSha256"):
+                    changed.append("f" * 64)
+            else:
+                changed = ["crossed", False]
+            for alt in changed:
+                refuse(encode(replace(data, path, alt)))
+    hosts = data["hosts"]
+    if "android" in hosts:
+        refuse(raw, mode="swift")
+        refuse(raw, android_aar_sha256="9" * 64)
+        refuse(raw, android_aar_sha256=None if options.get("android_aar_sha256") else AAR)
+    if len(hosts) > 1:
+        x, y = list(hosts)[:2]
+        refuse(encode(replace(data, ("hosts", x, "publicIntentSha256"), hosts[y]["publicIntentSha256"])))
+        refuse(encode(replace(data, ("hosts", x), hosts[y])))
+    refuse(raw, cpp_library_sha256="d" * 64)
+    for name, host in hosts.items():
+        x, y = host["binaries"].keys()
+        refuse(encode(replace(data, ("hosts", name, "binaries", x), host["binaries"][y])))
+    test_host, row = next(iter(hosts.items()))
+    test_binary = next(iter(row["binaries"]))
+    # Retained byte checking must catch well-formed substitutions of otherwise fresh values.
+    for path in (("hosts", test_host, "publicIntentSha256"), ("hosts", test_host, "binaries", test_binary),
+                 ("stateReplay", "checkerSha256")):
+        changed = encode(replace(data, path, "f" * 64))
+        refuse(changed, report_sha256=pin)
+    refuse(raw + b"\n", report_sha256=pin)
+    refuse(raw, report_sha256="1" * 64)
+    for broken in (b"", b"null", b"NaN", b"Infinity", b"[]", raw + b"{}", b"\xff", b"[" * 2048):
+        refuse(broken)
+    return count
+
+
+class PrivateClaimReaderTests(unittest.TestCase):
+    def test_retained_host_reports(self):
+        docs = HERE.parent / "docs/development"
+        for suffix, mode, pin in (
+            ("", "both", "9e50276f9a2820b986b5c8e4c39f5ff25ac40db8394d30689da2c472b51f7b10"),
+            ("-all", "all", "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"),
+        ):
+            with self.subTest(mode=mode):
+                raw = (docs / f"private-claim-hosts{suffix}-2026-12-18.json").read_bytes()
+                options = dict(mode=mode, android_aar_sha256="63b111f12e5fd68c33a92304f567ac063bcc4f88d71cec06f7ea361d600d0169")
+                if mode == "all":
+                    options["cpp_library_sha256"] = "ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3"
+                self.assertEqual(CHECK(raw, report_sha256=pin, **options), pin)
+                self.assertGreater(controls(raw, **options), 300)
+
+    def test_all_hosts_and_scopes(self):
+        for mode, selected in (("swift", ("swift",)), ("both", ("swift", "android")),
+                               ("rust-cpp", ("cpp", "rust")), ("all", ("cpp", "rust", "swift", "android"))):
+            report = synthetic()
+            hosts = report["hosts"] = {name: report["hosts"][name] for name in selected}
+            options = {"mode": mode}
+            if "cpp" in hosts:
+                options["cpp_library_sha256"] = hosts["cpp"]["binaries"]["cppRuntime"]
+            with self.subTest(mode=mode):
+                if "android" in hosts:
+                    self.assertGreater(controls(encode(report), **options, android_aar_sha256=AAR), 0)
+                    hosts["android"]["aarSource"] = "built from checkout"
+                self.assertGreater(controls(encode(report), **options), 0)
+
+    def test_cli_omits_rejected_payload(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "evidence.json"
+            path.write_bytes(encode(synthetic() | {"private": "private-sentinel"}))
+            result = subprocess.run([sys.executable, "-B", SCRIPT, path, "--mode", "all",
+                                     "--android-aar-sha256", AAR], capture_output=True, cwd=work)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(result.stderr, b"Invalid offline PrivateClaim public host report\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,7 +26,7 @@ The legacy native DUST system precompile uses the pinned ledger's `midnight-zkir
 
 `ChainAdapter`, `FundingAdapter`, `SigningAdapter` and `JournalStore` are explicit host capabilities. The core reads no environment variables, files, credentials or endpoints. The host owns transport deadlines, entropy, wallet state, signing approval, trusted manifests and parameters.
 
-`JournalStore::load` must return the current authoritative full record and its storage revision. Importing caller-supplied recovery bytes does not satisfy this contract. A record's self-hash authenticates neither its phase nor acceptance. `persist` uses versioned compare and exchange and acknowledges the exact full-record digest, including progress and CAS receipt. Concurrent stale copies fail before rebroadcast or private mutation. Terminal records do not roll back to submitted or uncertain.
+`JournalStore::load` must return the current authoritative full record and its storage revision. Importing caller-supplied recovery bytes does not satisfy this contract. A record's self-hash authenticates neither its phase nor acceptance. `persist` uses versioned compare and exchange and acknowledges the exact full-record digest, including progress and CAS receipt. An identical first write after a lost acknowledgement returns revision 1. The transition to Submitted requires the current revision, even for identical bytes. Two fresh clients sharing revision 1 therefore get one broadcast between them. A client restoring the current Submitted record still has the explicit retry path for the same transaction. Terminal records do not roll back to submitted or uncertain.
 
 Recovery validates native transaction encoding and hashes, the complete journal identity and immutable body. Recovered acceptance and terminal CAS records require a fresh finalized chain observation before private mutation or runtime reconciliation. The runtime's exact attempt, transaction, base revision, target, journal digest, pending operation, capability and request ID are checked before external CAS. A lost CAS acknowledgement reuses the store's atomic receipt. Repeating a committed operation does not apply private writes twice.
 
@@ -68,7 +68,7 @@ The [offline check](../../runtime/tests/four_parent_qualified_coin_list.rs) rebu
 
 With the same second-call value, forcing zero garbage collection steps in a separate `ChargedState::update` reproduces the divergent digest `d801b2b2…`. One step still differs. Two steps match the finalized state `e61e6501…`. The earlier sealed-block replay reported no match across budgets 0 through 200. This check starts from a reconstructed query state. The difference leaves the historical replay budget unresolved. The test supplies the recorded indices. The original receipt supplies the independent Zswap leaf observations. Keep exact state and ledger-root checks.
 
-A separate temporary test at `b432bba5` passed both reconstructed states through `SubmissionAttempt::observe_once` with a synthetic read-only adapter. The client rejected 11 changes per call, including swapped states, a changed transaction ID and mismatched finality. The divergent state failed `check_receipt_detailed` with `PrimaryState`. The adapter supplied placeholder intent IDs and extrinsic details. The original bound prediction, signed transaction and canonical block data are unavailable, so [#791](https://github.com/awjreynolds/noctium/issues/791) is closed for that historical observation. [#2665](https://github.com/awjreynolds/noctium/issues/2665) owns a fresh four-transaction replay that matches the second finalized receipt's charged contract state and ledger root from genesis. That evidence remains local on an unmerged branch.
+A separate temporary test at `b432bba5` passed both reconstructed states through `SubmissionAttempt::observe_once` with a synthetic read-only adapter. The client rejected 11 changes per call, including swapped states, a changed transaction ID and mismatched finality. The divergent state failed `check_receipt_detailed` with `PrimaryState`. The adapter supplied placeholder intent IDs and extrinsic details. The original bound prediction, signed transaction and canonical block data are unavailable, so [#791](https://github.com/awjreynolds/noctium/issues/791) is closed for that historical observation.
 
 Run from the repository root with a built compiler, cached Cargo dependencies and the receipt's public K14 parameters. The test derives K10 locally and checks both parameter digests.
 
@@ -81,6 +81,35 @@ export NOCTIUM_FUNDED_FOUR_PARENT_COIN_LIST_DIR="$PWD/build/experiments/four-par
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 --test four_parent_qualified_coin_list \
   funded_four_parent_charge_boundary -- --ignored --exact
+```
+
+### Fresh funded receipt replay for #2665
+
+The [sanitized replay report](receipt-2665-replay.json) covers one deployment, one initialization and two tips. Each transaction has one action and one submission. The client reopens the journal before observation and again after observing a full receipt. The diagnostic journal stops at `AwaitingCas` without committing private application state. The unsigned v4 envelope binds the exact author RPC payload to its inclusion slot. No outer signer identity exists.
+
+The funded run uses Ledger 9.1.0.1, ZKIR 3.2.1 and Rust 1.100.0. The driver checks the Lean source, both reviewed bundle manifests, the K10, K13 and K14 parameters and the DUST spend artifacts. Supply the deep List bundles for `tests/FundedFourParentQualifiedCoinList.lean` from the compiler build at `b432bba5b62f8c371d388c32f2f7931a6edea8dc`. The capture revision in the report identifies the runtime and driver separately.
+
+Run from the checkout root with Python 3.11 or newer, the pinned Docker images and a free loopback port 39944. Choose a new direct child of `build/experiments`.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-funded-receipt.py \
+  --bundles "$NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_BUNDLES" \
+  --parameters "$NOCTIUM_RECEIVE_PARAMETER_CACHE" \
+  --output build/experiments/funded-receipts
+```
+
+The driver stops the first node and copies the Substrate block database and Midnight ledger storage together. The archive excludes the keystore and network keys. A second isolated node starts from the copy. Native replay checks the exact sealed bytes against the parent contract state, inclusion state and recorded finalization blocks. Replay compares both contract-owned Zswap leaves, the full serialized state and the native ledger root. Historical proof and signature validation rely on the original node. These checks provide development evidence for one fork.
+
+Keep the raw log, archive, journal, sealed transactions and states private. To verify the reviewed capture, set `NOCTIUM_RECEIPT_EVIDENCE_DIR` to its private directory. The report checker pins the specific run. A new deployment needs independent review of its own hashes.
+
+```sh
+report=docs/development/receipt-2665-replay.json
+python3 -B scripts/proofs/check-receipt-2665-evidence.py \
+  --evidence-dir "$NOCTIUM_RECEIPT_EVIDENCE_DIR" --check "$report"
+python3 -B scripts/proofs/replay-funded-receipt.py \
+  --output "$NOCTIUM_RECEIPT_EVIDENCE_DIR" \
+  --restore-sha256 "$(jq -er .sourceEvidence.archiveSha256 "$report")"
 ```
 
 ## Standalone example

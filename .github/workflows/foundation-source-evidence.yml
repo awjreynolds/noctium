@@ -2,19 +2,29 @@ name: Foundation source evidence replay
 
 on:
   workflow_dispatch:
+    inputs:
+      policy:
+        description: Required policy after fresh and offline reports agree
+        required: true
+        type: choice
+        default: source-v1
+        options:
+          - source-v1
+          - strict-v1
 
 permissions:
   contents: read
 
 concurrency:
-  group: foundation-source-evidence-${{ github.ref }}
+  group: foundation-source-evidence-${{ github.ref }}-${{ inputs.policy }}
   cancel-in-progress: true
 
 jobs:
   source-evidence:
-    name: Replay source-only Foundation profile
+    name: Replay Foundation with ${{ inputs.policy }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Include cold Lean builds and the separate BoundedScalars operation audit.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,5 +37,96 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-      - name: Replay the elected source profile
-        run: bash scripts/proofs/replay-foundation-source-profile.sh
+      - name: Check coverage and rejection controls
+        run: |
+          python3 -B tests/test_foundation_source_profile.py
+          python3 -B tests/test_bounded_observed_history.py
+          python3 -B tests/test_foundation_private_claim_ledger.py
+          python3 -B tests/test_bounded_scalars_registration.py
+          python3 -B tests/test_private_claim_operation_coverage.py
+          python3 -B tests/test_private_claim_impact_join.py
+          python3 -B tests/test_proof_profile_v1.py
+          python3 -B tests/test_observer_evidence_diff.py
+      - name: Check both parsed fixtures against typed declarations and execution
+        run: bash scripts/proofs/replay-foundation-syntax.sh
+      - name: Replay the Impact and scalar ABI proofs in a fresh kernel
+        run: bash scripts/proofs/replay-foundation-supplement.sh > /dev/null
+      - name: Replay both policies, verify pinned reports and enforce the selected policy
+        env:
+          REVIEW_POLICY: ${{ inputs.policy }}
+        run: bash scripts/proofs/replay-foundation-source-profile.sh "$REVIEW_POLICY"
+
+  linked-vault-policy:
+    name: Check linked vault development policy and kernel evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Check sequence failure classification
+        run: |
+          python3 -B tests/test_compare_funded_escrow_receipts.py
+          python3 -B tests/test_linked_escrow_sequence.py
+          python3 -B tests/test_escrow_linked_policy_diff.py
+      - name: Check both operations, policy controls and observer evidence
+        run: bash scripts/proofs/replay-eligibility-escrow-composition.sh --policy-only
+
+  certified-mint-pair:
+    name: Check mint pair proofs and funded artifact digests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify retained public mint evidence against recorded Git revisions
+        run: |
+          mkdir -p build/experiments
+          python3 -B tests/test_confidential_token_funded_public.py
+          python3 -B tests/test_confidential_token_mint_case.py
+          python3 -B tests/test_funded_mint_evidence_join.py
+          python3 -B tests/test_funded_mint_settled_release.py
+          python3 -B scripts/proofs/check-funded-mint-evidence-join.py
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Rebuild both operations and replay the certified pair
+        env:
+          NOCTIUM_PROOF_JOBS: "2"
+        run: bash scripts/proofs/replay-mint-pair-history.sh
+
+  observer-policy:
+    name: Replay observer policy and mint supplements
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Check observer declarations, DUST and membership guards
+        env:
+          NOCTIUM_PROOF_JOBS: "2"
+        run: bash scripts/proofs/replay-observer-policy.sh > "$RUNNER_TEMP/observers.json"

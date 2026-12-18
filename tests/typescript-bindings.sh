@@ -12,16 +12,49 @@ compile() {
 }
 npm test --prefix "$sdk"
 for out in first second; do
-  compile tests/WitnessSource.lean "$out" --emit ledger --emit witness --bindings typescript
+  compile tests/WitnessSource.lean "$out" --emit ledger --emit witness --emit control --bindings typescript
 done
 diff -r "$scratch/first/bindings" "$scratch/second/bindings"
-compile tests/ConstructorPreflight.lean ctor --emit ledger --bindings typescript
-if compile examples/PrivateClaim.lean unsupported --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
-  echo "unsupported map accepted" >&2
+bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
+bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
+python3 -B tests/check-sdk-operation-registry.py "$scratch"
+# Reject this exact handoff without dropping the spent map or emitting a partial bundle.
+claim_roles=(--emit ledger --emit witness --emit control)
+if compile examples/PrivateClaim.lean unsupported "${claim_roles[@]}" --bindings typescript > "$scratch/rejected" 2>&1; then
+  echo "PrivateClaim's spent map unexpectedly received a TypeScript binding" >&2
   exit 1
 fi
-grep -Fq 'unsupported ledger kind' "$scratch/rejected"
+grep -Fq 'invalid TypeScript interface for PrivateClaim.claim: unsupported ledger kind' "$scratch/rejected"
+grep -Fq '{"map":["Native","Bool"]}' "$scratch/rejected"
 test ! -e "$scratch/unsupported"
+if compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust > "$scratch/rejected" 2>&1; then
+  echo "PrivateClaim without a host witness unexpectedly received a Rust binding" >&2
+  exit 1
+fi
+grep -Fq -- '--bindings rust requires a ledger entrypoint with a host witness' "$scratch/rejected"
+test ! -e "$scratch/unsupported-rust"
+compile examples/PrivateClaim.lean default-claim
+compile examples/PrivateClaim.lean raw-claim "${claim_roles[@]}"
+for out in default-claim raw-claim; do
+  test -f "$scratch/$out/PrivateClaim.claim.zkir"
+  test ! -e "$scratch/$out/bindings"
+  test ! -e "$scratch/$out/PrivateClaim.claim.witness.json"
+  test ! -e "$scratch/$out/PrivateClaim.claim.witness.control.json"
+done
+python3 -B - "$scratch/default-claim" "$scratch/raw-claim" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+for name in sys.argv[1:]:
+    directory = Path(name)
+    manifest = json.loads((directory / "noctium.json").read_bytes())
+    assert not any(row["role"] in {"rustBinding", "typescriptBinding"} or row["file"].startswith("bindings/")
+                   for row in manifest.get("artifacts", [])), "unrequested binding in PrivateClaim manifest"
+    plan = json.loads((directory / "PrivateClaim.claim.impact.json").read_bytes())
+    assert plan["contractName"] == "PrivateClaim" and plan["entrypoint"] == "claim"
+    assert [row["kind"] for row in plan["state"] if row["name"] == "spent"] == [{"map": ["Native", "Bool"]}]
+PYTHON
 sed 's/allowCall/__proto__/g' tests/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
 if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
   echo "unsafe name accepted" >&2
@@ -41,6 +74,8 @@ mkdir "$scratch/web"
 cp "$sdk/test/proof/app.ts" "$sdk/test/proof/recover.ts" \
   "$scratch/first/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" "$scratch/"
 node "$sdk/test/shared-client.mjs" "$scratch"
+node "$sdk/test/shared-client-schedules.mjs" "$scratch"
+node "$sdk/test/generated-read-epoch.mjs" "$scratch"
 cp "$sdk/test/generated/caller.ts" "$scratch/src/"
 for dir in first ctor; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"

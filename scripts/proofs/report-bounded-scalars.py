@@ -129,6 +129,7 @@ def assemble(source: dict, preservation: dict, identity: dict) -> dict:
         require(hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == pin, f"changed {name}")
     require(source.get("operationArtifacts") == identity == REFERENCE["operationArtifacts"],
             "forged native identity")
+    FOUNDATION["validate_registration"](operation, source)
     # Reuse the reviewed observer and exact normalized propositions, not the old model pin.
     for key in ("roleRecords", "privacyObservation", "operation", "policy", "functionalProof",
                 "privacyProof", "externalModelRoots", "axioms", "targetProfile"):
@@ -216,6 +217,7 @@ def render(report: dict) -> str:
 
 def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
     """Bind fresh source and operation roles to the shared v1 contract."""
+    FOUNDATION["validate_registration"](SOURCE["SELECTED"], source)
     related, evidence = funded_reference(identity)
     source_roles = source["roleRecords"]
     accepted = preservation["reports"]["accepted"]
@@ -364,11 +366,11 @@ def main() -> None:
             source_job.result()
             operation_job.result()
         summary = replay / "summary.json"
-        report = assemble(json.loads(source_path.read_bytes()), json.loads(summary.read_bytes()), identity)
+        source = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](source_path.read_bytes(), "source.json")
+        preservation = json.loads(summary.read_bytes())
+        report = assemble(source, preservation, identity)
         subprocess.run([sys.executable, "tests/test_bounded_scalars_report.py", "--artifacts", artifacts,
                         "--source", source_path, "--preservation", summary], cwd=ROOT, check=True)
-        source = json.loads(source_path.read_bytes())
-        preservation = json.loads(summary.read_bytes())
         profile_report = proof_profile(source, preservation, identity)
         (output / "report.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
         (output / "report.md").write_text(render(report))

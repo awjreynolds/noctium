@@ -127,8 +127,16 @@ jobs:
       - name: Check the private claim source-proof report
         run: |
           python3 tests/check-public-audit-assertions.py
-          PYTHONDONTWRITEBYTECODE=1 python3 tests/test_private_claim_operation_coverage.py
+          mkdir -p build/experiments
+          python3 -B -m unittest discover -s tests -p 'test_private_claim_*.py'
+          python3 -B tests/private-claim-deployment-controller.py
+          python3 -B tests/check-private-claim-current.py
+          python3 -B tests/check-private-claim-restored.py
           python3 scripts/proofs/check-private-claim-audit.py --report
+      - name: Check proof scaffolding and diagnostics through the compiled CLI
+        run: |
+          lake build Noctium.Verification
+          bash tests/proof-workbench.sh .lake/build/bin/noctium
       - name: Check module identity and re-export disclosure
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
@@ -473,6 +481,7 @@ jobs:
           lake env lean --run tests/Issue43GuardedPartialWrites.lean \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.impact.json" \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.zkir"
+          lake env lean tests/ScopedGenericHelper.lean
           .lake/build/bin/noctium compile tests/ReadableRecordConstruction.lean \
             --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --emit specialization --output "$artifacts/readable-record-construction"
@@ -958,6 +967,8 @@ jobs:
           lake env lean tests/scalars/BoundedScalarsOpcodeProfile.lean
           lake env lean tests/SourceProofCoverage.lean
           bash tests/private-claim-source-coverage.sh
+      - name: Compare the six Lean and native BoundedScalars steps
+        run: bash tests/scalars/replay-bounded-scalars.sh
       - name: Prepare the Cargo dependency cache
         id: native-cache-prepare
         if: >-

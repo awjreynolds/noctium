@@ -1440,3 +1440,100 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
         empty
     );
 }
+
+#[test]
+fn scalar_321_host_retries_each_overlay_read_and_freezes_only_the_last_write() {
+    let plan: Json = serde_json::from_slice(include_bytes!(
+        "fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"
+    ))
+    .unwrap();
+    let signatures = source_signatures(&plan);
+    let registry = source_registry(&plan);
+    let mut context = source_context(&signatures);
+    context
+        .capabilities
+        .iter_mut()
+        .find(|c| c.id == "commit")
+        .unwrap()
+        .key_prefix = "cache/".into();
+    let inputs = signatures
+        .iter()
+        .map(|s| s.name.clone())
+        .collect::<Vec<_>>();
+    let mut runtime =
+        host::Runtime::new_typed(context, &inputs, "scalar".into(), "claim".into(), &registry)
+            .unwrap();
+    let stage = |value: &str| host::Stage {
+        abi_version: 2,
+        operation: host::STAGE.into(),
+        capability: "private".into(),
+        key: "cache/last".into(),
+        ty: "UIntRange<256>".into(),
+        value: json!(value),
+    };
+    runtime.stage_typed(stage("1"), &registry).unwrap();
+    let attempt = "a".repeat(64);
+    for (index, name) in ["cache", "cache", "lookup", "cache", "lookup"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = index as u64 + 1;
+        let signature = signatures.iter().find(|s| s.name == name).unwrap();
+        let read = name == "cache";
+        let args = if read { json!({}) } else { json!({"seed":"7"}) };
+        let metadata = runtime
+            .begin_typed_input(name, id, signature, &args, &registry)
+            .unwrap()
+            .unwrap();
+        let schema = if read {
+            json!([])
+        } else {
+            json!([{"name":"seed","type":"UIntRange<256>"}])
+        };
+        assert_eq!(metadata["arguments"], schema);
+        let pending = runtime.private_arguments().unwrap();
+        assert_eq!(
+            pending["arguments"],
+            if read {
+                json!({"key":"cache/last"})
+            } else {
+                args
+            }
+        );
+        let finish = |runtime: &mut host::Runtime, value: &str| {
+            runtime.finish_typed_input(
+                name,
+                id,
+                Some(&attempt),
+                Some(&signature.operation),
+                Some(&signature.capability),
+                Some(&signature.result_type),
+                &json!(value),
+                &registry,
+            )
+        };
+        if read {
+            assert!(finish(&mut runtime, "0").is_err());
+            assert_eq!(runtime.private_arguments().unwrap(), pending);
+        }
+        let value = if read { "1" } else { "14" };
+        assert_eq!(finish(&mut runtime, value).unwrap(), json!(value));
+    }
+    runtime.stage_typed(stage("14"), &registry).unwrap();
+    runtime.execution_finished(true).unwrap();
+    runtime
+        .notify(host::Notice {
+            abi_version: 1,
+            event: "bind".into(),
+            attempt_id: attempt,
+            transaction_id: "b".repeat(64),
+        })
+        .unwrap();
+    let frozen = runtime.private_journal().unwrap();
+    assert_eq!(
+        frozen["writes"],
+        json!({"cache/last":{"type":"UIntRange<256>","value":"14"}})
+    );
+    runtime.execution_finished(true).unwrap();
+    assert_eq!(runtime.private_journal().unwrap(), frozen);
+}

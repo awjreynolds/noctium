@@ -46,7 +46,11 @@ assert.deepEqual(Object.keys(metafile.inputs).sort(), inputs.sort())
 for (const output of Object.values(metafile.outputs)) {
   for (const dep of output.imports) assert.ok(!dep.external && Object.hasOwn(metafile.outputs, dep.path))
 }
+const outputs = {}
 for (const file of outputFiles) {
   writeFileSync(file.path, file.contents)
-  console.log("shared-client", relative(work, file.path), digest(file.contents))
+  const name = relative(work, file.path)
+  outputs[name] = digest(file.contents)
+  console.log("shared-client", name, outputs[name])
 }
+writeFileSync(join(work, "shared-outputs.json"), JSON.stringify(outputs), {flag: "wx"})

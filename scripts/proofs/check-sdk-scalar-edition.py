@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Verify the retained ScalarWitness development evidence against one replay.
+
+The six-operation profile, SDK boundary export and K7 comparison have separate
+trust anchors. This check joins their exact identities. It neither reruns a
+kernel nor authenticates the compiler, host, installed verifier or ledger.
+"""
+import argparse
+import json
+from pathlib import Path
+import runpy
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+COVERAGE = runpy.run_path(str(HERE / "sdk-operation-coverage.py"))
+BOUNDARY = runpy.run_path(str(HERE / "check-sdk-boundaries.py"))
+SDK = COVERAGE["SDK"]
+ART = SDK["ART"]
+OP = COVERAGE["OP"]
+require, digest = SDK["require"], SDK["digest"]
+checked = COVERAGE["VERIFY"]["checked"]
+PREVIOUS_RECORD = ROOT / "docs/development/sdk-scalar-edition-v1.json"
+PREVIOUS_RECORD_PIN = "9a23a916626263cc6a7f0921bd38973571ecc6be3544560c6b67fca3cb5b1438"
+READ_GUARD_RECORD = ROOT / "docs/development/sdk-scalar-edition-read-guard.json"
+READ_GUARD_RECORD_PIN = "7decac2df27397caf4eecb4467fcd36faccc2d25d1fea5c8c91eed560dc00a60"
+UNIQUE_CONFIG_RECORD = ROOT / "docs/development/sdk-scalar-edition-unique-config.json"
+UNIQUE_CONFIG_RECORD_PIN = "acbb571789612325ad8ba6dfa3814f6b42153b90af2207fa58b213603f077a19"
+CELL_REPLY_RECORD = ROOT / "docs/development/sdk-scalar-edition-cell-reply.json"
+CELL_REPLY_RECORD_PIN = "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed"
+RECORD = CELL_REPLY_RECORD
+RECORD_PIN = CELL_REPLY_RECORD_PIN
+COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
+
+# These inputs supplement the four-role snapshot. Keep the driver and its
+# production encoders separate from the proposition and proof export pins.
+SUPPLEMENT = (
+    "proofs/SDKScalarABI.lean", "proofs/SDKScalarStatement.lean",
+    "proofs/SDKScalarControl.lean", "proofs/SDKScalarReconstruction.lean",
+    "scripts/proofs/SDKScalarABI.lean", "scripts/proofs/SDKScalarStatement.lean",
+    "scripts/proofs/SDKBoundaryEvidence.lean", "scripts/proofs/AuditObserverExport.lean",
+    "Noctium/TypeScriptBinding.lean", "Noctium/Witness/Semantics.lean",
+    "Noctium/Verification/ImpactDecimal.lean", "Noctium/Verification/ImpactStatementScalar.lean",
+    "Noctium/Verification/ImpactCallStatement.lean", "sdk/typescript/src/binding.ts",
+    "runtime/tests/witness_checker.rs", "runtime/src/lib.rs",
+    "runtime/Cargo.lock", "lean-toolchain",
+)
+
+
+def artifact_identity(directory, row):
+    """Remeasure production bytes, including files outside the ledger pair."""
+    require(not directory.is_symlink() and directory.is_dir(), "invalid artifact directory")
+    binding = OP + ".witness.json"
+    control = OP + ".witness.control.json"
+    pins = row["artifactSha256"]
+    require(set(pins) == {"noctium.json", row["binding"], row["plan"], row["zkir"], binding, control},
+            "wrong ScalarWitness artifact inventory")
+    raw = {}
+    for name, pin in pins.items():
+        _, raw[name] = ART["safe_artifact"](directory, name, "ScalarWitness")
+        require(digest(raw[name]) == pin, f"changed ScalarWitness artifact {name}")
+    bound = ART["bind_operation"](directory, SDK["target"], SDK["target_pin"], row["declaration"], "claim")
+    require(bound["manifest"]["sha256"] == pins["noctium.json"] and
+            bound["operation"]["circuit"] == row["circuit"] and
+            {a["file"]: a["sha256"] for a in bound["artifacts"]} ==
+            {name: pins[name] for name in (row["plan"], row["zkir"])}, "crossed operation bytes")
+    manifest = ART["strict_json"](raw["noctium.json"], "manifest")
+    entry = ART["select_operation"](manifest, row["declaration"], "claim")
+    files = SDK["inventory"](manifest["artifacts"], "file", "artifact")
+    ts = files[row["binding"]]
+    require(entry["nativeCircuitQualified"] is False and ts["role"] == "typescriptBinding" and
+            type(ts["abiVersion"]) is int and ts["abiVersion"] == 1 and ts["sha256"] == pins[row["binding"]] and
+            files[binding]["role"] == files[control]["role"] == "witness",
+            "wrong ScalarWitness ABI or qualification")
+    witness = ART["strict_json"](raw[binding], binding)
+    require(ART["strict_json"](raw[control], control)["binding"].encode() == raw[binding] and
+            SDK["encoded"](witness["nativeRelation"]) == SDK["encoded"](ART["strict_json"](raw[row["zkir"]], row["zkir"])),
+            "different embedded witness binding or native relation")
+    return {"sha256": pins, "typescriptAbiVersion": ts["abiVersion"],
+            "nativeCircuitQualified": entry["nativeCircuitQualified"]}
+
+
+def boundary_identity(path):
+    report = checked(path, BOUNDARY["REPORT"])
+    roots = json.loads(report)["evidence"]
+    selected = {}
+    for channel, namespace, count in (("sdk.scalar-abi", "SDKScalarABI", 9),
+                                      ("sdk.scalar-statement", "SDKScalarStatement", 5)):
+        names = [item["declaration"] for item in roots if item["channel"] == channel]
+        require(len(names) == len(set(names)) == count and
+                all(name.startswith("Noctium." + namespace + ".") for name in names),
+                f"incomplete {channel} proof group")
+        selected[channel] = names
+    return {"reportSha256": digest(report), "modelSha256": BOUNDARY["MODEL"],
+            "proofExportSha256": BOUNDARY["PROOFS"], "totalRoots": len(roots), "selectedRoots": selected}
+
+
+def measure(directory, artifacts, boundaries, fixture):
+    coverage = COVERAGE["review"](directory)
+    row = SDK["inventory"](coverage["operations"], "operation", "SDK operation")[OP]
+    profile = coverage["reports"][OP]
+    roles = profile["evidence"]["roles"]
+    comparison = checked(fixture, COMPARISON_PIN)
+    sample = json.loads(comparison)
+    require(sample["operation"] == OP and sample["k"] == 7 and
+            sample["callSha256"] == row["artifactSha256"][row["zkir"]] and
+            sample["impactSha256"] == row["artifactSha256"][row["plan"]],
+            "different ScalarWitness processor inputs")
+    observations = {"sha256": digest(comparison), "k": sample["k"], "caseCount": len(sample["cases"]),
+                    "statementWidth": len(sample["proofStatement"]), "changes": len(sample["changes"]),
+                    "refusals": sum(change[3] is False for change in sample["changes"])}
+    sources = dict(roles[0]["provenance"]["sourceSha256"])
+    sources.update({name: digest(ART["safe_artifact"](ROOT, name, "source")[1]) for name in SUPPLEMENT})
+    return {
+        "schema": "noctium-sdk-scalar-edition", "schemaVersion": 1, "releaseApproved": False,
+        "operation": OP, "entrypointIndex": row["index"], "circuit": row["circuit"],
+        "target": coverage["target"], "registrySha256": coverage["registrySha256"],
+        "profileSha256": profile["sha256"], "sourceSha256": sources,
+        "artifacts": artifact_identity(artifacts, row),
+        "proofs": {r["role"]: {k: r["provenance"][k] for k in
+                               ("modelSha256", "proofExportSha256", "roleIdentitySha256")} for r in roles},
+        "boundary": boundary_identity(boundaries), "processorComparison": observations,
+        "assurance": {r["role"]: r["status"] for r in row["roles"]},
+        "openGates": [gate["name"] for gate in profile["evidence"]["gates"] if gate["status"] == "missing"],
+        "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K7 statements.",
+    }
+
+
+def verify(directory, artifacts, boundaries, fixture):
+    expected = checked(RECORD, RECORD_PIN)
+    actual = measure(directory, artifacts, boundaries, fixture)
+    encoded = (json.dumps(actual, sort_keys=True, indent=2) + "\n").encode()
+    require(encoded == expected, "ScalarWitness edition changed, review the measured inputs")
+    return encoded
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for name in ("directory", "artifacts", "boundaries", "fixture"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    try:
+        sys.stdout.buffer.write(verify(**vars(args)))
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        print(f"ScalarWitness edition refused: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

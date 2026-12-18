@@ -39,6 +39,14 @@ code `uncertain` and the attempt ID for recovery. Resume observation instead of
 resubmitting. Report conflicts separately from rejection. Before submission
 cancel the operation, discard staged writes and release host resources.
 
+The transaction driver waits for each `onProgress` callback before advancing.
+Aborting the signal stops this wait even if the callback never settles.
+At `Prepared`, the driver requires durable cancellation before reporting
+`cancelled`. A failed cancellation reports `provider_failed`. After submission
+or during recovery, an interrupted progress wait reports `uncertain` with
+the attempt ID. A late callback result or exception cannot resume the
+transaction. The callback still owns any work it started.
+
 ## Value mapping
 
 | Lean value | Application value |
@@ -192,3 +200,10 @@ A rejected provider promise preserves the provider error. Retry the same attempt
 submitting again. The first validated receipt pins the contract address,
 height, block hash and state digest for subsequent recoveries. A changed
 receipt returns `invalid_reply` and leaves reads disabled.
+
+A new recovery also revokes a read already in progress. If a cell provider
+starts recovery, the read stops with `unavailable_capability` before
+requesting another cell or returning the state. Retry the read after the
+latest recovery succeeds. Aborting the read returns `cancelled`. Both
+operations track the signal supplied at entry, even if the caller later
+replaces the signal on the options object.

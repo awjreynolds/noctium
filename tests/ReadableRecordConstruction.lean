@@ -417,3 +417,7 @@ noctium_contract ReadableRecordConstruction where
     return result
   end
 end
+
+-- The two generic calls feed one widened public result.
+example : ReadableRecordConstruction.specializedCount.outputs.map (fun o => (o.name, o.ty)) =
+    [("result", .uint 65535)] := rfl

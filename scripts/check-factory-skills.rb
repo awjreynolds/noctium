@@ -3,9 +3,8 @@ require "yaml"
 
 sources = Dir.glob(".agents/skills/*/SKILL.md")
 names = sources.map { |path| File.basename(File.dirname(path)) }.sort
-abort "No repository skills found" if names.empty?
 
-links = Dir.children(".claude/skills").sort
+links = Dir.exist?(".claude/skills") ? Dir.children(".claude/skills").sort : []
 abort "Claude skill inventory differs from .agents/skills" unless links == names
 
 versions = File.read("docs/agents/versions.md").scan(

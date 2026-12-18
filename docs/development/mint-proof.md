@@ -21,6 +21,22 @@ The source uses the native field modulus, a canonical UInt128 supply, a recipien
 
 For mint_recipient_credit, assume the registered key encodes the recipient secret, the old pending ciphertext decrypts to an amount covered by the entering supply, and the successful curve oracles obey the [group model](../../proofs/ConfidentialTokenMintDecryption.lean). The new pending ciphertext decrypts to the encoding of the old amount plus the supply increase. The decoded amount is unique within UInt128. This gives no discrete logarithm algorithm. The [integer witness](../../proofs/ConfidentialTokenMintWitness.lean) runs a concrete example from 21 to 22 with supply reaching the UInt128 limit. The toy oracles demonstrate consistent premises only.
 
+[Two refusal proofs](../../proofs/ConfidentialTokenMintFailureFrame.lean)
+track the modeled caller and token ledgers. A supply overflow discards the
+staged count, pending balance, memo and epoch changes. In a second history,
+two offers each succeed alone at supply 16. The winner raises supply to 17.
+Refreshing only the competing offer’s supply check leaves a stale pending
+ciphertext. The guard rejects the offer and preserves the winner’s entire
+snapshot. Refreshing the pending values and epoch as well lets the second
+offer commit at supply 18. The checked Impact plan matches all 15 reads
+and 12 successor slots. Keeping epoch 6 instead of 7 still rejects the call.
+The [linked replay](../../scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean)
+also changes the entering supply without changing the operations. After 14
+reads the modeled ledger holds staged memo, pending and epoch writes. The
+old-supply comparison fails and execution returns no ledger.
+These examples cover the source and decoded plan. Rust rollback and funded
+settlement require separate evidence.
+
 [History](../../proofs/ConfidentialTokenMintHistory.lean) assumes existing map roots with optional list and counter entries. Missing children default independently to an empty list and zero. The mint prepends the three circuit memo outputs and advances the counter by one. Old memo payloads receive no validation. [Examples](../../proofs/ConfidentialTokenMintHistoryExamples.lean) include a retained malformed payload, stale epoch and counter overflow. The [supply observer](../../proofs/ConfidentialTokenMintObserver.lean) recovers the amount by subtraction given two consecutive supply readings around one successful mint. This benchmark has no mint authority check.
 
 ## Native result
@@ -444,6 +460,16 @@ basis. Its default check leaves a new revision pending. Only a successful
 full replay supplies the local network observation for the tested revision.
 Heights and report digests vary between independent networks.
 
+On 18 December 2026, the full development run at clean revision
+`1468616c3f7e4d94f84ceb48b2b485268dcaa829` finalized the token and caller
+deployments at blocks 22 and 25. Registration finalized at 29 and the
+linked call at 34. Lean and Rust agreed on four processor histories.
+The same revision passed offline report verification with SHA-256
+`404417942ddbfd3c85e1ded557bb9aa5cc372f4940114c77ef6acded6f7984d8`.
+The local report belongs to this revision. The run leaves production
+issuance policy, broader processor and compiler proofs, privacy review
+and independent reproduction open.
+
 ### Save and review a public mint report
 
 With the same environment and a clean checkout, run the following command
@@ -474,9 +500,64 @@ The [pair](../../proofs/ConfidentialTokenMintPair.lean) evaluates the caller and
 
 [Joint credit](../../proofs/ConfidentialTokenMintJointCredit.lean) links one increment to a committed pair and proves the supply and recipient credit increase by the caller’s amount under the mint premises. The same callee run yields the decoded ledger projection. [Examples](../../proofs/ConfidentialTokenMintPairExamples.lean) advance the counter from 7 to 8 and reach the supply cap. They reject altered amounts and recipients even under collisions in the toy hash, a changed route, reversed calls, replay, overflow and substituted review data.
 
+### Independent operation guarantees
+
+[Certified pairs](../../proofs/ConfidentialTokenMintCertifiedPair.lean) require
+one successful-call refinement per reviewed endpoint and artifact authority.
+The caller supplies one counter increment. The callee supplies both the supply
+increase and recipient credit under the mint premises. An interpreter omitting
+any of these effects fails the corresponding fixture obligation. A refinement
+alone gives no progress guarantee. The positive example checks a payable pair.
+
+[Identity controls](../../proofs/ConfidentialTokenMintCertifiedPairIdentityControls.lean)
+keep the request and claim fixed. The fixture dispatcher rejects changed
+callee bytes after staging the caller. Reviewed admission rejects a substituted
+verifier key. These checks rely on the fixture dispatcher and authenticated
+host inputs. They establish no connection to a live deployed verifier.
+
+[Witness controls](../../proofs/ConfidentialTokenMintCertifiedPairWitnessControls.lean)
+use the same caller claim with two private mint seeds. Both settle with
+different encrypted outputs. A zero scalar refuses after caller staging
+and preserves both ledgers and the intent list. The coordinator checks
+shared private arguments separately. This example establishes no privacy
+guarantee for witness exchange.
+
+The [reviewed commit](../../proofs/ConfidentialTokenMintDeploymentBoundary.lean)
+checks both presented authorities against the supplied installed identities.
+The replay compiles both contracts afresh, reproduces the selected caller
+lowering and checks the mint layout. [Seven controls](../../scripts/proofs/MintReviewBytes.lean)
+change source or build identity, either installed authority, caller bytes, operation
+role or target. The fixture supplies the authority records. Authenticating
+those records and relating the interpreters to native execution remain
+external obligations.
+
+The [candidate report](mint-certified-evidence.json) records the exact
+propositions and axiom sets for source correspondence, joint credit and
+reviewed credit. The replay exports their full dependency closure and
+checks the pinned bytes in a fresh Lean kernel. Four tests change the
+selected roles, declarations, field premise or axiom list before export.
+
+The same command compares the fresh caller and mint Impact plans, ZKIR
+relations and target with the [pinned funded report](funded-mint-receipts.json).
+The historical compiler revisions identify the recorded builds. Matching
+bytes do not authenticate the present compiler or its inputs. The
+[manual workflow](../../.github/workflows/foundation-source-evidence.yml)
+runs these checks without a wallet or ledger.
+
+Run `bash scripts/proofs/replay-mint-pair-history.sh --with-native` to
+exercise the [native seed exchange](../../scripts/proofs/native/mint_seed_owners.rs)
+against both freshly emitted operations. A separate mint process prepares
+two public offers using different private seeds. The coordinator reuses
+one caller offer, entering snapshot, binding and expiry. Both drafts have
+the same caller statement and credit 12 at epoch 1. The pending balances
+and memos decrypt to 12, with different ephemeral points. Replaying the
+second mint from the first mint’s successor fails with `ReadMismatch`.
+These are two
+alternative drafts. No transaction is submitted.
+
 ### Serial mint histories
 
-Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of all 12 public results. This replay uses no wallet or network settlement.
+Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of the certified pair and 12 history results. This replay uses no wallet or network settlement.
 
 The [history proof](../../proofs/ConfidentialTokenMintPairHistory.lean) follows a finite list of attempts on one deployment. Each accepted identifier appears once. A later attempt with the same identifier fails even after intervening calls or changes to the arguments. Refusals leave both states unchanged. The accepted count fits UInt64 and the resulting supply fits UInt128. The examples exercise reordered calls, repeated recipients, duplicate IDs and retries at the limit.
 
@@ -562,6 +643,17 @@ preview evaluates the caller prefix even for attempts rejected before
 submission. Publishing this preview on failure would reveal an unreviewed
 route. Neither policy establishes cryptographic hiding or covers timing,
 fees, logs, private journals or the full public ledger.
+
+[The checked claim projection](../../proofs/ConfidentialTokenMintNativeObservers.lean)
+takes the claim from the replayed caller groups and the digest from the
+checked mint header. With a linked pair and a modeled commit, the public
+event carries the reviewed token address, mint selector and mint commitment.
+A failed link or refused settlement publishes only the refusal bit in this
+projection. The link checks the parent edge and compares the four ordered
+private operands within the joint replay. The model relies on host
+authentication of the ordered offers, their identities, the entering states
+and the final decision. Full statements, ledger values and peer previews
+fall outside this event.
 
 ## Stateful public replay
 

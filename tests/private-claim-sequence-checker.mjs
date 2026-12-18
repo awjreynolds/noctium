@@ -100,9 +100,25 @@ try {
   fail('candidate-difference', redact('artifact-decode', 1, 'plan-or-call-json'));
 }
 
+// The ledger fixture below builds these exact slots independently of the candidate.
+const expectedState = [
+  {name: 'acceptedRoot', kind: {cell: 'Native'}},
+  {name: 'campaignId', kind: {cell: 'Native'}},
+  {name: 'spent', kind: {map: ['Native', 'Bool']}},
+];
+const actualState = plan?.state;
+if (!Array.isArray(actualState) || actualState.length !== expectedState.length)
+  fail('candidate-difference', redact('impact-state-layout', 1, 'state-length'));
+for (const [index, expected] of expectedState.entries()) {
+  if (firstObjectDifference(expected, actualState[index], 'impact-state-layout'))
+    fail('candidate-difference', redact('impact-state-layout', index + 1, 'state-schema'));
+}
+
 let Zkir, check;
 try {
   ({Zkir, check} = await import(pathToFileURL(checkerPath).href));
+  if (typeof Zkir?.fromJson !== 'function' || typeof check !== 'function')
+    throw Error('incomplete official checker module');
 } catch {
   fail('infrastructure-failure', redact('zkir-checker-load', 1, 'official-module'));
 }

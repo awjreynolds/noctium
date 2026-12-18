@@ -81,6 +81,10 @@ RECEIPT_ORDER = ("deployToken", "deployCaller", "registerWithKey", "claimMintAnd
 RECEIPT_EVENTS = ("Deploy", "Deploy", "Call", "Call")
 OPERATION_ORDER = ("caller", "register", "mint")
 HEX_256 = re.compile(r"[0-9a-f]{64}\Z")
+# Development fixture policy in runtime/tests/confidential_token.rs.
+DUST_FUNDING_SEGMENT = 2
+DUST_MAX_SPENDS = 8
+DUST_MAX_SPECKS = 10**22
 
 
 class ReplayError(RuntimeError):
@@ -129,6 +133,48 @@ def checked_height(value: object, name: str) -> int:
     return value
 
 
+def emission_failure_category(stdout: str, stderr: str) -> str:
+    """Classify compiler messages without copying source text, paths or values."""
+    for marker, category in (
+        ("unknown module prefix", "module search path"),
+        ("object file", "compiled module"),
+        ("invalid import", "module import"),
+        ("maximum heartbeats", "Lean heartbeat limit"),
+        ("maximum recursion depth", "Lean recursion limit"),
+        ("no space left on device", "disk capacity"),
+        ("permission denied", "filesystem permission"),
+        ("noctium: error:", "Noctium compiler diagnostic"),
+        ("error:", "Lean diagnostic"),
+    ):
+        if marker in stderr or marker in stdout:
+            return category
+    return "unclassified compiler failure"
+
+
+def native_failure_category(stdout: str, stderr: str) -> str:
+    """Keep native diagnostics private, including assertion values and paths."""
+    for marker, category in (
+        ("settled mint negative", "settlement negative control"),
+        ("unexpected settled mint statement width", "statement width"),
+        ("settled mint caller claim", "caller claim"),
+        ("settled mint membership differs", "membership projection"),
+        ("entering token map declaration", "map declaration"),
+        ("entering token map", "map layout"),
+        ("entering token state layout", "state layout"),
+        ("entering mint state differs", "registration snapshot"),
+        ("settled mint link differs", "sealed offer"),
+        ("mint membership child", "membership child"),
+        ("recipient membership child", "finalized membership"),
+        ("could not compile", "native compilation"),
+        ("timed out", "native timeout"),
+        ("panicked at", "native panic"),
+        ("test result: FAILED", "native test"),
+    ):
+        if marker in stderr or marker in stdout:
+            return category
+    return "unclassified native failure"
+
+
 def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
         label: str) -> subprocess.CompletedProcess[str]:
     try:
@@ -153,7 +199,12 @@ def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
                 error.add_note("child-process cleanup failed")
         raise
     if process.returncode:
-        raise ReplayError(f"{label} failed with exit code {process.returncode}")
+        message = f"{label} failed with exit code {process.returncode}"
+        if label in {"caller source emission", "token source emission"}:
+            message += f" ({emission_failure_category(stdout, stderr)})"
+        elif label == "funded mint native assurance":
+            message += f" ({native_failure_category(stdout, stderr)})"
+        raise ReplayError(message)
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
 
@@ -427,7 +478,8 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
     token_module.parent.mkdir(parents=True)
     lake_path = run(["lake", "env", "printenv", "LEAN_PATH"], env=env,
                     label="resolve Lean imports").stdout.strip()
-    lean_env = dict(env, LEAN_PATH=str(modules) + os.pathsep + lake_path)
+    lean_env = dict(env, NOCTIUM_USE_LEAN_PATH="1",
+                    LEAN_PATH=str(modules) + os.pathsep + lake_path)
     run(["lean", "-o", str(token_module), str(TOKEN_SOURCE)], env=lean_env,
         label="build caller token import")
 
@@ -734,6 +786,63 @@ def parse_test_report(stdout: str) -> dict:
     return value
 
 
+def validate_settled_release(stdout: str, mint_receipt: dict) -> dict:
+    """Project only the checked receipt identity and two public verification results."""
+    marker = "NOCTIUM_FUNDED_MINT_SETTLED_RELEASE="
+    rows = [line[len(marker):] for line in stdout.splitlines() if line.startswith(marker)]
+    require(len(rows) == 1, "expected one settled mint release observation")
+
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        require(len(fields) == len(pairs), "duplicate settled release field")
+        return fields
+
+    try:
+        actual = json.loads(rows[0], object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError) as error:
+        raise ReplayError("malformed settled release observation") from error
+    expected = {field: mint_receipt[field] for field in ("transactionId", "extrinsicBlake2b256", "intentId")}
+    expected.update(schemaVersion=1, claimChecked=True, membershipChecked=True)
+    require(isinstance(actual, dict) and actual.keys() == expected.keys()
+            and all(type(actual[k]) is type(v) and actual[k] == v for k, v in expected.items()),
+            "settled release differs from the verified linked mint")
+    return expected
+
+
+def validate_dust_observation(stdout: str, mint_receipt: dict) -> dict:
+    marker = "NOCTIUM_FUNDED_MINT_DUST="
+    rows = [line[len(marker):] for line in stdout.splitlines() if line.startswith(marker)]
+    require(len(rows) == 1, "funded mint test did not emit exactly one DUST observation")
+
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        require(len(fields) == len(pairs), "duplicate DUST observation field")
+        return fields
+
+    try:
+        dust = json.loads(rows[0], object_pairs_hook=unique_fields)
+    except json.JSONDecodeError as error:
+        raise ReplayError("funded mint test emitted malformed DUST JSON") from error
+    require(isinstance(dust, dict) and set(dust) == {
+        "transactionId", "extrinsicBlake2b256", "fundingSegment",
+        "dustSpendCount", "dustSpentSpecks",
+    }, "funded mint DUST observation schema changed")
+    require(dust["transactionId"] == mint_receipt["transactionId"],
+            "DUST observation transaction differs from the linked mint receipt")
+    require(dust["extrinsicBlake2b256"] == mint_receipt["extrinsicBlake2b256"],
+            "DUST observation extrinsic differs from the linked mint receipt")
+    segment = dust["fundingSegment"]
+    require(type(segment) is int and segment == DUST_FUNDING_SEGMENT,
+            "wrong DUST funding segment")
+    count = dust["dustSpendCount"]
+    require(type(count) is int and 1 <= count <= DUST_MAX_SPENDS,
+            "invalid DUST spend count")
+    specks = dust["dustSpentSpecks"]
+    require(isinstance(specks, str) and re.fullmatch(r"[1-9][0-9]{0,22}", specks) is not None
+            and count <= int(specks) <= DUST_MAX_SPECKS, "invalid DUST spend total")
+    return dust
+
+
 def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
     # Build before starting the test network. Only a success marker leaves the owner.
     root = work / "field-check"
@@ -832,7 +941,7 @@ def cleanup_localnet(network: str | None, node: str | None, relay: str | None) -
         raise ReplayError("owned Docker cleanup failed") from first_error
 
 
-def run_replay() -> dict:
+def run_replay(*, include_release: bool) -> tuple[dict, dict, dict | None]:
     if not EXPERIMENTS.is_dir():
         raise ReplayError("project build/experiments directory is missing")
     revision = require_clean_tree()
@@ -840,6 +949,9 @@ def run_replay() -> dict:
     require(file_sha(CALLER_SOURCE), "ConfidentialToken caller source missing")
     validate_toolchain()
     env = local_env()
+    env.pop("NOCTIUM_MINT_SETTLED_RELEASE", None)
+    if include_release:
+        env["NOCTIUM_MINT_SETTLED_RELEASE"] = "1"
     localnet_port = choose_localnet_port(env)
     localnet_endpoint = configure_localnet_endpoint(env, localnet_port)
     rpc_call = lambda method, params=None: rpc(method, params, endpoint=localnet_endpoint)
@@ -864,12 +976,16 @@ def run_replay() -> dict:
         active_error: BaseException | None = None
         try:
             start_localnet(name, owned, localnet_port, rpc_call)
-            raw_report = parse_test_report(run_funded_test(env))
+            stdout = run_funded_test(env)
+            raw_report = parse_test_report(stdout)
             for role in ("mint", "claim"):
                 marker = field_check / f"{role}-passed"
                 require(marker.is_file() and marker.read_bytes() == b"passed",
                         f"missing owner-local {role} field comparison")
             public = validate_report(raw_report, expected_operations, revision)
+            mint = public["receipts"]["claimMintAndMint"]
+            dust = validate_dust_observation(stdout, mint)
+            release = validate_settled_release(stdout, mint) if include_release else None
             verify_receipts_live(public, rpc_call)
             require_clean_tree(revision)
         except BaseException as error:
@@ -884,19 +1000,30 @@ def run_replay() -> dict:
                 active_error.add_note("owned Docker cleanup failed")
         require(public is not None, "funded replay did not produce public evidence")
         require_clean_tree(revision)
-        return public
+        return public, dust, release
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--include-dust", action="store_true",
+                        help="also print the verified public spend summary for the linked mint")
+    parser.add_argument("--include-release", action="store_true",
+                        help="check the settled claim and entering membership and include both release and DUST evidence")
+    args = parser.parse_args()
     try:
-        public = run_replay()
+        public, dust, release = run_replay(include_release=args.include_release)
     except (OSError, KeyError, TypeError, ValueError, ReplayError,
             subprocess.CalledProcessError) as error:
         notes = getattr(error, "__notes__", [])
         suffix = " (" + "; ".join(notes) + ")" if notes else ""
         print(f"funded mint public replay failed: {error}{suffix}", file=sys.stderr)
         return 1
+    if release is not None:
+        bound = dict(release, reportSha256=public["canonicalReportSha256"])
+        print("NOCTIUM_MINT_SETTLED_RELEASE_PUBLIC=" + canonical_bytes(bound).decode("utf-8"))
+    if args.include_dust or args.include_release:
+        observation = dict(dust, reportSha256=public["canonicalReportSha256"])
+        print("NOCTIUM_MINT_DUST_PUBLIC=" + canonical_bytes(observation).decode("utf-8"))
     print("NOCTIUM_MINT_FUNDED_PUBLIC=" + canonical_bytes(public).decode("utf-8"))
     return 0
 

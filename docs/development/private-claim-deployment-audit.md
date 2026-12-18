@@ -4,7 +4,64 @@ This audit joins the selected PrivateClaim source certificate to native key gene
 
 The controller starts by running the closed [exact-byte artifact audit](private-claim-artifact-certificates.md), using an independently supplied authority digest. It then generates and checks native keys, constructs an authenticated public bundle and checks the actual deployed operation and initialized state. A public auditor needs public artifacts and a trusted node endpoint. Witnesses, wallet seeds and private journals are excluded from the public verification interface.
 
-The source authority used by the retained qualification is commit `925164d0e17d994038d77d3b2b71c410619557d3`, tree `380ced01c6ced4409c7aedf59a9985d21b50f582`, authority SHA-256 `5911db364d99b11fdaab6af215264fc59e8c8f8f86d13d2981eb7c246d2ca9eb`. Current Noctium branding and SDK revisions do not replace this historical compiler/proof identity. Existing `Noctium.*` proof names and wire-format identifiers remain stable compatibility identifiers.
+## Ledger 9 development replay, 18 December 2026
+
+The [current public record](../../tests/private-claim-current.json) links
+the [ledger-only certificate](private-claim-ledger-review.md) at `9d12ae53`
+to the runtime helper built from inputs matching `09c8596c`. The CLI and
+Rust independently generated identical prover and verifier keys for the
+55-instruction call. The standalone relation supplied no deployment key.
+
+The disposable development chain finalized deployment at block 42 and
+the claim at block 45, both at extrinsic index 4. The [Ledger 9 state
+check](../../tests/private-claim-current-state.mjs) decoded both transactions
+and replayed the 21-operation transcript. The initial spent map was empty.
+The call inserted one true entry and preserved the campaign ID and accepted
+root. All 1,874 bytes of the reconstructed post-state matched the receipt.
+
+Public verification at height 60 used the expected address, deployment
+record digest and separately reviewed public material digest. After a clean
+shutdown, a new node restored the block and ledger storage databases.
+The [restored audits](../../tests/private-claim-restored.json) at heights
+81 and 102 reproduced both observations. Only the finalized head hash and
+height changed. The original execution predated the controller's outer
+manifest check. The height 102 verification also reconstructed the native
+bundle and compared all 25 material identity fields before checking the node.
+
+Run the first two checks from a clean checkout. They check the recorded
+claims and reject substitutions. They perform no consensus or proof replay.
+
+```sh
+python3 -B tests/check-private-claim-current.py
+python3 -B tests/check-private-claim-restored.py
+```
+
+With the retained run directory, append `--raw "$RUN"` to each command
+to compare public files, regenerated keys and observations. With the locked
+Ledger 9 package installed under scripts/zkir, also run
+`node tests/private-claim-current-state.mjs --raw "$RUN"`.
+A fresh proof and finality audit requires the exact source authority,
+public candidate, native tools, material, deployment record and a trusted
+node retaining this history. An empty chain with the same genesis lacks
+these receipts. The database archive, private journal and invocation
+configuration stay local.
+
+The SDK receipt workflow creates a fresh deployment per host from the
+reviewed K9 bundle. Offline preflight checks fixture pins and exercises the
+receipt parsers with retained public data. Offline report review checks the
+retained receipts against independently reviewed digests. With `--execute`,
+the local auditor checks fresh inclusion and verifies the submitted proof
+against the deployed key before teardown. See the
+[Swift and Android K9 receipt replay](private-claim-receipt-replay.md).
+
+This result depends on the native implementations, SRS provenance,
+qualified host and trusted node. Business specification approval,
+universal compiler correctness, consensus verification and proof-byte
+zero knowledge remain open.
+
+## Historical source and execution
+
+The source authority used by the historical qualification is commit `925164d0e17d994038d77d3b2b71c410619557d3`, tree `380ced01c6ced4409c7aedf59a9985d21b50f582`, authority SHA-256 `5911db364d99b11fdaab6af215264fc59e8c8f8f86d13d2981eb7c246d2ca9eb`. Current Noctium branding and SDK revisions do not replace this historical compiler/proof identity. Existing `Noctium.*` proof names and wire-format identifiers remain stable compatibility identifiers.
 
 ## The checked join
 
@@ -87,11 +144,13 @@ The controller is `scripts/proofs/check-private-claim-deployment.py`. Every comm
 
 `build` additionally takes `--ledger-parameters PINNED_NATIVE_PARAMETERS`. It consumes no private invocation configuration. Its output contains the native public bundle, exact source-audit result, CLI invocation record, independent Rust comparison and a completion manifest.
 
-`execute` additionally takes `--deployment-bundle PUBLIC_BUILD`, `--endpoint LOOPBACK_RPC`, `--private-config PRIVATE_INVOCATION`, `--private-journal PRIVATE_DIRECTORY` and `--parameter-cache EXPLICIT_CACHE`. The retained development execution requires both `--approve` and `--public-development-genesis`. That fixture is restricted to the qualified isolated development genesis. The Rust application performs proof, funding, sealing, submission and journal reconciliation in-process. Preparatory source auditing and key-generation tools run outside that application path. See [native-client.md](native-client.md) for SDK 60's host and cancellation contract.
+For the current controller, independently review and retain the SHA-256 of the outer public build manifest before execution. Supply the same digest for verification. The controller rejects changed material before rebuilding keys. Both execution and verification reconstruct the native manifest and material identity from audited inputs. Raw execution diagnostics stay in temporary private storage. Only a checked public result is retained. The historical checkout below predates this argument.
+
+`execute` additionally takes `--deployment-bundle PUBLIC_BUILD`, `--material-sha256 REVIEWED_MANIFEST_SHA`, `--endpoint LOOPBACK_RPC`, `--private-config PRIVATE_INVOCATION`, `--private-journal PRIVATE_DIRECTORY` and `--parameter-cache EXPLICIT_CACHE`. The retained development execution requires both `--approve` and `--public-development-genesis`. That fixture is restricted to the qualified isolated development genesis. The Rust application performs proof, funding, sealing, submission and journal reconciliation in-process. Preparatory source auditing and key-generation tools run outside that application path. See [native-client.md](native-client.md) for SDK 60's host and cancellation contract.
 
 Private invocation request files are temporary and private. Public outputs contain no witness, seed or private journal. Keep the host journal outside the public output directory. The example's Boolean host write is an SDK integration fixture, separate from source-program private-effect assurance.
 
-`verify` additionally takes `--deployment-bundle PUBLIC_BUILD`, `--endpoint TRUSTED_LOOPBACK_RPC`, `--record PUBLIC_DEPLOYMENT.json`, `--record-sha256 TRUSTED_RECORD_SHA` and `--expected-address EXPECTED_ADDRESS`. It accepts no private configuration, seed or journal argument. The record pin and address must come from the intended deployment reference, independently of candidate claims. A public audit replays the source audit, both key-generation paths, historical/full-state checks, actual call-proof verification and current operation-revision check.
+`verify` additionally takes `--deployment-bundle PUBLIC_BUILD`, `--material-sha256 REVIEWED_MANIFEST_SHA`, `--endpoint TRUSTED_LOOPBACK_RPC`, `--record PUBLIC_DEPLOYMENT.json`, `--record-sha256 TRUSTED_RECORD_SHA` and `--expected-address EXPECTED_ADDRESS`. It accepts no private configuration, seed or journal argument. The record pin and address must come from the intended deployment reference, independently of candidate claims. A public audit replays the source audit, both key-generation paths, historical/full-state checks, actual call-proof verification and current operation-revision check.
 
 The selected adapter deliberately targets an explicit loopback development node. A production host requires its own qualified endpoint/finality policy and wallet adapter. The controller does not deploy to production.
 

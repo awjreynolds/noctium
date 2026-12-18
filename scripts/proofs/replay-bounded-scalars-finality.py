@@ -56,10 +56,12 @@ def rpc(method, params=None):
     with urllib.request.urlopen(request, timeout=3) as response:
         return json.load(response)["result"]
 
-def cleanup(relay, node, network):
+def cleanup(relay, node, network, stopped, relay_network=None):
     first = None
-    for args in (("stop","--time","2",relay),("stop","--time","10",node),
-                 ("network","rm",network)):
+    relay_cleanup = ("rm", "-f", "-v", relay) if relay_network else ("stop", "--time", "2", relay)
+    for args in (relay_cleanup, ("stop","--time","10",None if stopped else node),
+                 ("rm", "-v", node),
+                 ("network","rm",network), ("network","rm",relay_network)):
         if args[-1] is None:
             continue
         try:
@@ -158,25 +160,37 @@ def test(env,name):
     return result
 
 @contextmanager
-def disposable_node(prefix="noctium-bounded-"):
+def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=None, separate_relay_bridge=False):
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
     name = prefix + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
-    node = relay = None
+    node = relay = relay_network = None
+    stopped = False
     try:
-        node = docker("run","--pull","never","--rm","-d","--network",name,
+        if separate_relay_bridge:
+            relay_network_name = name + "-relay-bridge"
+            relay_network = docker("network", "create", "--driver", "bridge", relay_network_name)
+        node = docker("create","--pull","never","--network",name,
             "--name",name,"--cap-drop","ALL","--security-opt","no-new-privileges",
             "--cpus=2","--memory=3g","--pids-limit=512","--env","CFG_PRESET=dev",
             NODE_IMAGE,"--dev","--force-authoring","--base-path","/tmp/noctium-dev",
             "--no-telemetry","--reserved-only","--state-pruning","archive",
             "--blocks-pruning","archive","--rpc-external","--rpc-cors","all")
+        if before_start:
+            before_start(node)
+        docker("start", node)
         forward = ("const net=require('net');net.createServer(s=>{const t=net.connect(9944,'"
                    +name+"');s.pipe(t);t.pipe(s);s.on('error',()=>t.destroy());"
                    "t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');")
-        relay = docker("run","--pull","never","--rm","-d","--read-only",
-            "--name",name+"-relay","--cap-drop","ALL","--security-opt",
+        relay_args = ("--read-only", "--name",name+"-relay","--cap-drop","ALL","--security-opt",
             "no-new-privileges","-p","127.0.0.1:39944:9944","--entrypoint","node",
             RELAY_IMAGE,"-e",forward)
+        if separate_relay_bridge:
+            # Keep the created container ID so cleanup also covers a failed start.
+            relay = docker("create", "--pull", "never", "--network", relay_network_name, *relay_args)
+            docker("start", relay)
+        else:
+            relay = docker("run", "--pull", "never", "--rm", "-d", *relay_args)
         docker("network","connect",name,relay)
         for _ in range(60):
             try:
@@ -188,10 +202,14 @@ def disposable_node(prefix="noctium-bounded-"):
             raise RuntimeError("disposable node unavailable")
         time.sleep(20)
         yield URL
+        if after_stop:
+            docker("stop", "--time", "25", node)
+            stopped = True
+            after_stop(node)
     finally:
         active=sys.exc_info()[1]
         try:
-            cleanup(relay,node,network)
+            cleanup(relay, node, network, stopped, relay_network)
         except Exception as error:
             if active is None:
                 raise

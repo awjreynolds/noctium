@@ -44,6 +44,9 @@ Run `python3 -B scripts/proofs/check-k7-retained-sdk-evidence.py` to compare
 six retained host records against the tracked state bytes. The checker
 also compares the Rust bundle, Impact plan, parameters, compiler revision
 and chain with the [K7 host reference](k7-host-recovery-receipt.json).
+Both Chrome records must show one broadcast and one private commit.
+The [Android record](android-localnet-receipt.json) must show rejection
+of a crossed signing request and an attempt to detach an active client.
 The historical C++ record lacks restart evidence and a circuit digest.
 The checker keeps those results separate from the funded C++ replay below.
 Offline consistency checks do not authenticate chain history.
@@ -119,6 +122,38 @@ inside those calls. This example does not qualify the Pair fixture.
 
 ## Rust and C++ offline K7 statement
 
+### Replay the 1657-k7 fixture
+
+Run the [offline comparison](../../scripts/proofs/replay-cpp-rust-k7.sh) on
+macOS ARM64 with Xcode, APFS, Rust 1.100.0 and cached Cargo dependencies.
+Supply a `zkir-321` runtime dylib and its independently trusted SHA-256.
+The optional final argument selects a directory containing `bundle/` and
+`srs`. The default is `build/experiments/1657-k7/web` in the main checkout.
+
+```sh
+bash scripts/proofs/replay-cpp-rust-k7.sh "$runtime_dylib" "$trusted_dylib_sha256"
+```
+
+This fixture uses manifest `700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc`.
+The runner checks the manifest, 3.2.1 profile, public K7 parameters and
+staged library before running the hosts. Xcode links through a text stub
+so the library bytes stay unchanged. Cargo uses a private build directory.
+
+The C++ host rejects a reply from a different attempt and replays the first
+accepted cache reply on the second request. Both rejections must preserve
+the pending public and private request bytes. The verifier checks two
+22-field statements against the same key, compares the 20 transcript fields
+with an independent expected sequence, and rejects each crossed commitment
+field separately and both together. This check ends before funding or submission.
+
+On 2026-12-18 the comparison passed on macOS 26.7.3 ARM64 with Apple
+Clang 21.0.0, Rust 1.100.0 and the `localnet,zkir-321` dylib
+`ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3`.
+Both hosts rejected the stale reply, completed `cache, cache, lookup, cache, lookup`
+and returned `"14"`. The verifier rejected all three header substitutions.
+
+### Historical comparison
+
 The 2026-11-30 comparison ran `TypedWitness.ScalarWitness.claim` through both public hosts on macOS 26.7.3 ARM64. Rust 1.100.0 (`0ef1bc386`) built the runtime. Apple Clang 21.0.0 (`clang-2100.4.1.1`) built the C++17 smoke against the packaged C headers. The smoke loaded the staged dylib with SHA-256 `f90837de9fa03c5d632196fd88cefcbd56f7289b0f604d02eef9d2ec269277e3`.
 
 Both hosts returned the decimal string `"14"` after `cache, cache, lookup, cache, lookup`. The C ABI rejected a reply from a different attempt and preserved the pending request. The test decoded both public intents, matched the entrypoint and transcripts, and verified both complete 22-field statements with one verifier and one SRS. The 20 transcript fields matched across runs. The separately randomized binding input and communication commitment occupy the first two fields. The verifier rejected the C++ proof against the Rust statement.
@@ -149,6 +184,9 @@ NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256=TRUSTED_K7_SRS_DIGEST \
 ```
 
 ## Rust and packaged Swift offline K7 statement
+
+Run the [macOS replay](swift-rust-k7-replay.md) for automated package builds,
+input checks and proof comparison. The steps below describe the manual path.
 
 The Rust and macOS ARM64 Swift comparison uses the same authenticated scalar
 bundle, K7 SRS and [public input corpus](../../tests/fixtures/k7-rust-swift-corpus.json).
@@ -207,3 +245,59 @@ bash scripts/check-lean.sh
 The native qualification used Lean 4.35.0, Rust 1.100.0, pinned profile-specific ZKIR sources and tools, fresh keys, and the isolated development localnet. Follow the linked native workflow to recreate those prerequisites. Ledger receipts depend on a running isolated chain and a funded development identity.
 
 Source stage statements currently support scalar private writes. The Scalar fixture has localnet proof and deployment evidence. Pair has fresh keys, authenticated bundles and checker coverage, without a ledger deployment claim. Unit and empty nominal results have source and runtime checks. These results do not establish general Helpers-to-circuit preservation, a verified Rust or FFI implementation, full ZKIR support, frontend preservation, complete privacy, or completion of project goals G1–G6. Private writes rely on truthful host persistence and are not circuit-proved state transitions. Committed-state reads also rely on the host storage service. The localnet receipts do not qualify public networks.
+
+## Packed TypeScript and Rust offline K7 statements
+
+On macOS, build the compiler and install the locked TypeScript tools as
+in the [SDK replay](typescript-sdk-replay.md). Supply the packed archive,
+the debug runtime built with `localnet,zkir-321`, their independently recorded
+SHA-256 digests and the public K7 directory. Use a Chrome executable path.
+
+```sh
+python3 -B scripts/proofs/replay-typescript-rust-k7.py \
+  "$ARCHIVE" "$ARCHIVE_SHA256" "$NOCTIUM_RUNTIME" "$RUNTIME_SHA256" \
+  "$NOCTIUM_REPLAY_FIXTURE/web" --chrome "$CHROME"
+```
+
+The [runner](../../scripts/proofs/replay-typescript-rust-k7.py) compiles
+one pinned generated binding and application for Node and Chrome. Each
+host rejects a stale reply, cancels a pending callback and returns a
+fresh public proof through a private temporary directory. The browser
+uses a single-use loopback upload outside the served directory. Ordinary
+proof tests skip capture.
+
+Rust decodes and reserializes each intent, verifies all three proofs and
+compares the entrypoint and both transcripts. Each host matches 20 of
+22 public fields with Rust. The two randomized header fields differ
+between all three runs. Replacing either field or both with the Rust
+values must invalidate the proof. The report includes only digests,
+counts and outcomes. This offline comparison covers no ledger submission
+or recovery.
+
+The run on 18 December 2026 used archive
+`7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951`
+and runtime
+`ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3`.
+Both hosts passed five callbacks and all three header controls each.
+
+The CALL proof alone does not authenticate every intent field. The
+independent decoder also requires the fixed TTL of 2000000000 seconds
+and the absence of guaranteed offers, fallible offers and dust actions.
+Each host rejected four separately re-encoded changes to these fields.
+The Chrome result endpoint rejected two duplicate JSON keys, including
+one with an escaped spelling. These restrictions describe this unfunded
+fixture. Funded transactions have a separate ledger audit.
+
+The [second offline comparison](sdk-k7-rust-comparison-2026-12-18.json)
+ran at revision `e3ff5b89` with the [four-ledger SDK build](sdk-scalar-unique-config-2026-12-18.json).
+The [profile checker](../../sdk/typescript/test/check-scalar-profile.py)
+matches eight digests across both records. They identify the archive, shared
+application, generated binding, fixture, native runtime, Node addon, WASM
+binary and proof parameters. The offline run used archive
+`f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a`.
+
+Rust verified three distinct intents. Node and Chrome each matched the
+20 Rust transcript fields and rejected both individual header changes,
+the combined change and four envelope changes. The three offline intent
+digests identify fresh randomized proofs. The four-ledger run supplies
+separate evidence for submission, recovery and finality.

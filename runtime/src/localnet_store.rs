@@ -301,15 +301,20 @@ impl JournalStore for DirectoryJournal {
         self.with_state(true, |state| {
             let previous = state.attempts.get(&id.attempt_id);
             let revision = if let Some(old) = previous {
-                if old.body != body
+                if old.revision == 0
+                    || old.body != body
                     || !valid_step(&old.phase, record.phase())
                     || (old.phase == "PartiallyAccepted" && old.digest != digest)
                 {
                     return Err(HostFailure);
                 }
+                // A lost first acknowledgement retries with no revision. Zero is never a token.
+                let predecessor = (old.revision > 1).then(|| old.revision - 1);
+                // The pre-broadcast Submitted write grants one writer permission to dispatch.
+                let predecessor_retry =
+                    expected_revision == predecessor && record.phase() != Phase::Submitted;
                 if old.digest == digest
-                    && (expected_revision == Some(old.revision)
-                        || expected_revision.and_then(|r| r.checked_add(1)) == Some(old.revision))
+                    && (expected_revision == Some(old.revision) || predecessor_retry)
                 {
                     old.revision
                 } else {
@@ -330,9 +335,11 @@ impl JournalStore for DirectoryJournal {
             if matches!(record.phase(), Phase::Committed | Phase::Conflicted) {
                 let known = state.receipts.get(&id.attempt_id).ok_or(HostFailure)?;
                 let claimed = record.cas_receipt().ok_or(HostFailure)?;
-                if known.identity != claimed.identity
+                if known.identity != *id
+                    || known.identity != claimed.identity
                     || known.revision != claimed.revision
                     || known.committed != claimed.committed
+                    || known.committed != (record.phase() == Phase::Committed)
                 {
                     return Err(HostFailure);
                 }

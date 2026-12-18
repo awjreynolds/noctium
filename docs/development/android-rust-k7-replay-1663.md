@@ -1,8 +1,123 @@
 # Android and Rust K7 replay for #1663
 
-Recorded 2026-12-15 on the AOSP Android 15 API 35 ARM64 emulator `noctium-api35-arm64`.
+## Disposable emulator run, 2026-12-18
 
-## Selected operation
+This development check covers `TypedWitness.ScalarWitness.claim` on the
+AOSP Android 15 API 35 ARM64 emulator and a separate Rust process on Apple
+silicon. Both use the K7 bundle from `build/experiments/1657-k7/web` and
+the shared scalar corpus described below. The run had no physical device,
+wallet, ledger, transaction signature, funding, submission or deployment.
+Android requires an APK signature. The packaging step generated a one-day
+test key in scratch and discarded the key after packaging.
+
+### Verified result
+
+Two fresh proofs verified. Each statement had 22 fields. All 20 transcript
+fields matched. The Rust verifier rejected each of the two header fields
+from the other proof separately, then rejected both together. Both hosts
+processed five callbacks and returned `14` for `expected=14`, `seed=7`.
+
+Both hosts refused the first accepted cache reply on the second cache
+request. The two replies differ only by request ID. Android returned status 4
+and preserved the exact public and private pending bytes after the stale,
+malformed and crossed-attempt replies. The correct reply still advanced the
+session. The wrong target profile also failed.
+
+The runner requires one exact `INSTRUMENTATION_CODE: -1`, the Android
+authenticated proof marker and one Rust comparison. The Rust test shares
+its report format with Swift, so `swiftIntentSha256` refers to the Android
+intent here. The runner compares this digest with the Android proof bytes,
+checks both hosts' refusal flags and joins the manifest and parameter
+digests to the preflight. Offline checks exercised two valid reports and
+54 refusals, including duplicate fields, a status of `-10`, missing markers,
+non-Boolean flags and crossed digests.
+
+The shared input hashes match the original table below. Package and intent
+hashes identify this run. Packaging timestamps, test keys and proof
+randomness vary between runs.
+
+| December 18 artifact | SHA-256 |
+| --- | --- |
+| Android public intent | `c7dd3b0066adb3d0985654f2242a3e3a2ddf0f767017f50b07a2750ad45b430c` |
+| Rust public intent | `6bd79bbd1d76044ceb0ff621cf086147fd25235a2493b079ef27936c1301d2e0` |
+| AAR | `13f0a8a6a56756555e5ff5af288183ebf25c4ada44756652f529d058ad4b8cc2` |
+| Temporary APK | `59dd2c901ac9dc28725cea547dcd8059aff4737cc14768082b26a02842d6f864` |
+| JNI library | `001a49715859bc9ea2732baefdc2a3600e55b9b8edd4909f4b920c73ed664d77` |
+| `runtime/tests/witness_execution_public.rs` | `aec916f644c335b9b36919c47ef51e6d8de618c2bf33824985a96ba8504e5170` |
+| `scripts/proofs/replay-android-rust-k7.sh` | `a6b7ba7a9ca2d6dd14bc21ddbf4a294c93b6aa4e8ec4ca0512c5a91821467263` |
+
+### Prerequisites and isolation
+
+The qualified host used hardware acceleration, Rust 1.100.0 with the
+`aarch64-linux-android` target, a populated offline Cargo cache, Python 3,
+Kotlin 1.9.24 and JDK 21.0.13.1+2. Under `build/toolchains/android-sdk`,
+the [runner](../../scripts/proofs/replay-android-rust-k7.sh) expects
+platform tools, emulator 37.3.10.0, SDK platform 35, build tools 35.0.0,
+NDK 30.0.16248370, the default API 35 `arm64-v8a` image and the
+`noctium-api35-arm64` configuration. The JDK path in the runner follows the
+macOS distribution.
+
+Start in the repository root with ports 5554, 5555 and 5749 free. The
+runner alone accepts an existing matching emulator. For a disposable run,
+use a private ADB server and copy only the AVD configuration. The following
+Bash session keeps the shared Cargo target, redirects the runner's checkout
+paths to scratch and starts with empty Android user data. The Rust bundle
+verifier rejects symlinks in the fixture path.
+
+```bash
+(
+  set -eu
+  source scripts/noctium-dev-env.sh
+  shared=$NOCTIUM_CHECKOUT
+  sdk="$shared/build/toolchains/android-sdk"
+  mkdir -p build/experiments
+  scratch=$(mktemp -d "$PWD/build/experiments/android-k7.XXXXXX")
+  trap 'rm -rf "$scratch"' EXIT
+  export NOCTIUM_CHECKOUT="$scratch" CARGO_NET_OFFLINE=true
+  export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+  export ANDROID_USER_HOME="$HOME/.android" ANDROID_EMULATOR_HOME="$HOME/.android"
+  export ANDROID_ADB_SERVER_PORT=5749 ADB_LOCAL_TRANSPORT_MAX_PORT=5555
+  unset ANDROID_SERIAL ADB_VENDOR_KEYS ADB_SERVER_SOCKET
+  tools="$scratch/build/toolchains"
+  avd="$tools/android-sdk/avd"
+  name=noctium-api35-arm64
+  fixture="$scratch/build/experiments/1657-k7/web"
+  mkdir -p "$ANDROID_USER_HOME" "$TMPDIR" "$avd/$name.avd" "$fixture" "$scratch/tests/fixtures"
+  cp "$sdk/avd/$name.avd/config.ini" "$avd/$name.avd/"
+  printf 'avd.ini.encoding=UTF-8\npath=%s/%s.avd\ntarget=android-35\n' "$avd" "$name" > "$avd/$name.ini"
+  for part in ndk emulator platform-tools platforms build-tools system-images licenses; do
+    ln -s "$sdk/$part" "$tools/android-sdk/$part"
+  done
+  for part in android-jdk21 android-kotlin-1.9.24; do
+    ln -s "$shared/build/toolchains/$part" "$tools/$part"
+  done
+  cp -R "$shared/build/experiments/1657-k7/web/"{bundle,srs,target.json} "$fixture/"
+  cp tests/fixtures/k7-rust-swift-corpus.json "$scratch/tests/fixtures/"
+  (cd "$fixture" && printf '%s  %s\n' \
+    700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc bundle/manifest.json \
+    e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d srs | shasum -a 256 -c -)
+  if lsof -nP -iTCP:5554 -iTCP:5555 -iTCP:5749 -sTCP:LISTEN; then exit 1; fi
+  adb="$tools/android-sdk/platform-tools/adb"
+  "$adb" -P 5749 --one-device NOCTIUM_DISPOSABLE_ONLY start-server
+  trap '"$adb" -P 5749 kill-server || true; rm -rf "$scratch"' EXIT
+  devices=$("$adb" devices)
+  test -z "$(awk 'NR > 1 && NF {print $1}' <<< "$devices")"
+  bash scripts/proofs/replay-android-rust-k7.sh
+)
+```
+
+The preflight checks the 12 bundle payloads against the manifest and
+compares the JNI library in the AAR and APK. The runner checks the emulator
+identity before installation, uninstalls the smoke package on exit and
+stops the emulator it started. The outer session removes the private ADB
+keys and disposable AVD.
+
+## Original run, 2026-12-15
+
+The original replay used the same AOSP Android 15 API 35 ARM64 emulator
+configuration, `noctium-api35-arm64`.
+
+### Selected operation
 
 The replay uses `tests/WitnessSource.lean`, entrypoint `TypedWitness.ScalarWitness.claim`, the typed witness binding and control roles, and the `midnight-ledger-9-zkir-3.2.1` profile at K7. Both hosts use `tests/fixtures/k7-rust-swift-corpus.json`, including the same inputs (`expected=14`, `seed=7`) and host context. The Android source-control plan is `TypedWitness.scalarHost.control.json`. The Rust reference consumes the authenticated `claim` bundle control plan.
 
@@ -10,7 +125,7 @@ The authenticated local proof bundle, target, and SRS came from the existing `bu
 
 Android loaded the locally qualified AAR from #1598, built a fresh APK with `WitnessSmoke.kt`, then ran it on serial `emulator-5554`. No localnet call, deployment, or transaction submission occurred. The Rust host ran `packaged_swift_and_rust_verify_one_scalar_witness_statement` against the Android report and the same authenticated bundle, K7 parameters, and corpus.
 
-## Result
+### Result
 
 Both hosts completed the typed witness with callback order `cache`, `cache`, `lookup`, `cache`, `lookup` and result `14` (`3134` as UTF-8 hex). Android recorded callback value bytes `31`, `31`, `3134`, `31`, `3134` and SHA-256 pins for each full typed reply. The Rust test matched the callback order and result.
 
@@ -30,7 +145,7 @@ The callback reply byte strings and their SHA-256 values, in execution order, we
 | `cache` 3 | `c0e0e04c75de2137810884ae2091c614111658c86a8a04c486c83e3e00bb64dd` |
 | `lookup` 2 | `5eabadc35e36607aca96a32f998511be49b72846ec131e090bb50bfc81b629bf` |
 
-## Recorded artifact hashes
+### Recorded artifact hashes
 
 Shared Noctium source and proof inputs:
 
@@ -62,7 +177,7 @@ The emulator reported API 35, ABI `arm64-v8a`, and fingerprint `Android/sdk_phon
 
 Rust used the same proof input bundle and corpus. The runner records `runtime/Cargo.lock` and the cross-host test source from the exact worktree used by Cargo. Their SHA-256 values are `4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90` and `d5d7ff71999d07cb24645b3063c887110065e1af880c9fa8a34d6287c8c7cf06`.
 
-## Reproduction
+### Later package replays
 
 Run `bash scripts/proofs/replay-android-rust-k7.sh` on the qualified host.
 The runner builds the current AAR and APK in temporary storage using the

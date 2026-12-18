@@ -1,0 +1,296 @@
+{
+  "dust": {
+    "dustSpendCount": 1,
+    "dustSpentSpecks": "176731749680422",
+    "extrinsicBlake2b256": "0092b2a9259cc6f27a1b9cc151cd92b2a93c2d55fa1f571f61bfbb08b8a7cda2",
+    "fundingSegment": 2,
+    "reportSha256": "d0ad991f2c2fa929a7bb5b9762cd9aa58857bfaf0da513581e1392923bb72113",
+    "transactionId": "bf6338ce2ce308e2c5c840744555653629dedf3f65c910fd1c40dc61f7911d9b"
+  },
+  "funded": {
+    "canonicalReportSha256": "d0ad991f2c2fa929a7bb5b9762cd9aa58857bfaf0da513581e1392923bb72113",
+    "compilerRevision": "1c5f6cc0e2db3860641800f6cb70df0f5c334c57",
+    "deployments": [
+      {
+        "contractAddress": "404d494e7af015b2573e40cd2f4190f01447c1ef3178a0ea20114990b7cba9d6",
+        "entrypoint": "claimMint",
+        "intentId": "f6ae2e7a19b5e3f7eee1472c61c40ea04fc33962e76095dc231b2df3fbca1ba7",
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "slot": 0,
+        "stateSha256": "12b200a239bb177caaa562419df56ec0e7b9bb8949ac0cd2c89e17047eb162e7",
+        "verifierSha256": "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1"
+      },
+      {
+        "contractAddress": "baf9e60e81ad41ec2190fbf7222f71c4deddbccc2006179aa17630155be14a72",
+        "entrypoint": "mint",
+        "intentId": "f6ae2e7a19b5e3f7eee1472c61c40ea04fc33962e76095dc231b2df3fbca1ba7",
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "slot": 1,
+        "stateSha256": "3bfbebdf16f400aaf87b414ffea1acf15efa60a4872e2935f6446ad9e5e9e4cc",
+        "verifierSha256": "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"
+      }
+    ],
+    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "metadataFingerprintSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
+    "operations": [
+      {
+        "circuitSha256": "691e5991898bad78ae14d28bc1d27b849d6e21f6a94d0d8d90ed50682d701688",
+        "compilerRevision": "1c5f6cc0e2db3860641800f6cb70df0f5c334c57",
+        "entrypoint": "claimMint",
+        "impactSha256": "3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9",
+        "k": 9,
+        "manifestSha256": "e748a986ad92d7aca761b9d9401e342bdae63050f7c16bd1f86cb9523b4d85e5",
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+        "verifierSha256": "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1"
+      },
+      {
+        "circuitSha256": "ed0680c06ad9fb30b978c5555fe5bc4e148a7aea97613b5c0f54c2c76d2780c9",
+        "compilerRevision": "1c5f6cc0e2db3860641800f6cb70df0f5c334c57",
+        "entrypoint": "registerWithKey",
+        "impactSha256": "bebfd3ea0e48530a682a0ecc1dcd15c19381f66cc2b475bf3901c6ed2e628e60",
+        "k": 13,
+        "manifestSha256": "905f51104a05e26b0ed233002b3fa894de3567a7510273a69096d8238d9a3eeb",
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "srsSha256": "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+        "verifierSha256": "c9f16d5a0bddb4253db0a5135235f286ad7e0e32b4efa83fb7ea747956a48cf4"
+      },
+      {
+        "circuitSha256": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+        "compilerRevision": "1c5f6cc0e2db3860641800f6cb70df0f5c334c57",
+        "entrypoint": "mint",
+        "impactSha256": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+        "k": 15,
+        "manifestSha256": "3a64b27f6d03dab9c30f6fdc7e797ccd1ff717f491e2b86d9a4adaf61aa7b714",
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "srsSha256": "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+        "verifierSha256": "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"
+      }
+    ],
+    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "receipts": {
+      "claimMintAndMint": {
+        "chain": {
+          "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+          "networkId": "undeployed",
+          "profile": "midnight-ledger-9-zkir-3.2.1",
+          "specVersion": 2001100,
+          "transactionVersion": 4
+        },
+        "contractAddress": "404d494e7af015b2573e40cd2f4190f01447c1ef3178a0ea20114990b7cba9d6",
+        "event": "Call",
+        "extrinsicBlake2b256": "0092b2a9259cc6f27a1b9cc151cd92b2a93c2d55fa1f571f61bfbb08b8a7cda2",
+        "extrinsicIndex": 4,
+        "finalizedHash": "26216c11b9e72fabffa96f6dbb244312a3ddcc24ae0ed13a39fdbbb18a7091c9",
+        "finalizedHeight": 19,
+        "inclusionHash": "26216c11b9e72fabffa96f6dbb244312a3ddcc24ae0ed13a39fdbbb18a7091c9",
+        "inclusionHeight": 19,
+        "intentId": "f6ae2e7a19b5e3f7eee1472c61c40ea04fc33962e76095dc231b2df3fbca1ba7",
+        "ledgerParametersSha256": "848b2f0a5448bbda584b3fc258bd124e5653a64b81f53c68f7299d1525117c3a",
+        "secondaryStateSha256": {
+          "baf9e60e81ad41ec2190fbf7222f71c4deddbccc2006179aa17630155be14a72": "24b4ee8ece4e56eb3521b3cf9a8015deac108d52ceeb4f7cc990c9071f3ae3eb"
+        },
+        "stateSha256": "8ad3136cde3c56b4a380f6ce69da370f1302bcfd199df64b6782a1c9856b0573",
+        "transactionId": "bf6338ce2ce308e2c5c840744555653629dedf3f65c910fd1c40dc61f7911d9b"
+      },
+      "deployCaller": {
+        "chain": {
+          "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+          "networkId": "undeployed",
+          "profile": "midnight-ledger-9-zkir-3.2.1",
+          "specVersion": 2001100,
+          "transactionVersion": 4
+        },
+        "contractAddress": "404d494e7af015b2573e40cd2f4190f01447c1ef3178a0ea20114990b7cba9d6",
+        "event": "Deploy",
+        "extrinsicBlake2b256": "03f1e0d3d598792c8ef88223e72d36f1951a6bbdabbf455b8766f4e0d2c67cba",
+        "extrinsicIndex": 4,
+        "finalizedHash": "5ce2721640e58c76184cb05cd888d556f53ecb42178a9cd0101e9ef19541839e",
+        "finalizedHeight": 10,
+        "inclusionHash": "5ce2721640e58c76184cb05cd888d556f53ecb42178a9cd0101e9ef19541839e",
+        "inclusionHeight": 10,
+        "intentId": "5bf416dae001019d01b8e628c27e2af12c6d06ae54731b8f37c67739670702a2",
+        "ledgerParametersSha256": "d18c3623640e274e3506af9d5357354d0c2c90f0d2b6246d8bc0aa08ba3e4965",
+        "secondaryStateSha256": {},
+        "stateSha256": "12b200a239bb177caaa562419df56ec0e7b9bb8949ac0cd2c89e17047eb162e7",
+        "transactionId": "6f125dac13586357fc5a2d5efbda904606cb7350f6e2148c68c00532c90a40c0"
+      },
+      "deployToken": {
+        "chain": {
+          "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+          "networkId": "undeployed",
+          "profile": "midnight-ledger-9-zkir-3.2.1",
+          "specVersion": 2001100,
+          "transactionVersion": 4
+        },
+        "contractAddress": "baf9e60e81ad41ec2190fbf7222f71c4deddbccc2006179aa17630155be14a72",
+        "event": "Deploy",
+        "extrinsicBlake2b256": "426ae8be502801bfba57c65c42c41d0aceb0b569cddd4fbbdc52e94c2974011a",
+        "extrinsicIndex": 4,
+        "finalizedHash": "d31c2a9346e4ac9da2f8ca6c6a9486f70798a29177a90cba4a2c5bb890349a6c",
+        "finalizedHeight": 7,
+        "inclusionHash": "d31c2a9346e4ac9da2f8ca6c6a9486f70798a29177a90cba4a2c5bb890349a6c",
+        "inclusionHeight": 7,
+        "intentId": "8f68704692fb81b76da000b4c0952ba72887970206f8ab508045b4c5272e0ad7",
+        "ledgerParametersSha256": "172e94b65f4332a5c4647341d5e53f596f6e2297a3bda86353da5839eea384fa",
+        "secondaryStateSha256": {},
+        "stateSha256": "3bfbebdf16f400aaf87b414ffea1acf15efa60a4872e2935f6446ad9e5e9e4cc",
+        "transactionId": "2092d513a52673f33291ccc67c858f86f81a3c93de7d3a74b26dee7155b8ca52"
+      },
+      "registerWithKey": {
+        "chain": {
+          "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+          "networkId": "undeployed",
+          "profile": "midnight-ledger-9-zkir-3.2.1",
+          "specVersion": 2001100,
+          "transactionVersion": 4
+        },
+        "contractAddress": "baf9e60e81ad41ec2190fbf7222f71c4deddbccc2006179aa17630155be14a72",
+        "event": "Call",
+        "extrinsicBlake2b256": "7dca6acf8927fb44278e79e3575ecc9b0b898e4e5e2cedbd4a2a9f965631db44",
+        "extrinsicIndex": 4,
+        "finalizedHash": "a8bbd7ceae1ba34cc288407381226ddc0c4caa2650d2d5e82f525dc6a49b3b38",
+        "finalizedHeight": 14,
+        "inclusionHash": "a8bbd7ceae1ba34cc288407381226ddc0c4caa2650d2d5e82f525dc6a49b3b38",
+        "inclusionHeight": 14,
+        "intentId": "3ab91f18cd1fac62a2c75ad8b0842d737ea6229607f9b52b0781685b306e589f",
+        "ledgerParametersSha256": "7c73cb5c0d87fe093ff98bca32d1c4b0a90bb67e537caabcf37bade767fa4a0e",
+        "secondaryStateSha256": {},
+        "stateSha256": "841a1b8a922a7e89ccc7ef372456e83fc72aca7590e4b2f4773055d767b66229",
+        "transactionId": "f032bd73ee0adb587e2f6e710fbcf19b2ff34268b970054eff802bda29c38967"
+      }
+    },
+    "runtimeCodeHash": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+    "schemaVersion": 1
+  },
+  "nonfunded": {
+    "freshArtifactSha256": {
+      "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+      "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+      "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
+      "OpenZeppelinPort.ConfidentialToken.mint.zkir": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+      "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53"
+    },
+    "fundedObserver": {
+      "sameHeadResultSupplied": false,
+      "status": "pending"
+    },
+    "revision": "1c5f6cc0e2db3860641800f6cb70df0f5c334c57",
+    "runs": {
+      "artifactChecker": {
+        "exitCode": 0,
+        "stdoutMarkers": {
+          "checkerStatus": "passed",
+          "rejectedSubstitutions": [
+            "examples/openzeppelin/ConfidentialToken.lean",
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+            "noctium.json",
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.json",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json",
+            "control_as_witness"
+          ]
+        }
+      },
+      "freshArtifacts": {
+        "exitCode": 0
+      },
+      "processorHistory": {
+        "exitCode": 0,
+        "stdoutMarkers": {
+          "casePayloadsRetained": false,
+          "leanRustCaseComparisons": 4,
+          "processorMutationControls": 8,
+          "rustHistoryRows": 4
+        }
+      },
+      "processorProof": {
+        "exitCode": 0,
+        "stdoutMarkers": {
+          "mintArtifactChecksAndRejectionControls": "passed"
+        }
+      }
+    },
+    "schemaVersion": 1,
+    "status": "pending_funded_observer",
+    "worktreeCleanAtEnd": true
+  },
+  "schemaVersion": 1,
+  "sourceSha256": {
+    "Noctium/Backend/RangeDedup.lean": "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
+    "Noctium/Verification/BoundedScalarsRelation.lean": "aed24a83a9c002227db1554ad06df65afd0c908ad997d2af5186987d3aeed1e1",
+    "Noctium/Verification/RangeDedup.lean": "a58b390c0fafb910a5bc79034d35e5eb79b02df525edc6ec48c75888ab648a84",
+    "docs/development/confidential-token-mint-case.json": "7904c392c3a061b25cc990c3f1a36d9b514988588adb57d89ebf8f0f6d673e1f",
+    "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+    "examples/openzeppelin/ConfidentialToken.lean": "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "proofs/BoundedScalarsProcessorReuse.lean": "8681e8d4ccd7417fd7455a7917f2bf5f49237f90a7944ec46dbf290cc1d13695",
+    "proofs/ConfidentialTokenClaimBinding.lean": "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
+    "proofs/ConfidentialTokenClaimObservation.lean": "2f4e715fabbfe9085a4a04ac09b7cf38fcc0ebac3d3e30822c610aa165e87670",
+    "proofs/ConfidentialTokenClaimProcessor.lean": "2ef7b8f6e80732df7afd48a6a4526bd7e2c53e3f869f25489f0b5562a7132e18",
+    "proofs/ConfidentialTokenMintBitProcessor.lean": "960475b3d92bfe35e813e38d5dbf41b622b3ef130010191ff047d8a8d0d3a9c3",
+    "proofs/ConfidentialTokenMintByteBits.lean": "1a641201d2e4f303253ee7ac9a83e108797cf1cddf280f2e0a3ba9ba5489eb10",
+    "proofs/ConfidentialTokenMintChainObserver.lean": "57dcb0dc2c32377d71d0d245be687db7386952df5defc3745b118da15030112b",
+    "proofs/ConfidentialTokenMintComparison.lean": "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
+    "proofs/ConfidentialTokenMintCompilerImpact.lean": "4e2a21331e07b7d46f09688525bcfba87528208187d80ea727953ec31ab09092",
+    "proofs/ConfidentialTokenMintDecoderSSA.lean": "b5e620bf2875ec138ad4c49bfabedb6b9159bfa7945c3139ea817fe2279ec58b",
+    "proofs/ConfidentialTokenMintDecoderWidths.lean": "7a7a339921d460e2337993813c1712ba791c9d299c5b36aed05ec27139c1e33b",
+    "proofs/ConfidentialTokenMintFailureFrame.lean": "0b52358ebd5a1c23db15f53ab3ce44eb3473d3ef1e18ac650ae8be073d6e89aa",
+    "proofs/ConfidentialTokenMintFreshSupply.lean": "08a6cb18e958ce47d868bad788c86a4bfcde76ee748d495bfc77dc6086213d2e",
+    "proofs/ConfidentialTokenMintGuardCompleteness.lean": "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
+    "proofs/ConfidentialTokenMintInputCursors.lean": "c5a659ad15a302c3386d084527bafd7b3aa34a58a44e671c8603cef7692d7394",
+    "proofs/ConfidentialTokenMintJubjubConversion.lean": "858e576ddf45cf3f9640d18ce8825dc015dc105d2da630e38411c7f57ebd2ed8",
+    "proofs/ConfidentialTokenMintNativeObservers.lean": "5851193bdc0c6597cd9795be4547da54e0d1e19eeea73fbd80fbf265d8cccf9e",
+    "proofs/ConfidentialTokenMintOperation.lean": "fa1058a2f29740395dbfea93068de37ad63eb0a94fbcff0fdb730269f1c927ae",
+    "proofs/ConfidentialTokenMintOracleStep.lean": "38c4a8f66b3fc6b5800b59f12fca9d7c430a85eafe8c477be9302ec25837e771",
+    "proofs/ConfidentialTokenMintPartialImpact.lean": "f4b61d54edf603322aeb287adb6ac08001d8078befb3bdc8a7ddd38f90dc69b6",
+    "proofs/ConfidentialTokenMintProcessorCases.lean": "767b3ffb521295eb7db444e3bf4e57a1b27ed07fd5cf6399d3d7ada1f0cdc357",
+    "proofs/ConfidentialTokenMintProcessorChecks.lean": "0014bd0817e1203b173da04027850cbc69784ca6e1e9c907501887a905504079",
+    "proofs/ConfidentialTokenMintProcessorComparison.lean": "3878b7353a6e63c637ddae97455707b410db6f7d4c92e47841fc1dc69edfdfc8",
+    "proofs/ConfidentialTokenMintProcessorOperation.lean": "4c46963d6ed016a38ce9693109e88e6de76d1c3836cc5df6b3bffe32ba799530",
+    "proofs/ConfidentialTokenMintProcessorReplay.lean": "4802252eb71510f7e9e4f2a29d4e23e976355a47a54dfc8d72a6112d6ad2afb3",
+    "proofs/ConfidentialTokenMintProcessorReuse.lean": "47856350eede8de00da4ca24211a93c38665099ce154ddf3b985bc78f0c3bf54",
+    "proofs/ConfidentialTokenMintProcessorSound.lean": "998f9b4d4fcabb79747b6718d9942cebae6517128bc7994d88847b54f3b20c9a",
+    "proofs/ConfidentialTokenMintProcessorStatement.lean": "fedd46ece985dceb45acf3f8e3c80078d5d7252262a0eb5316d1676ddf3b723c",
+    "proofs/ConfidentialTokenMintRelation.lean": "47b1b50f7ff6df50f31601286f1ca3afdf41507bc87380b837a637050557be1b",
+    "proofs/ConfidentialTokenMintRustBits.lean": "db335278ee57a0d6a2a6ac554c5dc75f3f5381a66c6f814b1cdb4d1831992271",
+    "proofs/ConfidentialTokenMintRustDigest.lean": "8ec74324b936a0479dfcdeae6c0beff7c3b6087a6c8a29f004b7c043e8a29e6f",
+    "proofs/ConfidentialTokenMintRustImpactCompleteness.lean": "40bf76735c4b729541e6da0a84d6c70418c27480c6e3c6dfd74fe6f8caeb798d",
+    "proofs/ConfidentialTokenMintRustPoint.lean": "78b48d9d3632bc381060a3f7c8f226b2caf9028ecdf4774b6eb9ffa765f0b291",
+    "proofs/ConfidentialTokenMintRustScalar.lean": "640333cafdf915a15419f79a7c9d9cb564409b87a8dbc3b7cdb8b463929101e6",
+    "proofs/ConfidentialTokenMintRustWrites.lean": "e36a14a6305b06b6113dd2bf827fc2806ed5a0ff4a2a7666eeba8c39824e32e3",
+    "proofs/ConfidentialTokenMintSoundness.lean": "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
+    "proofs/ConfidentialTokenMintSuccessor.lean": "2cfbc1ebf02c14923ce4fc5e642feb53d2fa747717de5a80bf87b677c793f643",
+    "proofs/ConfidentialTokenMintTaggedMemory.lean": "4da3566ba9c061e73d8f6cd3d60615a3d8817fc1e5793e333bcc7f5e99873ead",
+    "proofs/ConfidentialTokenMintVMReverse.lean": "5a7f590a4596f842ced11379c9231f796da7fa8d059ce57e171082ef2126aa37",
+    "proofs/ConfidentialTokenMintVMValues.lean": "51cc616fa0ec5c7e482ffc561beaad2189ee1bde1781fa3f4efadfdd23e4a489",
+    "proofs/ConfidentialTokenMintWireStep.lean": "5312fd2de4dd56f924e0383aeb6c202de19e7ff71fa528fb7120126dca9b04f4",
+    "proofs/ConfidentialTokenReviewedSettlement.lean": "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
+    "runtime/examples/mint_processor_oracle.rs": "4ff01e1d06021ae1fac14253657364fb6e29595a2db383c70cebacbdbe7df02c",
+    "runtime/tests/confidential_token.rs": "7b44922bba69283e49b5ce85bde640365ac15c5df3ff71f800cc18718237009a",
+    "scripts/proofs/ConfidentialTokenMintFreshSupply.lean": "d12b4de82272fd5fa0dbc23b94350fff32188ef01f59acc91cfbafcf93cf0f1b",
+    "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean": "0bc014177b4718abe0ae4e07ef78125fb5e4ee367b54a4dd6ce7467df3f7a044",
+    "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean": "a829b9d4bc41eba14b9b9a3e0db949f6a3d75c556b8be79e2da530acc2700ad6",
+    "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean": "1c249cdbcafa4cefb1ea2be45778e1b8dbc603fecfc3d31810bcff6343f6ad3c",
+    "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean": "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
+    "scripts/proofs/ConfidentialTokenMintReplay.lean": "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
+    "scripts/proofs/ConfidentialTokenMintSuccessor.lean": "ff580cb9cc1317ada89ff93fd5b0ca94d0ef0aeda79d0080ce56e7dacfcb37ba",
+    "scripts/proofs/ConfidentialTokenRewriteChecks.lean": "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
+    "scripts/proofs/check-confidential-token-mint.py": "8751a5e3f9ab96954c504310258b99fe35fd8ffa4d5bbd2b205d3fe3ffb8c578",
+    "scripts/proofs/check-owner-mint-fields.py": "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
+    "scripts/proofs/mint-source-closure.sh": "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
+    "scripts/proofs/native/dust_projection.rs": "2e6ace32372f5526f1eccb00b2ffa58cd2075e656674d636c31af743e99645e3",
+    "scripts/proofs/native/funded_fields.rs": "cd6ed3c581d3cfbfb02536cde902f2d24236e54f99a19dc30a8fbe79bff47b7c",
+    "scripts/proofs/native/harness.patch": "1bd1b6dac3a4840ffea93ebf586af03120cbbf8ebed48f249e84af6341d28414",
+    "scripts/proofs/native/history.rs": "1d6baf18decc14078699302b2edd6ad76c13410a0e70d48217cc960446ea92b7",
+    "scripts/proofs/native/linked.rs": "5bec6ad6d3021fcfcf42ce584c8d1a972bbbe3f912257cbdc78ffed7d157c434",
+    "scripts/proofs/native/receipts.rs": "fb0a7079a09c72d263c13a3bdc2d51ed708c1e0bbe28f0dbda27775347ab2861",
+    "scripts/proofs/replay-confidential-token-funded-public.py": "e0e55a3ca006493f33e80c5510933615aee7a9cb0345a7d905c9d9504eac154c",
+    "scripts/proofs/replay-confidential-token-mint-case.py": "fe173dc280182af59ac51073bd2076a1747f8f4b143ac04de5b9aef047fc7f38",
+    "scripts/proofs/replay-confidential-token-mint.sh": "0ab256151af26cffc80e951e85dc296ac1539c07e23e934414de0ef24848ab4d",
+    "scripts/proofs/replay-mint-caller-native.sh": "f5f1c33a9a791751b3c228db51bfcfbc8ab608fbd09ba15ae693fbef56abf151",
+    "scripts/proofs/replay-mint-processor-histories.sh": "cf4edb4184346d6d390a99fbaf9d1b7f982cfd59ceede7c75d0426ce715e0fec",
+    "scripts/proofs/run-native-assurance.py": "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318"
+  }
+}

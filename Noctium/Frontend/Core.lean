@@ -11,6 +11,7 @@ import Noctium.Types.Maybe
 import Noctium.Types.Either
 import Noctium.EntryPointHash
 import Noctium.Authoring.QuoteCircuit
+import Noctium.Authoring.QuoteModule
 import Noctium.Wire
 import Noctium.ShieldedBurn
 import Noctium.Midnight.ShieldedSendResult
@@ -8646,8 +8647,10 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       unless option.getId == `checkedCircuit do
         throwErrorAt option "expected 'checkedCircuit' after 'expose'"
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
+    -- Direct program declarations already have a checked circuit. Quote it once
+    -- so proofs reduce the same value without evaluating the host compiler.
     registerWitnessCircuit name sourceName exportName.getString
-      (useCheckedCircuitValue := exposure.isSome)
+      (useCheckedCircuitValue := Bool.true)
   | _ => throwUnsupportedSyntax
 
 @[command_elab genericWitnessCircuitCommand] unsafe def elabGenericWitnessCircuit :
@@ -8674,6 +8677,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
         | .error _ => {}))
       registerWitnessCircuit name programName specialized.exportName
         (specializationArtifact? := some (Lean.toJson specialized.signatureArtifact).pretty)
+        (useCheckedCircuitValue := Bool.true)
     catch error =>
       modifyEnv fun _ => envBefore
       throw error
@@ -8940,15 +8944,31 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
           circuitName := Name.str .anonymous circuitInfo.source.outputName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
-    let circuitTerms := builtModule.circuits.toArray.map fun circuitInfo => mkCIdent circuitInfo.declarationName
-    let contractNameText := stringTerm fullName.toString
-    let contractBody ← `(match ($specializeTerm) with
-      | .ok specialized =>
-        match specialized.plan.assembleContract $contractNameText [$circuitTerms,*] with
-        | .ok contract => contract
-        | .error _ => {name := $contractNameText : Noctium.Contract}
-      | .error _ => {name := $contractNameText : Noctium.Contract})
-    elabCommand (← `(def $name : Noctium.Contract := $contractBody))
+    -- Use a closed term for the supported cell fragment. Keep witness and
+    -- other module declarations on the existing specialization path.
+    let quoted := if builtModule.circuits.all (·.source.kind == .circuit) then
+        Authoring.QuoteModule.contractValue? builtModule.contract
+      else none
+    if let some value := quoted then
+      let hints := ReducibilityHints.regular (getMaxHeight (← getEnv) value + 1)
+      liftCoreM <| Lean.addAndCompile <| Declaration.defnDecl {
+        name := fullName
+        levelParams := []
+        type := Lean.mkConst ``Contract
+        value
+        hints
+        safety := .safe }
+      Lean.Elab.addDeclarationRangesFromSyntax fullName name.raw
+    else
+      let circuitTerms := builtModule.circuits.toArray.map fun circuitInfo => mkCIdent circuitInfo.declarationName
+      let contractNameText := stringTerm fullName.toString
+      let contractBody ← `(match ($specializeTerm) with
+        | .ok specialized =>
+          match specialized.plan.assembleContract $contractNameText [$circuitTerms,*] with
+          | .ok contract => contract
+          | .error _ => {name := $contractNameText : Noctium.Contract}
+        | .error _ => {name := $contractNameText : Noctium.Contract})
+      elabCommand (← `(def $name : Noctium.Contract := $contractBody))
     let refs ← builtModule.contract.entrypoints.mapM fun ep => do
       let some info := builtModule.circuits.find? (·.source.outputName == ep.circuit.name)
         | throwErrorAt name "module entry has no source circuit"

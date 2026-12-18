@@ -15,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = runpy.run_path(str(ROOT / "scripts/proofs/replay-confidential-token-funded-public.py"))
+DUST_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-funded-mint-dust.py"))
 
 
 def h(value):
@@ -247,6 +248,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 if "compile" in args:
                     self.assertIn(str(ADAPTER["CALLER_SOURCE"]), args)
                     self.assertTrue(module.is_file())
+                    self.assertEqual(env["NOCTIUM_USE_LEAN_PATH"], "1")
                     self.assertEqual(env["LEAN_PATH"].split(os.pathsep),
                                      [str(work / "oleans"), "lake-imports"])
                     raise StopIteration
@@ -316,6 +318,206 @@ class FundedPublicAdapterTest(unittest.TestCase):
         changed["receipts"]["registerWithKey"]["event"] = "Deploy"
         with self.assertRaisesRegex(ADAPTER["ReplayError"], "event changed"):
             ADAPTER["validate_report"](changed, expected, revision)
+
+    def test_dust_observation_checks_linked_mint_and_preserves_public_report(self):
+        public, raw, expected, revision, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        registration = public["receipts"]["registerWithKey"]
+        marker = "NOCTIUM_FUNDED_MINT_DUST="
+        row = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 2,
+            "dustSpentSpecks": "10",
+        }
+        base = "NOCTIUM_FUNDED_MINT=" + json.dumps(raw) + "\n"
+        stdout = base + marker + json.dumps(row)
+        gate = ADAPTER["validate_dust_observation"]
+        self.assertEqual(gate(stdout, mint), row)
+        parsed = ADAPTER["parse_test_report"](stdout)
+        unchanged = ADAPTER["validate_report"](parsed, expected, revision)
+        self.assertEqual(ADAPTER["canonical_bytes"](unchanged), ADAPTER["canonical_bytes"](public))
+        for key, detail in (
+                ("transactionId", "transaction differs"),
+                ("extrinsicBlake2b256", "extrinsic differs")):
+            crossed = dict(row, **{key: registration[key]})
+            with self.subTest(key=key), self.assertRaisesRegex(ADAPTER["ReplayError"], detail):
+                gate(base + marker + json.dumps(crossed), mint)
+
+    def test_optional_dust_output_is_bound_to_the_same_public_report(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        dust = {key: mint[key] for key in ("transactionId", "extrinsicBlake2b256")}
+        dust.update(fundingSegment=2, dustSpendCount=1, dustSpentSpecks="10")
+        main = ADAPTER["main"]
+        encode = lambda value: ADAPTER["canonical_bytes"](value).decode("utf-8")
+        normal = "NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(public)
+        extra = "NOCTIUM_MINT_DUST_PUBLIC=" + encode(dict(dust, reportSha256=public["canonicalReportSha256"]))
+        for args, expected in [([], [normal]), (["--include-dust"], [extra, normal])]:
+            with self.subTest(args=args), mock.patch.object(sys, "argv", ["adapter", *args]), \
+                    mock.patch.dict(main.__globals__, run_replay=lambda *, include_release: (public, dust, None)), \
+                    mock.patch("builtins.print") as output:
+                self.assertEqual(main(), 0)
+                self.assertEqual(output.call_args_list, [mock.call(line) for line in expected])
+
+    def test_settled_release_requires_one_exact_linked_observation(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        keys = ("transactionId", "extrinsicBlake2b256", "intentId")
+        fields = {key: mint[key] for key in keys}
+        fields.update(schemaVersion=1, claimChecked=True, membershipChecked=True)
+        gate = ADAPTER["validate_settled_release"]
+        marker = "NOCTIUM_FUNDED_MINT_SETTLED_RELEASE="
+        row = marker + json.dumps(fields)
+        self.assertEqual(gate("other test output\n" + row, mint), fields)
+        other = public["receipts"]["registerWithKey"]
+        invalid = ["", row + "\n" + row, "prefix " + row, marker + "null", marker + "{",
+                   row[:-1] + ',"claimChecked":true}', row[:-1] + ',"secret":"sentinel"}']
+        for key in fields:
+            invalid.append(marker + json.dumps({k: v for k, v in fields.items() if k != key}))
+        for key in keys:
+            invalid.append(marker + json.dumps(dict(fields, **{key: other[key]})))
+        for key, wrong in [("schemaVersion", True), ("schemaVersion", 1.0),
+                           ("claimChecked", 1), ("membershipChecked", False)]:
+            invalid.append(marker + json.dumps(dict(fields, **{key: wrong})))
+        for pos, text in enumerate(invalid):
+            with self.subTest(index=pos), self.assertRaises(ADAPTER["ReplayError"]) as refused:
+                gate(text, mint)
+            self.assertNotIn("sentinel", str(refused.exception))
+
+    def test_settled_release_output_binds_the_checked_report_and_dust(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        identity = {key: mint[key] for key in ("transactionId", "extrinsicBlake2b256")}
+        release = dict(identity, intentId=mint["intentId"], schemaVersion=1,
+                       claimChecked=True, membershipChecked=True)
+        dust = dict(identity, fundingSegment=2, dustSpendCount=1, dustSpentSpecks="10")
+        pin = public["canonicalReportSha256"]
+        encode = lambda value: ADAPTER["canonical_bytes"](value).decode("utf-8")
+        expected = [mock.call("NOCTIUM_MINT_SETTLED_RELEASE_PUBLIC=" + encode(dict(release, reportSha256=pin))),
+                    mock.call("NOCTIUM_MINT_DUST_PUBLIC=" + encode(dict(dust, reportSha256=pin))),
+                    mock.call("NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(public))]
+        main = ADAPTER["main"]
+        for args in (["--include-release"], ["--include-dust", "--include-release"]):
+            run = mock.Mock(return_value=(public, dust, release))
+            with mock.patch.object(sys, "argv", ["adapter", *args]), \
+                    mock.patch.dict(main.__globals__, run_replay=run), mock.patch("builtins.print") as output:
+                self.assertEqual(main(), 0)
+                run.assert_called_once_with(include_release=True)
+                self.assertEqual(output.call_args_list, expected)
+
+    def test_offline_dust_check_requires_both_lines_and_the_complete_capture_pin(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        dust = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 1,
+            "dustSpentSpecks": "10",
+            "reportSha256": public["canonicalReportSha256"],
+        }
+        funded_line = b"NOCTIUM_MINT_FUNDED_PUBLIC=" + ADAPTER["canonical_bytes"](public) + b"\n"
+        dust_line = b"NOCTIUM_MINT_DUST_PUBLIC=" + ADAPTER["canonical_bytes"](dust) + b"\n"
+        check = DUST_CHECKER["check_capture"]
+        failure = DUST_CHECKER["ReplayError"]
+        capture = dust_line + funded_line
+        pin = hashlib.sha256(capture).hexdigest()
+        self.assertEqual(DUST_CHECKER["read_capture"](capture, pin), (public, dust))
+        self.assertEqual(check(capture, pin), {
+            "status": "passed", "captureSha256": pin, "reportSha256": public["canonicalReportSha256"],
+            "scope": "DUST capture and receipt linkage only", "releaseApproved": False,
+        })
+        with self.assertRaisesRegex(failure, "capture pin mismatch"):
+            check(capture + b"\n", pin)
+        for changed in (funded_line, dust_line, dust_line + capture, capture + funded_line):
+            with self.subTest(changed=changed.count(b"\n")), self.assertRaisesRegex(
+                    failure, "expected one funded report and one DUST observation"):
+                check(changed, hashlib.sha256(changed).hexdigest())
+
+        changed = dust_line[:-2] + b',"reportSha256":"duplicate"}\n' + funded_line
+        with self.assertRaisesRegex(failure, "duplicate public mint JSON key"):
+            check(changed, hashlib.sha256(changed).hexdigest())
+
+    def test_offline_dust_check_rejects_crossed_reports_and_receipts(self):
+        public, source, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        dust = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 2,
+            "dustSpentSpecks": "10",
+            "reportSha256": public["canonicalReportSha256"],
+        }
+        source["receipts"]["claimMintAndMint"].update(transactionId=h(901), extrinsicBlake2b256=h(902))
+        other, _, _, _, _ = self.validate(source)
+        other_mint = other["receipts"]["claimMintAndMint"]
+        check = DUST_CHECKER["check_capture"]
+        failure = DUST_CHECKER["ReplayError"]
+
+        def paired(report, observation):
+            raw = (b"NOCTIUM_MINT_DUST_PUBLIC=" + ADAPTER["canonical_bytes"](observation) + b"\n"
+                   + b"NOCTIUM_MINT_FUNDED_PUBLIC=" + ADAPTER["canonical_bytes"](report) + b"\n")
+            return check(raw, hashlib.sha256(raw).hexdigest())
+
+        other_dust = dict(dust, transactionId=other_mint["transactionId"],
+                          extrinsicBlake2b256=other_mint["extrinsicBlake2b256"],
+                          reportSha256=other["canonicalReportSha256"])
+        self.assertEqual(paired(other, other_dust)["status"], "passed")
+        with self.assertRaisesRegex(failure, "different funded report"):
+            paired(public, other_dust)
+        with self.assertRaisesRegex(failure, "canonical digest mismatch"):
+            paired(dict(public, metadataFingerprintSha256=h(999)), dust)
+        for field, value, reason in (
+            ("transactionId", other_dust["transactionId"], "transaction differs"),
+            ("extrinsicBlake2b256", other_dust["extrinsicBlake2b256"], "extrinsic differs"),
+            ("fundingSegment", 2.0, "wrong DUST funding segment"),
+            ("dustSpendCount", True, "invalid DUST spend count"),
+            ("dustSpentSpecks", "01", "invalid DUST spend total"),
+            ("payer", h(999), "schema mismatch"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(failure, reason):
+                paired(public, dict(dust, **{field: value}))
+        with self.assertRaisesRegex(failure, "schema mismatch"):
+            paired(public, {key: value for key, value in dust.items() if key != "reportSha256"})
+
+    def test_dust_observation_rejects_missing_duplicate_or_malformed_records(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        marker = "NOCTIUM_FUNDED_MINT_DUST="
+        row = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 2,
+            "dustSpentSpecks": "10",
+        }
+        valid = marker + json.dumps(row)
+        duplicate_field = valid[:-1] + ', "fundingSegment": 2}'
+        cases = [
+            ("", "exactly one DUST observation"),
+            (valid + "\n" + valid, "exactly one DUST observation"),
+            (marker + "{", "malformed DUST JSON"),
+            (duplicate_field, "duplicate DUST observation field"),
+            (marker + "[]", "observation schema changed"),
+            (marker + json.dumps(dict(row, payer="unreviewed")), "observation schema changed"),
+        ]
+        for stdout, detail in cases:
+            with self.subTest(detail=detail), self.assertRaisesRegex(ADAPTER["ReplayError"], detail):
+                ADAPTER["validate_dust_observation"](stdout, mint)
+        for field, invalid in {
+            "fundingSegment": (1, 2.0, "2", True),
+            "dustSpendCount": (0, 9, "2", 2.0, True),
+            "dustSpentSpecks": (
+                10, "0", "1", "010", "+10", " 10", "10\n", "١٠", str(10**22 + 1),
+            ),
+        }.items():
+            for value in invalid:
+                with self.subTest(field=field, value=value), self.assertRaises(ADAPTER["ReplayError"]):
+                    changed = dict(row, **{field: value})
+                    ADAPTER["validate_dust_observation"](marker + json.dumps(changed), mint)
 
     def test_checks_live_hashes_finality_and_extrinsic_bytes(self):
         public, _, _, _, extrinsics = self.validate()
@@ -390,6 +592,25 @@ class FundedPublicAdapterTest(unittest.TestCase):
         namespace = ADAPTER["_exists"].__globals__
         with mock.patch.dict(namespace, {"docker": lambda *_args, **_kwargs: result}):
             self.assertFalse(ADAPTER["_exists"]("container", "already-removed"))
+
+    def test_source_emission_reports_only_a_fixed_diagnostic_category(self):
+        secret = "private-sentinel /Users/alice/private.lean"
+        for stage, stdout, stderr, suffix in [
+            ("caller source emission", "error: unknown module prefix " + secret, "", " (module search path)"),
+            ("token source emission", "", "noctium: error: " + secret, " (Noctium compiler diagnostic)"),
+            ("caller source emission", secret, secret, " (unclassified compiler failure)"),
+            ("funded mint native assurance", secret, "settled mint caller claim " + secret, " (caller claim)"),
+            ("funded mint native assurance", "settled mint negative " + secret,
+             "settled mint membership differs", " (settlement negative control)"),
+            ("funded mint native assurance", secret, secret, " (unclassified native failure)"),
+            ("funded mint test", secret, "error: " + secret, ""),
+        ]:
+            with self.subTest(stage=stage, suffix=suffix), mock.patch("subprocess.Popen") as start:
+                start.return_value.communicate.return_value = stdout, stderr
+                start.return_value.returncode = 1
+                with self.assertRaises(ADAPTER["ReplayError"]) as failure:
+                    ADAPTER["run"](["lean"], env={}, label=stage)
+                self.assertEqual(str(failure.exception), f"{stage} failed with exit code 1{suffix}")
 
     def test_docker_failure_reports_stage_with_redacted_bounded_stderr(self):
         args = ["docker", "run", "--name", "owned-container"]

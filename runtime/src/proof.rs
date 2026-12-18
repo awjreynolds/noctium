@@ -1324,6 +1324,22 @@ fn supported_maintenance_authority(authority: &ContractMaintenanceAuthority) -> 
 }
 
 impl ContractStateBinding {
+    #[cfg(test)]
+    pub(crate) fn test_deployment(address: String, expected_state: Vec<u8>) -> Self {
+        Self {
+            contract_set_identity: "11".repeat(32),
+            deployment_identity: "22".repeat(32),
+            state_schema_sha256: "33".repeat(32),
+            address,
+            operation: "claim".into(),
+            context_identity: "44".repeat(32),
+            current_state_sha256: None,
+            current_state: None,
+            expected_state,
+            deployment: true,
+        }
+    }
+
     /// Native client calls this only after BoundTransaction receipt validation, exact state
     /// comparison, finality, and the required private journal commit.
     pub(crate) fn admit_committed_state(

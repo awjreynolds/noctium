@@ -187,3 +187,284 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
     assert!(!invalid_constructor_argument.status.success());
     assert!(invalid_constructor_argument.stdout.is_empty());
 }
+
+// Compare the actual initializer with the source layout, without deriving the
+// expected slots from the emitted plan. No installed key or address is implied.
+#[test]
+#[ignore = "requires fresh ConstructorPreflight SDK output"]
+fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
+    use noctium_runtime::{artifacts::digest, field_value};
+    use onchain_runtime::state::{ChargedState, StateValue};
+    use sha2::{Digest, Sha256};
+    use storage::arena::Sp;
+    use transient_crypto::curve::Fr;
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+    assert_eq!(
+        digest(&impact),
+        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+    );
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let parse = |state: &str| {
+        let raw = format!(r#"{{"inputs":{{}},"state":{state}}}"#);
+        noctium_runtime::parse_private_config(raw.as_bytes())
+    };
+    let initialize = |seed: u64| {
+        let config = parse(&format!(r#"{{"seedValue":"{seed}"}}"#))?;
+        deployment_state(&plan, &config.state)
+    };
+    // Match the parsed-map refusals in scripts/proofs/SDKInitializerOperation.lean.
+    // Duplicate names must fail before collection into a BTreeMap loses a member.
+    for state in [
+        r#"{"seedValue":"19","seedValue":"20"}"#,
+        r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
+    ] {
+        assert!(parse(state).is_err());
+    }
+    for state in [
+        r#"{}"#,
+        r#"{"initialAmount":"19"}"#,
+        r#"{"seedValue":"19","spent":false}"#,
+    ] {
+        assert!(deployment_state(&plan, &parse(state)?.state).is_err());
+    }
+    for value in [
+        Json::Null,
+        json!(true),
+        json!(19),
+        json!([]),
+        json!({}),
+        json!(""),
+        json!("-1"),
+        json!("+1"),
+        json!("01"),
+        json!(" 19"),
+        json!("19 "),
+        json!("19.0"),
+        json!("1e1"),
+        json!("0xff"),
+        json!("65536"),
+        json!("9".repeat(78)),
+    ] {
+        let state = json!({"seedValue": value}).to_string();
+        assert!(deployment_state(&plan, &parse(&state)?.state).is_err());
+    }
+    let bytes = |data| {
+        let mut state = ContractState::<Db>::default();
+        state.data = data;
+        encoded(&state)
+    };
+    let reference = |amount: u64, spent: u64| {
+        let cells = [amount, spent].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+        bytes(ChargedState::new(StateValue::Array(cells.to_vec().into())))
+    };
+    // Pin the shared serializer independently of the per-seed layout comparison.
+    let mut corpus = Sha256::new();
+    for seed in 0..=u64::from(u16::MAX) {
+        let actual = bytes(initialize(seed)?);
+        assert_eq!(actual, reference(seed, 0), "seed {seed}");
+        corpus.update(seed.to_le_bytes());
+        corpus.update((actual.len() as u64).to_le_bytes());
+        corpus.update(&actual);
+    }
+    assert_eq!(
+        hex::encode(corpus.finalize()),
+        "8964ad43904aaa838ddd09eae62a64100c77d28f80a1d1045ba8104691eb0b70"
+    );
+    let actual = bytes(initialize(19)?);
+    assert_ne!(actual, reference(18, 0));
+    assert_ne!(actual, reference(19, 1));
+    assert_ne!(actual, reference(0, 19));
+    let escaped = parse(r#"{"seed\u0056alue":"1\u0039"}"#)?;
+    assert_eq!(bytes(deployment_state(&plan, &escaped.state)?), actual);
+    Ok(())
+}
+
+// Each of the eleven unguarded Impact groups follows the two statement headers.
+// The constructor initializes host state. Only inspect has a native circuit.
+#[test]
+#[ignore = "requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K7 NOCTIUM_CONSTRUCTOR_PROOF_SRS"]
+fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Result<()> {
+    use base_crypto::fab::AlignedValue;
+    use futures::executor::block_on;
+    use noctium_runtime::{artifacts::digest, field_value, proof::TrustedParameters};
+    use onchain_runtime::{
+        communication_commitment,
+        state::{ChargedState, StateValue},
+    };
+    use transient_crypto::{
+        curve::Fr,
+        proofs::{ParamsVerifier, Zkir},
+    };
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+    let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
+    assert_eq!(
+        digest(include_bytes!("../../tests/ConstructorPreflight.lean")),
+        "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+    );
+    assert_eq!(
+        digest(include_bytes!(
+            "../../profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+        )),
+        "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+    );
+    assert_eq!(
+        digest(&fs::read(dir.join("noctium.json"))?),
+        "7fd3d47b57219e1bbbb7a3f7bec265612459e068d8dc5664a2426b683b449cf2"
+    );
+    assert_eq!(
+        digest(&impact),
+        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+    );
+    assert_eq!(
+        digest(&zkir),
+        "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+    );
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let circuit = IrSource::load(zkir.as_slice())?;
+    assert_eq!(circuit.k(), 7);
+    let srs = fs::read(env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?;
+    let params = TrustedParameters::from_bytes(
+        &srs,
+        circuit.k(),
+        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    )?;
+    let verifier_params = ParamsVerifier::read(srs.as_slice())?;
+    let (pk, vk) = block_on(circuit.keygen(&params))?;
+    // Independently generated with the pinned 3.2.1 CLI for this 78-row circuit.
+    assert_eq!(
+        digest(&encoded(&pk)),
+        "2fb3cbf72ff4b751805d2a81397ac782642caa6e0cea9d57f911557efcb5423e"
+    );
+    assert_eq!(
+        digest(&encoded(&vk)),
+        "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+    );
+
+    let f = Fr::from;
+    let check_cells = |state: &ChargedState<Db>, amount: u64, spent: u64| {
+        let StateValue::Array(cells) = state.get_ref() else {
+            panic!("expected constructor state array")
+        };
+        assert_eq!(cells.len(), 2);
+        for (slot, expected) in [amount, spent].into_iter().enumerate() {
+            let StateValue::Cell(value) = cells.get(slot).unwrap() else {
+                panic!("expected scalar slot {slot}")
+            };
+            assert_eq!(**value, field_value(f(expected)));
+        }
+    };
+    let initialize = |seed: u64| {
+        deployment_state(
+            &plan,
+            &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
+        )
+    };
+    assert!(initialize(65536).is_err());
+    assert!(deployment_state(&plan, &BTreeMap::new()).is_err());
+    let inspect = |state: &ChargedState<Db>, allow: bool| {
+        let execution = prepare(
+            &plan,
+            &BTreeMap::from([("allowCall".into(), json!(allow))]),
+            state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )?;
+        let active = check(&execution, &circuit)?;
+        assert_eq!(active, [None; 11]);
+        Ok::<_, anyhow::Error>(execution)
+    };
+
+    // prepare uses a zero binding and opening in its offline diagnostic context.
+    let statement = |allow: u64, amount: u64, spent: u64| {
+        let commitment =
+            communication_commitment(AlignedValue::concat(&[]), field_value(f(amount)), f(0));
+        let tag = -f(2u64);
+        #[rustfmt::skip]
+        let fields = [
+            f(0), commitment,
+            f(16), f(1), f(1), tag, f(allow),
+            f(12), f(1), tag, f(allow),
+            f(48),
+            f(80), f(1), tag, f(0),
+            f(12), f(1), tag, f(amount),
+            f(48),
+            f(80), f(1), tag, f(1),
+            f(12), f(1), tag, f(spent),
+            f(16), f(1), f(1), tag, f(1),
+            f(17), f(1), f(1), tag, f(1),
+            f(145),
+        ];
+        fields
+    };
+    for seed in [0u64, 19, 65535] {
+        let initial = initialize(seed)?;
+        check_cells(&initial, seed, 0);
+        assert!(inspect(&initial, false).is_err());
+        let execution = inspect(&initial, true)?;
+        check_cells(&execution.after.state, seed, 1);
+        assert!(inspect(&execution.after.state, true).is_err());
+        assert_eq!(
+            serde_json::to_value(execution.returns_json())?,
+            json!({"amountResult": seed.to_string()})
+        );
+        let expected = statement(1, seed, 0);
+        let preimage = &execution.preimage;
+        assert!(preimage.inputs.is_empty());
+        assert!(preimage.private_transcript.is_empty());
+        assert_eq!(preimage.binding_input, expected[0]);
+        assert_eq!(
+            preimage.communications_commitment,
+            Some((expected[1], f(0)))
+        );
+        assert_eq!(preimage.public_transcript_inputs, expected[2..]);
+        assert_eq!(preimage.public_transcript_outputs, [1, seed, 0].map(f));
+
+        // Keep each public read and return commitment consistent when exercising
+        // native guard and width checks, including a valid alternate amount.
+        for (allow, amount, spent, valid) in [
+            (0, seed, 0, false),
+            (1, seed, 1, false),
+            (1, 65536, 0, false),
+            (1, seed ^ 1, 0, true),
+        ] {
+            let fields = statement(allow, amount, spent);
+            let mut changed = preimage.clone();
+            changed.public_transcript_outputs = [allow, amount, spent].map(f).to_vec();
+            changed.public_transcript_inputs = fields[2..].to_vec();
+            changed.communications_commitment = Some((fields[1], f(0)));
+            assert_eq!(changed.check(&circuit).is_ok(), valid);
+        }
+
+        let (proof, proved, activity) =
+            block_on(circuit.prove(OsRng, &params, pk.clone(), preimage))?;
+        assert_eq!(activity, [None; 11]);
+        assert_eq!(proved, expected);
+        vk.verify(&verifier_params, &proof, expected.into_iter())?;
+        // Change only the binding, amount return, allow reads, amount read,
+        // spent read, target slot or write value. Each change invalidates the proof.
+        let alternate = statement(1, seed ^ 1, 0);
+        for (slot, value) in [
+            (0, f(1)),
+            (1, alternate[1]),
+            (6, f(0)),
+            (10, f(0)),
+            (19, alternate[19]),
+            (28, f(1)),
+            (33, f(0)),
+            (38, f(0)),
+        ] {
+            let mut changed = expected;
+            changed[slot] = value;
+            assert!(
+                vk.verify(&verifier_params, &proof, changed.into_iter())
+                    .is_err(),
+                "slot {slot}"
+            );
+        }
+    }
+    Ok(())
+}

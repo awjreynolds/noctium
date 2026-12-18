@@ -64,7 +64,8 @@ if [[ $mode != exercise ]]; then
     exit 1
   fi
   printf '%s\n' 'import proofs.EligibilityRegistryPrivacy' 'open Noctium Noctium.Verification' \
-    '#noctium_source_proof_coverage EligibilityRegistry' >"$work/Coverage.lean"
+    '#noctium_source_proof_coverage EligibilityRegistry' \
+    '#noctium_source_proof_coverage EscrowVault' >"$work/Coverage.lean"
   lean --root="$work" "$work/Coverage.lean" >"$work/coverage.log"
   printf '%s\n' 'import proofs.EligibilityRegistryPrivacy' "#print axioms $registry.functional" \
     "#print axioms $registry.privacy" >"$work/Axioms.lean"
