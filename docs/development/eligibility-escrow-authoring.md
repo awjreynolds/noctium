@@ -55,6 +55,34 @@ bash scripts/proofs/check-eligibility-escrow-authoring.sh
 The replay checks both registered proofs for the exact source entrypoint
 and rejects reuse under the credential-only progress and all-outcomes
 privacy policies. It also checks the refusal observer, the raw source
-failure cases, and their proof dependencies. The exercise provides local source evidence. Native
-execution and its observable effects, model pin review and deployment
-verification fall outside this exercise.
+failure cases, and their proof dependencies.
+
+## Independent source replay
+
+With the repository's Lean modules built, export the model and both proof
+roles from fresh author modules. The exporter writes its temporary imports
+under `build/experiments` and removes them on exit.
+
+```sh
+python3 scripts/proofs/replay-eligibility-escrow-source-audit.py export \
+  build/experiments/eligibility-escrow-exports
+```
+
+Obtain the model bytes and expected SHA-256 from a separately reviewed build
+under the auditor's control. Use those inputs with the author's
+`proofs.ndjson`. The producer's `model.ndjson` is available for byte
+comparison during review. See the [model pin procedure](proof-registration.md#independent-model-pin-and-fresh-replay).
+
+```sh
+lake build Noctium.Verification.ExportAudit
+python3 scripts/proofs/replay-eligibility-escrow-source-audit.py replay \
+  --trusted-model-export "$REVIEWED_MODEL_EXPORT" \
+  --trusted-model-sha256 "$REVIEWED_MODEL_SHA256" \
+  --proof-export build/experiments/eligibility-escrow-exports/proofs.ndjson
+```
+
+The fresh kernel checks both roles for `EligibilityEscrow.release`. The
+privacy role covers successful source runs with no declared release. The
+report retains the exact obligations and their axiom dependencies. Native
+preservation, artifact certificates, deployed identity and review of the
+native observer remain separate gates.
