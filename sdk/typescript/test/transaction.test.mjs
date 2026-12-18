@@ -1,5 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { getEventListeners } from "node:events"
+import { setImmediate } from "node:timers/promises"
 import { SdkError } from "../dist/index.js"
 import { approvals, transact } from "../dist/transaction.js"
 import { browserAttempt } from "../../web/transaction.mjs"
@@ -238,6 +240,61 @@ test("aborting prepared progress cancels before the recovery checkpoint or broad
     async onProgress() { await Promise.resolve(); controller.abort() }
   }), {code: "cancelled", attemptId: undefined})
   assert.deepEqual(io.calls, ["prepare", "cancel"])
+})
+
+test("settled progress releases its listener after success or failure without an abort", async () => {
+  for (const fail of [false, true]) {
+    const {signal} = new AbortController()
+    const result = transact(driver(), undefined, {
+      signal,
+      async onProgress() {
+        if (fail) throw new Error("private callback detail")
+      }
+    })
+    if (fail) await assert.rejects(result, {code: "provider_failed"})
+    else assert.equal((await result).transactionId, transactionId)
+    assert.equal(getEventListeners(signal, "abort").length, 0)
+  }
+})
+
+test("abort releases held progress without waiting for a late reply", {timeout: 5000}, async () => {
+  for (const recoveredId of [undefined, transactionId]) {
+    const phases = recoveredId ? ["Accepted", "Committed"] : ["Prepared", "Submitted", "Accepted", "Committed"]
+    for (const at of phases) {
+      for (const settle of ["resolve", "reject"]) {
+        const io = driver()
+        const controller = new AbortController()
+        const started = Promise.withResolvers()
+        const held = Promise.withResolvers()
+        const seen = []
+        const result = transact(io, recoveredId, {
+          signal: controller.signal,
+          onProgress({phase}) {
+            seen.push(phase)
+            if (phase === at) {
+              started.resolve()
+              return held.promise
+            }
+          }
+        })
+        await started.promise
+        assert.equal(getEventListeners(controller.signal, "abort").length, 1)
+        controller.abort()
+        await assert.rejects(result, at === "Prepared"
+          ? {code: "cancelled", attemptId: undefined} : {code: "uncertain", attemptId})
+        const expected = recoveredId ? ["restore"] :
+          at === "Prepared" ? ["prepare", "cancel"] : ["prepare", "checkpoint", "submit"]
+        if (at === "Accepted" || at === "Committed") expected.push("observe")
+        if (at === "Committed") expected.push("commit")
+        assert.deepEqual(io.calls, expected)
+        assert.equal(getEventListeners(controller.signal, "abort").length, 0)
+        held[settle](new Error("private callback detail"))
+        await setImmediate()
+        assert.deepEqual(io.calls, expected)
+        assert.deepEqual(seen, phases.slice(0, phases.indexOf(at) + 1))
+      }
+    }
+  }
 })
 
 test("prepared cancellation requires a matching durable native acknowledgement", async () => {

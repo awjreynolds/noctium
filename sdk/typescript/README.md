@@ -39,6 +39,14 @@ code `uncertain` and the attempt ID for recovery. Resume observation instead of
 resubmitting. Report conflicts separately from rejection. Before submission
 cancel the operation, discard staged writes and release host resources.
 
+The transaction driver waits for each `onProgress` callback before advancing.
+Aborting the signal stops this wait even if the callback never settles.
+At `Prepared`, the driver requires durable cancellation before reporting
+`cancelled`. A failed cancellation reports `provider_failed`. After submission
+or during recovery, an interrupted progress wait reports `uncertain` with
+the attempt ID. A late callback result or exception cannot resume the
+transaction. The callback still owns any work it started.
+
 ## Value mapping
 
 | Lean value | Application value |

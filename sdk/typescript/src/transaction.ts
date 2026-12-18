@@ -45,6 +45,22 @@ export interface Driver {
 const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
 const invalid = (): never => { throw new SdkError("invalid_reply") }
 
+// Callers check cancellation before dispatch. Listen before invoking the
+// callback, which may abort synchronously. The race also handles late rejection.
+async function interruptible<T>(signal: Cancellation | undefined, invoke: () => Promise<T>): Promise<T> {
+  if (!signal) return invoke()
+  let abort!: () => void
+  const cancelled = new Promise<never>((_, reject) => {
+    abort = () => reject(new SdkError("cancelled"))
+  })
+  signal.addEventListener("abort", abort, {once: true})
+  try {
+    return await Promise.race([cancelled, invoke()])
+  } finally {
+    signal.removeEventListener("abort", abort)
+  }
+}
+
 /** Check Rust's pending identity before exposing a decision to the wallet.
  * The transaction ID does not exist until signing and sealing finish. */
 export function approvals(profile: string, attemptId: string, approve: HostProviders["approve"],
@@ -62,24 +78,12 @@ export function approvals(profile: string, attemptId: string, approve: HostProvi
         (operation !== "funding.native.v1" && operation !== "approval.sign.v1")) invalid()
     if (signal?.aborted) throw new SdkError("cancelled")
     seen.add(requestId)
-    const ask = async () => {
+    // A late decision has no authority and the request ID stays consumed.
+    return interruptible(signal, async () => {
       try {
         return await approve(Object.freeze({attemptId, requestId, operation, capability, profile})) === true
       } catch { return false }
-    }
-    if (!signal) return ask()
-    // Release the pending native request even if the host never answers.
-    // A late decision has no authority and the request ID stays consumed.
-    let abort!: () => void
-    const cancelled = new Promise<never>((_, reject) => {
-      abort = () => reject(new SdkError("cancelled"))
     })
-    signal.addEventListener("abort", abort, {once: true})
-    try {
-      return await Promise.race([cancelled, ask()])
-    } finally {
-      signal.removeEventListener("abort", abort)
-    }
   }
 }
 
@@ -119,11 +123,13 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
   }
   async function progress(phase: Phase) {
     checkCancellation()
-    try {
-      await options.onProgress?.({kind: "transaction", phase, attemptId})
-    } catch {
-      throw new SdkError("provider_failed")
-    }
+    return interruptible(options.signal, async () => {
+      try {
+        await options.onProgress?.({kind: "transaction", phase, attemptId})
+      } catch {
+        throw new SdkError("provider_failed")
+      }
+    })
   }
   function correlated(status: Status) {
     if (status.abiVersion !== protocolVersions.abiVersion || status.profile !== profile ||

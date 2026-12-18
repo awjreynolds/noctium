@@ -157,7 +157,15 @@ Cancellation cannot undo work an external service has already started.
 Run `bash scripts/proofs/check-sdk-approval.sh` for the Lean controls and
 five Rust tests. These checks do not prove implementation equivalence.
 
-The client awaits each progress callback. A callback failure before
+The client waits for each progress callback or an abort event. Use a
+dedicated signal or allow abort events to reach the SDK. An earlier
+listener calling `stopImmediatePropagation()` prevents the SDK from
+interrupting a pending wallet or progress callback. After the abort
+wins, late replies and exceptions have no authority to resume the
+transaction. The SDK removes its listener. Work already started by a
+provider stays under provider control.
+
+A callback failure before
 broadcast cancels preparation. The client checks the cancellation
 identity and durable acknowledgement before reporting cancellation.
 A failed journal write permits one cancellation retry. After submission or during recovery, a
