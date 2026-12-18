@@ -24,6 +24,22 @@ jobs:
           persist-credentials: false
           # The fixture preserves the C header from its historical compiler revision.
           fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check K7 replay regressions offline
+        shell: bash
+        run: |
+          node --test sdk/typescript/test/browser-terminal-acknowledgement.test.mjs \
+            sdk/typescript/test/replay-redaction.test.mjs
+          python3 -B sdk/typescript/test/check-replay-evidence.py --retained
+          python3 -B tests/test_sdk_journal_rejection.py
+          python3 -B tests/test_native_k7_retained.py
+          python3 -B tests/test_sdk_qualification_inputs.py
+          python3 -B sdk/typescript/test/test_installed_archive.py \
+            InstalledArchive.test_each_install_and_served_copy_must_match \
+            InstalledArchive.test_served_browser_adapter_requires_a_separate_replay_pin
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
@@ -32,10 +48,6 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
       - name: Install the locked Rust and WASM tools
         shell: bash
         run: |

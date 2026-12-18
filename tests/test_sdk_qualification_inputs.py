@@ -60,6 +60,24 @@ class Preparation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid public parameter"):
                 HELPER["parameter"](fifo, "0" * 64)
 
+    def test_refuses_a_changed_circuit_before_key_generation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work, tools, pins = self.setup_work(directory)
+
+            def compile_wrong_circuit(args, **kwargs):
+                self.assertEqual(args[0], tools.compiler)
+                args[-1].mkdir()
+                (args[-1] / (HELPER["OPERATION"] + ".zkir")).write_bytes(b"different circuit")
+                return SimpleNamespace(stdout=b"")
+
+            with (
+                self.mock_pin_sources(pins),
+                patch.object(HELPER["subprocess"], "run", side_effect=compile_wrong_circuit) as command,
+                self.assertRaisesRegex(ValueError, "changed compiled ScalarWitness circuit"),
+            ):
+                HELPER["stage"](ROOT, work, tools)
+            command.assert_called_once()
+
     def test_checks_manifest_bytes_even_if_the_bundler_reports_success(self):
         with tempfile.TemporaryDirectory() as directory:
             work, tools, pins = self.setup_work(directory)
