@@ -1,0 +1,99 @@
+"""Run the original K9 proof selector in an isolated, unfunded macOS Swift package."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+SELECTOR = "NoctiumTests.WitnessSessionTests/testK9PrivateClaimProofOnly"
+CASE = "Test Case '-[" + SELECTOR.replace("/", " ") + "]'"
+MARKER = "NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_ONLY "
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("Swift PrivateClaim check failed")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def build(work, cargo):
+    require(sys.platform == "darwin" and platform.machine() == "arm64")
+    package = work / "package"
+    scratch = work / "build"
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("NOCTIUM_SWIFT_", "DYLD_")) and k != "CARGO_BUILD_BUILD_DIR"}
+    env.update(CARGO_TARGET_DIR=str(cargo), CARGO_NET_OFFLINE="true", RUSTUP_AUTO_INSTALL="0",
+               CLANG_MODULE_CACHE_PATH=str(work / "clang"), SWIFTPM_MODULECACHE_OVERRIDE=str(work / "clang"),
+               XDG_CACHE_HOME=str(work / "cache"))
+    options = ["--disable-sandbox", "--disable-automatic-resolution", "--manifest-cache", "local",
+               "--package-path", package, "--scratch-path", scratch, "--cache-path", work / "swift-cache"]
+    subprocess.run(["bash", "sdk/swift/package.sh", package, "aarch64-apple-darwin"],
+                   cwd=ROOT, env=env, check=True, capture_output=True, timeout=1200)
+    subprocess.run(["swift", "build", *options, "--build-tests"], cwd=ROOT, env=env,
+                   check=True, capture_output=True, timeout=600)
+    listed = subprocess.run(["swift", "test", *options, "list", "--skip-build", "--disable-swift-testing"],
+                            cwd=ROOT, env=env, check=True, capture_output=True, timeout=120)
+    selectors = listed.stdout.decode().splitlines()
+    require(selectors.count(SELECTOR) == 1 and not any("testOriginalPrivateClaimLocalnet" in s for s in selectors))
+    archive = package / "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a"
+    [suite] = (scratch / "debug").glob("*.xctest")
+    binary = suite / "Contents/MacOS" / suite.stem
+    files = {"swiftRuntime": archive, "swiftTests": binary}
+    require(all(path.is_file() and path.resolve().is_relative_to(work) for path in files.values()))
+    return files
+
+
+def decode(result, *, altered):
+    lines = result.stdout.decode().splitlines()
+    tests = [line for line in lines if line.startswith("Test Case ")]
+    rows = [line[len(MARKER):] for line in lines if line.startswith(MARKER)]
+    require(len(tests) == 2 and tests[0] == CASE + " started.")
+    if altered:
+        require(result.returncode == 1 and tests[1].startswith(CASE + " failed ") and not rows
+                and result.stdout.count(b"nativeStatus(1)") == 1)
+        return None
+    require(result.returncode == 0 and tests[1].startswith(CASE + " passed ") and len(rows) == 1)
+
+    def unique(pairs):
+        row = dict(pairs)
+        require(len(row) == len(pairs))
+        return row
+
+    report = json.loads(rows[0], object_pairs_hook=unique)
+    require(type(report) is dict and not report.keys() & {"binaries", "alteredVerifierRefused", "alteredPlanRefused"})
+    return report
+
+
+def replay(work, fixture, cargo):
+    files = build(work, cargo)
+    pins = {key: digest(path) for key, path in files.items()}
+    suite = files["swiftTests"].parents[2]
+
+    def run(root, *, altered):
+        env = {k: os.environ[k] for k in ("PATH", "DEVELOPER_DIR", "HOME", "TMPDIR") if k in os.environ}
+        env["NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE"] = str(root)
+        result = subprocess.run(["xcrun", "xctest", "-XCTest", SELECTOR, suite], cwd=work, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=360)
+        return decode(result, altered=altered)
+
+    report = run(fixture, altered=False)
+    for name in ("keys/entrypoint.verifier", "plan/entrypoint.impact.json"):
+        with tempfile.TemporaryDirectory(dir=work) as directory:
+            copy = Path(directory) / "fixture"
+            shutil.copytree(fixture, copy)
+            payload = copy / "bundle" / name
+            data = bytearray(payload.read_bytes())
+            data[-1] ^= 1
+            payload.write_bytes(data)
+            run(copy, altered=True)
+    require(pins == {key: digest(path) for key, path in files.items()})
+    return dict(report, binaries=pins, alteredVerifierRefused=True, alteredPlanRefused=True)
