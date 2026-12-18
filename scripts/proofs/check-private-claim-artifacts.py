@@ -19,9 +19,11 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPERS = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-lowering.py"))
+BIND = runpy.run_path(str(ROOT / "scripts/proofs/check-source-operation-artifacts.py"))
 ARTIFACTS = ["claimRelation.zkir", "PrivateClaim.claim.impact.json", "PrivateClaim.claim.zkir", "target-profile.json", "noctium.json"]
 SOURCE_POLICY = "Noctium.PrivateClaimVerification.policy"
 NATIVE_POLICY = "Noctium.PrivateClaimNativePrivacy.policy"
@@ -187,6 +189,51 @@ def archive(commit: str, destination: Path) -> dict:
     return {"commit": commit, "tree": tree, **source_identity}
 
 
+def check_ledger(artifacts: Path, profile: Path) -> None:
+    """Check the v3 ledger manifest and its operation bytes before certificate generation."""
+    bound = BIND["bind_operation"](artifacts, profile, sha(profile), "PrivateClaim", "claim")
+    manifest = json_file(artifacts / "noctium.json")
+    inventory = BIND["named_inventory"](manifest["artifacts"], "file", "artifact")
+    assert set(inventory) == set(ARTIFACTS[1:3]), "ledger_inventory_mismatch"
+    assert len(manifest["contracts"]) == 1 and manifest["circuits"] == [], "unexpected_ledger_declaration"
+    contract = manifest["contracts"][0]
+    assert "constructor" not in contract and len(contract["entrypoints"]) == 1, "unexpected_ledger_operation"
+    assert bound["operation"]["circuit"] == "claimRelation", "unexpected_claim_circuit"
+    assert "file" not in json_file(artifacts / ARTIFACTS[1])["circuit"], "standalone_reference_in_ledger_plan"
+
+
+def emit_artifacts(source: Path, directory: Path, env: dict) -> Path:
+    # A combined emission adds circuit.file to the plan and omits the v3
+    # manifest binding. Keep the independent circuit as certificate input only.
+    compiler = [str(source / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
+                "--target", PROFILE, "--emit"]
+    artifacts = directory / "artifacts"
+    run([*compiler, "ledger", "--output", str(artifacts)], source, env)
+    check_ledger(artifacts, source / PROFILE)
+    with tempfile.TemporaryDirectory(prefix="standalone-", dir=directory) as temp:
+        standalone = Path(temp)
+        run([*compiler, "standalone", "--output", temp], source, env)
+        manifest = json_file(standalone / "noctium.json")
+        assert (manifest["schemaVersion"] == 2 and manifest["contracts"] == []
+                and manifest["target"] == manifest["targetProfile"]["name"]
+                and manifest["targetProfile"] == json_file(source / PROFILE)
+                and manifest["artifacts"] == [{"role": "standalone", "file": ARTIFACTS[0]}]
+                and [(c["name"], c["file"]) for c in manifest["circuits"]]
+                == [("claimRelation", ARTIFACTS[0])]), "standalone_inventory_mismatch"
+        _, data = BIND["safe_artifact"](standalone, ARTIFACTS[0], "standalone")
+        with (artifacts / ARTIFACTS[0]).open("xb") as output:
+            output.write(data)
+    with (artifacts / "target-profile.json").open("xb") as output:
+        output.write((source / PROFILE).read_bytes())
+    return artifacts
+
+
+def artifact_digests(directory: Path) -> dict:
+    artifacts = directory / "artifacts"
+    assert {path.name for path in artifacts.iterdir()} == set(ARTIFACTS), "artifact_inventory_mismatch"
+    return {name: digest(BIND["safe_artifact"](artifacts, name, "certificate")[1]) for name in ARTIFACTS}
+
+
 def source_build(commit: str, directory: Path, toolchain: Path) -> dict:
     directory.mkdir(parents=True, exist_ok=True)
     assert not any(directory.iterdir()), "fresh_isolated_build_output_required"
@@ -208,10 +255,7 @@ def source_build(commit: str, directory: Path, toolchain: Path) -> dict:
         exported = run([str(toolchain / "bin/leanexport"), "proofs.PrivateClaimArtifacts", "--", *roots], source, proof_env)
         (directory / filename).write_text(exported.stdout)
         HELPERS["exported_axioms"](directory / filename)
-    artifacts = directory / "artifacts"
-    run([str(source / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean", "--target", PROFILE,
-         "--output", str(artifacts)], source, env)
-    shutil.copyfile(source / PROFILE, artifacts / "target-profile.json")
+    emit_artifacts(source, directory, env)
     imports_identity = []
     products = directory / "products"
     for prefix, location in [("library", source / ".lake/build/lib/lean"), ("proofs", imports)]:
@@ -228,7 +272,7 @@ def source_build(commit: str, directory: Path, toolchain: Path) -> dict:
             "modelSha256": sha(directory / "model.ndjson"),
             "baseProofSha256": sha(directory / "base-proof-closure.ndjson"),
             "compilerSha256": sha(source / ".lake/build/bin/noctium"),
-            "artifacts": {name: sha(artifacts / name) for name in ARTIFACTS}}
+            "artifacts": artifact_digests(directory)}
 
 
 def lean_bytes(data: bytes) -> str:
@@ -321,8 +365,47 @@ def make_certificate(directory: Path, build: dict, toolchain: Path) -> None:
     (directory / "kernel-replay.txt").write_text(replay.stdout + replay.stderr)
 
 
+def measured_inputs(record: dict, tools: dict) -> dict:
+    source = record["source"]
+    assert set(record["artifacts"]) == set(ARTIFACTS), "artifact_inventory_mismatch"
+    assert record["artifacts"]["target-profile.json"] == source["profileSha256"], "trusted_profile_mismatch"
+    assert digest(canonical(tools["identity"])) == tools["sha256"], "toolchain_identity_mismatch"
+    return {"status": "measurement-only-not-an-authority", "sourceCommit": source["commit"],
+            "sourceTree": source["tree"], "targetProfileSha256": source["profileSha256"],
+            "trustedModelSha256": record["modelSha256"], "toolchain": tools,
+            "artifactSha256": record["artifacts"], "compilerProductSha256": record["compilerSha256"],
+            "sourceClosureSha256": source["sha256"], "theoremClosureSha256": record["baseProofSha256"],
+            "importProducts": record["imports"], "businessSpecificationReviewed": False,
+            "externalAuthorityChecked": False, "compiledContractVerified": False}
+
+
+def certificate_products(directory: Path) -> dict:
+    # The axiom list and successful leanchecker message contain no timings
+    # or output paths. Bind both alongside the declaration export.
+    return {"certificateSha256": sha(directory / "certificate.ndjson"),
+            "certificateAxiomsSha256": sha(directory / "certificate-axioms.txt"),
+            "kernelReplaySha256": sha(directory / "kernel-replay.txt")}
+
+
+def measurement(record: dict, tools: dict, products: dict) -> dict:
+    return {**measured_inputs(record, tools),
+            "localCertificateSha256": products["certificateSha256"],
+            "localCertificateAxiomsSha256": products["certificateAxiomsSha256"],
+            "localKernelReplaySha256": products["kernelReplaySha256"],
+            "localKernelReplayPassed": True}
+
+
+def check_measurement(trust: dict, record: dict, tools: dict, products: dict) -> None:
+    # Compare canonical JSON, including types and the exact field set. Python
+    # equality would otherwise accept 0 and 1 in place of false and true.
+    expected = measurement(record, tools, products)
+    assert trust.get("artifactSha256") == record["artifacts"], "trusted_artifact_mismatch"
+    assert canonical(trust) == canonical(expected), "independent_measurement_mismatch"
+
+
 def check_authority_record(authority: dict) -> None:
     trust, record, build = authority["trustInput"], authority["record"], authority["build"]
+    check_measurement(trust, record, trust["toolchain"], authority)
     assert build == {"sourceCommit": trust["sourceCommit"], "sourceTree": trust["sourceTree"],
         "sourceClosureSha256": record["source"]["sha256"], "sourcePolicy": SOURCE_POLICY, "nativePolicy": NATIVE_POLICY,
         "theoremClosureSha256": record["baseProofSha256"], "trustedModelSha256": trust["trustedModelSha256"],
@@ -345,7 +428,8 @@ def check_authority_record(authority: dict) -> None:
 
 
 def check_driver_source(expected_files: dict) -> None:
-    for name in ["scripts/proofs/check-private-claim-artifacts.py", "scripts/proofs/check-private-claim-lowering.py"]:
+    for name in ["scripts/proofs/check-private-claim-artifacts.py", "scripts/proofs/check-private-claim-lowering.py",
+                 "scripts/proofs/check-source-operation-artifacts.py"]:
         assert sha(ROOT / name) == expected_files[name], "checker_source_not_the_published_revision: " + name
 
 
@@ -366,8 +450,10 @@ def check_files(directory: Path, record: dict) -> None:
         original = directory / ("source/.lake/build/lib/lean" if prefix == "library" else "proof-imports") / relative
         assert sha(original) == expected, "loaded_import_product_mismatch: " + path
     assert sha(directory / "source/.lake/build/bin/noctium") == record["compilerSha256"], "compiler_product_mismatch"
-    for name, expected in record["artifacts"].items():
-        assert sha(directory / "artifacts" / name) == expected, "artifact_file_mismatch: " + name
+    current_artifacts = artifact_digests(directory)
+    for name in ARTIFACTS:
+        assert current_artifacts[name] == record["artifacts"][name], "artifact_file_mismatch: " + name
+    check_ledger(directory / "artifacts", directory / "artifacts/target-profile.json")
     assert sha(directory / "base-proof-closure.ndjson") == record["baseProofSha256"], "theorem_body_closure_mismatch"
     assert sha(directory / "model.ndjson") == record["modelSha256"], "trusted_model_mismatch"
 
@@ -382,16 +468,7 @@ def measure(commit: str, output: Path, toolchain: Path | None = None) -> dict:
              "importProducts": record["imports"], "compilerProductSha256": record["compilerSha256"]}
     check_driver_source(record["source"]["files"])
     make_certificate(output, build, Path(measured["root"]))
-    trust = {"status": "measurement-only-not-an-authority", "sourceCommit": commit, "sourceTree": record["source"]["tree"],
-             "targetProfileSha256": record["source"]["profileSha256"], "trustedModelSha256": record["modelSha256"],
-             "toolchain": measured, "businessSpecificationReviewed": False,
-             "artifactSha256": record["artifacts"], "compilerProductSha256": record["compilerSha256"],
-             "sourceClosureSha256": record["source"]["sha256"], "theoremClosureSha256": record["baseProofSha256"],
-             "importProducts": record["imports"], "localCertificateSha256": sha(output / "certificate.ndjson"),
-             "localCertificateAxiomsSha256": sha(output / "certificate-axioms.txt"),
-             "localKernelReplaySha256": sha(output / "kernel-replay.txt"),
-             "localKernelReplayPassed": True, "externalAuthorityChecked": False,
-             "compiledContractVerified": False}
+    trust = measurement(record, measured, certificate_products(output))
     save(output / "measurements.json", trust)
     return trust
 
@@ -401,9 +478,8 @@ def prepare(trust_path: Path, trust_pin: str, output: Path) -> dict:
     tools = toolchain_measurement(Path(trust["toolchain"]["root"]))
     assert tools["sha256"] == trust["toolchain"]["sha256"], "trusted_toolchain_mismatch"
     record = source_build(trust["sourceCommit"], output, Path(tools["root"]))
-    assert record["source"]["tree"] == trust["sourceTree"], "trusted_source_tree_mismatch"
-    assert record["source"]["profileSha256"] == trust["targetProfileSha256"], "trusted_profile_mismatch"
-    assert record["modelSha256"] == trust["trustedModelSha256"], "independently_reviewed_model_mismatch"
+    for key, rebuilt in measured_inputs(record, tools).items():
+        assert canonical(trust.get(key)) == canonical(rebuilt), "trusted_input_mismatch: " + key
     build = {"sourceCommit": trust["sourceCommit"], "sourceTree": trust["sourceTree"],
              "sourceClosureSha256": record["source"]["sha256"], "sourcePolicy": SOURCE_POLICY, "nativePolicy": NATIVE_POLICY,
              "theoremClosureSha256": record["baseProofSha256"], "trustedModelSha256": record["modelSha256"],
@@ -411,9 +487,12 @@ def prepare(trust_path: Path, trust_pin: str, output: Path) -> dict:
              "compilerProductSha256": record["compilerSha256"]}
     check_driver_source(record["source"]["files"])
     make_certificate(output, build, Path(tools["root"]))
+    products = certificate_products(output)
+    check_measurement(trust, record, tools, products)
     authority = {"schemaVersion": 1, "trustInputSha256": digest(canonical(trust)), "trustInputFileSha256": trust_pin, "trustInput": trust, "build": build, "record": record,
-                 "certificateSha256": sha(output / "certificate.ndjson"), "businessSpecificationReviewed": False,
+                 **products, "businessSpecificationReviewed": False,
                  "remainingRequiredBridge": "issue57 key/deployment identity", "compiledContractVerified": False}
+    check_authority_record(authority)
     save(output / "authority.json", authority)
     return authority
 
@@ -429,7 +508,7 @@ def candidate(authority_path: Path, authority_pin: str, output: Path) -> dict:
     record = source_build(trust["sourceCommit"], output, Path(tools["root"]))
     assert record == authority["record"], "independent_build_not_reproducible"
     make_certificate(output, authority["build"], Path(tools["root"]))
-    assert sha(output / "certificate.ndjson") == authority["certificateSha256"], "certificate_not_reproducible"
+    check_measurement(trust, record, tools, certificate_products(output))
     manifest = {"schemaVersion": 1, "externalAuthoritySha256": authority_pin, "sourceCommit": trust["sourceCommit"],
                 "sourceTree": trust["sourceTree"], "certificateSha256": sha(output / "certificate.ndjson"),
                 "privateInvocationInputsConsumed": False, "compiledContractVerified": False}
@@ -450,6 +529,9 @@ def verify(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
     check_files(bundle, authority["record"])
     assert sha(trusted / "certificate.ndjson") == authority["certificateSha256"], "trusted_certificate_mismatch"
     assert sha(bundle / "certificate.ndjson") == authority["certificateSha256"], "certificate_body_mismatch"
+    for directory in (trusted, bundle):
+        assert sha(directory / "certificate-axioms.txt") == authority["certificateAxiomsSha256"], "certificate_axioms_mismatch"
+        assert sha(directory / "kernel-replay.txt") == authority["kernelReplaySha256"], "kernel_replay_mismatch"
     manifest = json_file(bundle / "manifest.json")
     assert manifest["externalAuthoritySha256"] == authority_pin and manifest["compiledContractVerified"] is False
     source = trusted / "source"
@@ -577,6 +659,8 @@ def regress(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
         ("theorem-body", bundle / "source/proofs/PrivateClaimNativePrivacy.lean", lambda b: b.replace("⟨rfl, bound_native_privacy⟩".encode(), "by exact ⟨rfl, bound_native_privacy⟩".encode(), 1), "source_file_mismatch"),
         ("imported-product", bundle / "products" / authority["record"]["imports"][0][0], lambda b: b + b"\x00", "import_product_mismatch"),
         ("selected-target", bundle / "artifacts/target-profile.json", lambda b: b.replace(b'"zkir": "3.2.1"', b'"zkir": "3.2.0"', 1), "artifact_file_mismatch"),
+        ("certificate-axioms", bundle / "certificate-axioms.txt", lambda b: b + b" ", "certificate_axioms_mismatch"),
+        ("kernel-replay", bundle / "kernel-replay.txt", lambda b: b + b" ", "kernel_replay_mismatch"),
         ("certificate-body", bundle / "certificate.ndjson", lambda b: b + b" ", "certificate_body_mismatch"),
     ]
     for label, path, edit, expected in cases:
@@ -685,7 +769,7 @@ def main() -> int:
                       "authoritySha256": sha(args.output_dir.resolve() / "authority.json"), "compiledContractVerified": False}
         print(json.dumps(result, sort_keys=True))
         return 0
-    except (AssertionError, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (AssertionError, KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "rejected", "error": str(error)}))
         return 1
 
