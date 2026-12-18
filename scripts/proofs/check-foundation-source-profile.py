@@ -485,7 +485,9 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
 
 
 def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path],
-                completeness_output: Path | None = None) -> dict[str, Any]:
+                completeness_output: Path | None = None,
+                private_claim_ledger_record: Path | None = None,
+                private_claim_ledger_sha256: str | None = None) -> dict[str, Any]:
     profile, profile_bytes, target = profile_data()
     operation_names = [item["operation"] for item in profile["operations"]]
     for label, paths in (("reports", reports), ("artifact_dirs", artifact_dirs)):
@@ -509,6 +511,13 @@ def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path],
         completeness["attach"](operation["assuranceRoles"], record)
         with completeness_output.open("xb") as handle:
             handle.write(completeness["encode"](record))
+    if private_claim_ledger_record is not None or private_claim_ledger_sha256 is not None:
+        name = "PrivateClaim.claim"
+        operation = next(item for item in profile["operations"] if item["operation"] == name)
+        source = next(item for item in operations if item["operation"] == name)
+        attach_private_claim_ledger(source["assuranceRoles"], private_claim_ledger_record,
+                                    private_claim_ledger_sha256, profile, hashlib.sha256(profile_bytes).hexdigest(),
+                                    operation, target, source["sourceReportSha256"])
     requirements = [
         {"operation": operation["operation"], "name": requirement["name"], "status": "open",
          "requiredEvidence": requirement["requiredEvidence"],
@@ -530,6 +539,16 @@ def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path],
         "operations": operations,
         "openRequirements": requirements,
     }
+
+
+def attach_private_claim_ledger(rows, path, pin, profile, profile_sha, operation, target, source_report_sha=None):
+    attachment = runpy.run_path(str(Path(__file__).with_name("foundation-private-claim-ledger.py")))
+    name = operation["operation"]
+    attachment["attach"](rows, path=path, pin=pin, profile=profile, profile_sha=profile_sha,
+                         operation=operation, target=target, model_sha=model_pin(operation),
+                         proof_sha=PROOF_EXPORT_PINS[name], source_files=SOURCE_PINS[name],
+                         artifacts=ARTIFACT_PINS[name], axioms=APPROVED_AXIOMS,
+                         source_report_sha=source_report_sha)
 
 
 def render_text(evidence: dict[str, Any]) -> str:
@@ -558,7 +577,11 @@ def render_text(evidence: dict[str, Any]) -> str:
                 lines.append(f"    Repair: {role['repairAction']}")
             for item in role.get("supplementaryEvidence", []):
                 lines.append(f"    Supporting theorem {item['proofDeclaration']} proves {item['proposition']}")
-                lines.append(f"    Axioms: {', '.join(item['kernelAxioms'])}")
+                if "artifactAuditAxioms" in item:
+                    lines.append(f"    Aggregate artifact audit axioms {', '.join(item['artifactAuditAxioms'])}")
+                    lines.append(f"    Ledger review SHA-256 {item['recordSha256']}")
+                else:
+                    lines.append(f"    Axioms: {', '.join(item['kernelAxioms'])}")
                 lines.append(f"    Scope: {item['executionScope']}")
                 lines.append(f"    Open criterion: {item['unmetCriterion']}")
         for assumption in operation["assumptions"]:
@@ -675,10 +698,14 @@ def main() -> int:
                         help="also write JSON for the same validated evidence printed to stdout")
     parser.add_argument("--bounded-completeness-output", type=Path,
                         help="replay and write the optional decoded BoundedScalars completeness evidence")
+    parser.add_argument("--private-claim-ledger-record", type=Path)
+    parser.add_argument("--private-claim-ledger-sha256",
+                        help="independently reviewed digest of the optional PrivateClaim ledger record")
     args = parser.parse_args()
     try:
         if args.validate_profile:
-            if args.policy or args.report or args.artifacts or args.json_output or args.bounded_completeness_output:
+            if (args.policy or args.report or args.artifacts or args.json_output or args.bounded_completeness_output
+                    or args.private_claim_ledger_record is not None or args.private_claim_ledger_sha256 is not None):
                 raise ValueError("profile validation cannot replace an evidence review")
             profile_data()
             return 0
@@ -687,9 +714,13 @@ def main() -> int:
         if (args.bounded_completeness_output is not None and args.json_output is not None
                 and args.bounded_completeness_output.resolve() == args.json_output.resolve()):
             raise ValueError("the completeness evidence requires its own output file")
+        if (args.private_claim_ledger_record is not None and args.json_output is not None
+                and args.json_output.exists() and args.json_output.samefile(args.private_claim_ledger_record)):
+            raise ValueError("the PrivateClaim input record cannot be the report output")
         reports = operation_paths(args.report, "reports")
         artifact_dirs = operation_paths(args.artifacts, "artifact_dirs")
-        evidence = run_profile(reports, artifact_dirs, args.bounded_completeness_output)
+        evidence = run_profile(reports, artifact_dirs, args.bounded_completeness_output,
+                               args.private_claim_ledger_record, args.private_claim_ledger_sha256)
         gaps = strict_gaps(evidence) if args.policy == "strict-v1" else []
         if args.json_output is not None:
             args.json_output.write_text(render_json(evidence), encoding="utf-8")

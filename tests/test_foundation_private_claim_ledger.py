@@ -1,0 +1,133 @@
+"""Check the independent PrivateClaim ledger record joins without waiving strict roles."""
+import copy
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+FOUNDATION = runpy.run_path(str(ROOT / "scripts/proofs/check-foundation-source-profile.py"))
+CURRENT = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
+PATH = ROOT / "docs/development/private-claim-ledger-review-2026-12-18.json"
+PIN = CURRENT["LEDGER_PIN"]
+OPERATION = "PrivateClaim.claim"
+
+
+class PrivateClaimLedgerDependencyTests(unittest.TestCase):
+    def setUp(self):
+        self.profile, raw, self.target = FOUNDATION["profile_data"]()
+        self.digest = hashlib.sha256(raw).hexdigest()
+        self.operation = next(op for op in self.profile["operations"] if op["operation"] == OPERATION)
+        operations = [{"operation": op["operation"],
+                       "assuranceRoles": FOUNDATION["assurance_rows"](
+                           self.profile, self.digest, op["operation"], {})}
+                      for op in self.profile["operations"]]
+        self.evidence = {"profileSha256": self.digest, "operations": operations}
+        self.rows = next(op["assuranceRoles"] for op in operations if op["operation"] == OPERATION)
+
+    def attach(self, path=PATH, pin=PIN):
+        FOUNDATION["attach_private_claim_ledger"](
+            self.rows, path, pin, self.profile, self.digest, self.operation, self.target)
+
+    def test_real_record_attaches_to_open_roles_without_altering_strict_findings(self):
+        before = FOUNDATION["strict_findings"](self.evidence)
+        self.attach()
+        self.assertEqual(FOUNDATION["strict_findings"](self.evidence), before)
+        support = [(row["role"], row["supplementaryEvidence"][0]) for row in self.rows
+                   if "supplementaryEvidence" in row]
+        self.assertEqual([role for role, _ in support], ["native-soundness", "native-completeness"])
+        self.assertEqual([item["proofDeclaration"] for _, item in support],
+                         ["PrivateClaimArtifactCertificate.functional", "PrivateClaimArtifactCertificate.complete"])
+        record = json.loads(PATH.read_bytes())
+        for _, item in support:
+            self.assertEqual(item["recordSha256"], PIN)
+            self.assertEqual(item["artifactAuditAxioms"], record["artifactAudit"]["axioms"])
+            self.assertNotIn("kernelAxioms", item)
+            for key in ("sourceReportSha256", "auxiliaryStandaloneSha256"):
+                self.assertEqual(item["identity"][key], record[key])
+        self.assertTrue(all(row["dischargeEvidence"] is None for row in self.rows))
+
+    def test_rejects_another_fresh_source_report(self):
+        with self.assertRaisesRegex(ValueError, "Foundation identity"):
+            FOUNDATION["attach_private_claim_ledger"](
+                self.rows, PATH, PIN, self.profile, self.digest, self.operation, self.target, "0" * 64)
+        self.assertFalse(any("supplementaryEvidence" in row for row in self.rows))
+
+    def test_validate_only_rejects_empty_ledger_pin(self):
+        result = subprocess.run(
+            [sys.executable, "-B", ROOT / "scripts/proofs/check-foundation-source-profile.py",
+             "--validate-profile", "--private-claim-ledger-sha256", ""],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("profile validation cannot replace", result.stderr)
+
+    def test_rejects_output_alias_of_input_before_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "review.json"
+            path.write_bytes(PATH.read_bytes())
+            alias = path.with_name("report.json")
+            alias.hardlink_to(path)
+            result = subprocess.run(
+                [sys.executable, "-B", ROOT / "scripts/proofs/check-foundation-source-profile.py",
+                 "--report", "PrivateClaim.claim=unused", "--artifacts", "PrivateClaim.claim=unused",
+                 "--json-output", alias, "--private-claim-ledger-record", path,
+                 "--private-claim-ledger-sha256", PIN],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("input record cannot be the report output", result.stderr)
+            self.assertEqual(path.read_bytes(), PATH.read_bytes())
+
+    def test_requires_separate_digest(self):
+        for path, pin in ((PATH, None), (None, PIN), (PATH, "0" * 64)):
+            with self.subTest(path=path, pin=pin), self.assertRaises(ValueError):
+                self.attach(path, pin)
+
+    def test_rejects_individually_repinned_inconsistent_records(self):
+        record = json.loads(PATH.read_bytes())
+        changes = [
+            ("operation", "BoundedScalars.apply"),
+            ("targetProfileSha256", "0" * 64),
+            ("releaseApproved", True),
+            ("authoritySourceExportsMatched", 1),
+            (("statementIdentity", "modelSha256"), "0" * 64),
+            (("statementIdentity", "proofExportSha256"), "0" * 64),
+            (("statementIdentity", "profileSha256"), "0" * 64),
+            (("sourceObserver", "releasePolicy"), "all"),
+            (("sourceProofs", "privacy"), record["sourceProofs"]["functional"]),
+            (("registry", "index"), False),
+            (("ledgerSha256", "PrivateClaim.claim.zkir"), "0" * 64),
+            (("ledgerSha256", "PrivateClaim.claim.impact.json"), "0" * 64),
+            (("ledgerSha256", "noctium.json"), "0" * 64),
+            (("artifactAudit", "observer"), "allOutcomes"),
+            (("artifactAudit", "retainedBytesKernelMatched"), 1),
+            (("artifactAudit", "eligibleSourceCompletenessChecked"), False),
+            (("artifactAudit", "externalAuthoritySha256"), ""),
+            ("certificateSha256", ""),
+            ("artifactAudit", []),
+            ("openFoundationRoles", []),
+            ("openFoundationRequirements", []),
+            ("sourceReportSha256", None),
+            ("auxiliaryStandaloneSha256", False),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            for key, value in changes:
+                changed = copy.deepcopy(record)
+                if isinstance(key, tuple):
+                    changed[key[0]][key[1]] = value
+                else:
+                    changed[key] = value
+                raw = json.dumps(changed).encode()
+                path.write_bytes(raw)
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    self.attach(path, hashlib.sha256(raw).hexdigest())
+
+
+if __name__ == "__main__":
+    unittest.main()

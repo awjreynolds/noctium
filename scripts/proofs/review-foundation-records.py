@@ -13,9 +13,12 @@ RECORD = runpy.run_path(str(HERE / "verify-proof-profile.py"))
 SOURCE = ("source-functional", "source-privacy", "artifact-identity")
 
 
-def review(values, policy, completeness_record=None, completeness_pin=None):
+def review(values, policy, completeness_record=None, completeness_pin=None,
+           private_claim_ledger_record=None, private_claim_ledger_pin=None):
     if (completeness_record is None) != (completeness_pin is None):
         raise ValueError("the optional BoundedScalars record requires a separate reviewed digest")
+    if (private_claim_ledger_record is None) != (private_claim_ledger_pin is None):
+        raise ValueError("the PrivateClaim ledger review requires a separate reviewed digest")
     if policy not in ("source-v1", "strict-v1"):
         raise ValueError(f"unknown Foundation review policy {policy}")
     profile, raw, target = FOUNDATION["profile_data"]()
@@ -89,6 +92,11 @@ def review(values, policy, completeness_record=None, completeness_pin=None):
             raw_completeness = RECORD["checked"](completeness_record, completeness_pin)
             evidence = completeness["retained"](raw_completeness, identity)
             completeness["attach"](assurance, evidence)
+        if private_claim_ledger_record is not None and name == "PrivateClaim.claim":
+            if not set(SOURCE) <= {gate for gate, row in gates.items() if row["status"] == "checked"}:
+                raise ValueError(f"{name} ledger review requires checked source and artifact gates")
+            FOUNDATION["attach_private_claim_ledger"](
+                assurance, private_claim_ledger_record, private_claim_ledger_pin, profile, digest, op, target)
         unmet_gates = [g["name"] for g in report["gates"] if g["status"] != "checked"
                        and (policy == "strict-v1" or g["name"] in SOURCE)]
         records.append({"operation": name, "gates": report["gates"], "unmetGates": unmet_gates,
@@ -133,7 +141,9 @@ def markdown(result):
             for item in row.get("supplementaryEvidence", []):
                 lines.extend([f"  Supporting theorem `{item['proofDeclaration']}`",
                               "", "  ```lean", f"  {item['proposition']}", "  ```", "",
-                              f"  Axioms {', '.join(item['kernelAxioms'])}.",
+                              (f"  Aggregate artifact audit axioms {', '.join(item['artifactAuditAxioms'])}. "
+                               f"Ledger review SHA-256 `{item['recordSha256']}`."
+                               if "artifactAuditAxioms" in item else f"  Axioms {', '.join(item['kernelAxioms'])}."),
                               f"  Scope {item['executionScope']}.",
                               f"  {item['unmetCriterion']}"])
         if record["unmetGates"]:
@@ -155,10 +165,14 @@ def main():
     parser.add_argument("--bounded-completeness-record", type=Path)
     parser.add_argument("--bounded-completeness-sha256",
                         help="independently reviewed digest of the optional completeness record")
+    parser.add_argument("--private-claim-ledger-record", type=Path)
+    parser.add_argument("--private-claim-ledger-sha256",
+                        help="independently reviewed digest of the optional PrivateClaim ledger record")
     args = parser.parse_args()
     try:
         result = review(args.record, args.policy, args.bounded_completeness_record,
-                        args.bounded_completeness_sha256)
+                        args.bounded_completeness_sha256, args.private_claim_ledger_record,
+                        args.private_claim_ledger_sha256)
     except (KeyError, TypeError, ValueError, OSError) as error:
         parser.error(str(error))
     print(markdown(result) if args.format == "markdown" else json.dumps(result, indent=2))

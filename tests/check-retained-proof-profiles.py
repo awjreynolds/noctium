@@ -79,6 +79,9 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
     def run(policy, status, *records, output="json", include_completeness=True):
         command = [sys.executable, "-B", str(CLI.with_name("review-foundation-records.py")),
                    "--policy", policy, "--format", output]
+        ledger = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
+        command.extend(["--private-claim-ledger-record", str(ledger["LEDGER"]),
+                        "--private-claim-ledger-sha256", ledger["LEDGER_PIN"]])
         for record in records:
             command.extend(["--record", record])
         if include_completeness and completeness_record is not None:

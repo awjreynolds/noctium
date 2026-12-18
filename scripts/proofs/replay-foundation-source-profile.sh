@@ -87,7 +87,10 @@ done < <(printf '%s\n' "$profile_data" | sed -n '3,$p')
 
 # Both policies must render the same fresh evidence. Keep the strict result
 # through offline verification, including when strict review blocks release.
-check=(python3 scripts/proofs/check-foundation-source-profile.py "${profile_args[@]}" --format text)
+ledger_pin=$(python3 -B -c 'import runpy; print(runpy.run_path("tests/check-private-claim-current.py")["LEDGER_PIN"])')
+check=(python3 scripts/proofs/check-foundation-source-profile.py "${profile_args[@]}" --format text
+  --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json
+  --private-claim-ledger-sha256 "$ledger_pin")
 if [[ -n "$completeness_output" ]]; then
   "${check[@]}" --policy source-v1 --json-output "$scratch/source.json" \
     --bounded-completeness-output "$scratch/source-completeness.json" | tee "$scratch/source.txt"

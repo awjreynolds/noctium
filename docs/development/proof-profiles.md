@@ -134,8 +134,19 @@ Using the same directories, run the local policy check from the repository root.
 
 ```sh
 python3 -B scripts/proofs/review-foundation-records.py --policy source-v1 \
-  --record "PrivateClaim.claim=$private" --record "BoundedScalars.apply=$bounded"
+  --record "PrivateClaim.claim=$private" --record "BoundedScalars.apply=$bounded" \
+  --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json \
+  --private-claim-ledger-sha256 099c7b0d32636b918cc5c17fbdbffedcf2687bb03291555d4013c264e419e781
 ```
+
+The [PrivateClaim ledger review](private-claim-ledger-review-2026-12-18.json)
+adds exact-byte preservation and eligible completeness to the two open
+native roles. Both reviewers check the approved policy, source, observer,
+proof exports, target and ledger files. The fresh replay also compares the
+raw source report digest. The retained source profiles omit those raw bytes.
+The axiom list covers the combined artifact audit. Production execution
+correspondence and all 18 strict requirements stay open. Omit both ledger
+options for a source-only review.
 
 `source-v1` requires the exact operation set, registered functional and privacy
 declarations, policy identities, target, and checked source and artifact gates.
