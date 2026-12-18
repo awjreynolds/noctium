@@ -2,11 +2,15 @@
 
 use noctium_runtime::{
     artifacts::digest,
-    control::{InvocationTarget, Session, TypedResponse},
+    control::{InvocationTarget, Session, TypedProviderError, TypedResponse},
     host,
 };
 use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    path::PathBuf,
+};
 
 struct Fixture {
     control: Json,
@@ -216,6 +220,198 @@ fn emitted_pair_controls_forward_lean_requests() -> anyhow::Result<()> {
                     assert!(session.private_request().is_err());
                     assert!(session.private_completion(&fixture.relation).is_err());
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn failure_reply(request: &Json) -> serde_json::Result<TypedResponse> {
+    let mut response = reply(request, &Json::Null)?;
+    response.outcome = "error".into();
+    response.value = None;
+    response.error = Some(TypedProviderError {
+        code: "provider_failed".into(),
+    });
+    Ok(response)
+}
+
+fn prefix_reply(label: &str, request: &Json, crossed: &Json) -> anyhow::Result<TypedResponse> {
+    let mut response = reply(request, &pair("14", true))?;
+    match label {
+        "version" => response.protocol_version = 1,
+        "request" => response = reply(crossed, &pair("14", true))?,
+        "noncanonical" => response.request_id.insert(0, '0'),
+        "attempt" => response.attempt_id = "c".repeat(64),
+        "operation" => response.operation = "noctium.pair.v2".into(),
+        "capability" => response.capability = "private".into(),
+        "schema" => response.schema = "Aggregate:t1".into(),
+        "outcome" => response.outcome = "unknown".into(),
+        "missingValue" => response.value = None,
+        "wrongShape" => response.value = Some(json!(true)),
+        "extraObject" | "extraField" | "extraScalar" => {
+            let mut raw = pair("14", true);
+            let target = match label {
+                "extraObject" => &mut raw,
+                "extraField" => &mut raw["fields"][0],
+                _ => &mut raw["fields"][0]["value"],
+            };
+            target["extra"] = json!(true);
+            response.value = Some(raw);
+        }
+        "missingError" => {
+            response = failure_reply(request)?;
+            response.error = None;
+        }
+        "wrongError" => {
+            response = failure_reply(request)?;
+            response.error = Some(TypedProviderError {
+                code: "unexpected".into(),
+            });
+        }
+        "mixedError" => {
+            response = failure_reply(request)?;
+            response.value = Some(pair("14", true));
+        }
+        "mixedValue" => response.error = failure_reply(request)?.error.take(),
+        "crossedError" => response = failure_reply(crossed)?,
+        _ => anyhow::bail!("unknown pending response prefix"),
+    }
+    Ok(response)
+}
+
+fn final_reply(label: &str, request: &Json) -> anyhow::Result<TypedResponse> {
+    Ok(match label {
+        "valid" => reply(request, &pair("14", true))?,
+        "invalidAmount" => reply(request, &pair("13", true))?,
+        "invalidFlag" => reply(request, &pair("14", false))?,
+        "failure" => failure_reply(request)?,
+        _ => anyhow::bail!("unknown final pending response"),
+    })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PendingResponseVector {
+    prefix: Vec<String>,
+    #[serde(rename = "final")]
+    final_reply: String,
+    resume: String,
+    terminal: String,
+    write: bool,
+}
+
+#[test]
+#[ignore = "requires fresh pair control artifacts and Lean pending response vectors"]
+fn emitted_pair_pending_responses() -> anyhow::Result<()> {
+    const PREFIX: [&str; 18] = [
+        "version",
+        "request",
+        "noncanonical",
+        "attempt",
+        "operation",
+        "capability",
+        "schema",
+        "outcome",
+        "missingValue",
+        "wrongShape",
+        "extraObject",
+        "extraField",
+        "extraScalar",
+        "missingError",
+        "wrongError",
+        "mixedError",
+        "mixedValue",
+        "crossedError",
+    ];
+    let raw = fs::read_to_string(env::var("NOCTIUM_PAIR_PENDING_VECTORS")?)?;
+    let vectors: Vec<PendingResponseVector> = raw
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<_>>()?;
+    assert_eq!(vectors.len(), 4 * (PREFIX.len() + 3));
+    let mut missing = BTreeSet::new();
+    for final_label in ["valid", "invalidAmount", "invalidFlag", "failure"] {
+        missing.extend(PREFIX.map(|label| (final_label, vec![label])));
+        missing.insert((final_label, vec![]));
+        missing.insert((final_label, PREFIX.to_vec()));
+        missing.insert((final_label, PREFIX.into_iter().rev().collect()));
+    }
+    for row in &vectors {
+        let prefix = row.prefix.iter().map(String::as_str).collect();
+        assert!(
+            missing.remove(&(row.final_reply.as_str(), prefix)),
+            "unexpected or repeated pending response vector"
+        );
+    }
+    assert!(missing.is_empty());
+
+    for contract in ["PairWitness", "PairCallArguments"] {
+        let fixture = Fixture::load(contract)?;
+        for row in &vectors {
+            let mut session = fixture.start(pair("7", true))?;
+            let mut other = fixture.start(pair("8", false))?;
+            let pending = session.advance()?;
+            let other_pending = other.advance()?;
+            let request = &pending["request"];
+            let crossed = &other_pending["request"];
+            assert_eq!(pending["status"], "need_host");
+            assert_eq!(other_pending["status"], "need_host");
+            assert_ne!(request["requestId"], crossed["requestId"]);
+            let private = session.private_request()?;
+            assert!(private["arguments"]["request"] == pair("7", true));
+            assert!(private["invocationWrites"] == json!({}));
+            let trace = session.private_trace();
+            for label in &row.prefix {
+                assert!(
+                    session
+                        .resume_typed(prefix_reply(label, request, crossed)?)
+                        .is_err(),
+                    "{contract} accepted malformed or crossed response {label}"
+                );
+                assert_eq!(session.advance()?, pending);
+                assert!(session.private_request()? == private);
+                assert_eq!(session.private_trace(), trace);
+                assert!(session.private_completion(&fixture.relation).is_err());
+            }
+            assert_eq!(other.advance()?, other_pending);
+
+            let resumed = session.resume_typed(final_reply(&row.final_reply, request)?)?;
+            assert_eq!(resumed["status"], row.resume.as_str(), "{contract}");
+            assert!(
+                session
+                    .resume_typed(final_reply(&row.final_reply, request)?)
+                    .is_err()
+            );
+            assert!(session.private_request().is_err());
+            assert!(session.private_completion(&fixture.relation).is_err());
+            assert_eq!(session.private_trace(), trace);
+
+            let terminal = session.advance()?;
+            assert_eq!(terminal["status"], row.terminal.as_str(), "{contract}");
+            let completion = session.private_completion(&fixture.relation).ok();
+            assert_eq!(completion.is_some(), row.write);
+            let trace = session.private_trace();
+            if let Some(completion) = &completion {
+                assert!(terminal["result"] == pair("14", true));
+                assert!(
+                    completion["hostWrites"]
+                        == json!({
+                            "cache/last":{"type":"UIntRange<256>","value":"14"}
+                        })
+                );
+                assert_eq!(trace["events"], json!(["witness:pair", "stage"]));
+            } else {
+                assert_eq!(terminal["error"]["code"], "execution_rejected");
+                assert!(terminal["hostWrites"].is_null());
+                assert_eq!(trace["events"], json!(["witness:pair"]));
+            }
+            for label in [row.final_reply.as_str(), "valid", "failure"] {
+                assert!(session.resume_typed(final_reply(label, request)?).is_err());
+                assert!(session.advance()? == terminal);
+                assert_eq!(session.private_trace(), trace);
+                assert!(session.private_request().is_err());
+                assert!(session.private_completion(&fixture.relation).ok() == completion);
             }
         }
     }

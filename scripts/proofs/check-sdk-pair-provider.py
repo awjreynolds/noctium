@@ -6,10 +6,18 @@ import sys
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
 MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKPairProvider.lean"
-SOURCE_SHA256 = "2c604c00f0f080988af720e675e9753395fe8ad8eed2779127b8b2c9bde1d787"
+SOURCE_SHA256 = "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982"
 FRAME = "proofs/SDKPairABI.lean"
 FRAME_SHA256 = "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
 SUPPORT = {
+    "proofs/SDKPairPending.lean":
+        "36b620b83103bb54b9b10f768a18508576cb9eb6fec59be6bdfac665f5fb971d",
+    "scripts/proofs/SDKPairPending.lean":
+        "97f00d91c1f473127da2e6917518865f2d7662d7b9a0499721295b9a7fcac069",
+    "runtime/src/control.rs":
+        "5bf55a8f4fda02f0541217bee1e09ac6e2f86aaa9a6dab18d9ba69df9a6d8921",
+    "runtime/src/aggregates.rs":
+        "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
     "scripts/proofs/SDKPairProviderControls.lean":
         "496c2d3982c20ea17e5d8730f6e930bee129a0a6ee6be0b669d31f0b5b5f85a4",
     "proofs/SDKPairObservers.lean":
@@ -21,11 +29,12 @@ SUPPORT = {
     "Noctium/Witness/Semantics.lean":
         "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
     "runtime/tests/pair_callback_identity.rs":
-        "ffe76706a90524bf319475aee17f70ca9918f476e6efe51a980c4af75f1bf395",
+        "87302e1b4a6fa53dc728c9a0ca65869aa352250a9c78378bb3997f37aaa37dc1",
 }
 RETAINED = "docs/development/sdk-pair-provider.json"
-REPORT = "2179f20d0fa5b7e1e480a92928efb8124938192ac56b2d983f01deeb6c800032"
-PROOFS = "54554b73f9011f7c71ba5e38f4c9af77e4b016c1921642b5127757838d525712"
+REPORT = "f187b48a881a9e4bc3db0202947a0a00cc4262d748f2d2209a45891f4a68da59"
+PROOFS = "4c2488816a513444224d3e865e84a3ecb87115ef450424f332d969381a34cc0f"
+PENDING = "d19f3991dce1654309e133ef36596172539c7b81eeaa9ec87b29950af23328ff"
 OBSERVED = "e47619bc3cde1aaa801f2babaf9dd4c22cb5455bb8a91874f1a3ab3ca7a2c263"
 
 
@@ -38,11 +47,13 @@ def check_inputs():
 def replay(directory, exporter):
     check_inputs()
     VERIFIER["check"](directory / "observed.jsonl", OBSERVED)
-    VERIFIER["audit_report"](directory, exporter, module="proofs.SDKPairProvider",
+    VERIFIER["check"](directory / "pending.jsonl", PENDING)
+    VERIFIER["audit_report"](directory, exporter, module="proofs.SDKPairPending",
                              stem="pair-provider", report_pin=REPORT,
                              model_pin=MODEL, proofs_pin=PROOFS)
     check_inputs()
     VERIFIER["check"](directory / "observed.jsonl", OBSERVED)
+    VERIFIER["check"](directory / "pending.jsonl", PENDING)
 
 
 if __name__ == "__main__":

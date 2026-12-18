@@ -166,23 +166,4 @@ theorem decoded_observers_iff (publicInput privateA privateB : Json) (routeA rou
   simp only [Option.map_some, Option.some.injEq]
   exact ⟨SDKPairObservers.provider_iff a b, (SDKPairObservers.stages_iff a b (Option.some.inj same)).2⟩
 
-set_option pp.fullNames true
-set_option pp.funBinderTypes true
-
-run_cmd do
-  let mut rows := #[]
-  for root in [``source_schedule, ``erased_schedule, ``source_observation, ``erased_observation,
-      ``decoded_observation, ``decoded_observers_iff] do
-    let .thmInfo info ← getConstInfo root | throwError "expected a theorem {root}"
-    let axioms ← Lean.collectAxioms root
-    for ax in axioms do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
-        throwError "unapproved axiom {ax} in {root}"
-
-    let proposition ← Elab.Command.liftTermElabM do
-      return (← Meta.ppExpr info.type).pretty
-    rows := rows.push (Json.mkObj [("declaration", toJson root.toString),
-      ("proposition", toJson proposition), ("axioms", toJson (axioms.map Name.toString))])
-  IO.println (Json.mkObj [("schemaVersion", toJson (1 : Nat)), ("evidence", Json.arr rows)]).compress
-
 end Noctium.SDKPairProvider

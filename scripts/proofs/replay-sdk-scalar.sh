@@ -177,18 +177,24 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   fi
   mkdir "$scratch/pair-provider"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairProvider.olean" \
-    proofs/SDKPairProvider.lean > "$scratch/pair-provider/report.json"
+    proofs/SDKPairProvider.lean
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairPending.olean" \
+    proofs/SDKPairPending.lean > "$scratch/pair-provider/report.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairPending.lean \
+    > "$scratch/pair-provider/pending.jsonl"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairProviderControls.lean
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean --vectors \
     > "$scratch/pair-provider/observed.jsonl"
+  NOCTIUM_PAIR_PENDING_VECTORS="$scratch/pair-provider/pending.jsonl" \
   NOCTIUM_PAIR_PROVIDER_VECTORS="$scratch/pair-provider/observed.jsonl" \
   NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS="$scratch/first" NOCTIUM_PAIR_ABI_VECTORS="$scratch/pair-abi/lean.jsonl" \
     cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
       --no-default-features --features zkir-321 --test pair_callback_identity \
-      -- --ignored --exact --color never --format pretty emitted_pair_controls_forward_lean_requests \
+      -- --ignored --exact --color never --format pretty emitted_pair_controls_forward_lean_requests emitted_pair_pending_responses \
       | tee "$scratch/pair-abi/runtime.log"
   grep -Fxq 'test emitted_pair_controls_forward_lean_requests ... ok' "$scratch/pair-abi/runtime.log"
+  grep -Fxq 'test emitted_pair_pending_responses ... ok' "$scratch/pair-abi/runtime.log"
   python3 -B scripts/proofs/check-sdk-pair-abi.py "$scratch/pair-abi" "$exporter"
   python3 -B scripts/proofs/check-sdk-pair-provider.py "$scratch/pair-provider" "$exporter"
   mkdir "$scratch/supplement"

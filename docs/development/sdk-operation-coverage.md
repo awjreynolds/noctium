@@ -180,6 +180,25 @@ changing the pending request or journal, then completes with its own
 reply. These tests exclude archive installation, transport authentication
 and settlement.
 
+The [pending response model](../../proofs/SDKPairPending.lean) starts
+after Rust deserializes a typed reply. It assumes one pending pair request,
+matching host state, sufficient resources and the required permissions.
+A rejected reply leaves the call waiting. A matching `provider_failed`
+error ends the call immediately. A well-formed pair moves the call to
+`ready`, where the next advance checks the amount and flag. Later replies
+cannot change the result or add a write. The model covers any sequence
+of rejected replies before a valid response and any later duplicates.
+
+The [Lean driver](../../scripts/proofs/SDKPairPending.lean) generates
+84 sequences for each Rust plan. Each of four final replies follows either
+an empty prefix, one of 18 malformed or crossed replies, or all 18 in
+forward or reverse order. The runtime checks the pending request, private
+arguments and trace after each refusal, then checks duplicate responses
+before and after advance. The Rust pair decoder rejects extra object
+members, including nested ones. The TypeScript codec projects declared
+properties and ignores extras. Neither the model nor the comparison
+establishes durable storage behavior.
+
 These traces leave the 24 operation proofs and 43 strict findings unchanged.
 They start from elaborated declarations. The frontend and authentication
 of a caller's intended request remain outside the comparison.

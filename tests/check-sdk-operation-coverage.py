@@ -182,6 +182,17 @@ def check_reports():
         "Noctium.SDKPairProvider.erased_observation",
         "Noctium.SDKPairProvider.decoded_observation",
         "Noctium.SDKPairProvider.decoded_observers_iff",
+        "Noctium.SDKPairPending.reply_roundtrip",
+        "Noctium.SDKPairPending.rejected_iff",
+        "Noctium.SDKPairPending.mismatch_rejected",
+        "Noctium.SDKPairPending.malformed_rejected",
+        "Noctium.SDKPairPending.rejected_prefix",
+        "Noctium.SDKPairPending.provider_failure_terminal",
+        "Noctium.SDKPairPending.value_ready",
+        "Noctium.SDKPairPending.late_rejected",
+        "Noctium.SDKPairPending.late_prefix",
+        "Noctium.SDKPairPending.advance_observation",
+        "Noctium.SDKPairPending.eventual_journal",
     ]
     heading = "\n## Pair provider\n"
     assert human.stdout.count(heading) == 1
