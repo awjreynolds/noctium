@@ -147,6 +147,24 @@ actual cell. A counterexample shows why a stale read alone fails to
 establish refusal. The plan prepared for cell 1 fails against cell 0,
 but the same source inputs succeed at 0 and write 3.
 
+The [Foundation replay](../../scripts/proofs/replay-foundation-source-profile.sh)
+passes the fresh ledger emission to the [history checker](../../scripts/proofs/check-bounded-observed-history.py).
+The checker verifies the manifest, 2,456-byte Impact plan and 3,048-byte
+ZKIR call against their reviewed hashes. A separate executable checks
+production serialization. Lean then decodes the exact plan and call byte
+lists, checks the schedule and circuit, and proves both decision agreement
+and the history shape. The two history theorems assume a modeled history
+and a prior total at most 510.
+
+The [kernel audit](../../scripts/proofs/AuditBoundedObservedHistory.lean)
+replays four theorem roots from a 67,042,906-byte export. The checker
+pins the proof and trusted axiom model before and after replay.
+To audit an existing emission, run
+`python3 -B scripts/proofs/check-bounded-observed-history.py --artifacts DIR`.
+Adding `--export-proof NEW_FILE` writes a candidate for separate review
+and skips kernel verification. These checks establish no deployment or
+finality claim.
+
 Run the [focused replay](../../tests/scalars/replay-bounded-scalars.sh) from the
 repository root with Lean 4.35.0 and Rust 1.100.0.
 

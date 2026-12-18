@@ -9,8 +9,8 @@ This relation assumes neither source outputs nor source error labels. -/
 namespace Noctium.BoundedScalarsObservedHistory
 
 open Verification NativeRelation BoundedScalarsVerification
-open BoundedScalarsABI (encode project checkFrame checkFrame_iff accepted_iff)
-open BoundedScalarsReconstruction (invocation)
+open BoundedScalarsABI (encode project project_iff checkFrame checkFrame_iff accepted_iff decode_iff)
+open BoundedScalarsReconstruction (invocation unpack_iff checkInputs)
 open BoundedScalarsOperation (certifiedBytes)
 open BoundedScalarsObservedSoundness (applyPlan)
 open BoundedScalarsSourceHistory (Call replay writes Shape)
@@ -51,8 +51,10 @@ inductive Step (plan call : ArtifactBytes.Bytes) (hash : Hash) :
 
 /-- The accepted output and state follow from the observed machine and
 the certificate. In a refused step the source supplies its own error. -/
-theorem source_step {plan call : ArtifactBytes.Bytes} {hash : Hash}
-    (checked : certifiedBytes plan call) {actual next : Nat} (bound : actual ≤ 510)
+theorem source_step_decoded {plan call : ArtifactBytes.Bytes} {hash : Hash}
+    (schedule : BoundedScalarsImpact.Matches (ArtifactBytes.tree plan))
+    (relation : BoundedScalarsOperation.decode call = .ok ⟨[], BoundedScalarsRelation.program⟩)
+    {actual next : Nat} (bound : actual ≤ 510)
     {request : Call} {decision : Option Nat} (step : Step plan call hash actual request decision next) :
     next ≤ 510 ∧
     match decision with
@@ -63,27 +65,76 @@ theorem source_step {plan call : ArtifactBytes.Bytes} {hash : Hash}
       ∃ reason, applyEntry.run context (inputEnvironment request.input) (state actual) = .error reason := by
   cases step with
   | accepted projected parsed satisfies executed observed =>
-    obtain ⟨input, encoded, _, _, _, source, _, _, _, successor⟩ :=
-      BoundedScalarsObservedSoundness.soundness checked bound projected parsed satisfies executed
-    have sameFrame := encode_injective encoded.symm
+    obtain ⟨input, frameEq, encoded⟩ := (project_iff _ _ _).mp projected
+    have sameFrame := encode_injective frameEq
     subst input
-    rw [successor, successorTotal _ _ request.expected] at observed
-    have next := Option.some.inj observed
-    subst next
-    exact ⟨request.expected, rfl, source⟩
+    have targetEq := Except.ok.inj (parsed.symm.trans relation)
+    rw [targetEq, encoded.fields] at satisfies
+    obtain ⟨sum, zero, _⟩ := BoundedScalarsRelation.soundness hash _ _ _ _ _ _
+      request.expected request.left request.right encoded.old satisfies
+    rw [zero] at executed
+    have frameDecoded := (decode_iff (encode request.input) request.input).mpr
+      ⟨rfl, request.expected, request.left, request.right⟩
+    unfold applyPlan at executed
+    rw [frameDecoded] at executed
+    change (ImpactPlanAgreement.evaluatePlan 2 BoundedScalarsImpact.context
+      (BoundedScalarsImpact.environment request.input.expected request.input.left request.input.right 0)
+      (ArtifactBytes.tree plan) >>= fun program =>
+        NativeState.run program (BoundedScalarsImpact.initial actual)) = some _ at executed
+    rw [BoundedScalarsImpact.evaluate _ schedule _ _ _ _ request.expected (by decide : 0 ≤ 510)] at executed
+    change NativeState.run (BoundedScalarsImpact.operations request.input.expected 0)
+      (BoundedScalarsImpact.initial actual) = some _ at executed
+    have actualZero : actual = 0 := by
+      by_cases same : 0 = actual
+      · exact same.symm
+      · rw [BoundedScalarsImpact.rejectChangedRead request.input.expected 0 actual (by decide) bound same]
+          at executed
+        contradiction
+    subst actual
+    rw [BoundedScalarsImpact.execution] at executed
+    rw [← Option.some.inj executed, successorTotal request.input.expected 0 request.expected] at observed
+    have nextEq := Option.some.inj observed
+    change next ≤ 510 ∧ next = request.input.expected ∧
+      applyEntry.run context (inputEnvironment request.input) (state 0) =
+        .ok ([("result", .uint 510 next)], state next)
+    rw [← nextEq]
+    exact ⟨request.expected, rfl, apply_runs_when_enabled request.input sum request.left request.right⟩
   | refused impossible =>
     refine ⟨bound, rfl, ?_⟩
     cases result : applyEntry.run context (inputEnvironment request.input) (state actual) with
     | error reason => exact ⟨reason, rfl⟩
     | ok pair =>
       obtain ⟨outputs, after⟩ := pair
-      obtain ⟨_, _, rfl, rfl⟩ :=
+      obtain ⟨sum, zero, _, _⟩ :=
         (apply_success_iff request.input actual outputs after bound request.expected request.left request.right).mp result
-      have native := (accepted_iff checked hash (encode request.input) actual).mpr
-        ⟨request.input, rfl, request.expected, request.left, request.right, bound, result⟩
-      have valid := (checkFrame_iff checked hash (encode request.input) actual).mpr native
+      let raw := BoundedScalarsRelation.streams request.input.expected request.input.left request.input.right actual
+      have encoded : BoundedScalarsReconstruction.Encodes raw request.input actual :=
+        ⟨rfl, request.expected, request.left, request.right, bound⟩
+      have projected := (project_iff (encode request.input) actual raw).mpr ⟨request.input, rfl, encoded⟩
+      have valid : checkFrame (encode request.input) actual = Bool.true := by
+        unfold checkFrame
+        rw [projected]
+        change checkInputs raw = Bool.true
+        unfold checkInputs
+        rw [unpack_iff.mpr encoded]
+        exact decide_eq_true ⟨sum, zero⟩
       rw [impossible] at valid
       contradiction
+
+/-- The accepted output and state follow from the observed machine and
+the certificate. In a refused step the source supplies its own error. -/
+theorem source_step {plan call : ArtifactBytes.Bytes} {hash : Hash}
+    (checked : certifiedBytes plan call) {actual next : Nat} (bound : actual ≤ 510)
+    {request : Call} {decision : Option Nat} (step : Step plan call hash actual request decision next) :
+    next ≤ 510 ∧
+    match decision with
+    | some amount => amount = request.input.expected ∧
+      applyEntry.run context (inputEnvironment request.input) (state actual) =
+        .ok ([("result", .uint 510 amount)], state next)
+    | none => next = actual ∧
+      ∃ reason, applyEntry.run context (inputEnvironment request.input) (state actual) = .error reason := by
+  have cert := BoundedScalarsIdentity.check_sound checked
+  exact source_step_decoded cert.matched cert.decoded bound step
 
 inductive History (plan call : ArtifactBytes.Bytes) (hash : Hash) :
     Nat → List Call → List (Option Nat) → Nat → Prop
@@ -94,8 +145,10 @@ inductive History (plan call : ArtifactBytes.Bytes) (hash : Hash) :
       (tail : History plan call hash next rest decisions final) :
       History plan call hash prior (request :: rest) (decision :: decisions) final
 
-theorem source_history {plan call : ArtifactBytes.Bytes} {hash : Hash}
-    (checked : certifiedBytes plan call) {prior final : Nat}
+theorem source_history_decoded {plan call : ArtifactBytes.Bytes} {hash : Hash}
+    (schedule : BoundedScalarsImpact.Matches (ArtifactBytes.tree plan))
+    (relation : BoundedScalarsOperation.decode call = .ok ⟨[], BoundedScalarsRelation.program⟩)
+    {prior final : Nat}
     {requests : List Call} {decisions : List (Option Nat)}
     (steps : History plan call hash prior requests decisions final) (bound : prior ≤ 510) :
     (replay requests (state prior)).1.map Except.toOption = decisions ∧
@@ -103,7 +156,7 @@ theorem source_history {plan call : ArtifactBytes.Bytes} {hash : Hash}
   induction steps with
   | empty => exact ⟨rfl, rfl⟩
   | @step prior next final request rest decision decisions one tail ih =>
-    obtain ⟨nextBound, source⟩ := source_step checked bound one
+    obtain ⟨nextBound, source⟩ := source_step_decoded schedule relation bound one
     obtain ⟨responses, stateEq⟩ := ih nextBound
     cases decision with
     | none =>
@@ -113,14 +166,33 @@ theorem source_history {plan call : ArtifactBytes.Bytes} {hash : Hash}
       obtain ⟨rfl, ran⟩ := source
       simp [replay, ran, Except.toOption, responses, stateEq]
 
+theorem history_shape_decoded {plan call : ArtifactBytes.Bytes} {hash : Hash}
+    (schedule : BoundedScalarsImpact.Matches (ArtifactBytes.tree plan))
+    (relation : BoundedScalarsOperation.decode call = .ok ⟨[], BoundedScalarsRelation.program⟩)
+    {prior final : Nat}
+    {requests : List Call} {decisions : List (Option Nat)}
+    (steps : History plan call hash prior requests decisions final) (bound : prior ≤ 510) :
+    Shape prior (decisions.filterMap id) (state final) := by
+  obtain ⟨checkedDecisions, checkedState⟩ := source_history_decoded schedule relation steps bound
+  rw [← checkedDecisions, ← checkedState, List.filterMap_map]
+  exact BoundedScalarsSourceHistory.history requests prior bound
+
+theorem source_history {plan call : ArtifactBytes.Bytes} {hash : Hash}
+    (checked : certifiedBytes plan call) {prior final : Nat}
+    {requests : List Call} {decisions : List (Option Nat)}
+    (steps : History plan call hash prior requests decisions final) (bound : prior ≤ 510) :
+    (replay requests (state prior)).1.map Except.toOption = decisions ∧
+    (replay requests (state prior)).2 = state final := by
+  have cert := BoundedScalarsIdentity.check_sound checked
+  exact source_history_decoded cert.matched cert.decoded steps bound
+
 theorem history_shape {plan call : ArtifactBytes.Bytes} {hash : Hash}
     (checked : certifiedBytes plan call) {prior final : Nat}
     {requests : List Call} {decisions : List (Option Nat)}
     (steps : History plan call hash prior requests decisions final) (bound : prior ≤ 510) :
     Shape prior (decisions.filterMap id) (state final) := by
-  obtain ⟨checkedDecisions, checkedState⟩ := source_history checked steps bound
-  rw [← checkedDecisions, ← checkedState, List.filterMap_map]
-  exact BoundedScalarsSourceHistory.history requests prior bound
+  have cert := BoundedScalarsIdentity.check_sound checked
+  exact history_shape_decoded cert.matched cert.decoded steps bound
 
 /-- The decoded sequence relation has a witnessed successful step for every
 canonical correct sum at zero. The source run constructs the witness here,

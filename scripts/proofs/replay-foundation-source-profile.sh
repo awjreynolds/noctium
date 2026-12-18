@@ -46,7 +46,9 @@ imports="$scratch/imports"
 mkdir -p "$imports"
 lake build Noctium Noctium.Cli Noctium.Compiler Noctium.Frontend \
   Noctium.Verification.ExportAudit Noctium.Verification.ScalarNormalization \
-  Noctium.Verification.SourceEffects
+  Noctium.Verification.SourceEffects Noctium.Verification.GenericStateExportAudit \
+  Noctium.Verification.BoundedScalarsImpact Noctium.Verification.BoundedScalarsRelation \
+  Noctium.Verification.ImpactDecimal Noctium.Verification.ArtifactCertificate
 lake_import_path="$(lake env printenv LEAN_PATH)"
 audit_tool=(lake env env "LEAN_PATH=$imports:$lake_import_path")
 profile_args=()
@@ -82,6 +84,9 @@ while IFS=$'\t' read -r operation report_kind source_file proof_source proof_mod
   esac
   lake env lean --run NoctiumMain.lean compile "$source_file" \
     --target "$target" --emit ledger --output "$artifacts"
+  if [[ "$operation" == BoundedScalars.apply ]]; then
+    python3 -B scripts/proofs/check-bounded-observed-history.py --artifacts "$artifacts"
+  fi
   profile_args+=(--report "$operation=$report" --artifacts "$operation=$artifacts")
 done < <(printf '%s\n' "$profile_data" | sed -n '3,$p')
 
