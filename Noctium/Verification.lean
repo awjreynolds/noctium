@@ -356,12 +356,24 @@ syntax (name := noctiumAuthorCommand)
     let label := roleLabel target.role
     match candidate with
     | none =>
-      IO.println s!"import {mod.getId}\n\n-- {target.description}"
-      IO.println s!"theorem {target.theoremName} : {expected} := {proofScaffoldBody target.role}"
-      IO.println s!"\n#noctium_register_{label} {target.theoremName} for {target.policy}"
+      let tokens := Parser.getTokenTable (← getEnv)
+      let renderName (name : Name) := name.toStringWithToken (isToken := fun part =>
+        (tokens.find? part).isSome)
+      let theoremName := renderName target.theoremName
+      let policyName := renderName target.policy
+      let conclusion := s!"{renderName target.role.obligation} {policyName}"
+      IO.println s!"import {renderName mod.getId}\n\n-- {target.description}"
+      IO.println s!"theorem {theoremName} : {conclusion} := {proofScaffoldBody target.role}"
+      IO.println s!"\n#noctium_register_{label} {theoremName} for {policyName}"
     | some proof =>
       let environment ← getEnv
-      let name := proof.getId
+      let candidates ← liftCoreM <| preprocessSyntaxAndResolve proof fun name => do
+        let resolved ← resolveGlobalName name
+        return resolved.filterMap fun (candidate, fields) =>
+          if fields.isEmpty then some candidate else none
+      let name ←
+        if candidates.isEmpty then pure proof.getId
+        else liftCoreM <| ensureNonAmbiguous proof candidates
       match Audit.check environment target.policy name target.role with
       | .error "wrong_obligation" =>
         throwErrorAt proof (← wrongObligationMessage environment target.policy name target.role)

@@ -10,7 +10,8 @@ lake env lean tests/disclosure/fresh-opening.lean
 reject() {
   local name="$1"
   local fragment="$2"
-  if "$cli" compile "$scratch/$name.lean" --output "$scratch/$name-output" > "$scratch/$name-error" 2>&1; then
+  shift 2
+  if "$cli" compile "$scratch/$name.lean" --output "$scratch/$name-output" "$@" > "$scratch/$name-error" 2>&1; then
     echo "unauthorized disclosure compiled: $name" >&2
     exit 1
   fi
@@ -106,6 +107,17 @@ noctium_circuit unauthorized where
 end
 LEAN
 reject unrelated-release "public output 'second'"
+
+claim_source=examples/NoctiumPrivateClaim.lean
+claim_target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+"$cli" compile "$claim_source" --target "$claim_target" --emit ledger --output "$scratch/released-claim"
+test -s "$scratch/released-claim/NoctiumExamples.PrivateClaim.claim.zkir"
+test -s "$scratch/released-claim/NoctiumExamples.PrivateClaim.claim.impact.json"
+# The release in the equality assertion does not authorize the output.
+sed 's/output nullifier : Native := disclose(computedNullifier)/output nullifier : Native := computedNullifier/' \
+  "$claim_source" > "$scratch/assertion-only-claim.lean"
+reject assertion-only-claim "undisclosed private parameter 'secret'" --target "$claim_target" --emit ledger
+grep -F "public output 'nullifier'" "$scratch/assertion-only-claim-error" > /dev/null
 
 cat > "$scratch/private-query.lean" <<'LEAN'
 import Noctium.Frontend

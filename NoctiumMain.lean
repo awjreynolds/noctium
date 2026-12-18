@@ -63,7 +63,9 @@ def runWithProofs (args : List String) : IO UInt32 := do
     IO.println usage
     IO.println proofUsage
     return 0
-  | ["proof", "-h"] | ["proof", "--help"] =>
+  | ["proof", "-h"] | ["proof", "--help"]
+  | ["proof", "scaffold", "-h"] | ["proof", "scaffold", "--help"]
+  | ["proof", "check", "-h"] | ["proof", "check", "--help"] =>
     IO.println proofUsage
     return 0
   | ["proof", "scaffold", mod, op, policy, role] => runProof mod op policy role none
