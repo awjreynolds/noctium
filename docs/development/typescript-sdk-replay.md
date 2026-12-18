@@ -76,6 +76,52 @@ state pins. A retry must preserve the private revision. Only the application
 journal handles private values. The evidence excludes private data, transaction
 bodies, wallet material, recovery bytes and provider arguments.
 
+### Rebuild the public inputs
+
+The [preparation helper](../../sdk/typescript/test/prepare-qualification.py)
+recreates the reviewed K7 bundle and the browser client descriptor. From an
+ordinary checkout, build the compiler and bundle assembler from the repository
+root. Make sure Git has commit `6cde142bf6fabe69c5f7921464ce251b24404f0e`.
+The helper reads the historical public C header from this commit. A shallow
+checkout needs that commit fetched separately.
+
+Build the `zkir` executable with Rust 1.100.0 from revision
+`7a51b3385bbf4bce3604df87a7c70867c9ab43c0` of
+[midnightntwrk/midnight-zkir](https://github.com/midnightntwrk/midnight-zkir).
+In that checkout, run
+`cargo +1.100.0 build --release --locked --package midnight-zkir --features binary --bin zkir`.
+Set `ZKIR_321` to the absolute path to the resulting executable.
+
+Set `PUBLIC_PARAMS` to a directory containing these five public files.
+The helper checks each SHA-256 before calling the compiler or key generator.
+
+| Path under `PUBLIC_PARAMS` | Public object |
+| --- | --- |
+| `bls_midnight_2p7` | [K7 SRS](https://srs.midnight.network/midnight-srs-2p7) |
+| `bls_midnight_2p13` | [K13 SRS](https://srs.midnight.network/midnight-srs-2p13) |
+| `dust/10/spend.bzkir` | [Dust spend circuit](https://srs.midnight.network/dust/10/spend.bzkir) |
+| `dust/10/spend.prover` | [Dust spend prover key](https://srs.midnight.network/dust/10/spend.prover) |
+| `dust/10/spend.verifier` | [Dust spend verifier key](https://srs.midnight.network/dust/10/spend.verifier) |
+
+```sh
+lake build noctium
+CARGO_TARGET_DIR="$PWD/runtime/target" cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --bin noctium-bundle
+mkdir -p build/experiments
+work=$(mktemp -d "$PWD/build/experiments/sdk-inputs.XXXXXX")
+python3 -B sdk/typescript/test/prepare-qualification.py \
+  --compiler .lake/build/bin/noctium --bundler runtime/target/debug/noctium-bundle \
+  --zkir "$ZKIR_321" --parameters "$PUBLIC_PARAMS" "$work/prepared"
+export NOCTIUM_REPLAY_FIXTURE="$work/prepared/fixture"
+export NOCTIUM_REPLAY_PARAMETERS="$work/prepared/parameters"
+```
+
+The helper runs offline with the supplied tools and files. It verifies the
+original bundle digest and payloads, including both regenerated keys. The
+bundle retains the historical provenance file to reproduce the reviewed
+manifest. The preparation summary describes the input identities and sets
+`releaseApproved` to false.
+
 ## Operation identity
 
 The [offline check](../../sdk/typescript/test/operation-profile.mjs) pins the
