@@ -84,7 +84,8 @@ jobs:
           python3 -B tests/test_sdk_read_guard_crossed_tuples.py
           python3 -B tests/test_sdk_journal_rejection.py
           python3 -B tests/test_k7_host_receipt_inventory.py
-          python3 -B tests/test_native_k7_retained.py
+          python3 -B tests/test_native_k9_cpp.py
+          python3 -B tests/test_native_k9_android.py
           for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_batches sequence_boundary receipt_retention evidence_join receipt_diagnostics advanced_head; do
             python3 -B "tests/test_private_claim_${suite}.py"
           done
