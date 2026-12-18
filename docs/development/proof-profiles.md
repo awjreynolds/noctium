@@ -884,6 +884,19 @@ requires four missing functionality proofs and four missing privacy proofs.
 It rejects 20 changes to the inventory and evidence. This check adds no
 roles to the Foundation or SDK profiles.
 
+The same command builds a [separate concrete model](../../tests/modules/ConcreteLedger.lean).
+Three [updates](../../tests/modules/UpdatePolicies.lean) register six roles.
+The [reader](../../tests/modules/ReaderPolicy.lean) brings the total to eight.
+The reader checks the shared value without writing. Updates preserve the
+other cell. The test checks both cell orders and matches all nine emitted
+files. Four controls change an alias proof, an index, a policy or a native
+verification claim.
+
+The generated declaration still has zero registered roles after import.
+The transfer theorem requires `ModuleLedger = ModuleLedgerFixture.concrete`.
+The kernel cannot reduce the partial module specializer to establish this
+premise. Matching emitted bytes provides a separate executable comparison.
+
 ### Rebuild and compiler mode comparisons
 
 The [clean build](sdk-clean-build.md) reconstructs the compiler from

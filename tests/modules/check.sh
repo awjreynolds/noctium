@@ -27,6 +27,7 @@ lake env lean -D Elab.async=false -o "$scratch/imports/tests/modules/Native.olea
 lake env env "LEAN_PATH=$scratch/imports:$(lake env printenv LEAN_PATH)" \
   lean -D Elab.async=false -D warningAsError=true tests/modules/OperationCoverage.lean > "$scratch/coverage.log"
 python3 -B tests/modules/test-operation-coverage.py "$scratch/first" "$scratch/coverage.log"
+bash tests/modules/positive-coverage.sh "$scratch/imports" "$scratch/first"
 node - "$scratch/first/noctium.json" <<'JS'
 const fs = require('node:fs');
 const manifest = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
