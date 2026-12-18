@@ -71,7 +71,10 @@ limit. If one group exceeds the remaining space, the next group still
 gets a size check. Both WebAssembly directories travel together. The cache
 excludes the qualification directory with its fixtures, SDK package and
 ledger evidence. The job still regenerates the proofs and starts fresh
-ledgers. Hosted end-to-end verification remains outstanding.
+ledgers. Each worker must pass recovery, receipt and height checks before
+the chain and Rust audit. A failed Node check stops the run before Chrome
+starts. The final audit still compares all four ledger histories.
+Hosted end-to-end verification remains outstanding.
 
 From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute K7
 fixture directory containing the pinned bundle, web/srs and web/client.json.

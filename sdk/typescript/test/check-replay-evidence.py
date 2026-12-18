@@ -1,13 +1,14 @@
 """Exercise the shareable projection against a freshly checked operation."""
 import hashlib
 import json
+import runpy
 import subprocess
 import tempfile
 from pathlib import Path
 import sys
 import unittest
 
-from replay_evidence import PROFILE, STATE, evidence, shared_graph
+from replay_evidence import PROFILE, STATE, check_live_host, evidence, shared_graph
 
 
 class HostDiagnostics(unittest.TestCase):
@@ -76,6 +77,35 @@ class Projection(unittest.TestCase):
 
     def project(self, profile=None):
         return evidence(raw if profile is None else profile, self.node, self.browser, False)
+
+    def test_worker_checks_before_chain_audit(self):
+        root = Path(__file__).resolve().parents[3]
+        validate = runpy.run_path(str(root / "scripts/proofs/check-sdk-scalar-finality.py"))["validate"]
+        record = json.loads((root / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json").read_bytes())
+        pins = record["buildSha256"]
+        for name, host in (("node", self.node), ("browser", self.browser)):
+            pair = record["publicReceipts"]["normal"][name]
+            included, ack, tip = record["finalizedHeads"]["normal"][name]
+            host.update(finality=pair, acknowledgedHead=ack)
+            if name == "node":
+                host.update(callReceipt=dict(pair["call"]), deploymentReceipt=dict(pair["deployment"]))
+                host["fixture"].update(addonSha256=pins["nodeAddon"], runtimeSha256=pins["nativeRuntime"])
+                changes = [(host["fixture"], "addonSha256", "wrong"),
+                           (host["fixture"], "runtimeSha256", "wrong"),
+                           (host["callReceipt"], "extrinsicIndex", float(pair["call"]["extrinsicIndex"])),
+                           (host["deploymentReceipt"], "transactionId", pair["call"]["transactionId"]),
+                           (host["retryCommit"], "privateRevision", "r3")]
+            else:
+                host.update(finalizedHeight=included, observedHead=tip)
+                changes = [(host, "finalizedHeight", str(int(included) - 1)),
+                           (host, "observedHead", str(int(tip) + 1)), (host, "privateCommits", True)]
+            self.assertEqual(check_live_host(raw, name, host, False, pins, validate), pair)
+            for obj, key, value in changes + [(host, "finality", {}), (host, "committedProgressInterrupted", 1)]:
+                with self.subTest(host=name, field=key):
+                    saved, obj[key] = obj[key], value
+                    with self.assertRaises(ValueError):
+                        check_live_host(raw, name, host, False, pins, validate)
+                    obj[key] = saved
 
     def test_complete_shared_graph(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -7,7 +7,7 @@ import runpy
 import sys
 
 from replay_build import build_identity
-from replay_evidence import evidence
+from replay_evidence import check_live_host, evidence
 from replay_host import replay
 from replay_versions import capture_versions
 from replay_corpus import PROTOCOLS, audit_fields
@@ -57,10 +57,8 @@ for drop in (False, True):
             NOCTIUM_REPLAY_APP=str(work / "web/recover.js"),
         )
 
-        node_pair = finality["verify"](endpoint, node["finality"], auditor, work / "web/srs", start=node_start)
-        for label, key in (("deployment", "deploymentReceipt"), ("call", "callReceipt")):
-            if any(node[key][field] != value for field, value in node_pair[label].items()):
-                raise ValueError("inconsistent Node receipt projection")
+        pair = check_live_host(operation, "node", node, drop, pins, finality["validate"])
+        node_pair = finality["verify"](endpoint, pair, auditor, work / "web/srs", start=node_start)
 
     with disposable_node("noctium-sdk-web-", separate_relay_bridge=True) as endpoint:
         browser_start = finality["capture_start"](endpoint)
@@ -70,16 +68,12 @@ for drop in (False, True):
             "--parameters", parameters, "--endpoint", endpoint, "--chrome", os.environ["CHROME"],
         ])
 
-        browser_pair = finality["verify"](endpoint, browser["finality"], auditor, work / "web/srs", start=browser_start)
-        if browser_pair["call"]["contractStateSha256"] != browser["digest"]:
-            raise ValueError("inconsistent browser receipt projection")
+        pair = check_live_host(operation, "browser", browser, drop, pins, finality["validate"])
+        browser_pair = finality["verify"](endpoint, pair, auditor, work / "web/srs", start=browser_start)
 
     scenario = "dropped" if drop else "normal"
     starts[scenario] = {"node": node_start, "browser": browser_start}
     receipts[scenario] = {"node": node_pair, "browser": browser_pair}
-    if (node["fixture"]["addonSha256"] != pins["nodeAddon"]
-            or node["fixture"]["runtimeSha256"] != pins["nativeRuntime"]):
-        raise ValueError("worker used a different native build")
     results.append(evidence(operation, node, browser, drop))
     # Retain only the public heights validated by evidence().
     heads["dropped" if drop else "normal"] = {

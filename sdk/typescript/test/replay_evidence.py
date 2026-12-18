@@ -22,49 +22,84 @@ def valid_heads(included, acknowledged, observed, drop):
     return start <= int(height(acknowledged)) < tip
 
 
-def evidence(raw, node, browser, drop):
+def operation_profile(raw):
     # Pin the exact public projection, including its scope and exclusions, before
     # decoding. Never include arbitrary metadata or host error strings in output.
     if hashlib.sha256(raw).hexdigest() != OPERATION_SHA256:
         raise ValueError("unexpected development operation profile")
-    operation = json.loads(raw)
+    return json.loads(raw)
+
+
+def host_height(operation, name, host, drop):
+    """Reject a failed recovery as soon as its worker exits."""
+    if type(host) is not dict or type(drop) is not bool or name not in ("node", "browser"):
+        raise ValueError("malformed host recovery report")
     try:
-        retry = node["retryCommit"]
         valid = (
-            type(drop) is bool
-            and all((key not in host if drop else host.get(key) is True)
-                    for host in (node, browser)
-                    for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
-            and all(host.get("committedProgressInterrupted") is True for host in (node, browser))
-            and node["finalizedStateSha256"] == node["callReceipt"]["contractStateSha256"] == browser["digest"] == STATE
-            and node["profile"] == PROFILE
-            and node["fixture"]["manifestSha256"] == browser["manifestSha256"] == operation["manifestSha256"]
-            and browser["planSha256"] == operation["planSha256"]
-            and node["lostSubmissionAcknowledgementRecovered"] is drop
-            and node["privateCommitted"] is True and node["recoveredInFreshProcess"] is True
-            and retry["privateRevision"] == node["privateRevisionAfterCommit"] == "r2"
-            and retry["privateCommitted"] is True and retry["phase"] == "Committed"
-            and browser["passed"] is True and browser["workerRestarted"] is True
-            and browser["recovered"] is True and browser["staleRejected"] is drop
-            and node["lostInitialPersistAcknowledgementRecovered"] is drop
-            and browser["lostInitialPersistAcknowledgementRecovered"] is drop
-            and node["lostPrivateCommitAcknowledgementRecovered"] is drop
-            and browser["lostPrivateCommitAcknowledgementRecovered"] is drop
-            and node["stalePrivateRevisionRejected"] is drop
-            and browser["stalePrivateRevisionRejected"] is drop
-            and node["staleJournalRevisionRejected"] is drop
-            and browser["staleJournalRevisionRejected"] is drop
-            and browser["dropAck"] is drop
-            and type(browser["privateCommits"]) is int and browser["privateCommits"] == 1
+            all((key not in host if drop else host.get(key) is True)
+                for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
+            and host["committedProgressInterrupted"] is True
+            and all(host[key] is drop for key in (
+                "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
+                "stalePrivateRevisionRejected", "staleJournalRevisionRejected"))
         )
-        native_height = height(node["callReceipt"]["height"])
-        browser_height = height(browser["finalizedHeight"])
-        valid &= valid_heads(native_height, node["acknowledgedHead"], node["callReceipt"]["finalizedHeight"], drop)
-        valid &= valid_heads(browser_height, browser["acknowledgedHead"], browser["observedHead"], drop)
+        if name == "node":
+            retry = host["retryCommit"]
+            receipt = host["callReceipt"]
+            included, observed = receipt["height"], receipt["finalizedHeight"]
+            valid &= (
+                host["finalizedStateSha256"] == receipt["contractStateSha256"] == STATE
+                and host["profile"] == PROFILE
+                and host["fixture"]["manifestSha256"] == operation["manifestSha256"]
+                and host["lostSubmissionAcknowledgementRecovered"] is drop
+                and host["privateCommitted"] is True and host["recoveredInFreshProcess"] is True
+                and retry["privateRevision"] == host["privateRevisionAfterCommit"] == "r2"
+                and retry["privateCommitted"] is True and retry["phase"] == "Committed"
+            )
+        else:
+            included, observed = host["finalizedHeight"], host["observedHead"]
+            valid &= (
+                host["digest"] == STATE and host["manifestSha256"] == operation["manifestSha256"]
+                and host["planSha256"] == operation["planSha256"]
+                and host["passed"] is True and host["workerRestarted"] is True
+                and host["recovered"] is True and host["staleRejected"] is drop
+                and host["dropAck"] is drop
+                and type(host["privateCommits"]) is int and host["privateCommits"] == 1
+            )
+        valid &= valid_heads(included, host["acknowledgedHead"], observed, drop)
     except (KeyError, TypeError):
         raise ValueError("malformed host recovery report") from None
     if not valid:
-        raise ValueError("cross-host recovery or finality mismatch")
+        raise ValueError(f"{name} recovery or finality mismatch")
+    return included
+
+
+def check_live_host(raw, name, host, drop, pins, validate):
+    """Check worker projections before the independent chain and Rust audit."""
+    included = host_height(operation_profile(raw), name, host, drop)
+    try:
+        pair = validate(host["finality"])
+        if name == "node":
+            valid = (host["fixture"]["addonSha256"] == pins["nodeAddon"]
+                     and host["fixture"]["runtimeSha256"] == pins["nativeRuntime"])
+            for label, key in (("deployment", "deploymentReceipt"), ("call", "callReceipt")):
+                valid &= all(type(host[key][k]) is type(v) and host[key][k] == v
+                             for k, v in pair[label].items())
+        else:
+            call = pair["call"]
+            valid = (call["contractStateSha256"] == host["digest"] and call["height"] == included
+                     and call["finalizedHeight"] == host["observedHead"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(f"malformed {name} finality report") from None
+    if not valid:
+        raise ValueError(f"inconsistent {name} receipt or build projection")
+    return pair
+
+
+def evidence(raw, node, browser, drop):
+    operation = operation_profile(raw)
+    native_height = host_height(operation, "node", node, drop)
+    browser_height = host_height(operation, "browser", browser, drop)
     return {
         "operationProfile": operation, "profile": PROFILE, "manifestSha256": operation["manifestSha256"],
         "nodeFinalizedHeight": native_height, "browserFinalizedHeight": browser_height,
