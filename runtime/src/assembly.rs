@@ -1,4 +1,7 @@
 //! Native assembly of private, unbalanced deploy/call intents. No proving or network.
+#[cfg(test)]
+mod mint_parent_replay;
+
 use crate::artifacts::{Role, VerifiedBundle};
 #[cfg(test)]
 use crate::create_state;

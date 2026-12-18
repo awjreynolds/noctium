@@ -65,9 +65,21 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/linked.rs":
         "5bec6ad6d3021fcfcf42ce584c8d1a972bbbe3f912257cbdc78ffed7d157c434",
     "scripts/proofs/native/harness.patch":
-        "1bd1b6dac3a4840ffea93ebf586af03120cbbf8ebed48f249e84af6341d28414",
+        "563ee85d78e12b5aae081dd389a777d6f57c726e40f89799563ce6b0cbea33f1",
+    "runtime/src/assembly.rs":
+        "bcaa9afb638277f14c001180a6072cb0c7eebe28d42305d759f06dcec98580d4",
+    "runtime/src/assembly/mint_parent_replay.rs":
+        "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
+    "runtime/src/composition_wire.rs":
+        "13b4351953fcf34e85faef62b9e99ee019aeb4f69d7f85ab6b9faf61c07f8ef8",
+    "proofs/ConfidentialTokenMintComposition.lean":
+        "c76c33144cee54b3961d7373fcfece0bea5a92644cac9cb2c74f7988c8392eb6",
+    "scripts/proofs/MintParentReplay.lean":
+        "a0dadce54d84bc45ed1eaa0ed142ff25f7954a3db6c5adea725c7b897e731b43",
+    "scripts/proofs/test-mint-parent-replay.py":
+        "59d57953c739fb593f6cd2d018f603a3a443e0007e28e6767708e8d293600862",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "f5f1c33a9a791751b3c228db51bfcfbc8ab608fbd09ba15ae693fbef56abf151",
+        "348ca7f5d209d6064980f56f52df3699ad78787fa0df76765cbd960d36bbfbcf",
     "proofs/ConfidentialTokenMintFailureFrame.lean":
         "0b52358ebd5a1c23db15f53ab3ce44eb3473d3ef1e18ac650ae8be073d6e89aa",
     "proofs/ConfidentialTokenMintFreshSupply.lean":
@@ -103,9 +115,9 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/replay-confidential-token-mint.sh":
         "0ab256151af26cffc80e951e85dc296ac1539c07e23e934414de0ef24848ab4d",
     "scripts/proofs/run-native-assurance.py":
-        "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
+        "42aa1f9e74022b16b7a3eebafef9f1edb89c0fcdd1a7ce426eb07fda434c313d",
     "runtime/tests/confidential_token.rs":
-        "7b44922bba69283e49b5ce85bde640365ac15c5df3ff71f800cc18718237009a",
+        "21bd1c93d5f62bdb25b33b24cb9c823c828b8b8386ac0e718c5adc3089c2a49d",
     "proofs/ConfidentialTokenMintOperation.lean":
         "fa1058a2f29740395dbfea93068de37ad63eb0a94fbcff0fdb730269f1c927ae",
     "proofs/ConfidentialTokenMintSoundness.lean":

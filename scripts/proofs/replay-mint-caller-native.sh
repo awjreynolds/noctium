@@ -190,6 +190,9 @@ fi
 shasum -a 256 \
   "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.impact.json" \
   "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.impact.json"
+# Keep all decoded public offers local to this replay, including native-only runs.
+mkdir -m 700 "$scratch/parents"
+NOCTIUM_MINT_PARENT_DIR="$scratch/parents" \
 NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
     --no-default-features --features zkir-321 --test confidential_token \
@@ -199,6 +202,20 @@ grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/native.log" || {
   echo 'expected exactly one passing mint integration test' >&2
   exit 1
 }
+
+NOCTIUM_MINT_PARENT_DIR="$scratch/parents" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
+    --no-default-features --features zkir-321 --lib \
+    assembly::mint_parent_replay::replay_mint_parents \
+    -- --ignored --exact | tee "$scratch/parent-test.log"
+grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/parent-test.log" || {
+  echo 'expected exactly one passing mint parent replay' >&2
+  exit 1
+}
+test -s "$scratch/parents/parents.json"
+if [[ $native_only == 0 ]]; then
+  python3 -B scripts/proofs/test-mint-parent-replay.py "$scratch/parents/parents.json"
+fi
 
 echo 'mint native replay passed with fresh plans and composition controls'
 

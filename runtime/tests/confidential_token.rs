@@ -1232,7 +1232,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
-    use std::{fs::File, path::PathBuf};
+    use std::{fs::File, io::Write, path::PathBuf};
 
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_MINT_BINDING_ARTIFACTS")
@@ -1572,6 +1572,21 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
             ),
             "{error:#}"
         );
+    }
+
+    if let Some(directory) = std::env::var_os("NOCTIUM_MINT_PARENT_DIR").map(PathBuf::from) {
+        anyhow::ensure!(
+            directory.is_dir(),
+            "NOCTIUM_MINT_PARENT_DIR must name an existing directory"
+        );
+        for (name, bytes) in [
+            ("caller.offer", &caller_offer_bytes),
+            ("mint.offer", &mint_offer_bytes),
+            ("burn.offer", &crossed_bytes),
+            ("changed.offer", &changed_commitment_bytes),
+        ] {
+            File::create_new(directory.join(name))?.write_all(bytes)?;
+        }
     }
     Ok(())
 }

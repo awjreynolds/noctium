@@ -74,8 +74,9 @@ scripts/proofs/replay-mint-caller-native.sh
 
 For changes confined to the Rust integration test, use
 `scripts/proofs/replay-mint-caller-native.sh --native-only`. This builds the
-compiler and generates both plans from source. It skips the isolated Lean
-proof build and axiom scan. Use the default command for proof evidence.
+compiler and generates both plans from source. It runs the Rust parent
+resolver and skips the isolated Lean proof build, axiom scan and
+cross-language comparison. Use the default command for proof evidence.
 
 The script runs the following Rust check with fresh temporary artifacts.
 
@@ -101,6 +102,32 @@ address and communication commitment fixed. The changed bytes round-trip
 and form a standalone draft. The original caller no longer selects this
 call, and combining both offers returns `InvalidIntent`. Standalone draft
 construction does not authorize execution of the renamed entry.
+
+## Comparing decoded offers with Lean
+
+The default and linked replays compare eight two-call inputs.
+The [Rust test](../../runtime/src/assembly/mint_parent_replay.rs) decodes
+the four public offers from the fresh integration test. It partitions the
+linked pair and each changed callee, then runs `composition_parents` on
+the following pairs of typed calls.
+
+| Pair | Parent indices |
+| --- | --- |
+| Caller and mint | No parent for the caller, parent 0 for the mint |
+| Mint and a second mint with a distinct commitment | Neither has a parent |
+| Reversed pair, changed selector, changed commitment, duplicate commitment, reentry, changed target | Rejected |
+
+The [Lean replay](../../scripts/proofs/MintParentReplay.lean) checks the
+source entry hashes and matching claim, reconstructs each variation from
+the linked pair, and compares the Rust results with `compositionParentsTwo`.
+Each call includes every claim from both guaranteed and fallible transcripts.
+Both checks ignore the first element of the native claim tuple. The comparison
+uses the target address, entry hash and communication commitment.
+
+The independent pair reuses the same address. The reentry and changed-target
+cases change an address after decoding. These controls exercise the parent
+resolver only. The full partitioner separately checks caller context and
+state continuity. Scratch files are removed when the replay exits.
 
 ## Limits
 
