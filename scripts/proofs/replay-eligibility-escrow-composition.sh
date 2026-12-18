@@ -32,7 +32,8 @@ for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/Eligibi
     proofs/EligibilityEscrowAtomicPair proofs/EligibilityEscrowAtomicPairExamples \
     proofs/EligibilityEscrowLinkedAdequacy proofs/EligibilityEscrowLinkedRefusal \
     proofs/EligibilityEscrowAtomicPairNegative proofs/EligibilityEscrowAtomicDecoded \
-    proofs/EligibilityEscrowAtomicDecodedRefusal proofs/EligibilityEscrowCommittedComparison; do
+    proofs/EligibilityEscrowAtomicDecodedRefusal proofs/EligibilityEscrowAtomicBeneficiary \
+    proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
 done
 lean -DwarningAsError=true -o "$scratch/EscrowLinkedEvidence.olean" \

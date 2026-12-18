@@ -1,3 +1,4 @@
+import proofs.EligibilityEscrowAtomicBeneficiary
 import proofs.EligibilityEscrowAtomicPairNegative
 import proofs.EligibilityEscrowAtomicDecoded
 import proofs.EligibilityEscrowAtomicDecodedRefusal
@@ -13,6 +14,8 @@ open Lean Noctium Noctium.Verification Noctium.EligibilityEscrowCommittedCompari
 run_cmd do
   for root in [``standalone_eq_iff, ``owner_ledgers_eq_iff, ``committed_observations_eq_iff,
       ``changed_opening_separates_child_commitments, ``changed_opening_separates_committed_reports,
+      ``EligibilityEscrowAtomicBeneficiary.mismatched_beneficiary_refuses,
+      ``EligibilityEscrowAtomicBeneficiary.changed_child_beneficiary_control,
       ``EligibilityEscrowAtomicPair.source_success_iff,
       ``EligibilityEscrowAtomicPair.commit_fresh_iff,
       ``EligibilityEscrowAtomicPair.intent_spent,
