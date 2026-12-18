@@ -27,7 +27,8 @@ mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
 if [[ $historical == 0 ]]; then
   for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects \
-      ConfidentialTokenMintDustObserver; do
+      ConfidentialTokenMintDustObserver ConfidentialTokenMintCommittedRelease \
+      ConfidentialTokenMintCommittedReleasePrivacy; do
     isolated_lean -DElab.async=false -DwarningAsError=true -o "$scratch/oleans/proofs/$module.olean" "proofs/$module.lean"
   done
 fi
@@ -77,6 +78,8 @@ else
   }
   replay_mint_supplement MintDustEvidence mint-dust
   replay_mint_supplement MintMembershipEvidence mint-membership
+  isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/MintCommittedReleaseControls.lean
+  replay_mint_supplement MintCommittedReleaseEvidence mint-committed-release
 fi
 } >&2
 cat "$scratch/report.json"

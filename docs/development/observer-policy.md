@@ -7,13 +7,16 @@ network access, authenticate an address or enforce a storage permission.
 
 ## Replay from source
 
-The current driver also checks two separate kernel exports. The
+The current driver also checks three separate kernel exports. The
 [DUST report](mint-dust-evidence.json) covers eight theorems. The
 [membership report](mint-membership-evidence.json) covers two refusals
 for an admitted mint at the same entering state. The same recipient
 cannot have different reset activity. A different recipient cannot use
-the same observed groups. The main JSON output keeps its 157 declarations.
-Historical replay skips both supplements.
+the same observed groups. The [committed release report](mint-committed-release-evidence.json)
+checks that the decoded claim and membership match the same settled source attempt.
+Its two-run theorem compares the effective commit decision and, on commitment,
+the authorized claim and membership. Different causes of refusal give the same view.
+The main JSON output keeps its 157 declarations. Historical replay skips the supplements.
 
 Run from the repository root with the pinned Lean toolchain. The optional
 NOCTIUM_PROOF_JOBS setting accepts 1 through 4. The default uses one job.
@@ -420,6 +423,10 @@ succeed. The host supplies the settlement decision for the same attempt.
 A failed link or refused settlement exposes only a refusal bit through this
 projection. The proof compares this result with the source observer after
 adding the checked link to admission.
+
+The [committed release controls](../../scripts/proofs/MintCommittedReleaseControls.lean)
+require both decisions and check that a changed recipient, memo presence or
+epoch presence suppresses the decoded claim and membership despite a valid link.
 
 The theorem assumes a valid mint trace, caller replay, authenticated
 states, reviewed identities and the supplied oracle response. The
