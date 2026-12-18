@@ -126,7 +126,8 @@ error: proof_scaffold_contract_mismatch: selected contract is not kernel-equal t
 #noctium_proof_scaffold functional for policy in sameDisplayNameContract "run"
 
 /--
-error: proof_scaffold_policy_entrypoint_mismatch: policy selects index 0, named operation is at index 1
+error: proof_scaffold_policy_entrypoint_mismatch: requested ScaffoldContract.other (entrypoint index 1) at source location unavailable
+policy target: ScaffoldContract.run (entrypoint index 0) at source location unavailable
 -/
 #guard_msgs (substring := true) in
 #noctium_proof_scaffold functional for policy in sourceContract "other"
