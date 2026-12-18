@@ -30,6 +30,10 @@ ciphertext. The guard rejects the offer and preserves the winner’s entire
 snapshot. Refreshing the pending values and epoch as well lets the second
 offer commit at supply 18. The checked Impact plan matches all 15 reads
 and 12 successor slots. Keeping epoch 6 instead of 7 still rejects the call.
+The [linked replay](../../scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean)
+also changes the entering supply without changing the operations. After 14
+reads the modeled ledger holds staged memo, pending and epoch writes. The
+old-supply comparison fails and execution returns no ledger.
 These examples cover the source and decoded plan. Rust rollback and funded
 settlement require separate evidence.
 

@@ -12,7 +12,8 @@ open Lean Noctium Noctium.Verification Noctium.Verification.NativeRelation
 open OpenZeppelinPort
 open ConfidentialTokenMintProcessorAgreement (bytes field fields groups nativeHex)
 open ConfidentialTokenMintInputCompleteness (Inputs)
-open ConfidentialTokenMintImpactMachine (Cell fieldCell bitCell encode execute)
+open ConfidentialTokenMintImpactExecution (Concrete)
+open ConfidentialTokenMintImpactMachine (Cell Node Ledger Result fieldCell bitCell encode applyOp execute)
 open ConfidentialTokenMintImpactPlan (Plan)
 open ConfidentialTokenMintNativeRelease (splitGroupsByWidths mintOutputWidths)
 open ConfidentialTokenMintSupply (uint128Max)
@@ -40,7 +41,8 @@ private def reads (i : Inputs) : List Cell :=
      .record .pending ([0, 1, 0, 1].map scalar), bitCell Bool.false, bitCell Bool.false,
      .u64 1, fieldCell 0]
 
-private def matchesState (plan : Plan) (caller mint snapshot : Json) : Option Unit := do
+private def matchesState (plan : Plan) (caller mint snapshot : Json) :
+    Option (List Concrete × Ledger × Result) := do
   let word := fun key => (snapshot.getObjVal? key >>= bytes).toOption
   let num := fun key => (snapshot.getObjVal? key >>= field).toOption
   let array := fun key => (snapshot.getObjVal? key >>= fields).toOption
@@ -84,12 +86,37 @@ private def matchesState (plan : Plan) (caller mint snapshot : Json) : Option Un
   let ops ← ConfidentialTokenMintTranscript.instantiateTranscript ctx plan args raw padded
   let before ← encode (ledger i [0,1,0,1] none 0)
   let after ← encode (ledger i (pending.map Fin.val) (some (memo.map Fin.val)) supply.val)
-  guard (ops.length == 60 && (← execute before ops) == ⟨after, reads i⟩)
+  let expected : Result := ⟨after, reads i⟩
+  guard (ops.length == 60 && (← execute before ops) == expected)
+  return (ops, before, expected)
+
+/-- Keep all checked linked operations, including the old supply operand.
+Change only entering supply. The staged ledger has the expected memo,
+epoch and pending writes before the late supply comparison refuses. -/
+private def staleSupplyRefusal (ops : List Concrete) (before : Ledger) (expected : Result) :
+    Option Unit := do
+  -- The comparison is the third operation in the checked six-operation suffix.
+  let slot := 6
+  let comparisonIndex := ops.length - 4
+  let comparison ← ops[comparisonIndex]?
+  let .scalar (.popeq oldSupply) := comparison | none
+  guard (before[slot]? == some (.cell (.scalar oldSupply)))
+  let currentSupply : Node := .cell (fieldCell (oldSupply.value.val + 1))
+  let stale := before.set slot currentSupply
+  let beforeComparison ← (ops.take comparisonIndex).foldlM applyOp
+    {stack := [⟨Bool.true, .array stale⟩]}
+  let [⟨Bool.true, readSupply⟩, ⟨Bool.true, .array stagedLedger⟩] := beforeComparison.stack | none
+  guard (readSupply == currentSupply && stagedLedger == expected.ledger.set slot currentSupply &&
+    beforeComparison.reads == expected.reads.dropLast)
+  guard ((applyOp beforeComparison comparison).isNone && (execute stale ops).isNone)
 
 private def controls (plan : Plan) (caller mint : Json) : Except String Unit := do
   let snapshot ← mint.getObjVal? "successor"
+  let some (ops, before, expected) := matchesState plan caller mint snapshot
+    | throw "state comparison failed"
+  unless (staleSupplyRefusal ops before expected).isSome do
+    throw "stale supply after staged mint writes"
   let check := fun changed => (matchesState plan caller mint changed).isSome
-  unless check snapshot do throw "state comparison failed"
   for key in ["amount", "epoch", "supplyBefore", "supplyAfter", "epochAfter",
       "countBefore", "countAfter"] do
     let n ← field (← snapshot.getObjVal? key)
@@ -117,4 +144,4 @@ def main (args : List String) : IO Unit := do
   let mint ← IO.FS.readFile (path / "mint-linked.json")
   let result := do controls plan (← Json.parse caller) (← Json.parse mint)
   unless result.toOption.isSome do throw (IO.userError "linked mint successor or refusal check failed")
-  IO.println "Linked mint successor checked 60 active operations, 15 reads, 12 ledger slots and 116 refusals."
+  IO.println "Linked mint successor checked 60 active operations, 15 reads, 12 ledger slots, 116 snapshot refusals and one late supply refusal."
