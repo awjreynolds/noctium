@@ -227,6 +227,22 @@ reporter requires both host results before emitting the public projection.
 The offline tests inject extra private fields, malformed heights, changed
 scope, wrong artifact digests and inconsistent commit evidence.
 
+### Competing attempts after lost replies
+
+The [competition proof](../../proofs/SDKCompetingAttempts.lean) starts with two
+accepted attempts against one private revision. Either writer wins. Both
+replies disappear. Reloading in either order returns the original commit and
+conflict without another private write. Each terminal record advances one
+journal revision. Recovery requires an authenticated observation and fresh
+authorization. The model assumes atomic writes and retained receipts.
+
+Run `bash sdk/typescript/test/journal.sh PATH_TO_TARBALL` with Chrome set
+as above. The Rust test opens the filesystem journal after two simultaneous
+writes. The browser test uses two IndexedDB connections. Both replay four
+cached requests and reject crossed terminal receipts. They use controlled
+observations to exercise storage. The live ledger tests below separately
+exercise recovery with competing private state.
+
 ## Tested inputs
 
 The tested archive used the SDK at `636f5a82`.

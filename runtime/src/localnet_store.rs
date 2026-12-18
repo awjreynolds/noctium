@@ -332,9 +332,11 @@ impl JournalStore for DirectoryJournal {
             if matches!(record.phase(), Phase::Committed | Phase::Conflicted) {
                 let known = state.receipts.get(&id.attempt_id).ok_or(HostFailure)?;
                 let claimed = record.cas_receipt().ok_or(HostFailure)?;
-                if known.identity != claimed.identity
+                if known.identity != *id
+                    || known.identity != claimed.identity
                     || known.revision != claimed.revision
                     || known.committed != claimed.committed
+                    || known.committed != (record.phase() == Phase::Committed)
                 {
                     return Err(HostFailure);
                 }

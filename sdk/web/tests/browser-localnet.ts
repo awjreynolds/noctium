@@ -159,8 +159,10 @@ export class Journal {
                         "Unexpected first durable phase")
                 }
                 if (record.phase === "Committed" || record.phase === "Conflicted") {
-                    check(cas && record.cas && sameIdentity(cas.identity, record.cas.identity)
-                        && cas.revision === record.cas.revision && cas.committed === record.cas.committed,
+                    check(cas && record.cas && sameIdentity(cas.identity, record.identity)
+                        && sameIdentity(cas.identity, record.cas.identity)
+                        && cas.revision === record.cas.revision && cas.committed === record.cas.committed
+                        && cas.committed === (record.phase === "Committed"),
                     "Unknown private-state receipt")
                 }
                 if (previous?.revision !== revision)

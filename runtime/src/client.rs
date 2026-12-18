@@ -2666,6 +2666,9 @@ pub(crate) mod tests {
     };
     use storage::arena::Sp;
 
+    #[cfg(all(feature = "localnet", unix))]
+    include!("client/competing_attempts.rs");
+
     fn policy() -> NetworkPolicy {
         NetworkPolicy {
             network_id: "undeployed".into(),

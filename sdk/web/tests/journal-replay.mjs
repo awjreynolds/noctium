@@ -13,22 +13,95 @@ async function rejected(run, reason) {
 async function replay() {
   const id = crypto.randomUUID().replaceAll("-", "")
   let db = await Journal.open(id)
-  function request(tag, baseRevision, value) {
-    const identity = {attemptId: tag.repeat(64), transactionId: "e".repeat(64),
+  function request(tag, baseRevision, value, namespace = "fixture", transaction = "e") {
+    const identity = {attemptId: tag.repeat(64), transactionId: transaction.repeat(64),
       baseRevision, journalDigest: tag.repeat(64)}
     return {identity, phase: "Accepted", journal: Array.from(encode({
-      namespace: "fixture", writes: {key: {value}}
+      namespace, writes: {key: {value}}
     }))}
   }
-  async function stage(record) {
+  async function stage(record, writer = db) {
     let expectedRevision = null
     for (const phase of ["Prepared", "Persisted", "Submitted", "Accepted"]) {
-      const reply = await db.reply({...cas, operation: "journal.persist.v1",
+      const reply = await writer.reply({...cas, operation: "journal.persist.v1",
         immutableDigest: record.identity.journalDigest, expectedRevision}, encode({...record, phase}))
       expectedRevision = reply.revision
     }
   }
   const apply = record => db.reply(cas, encode(record))
+  async function competingAttempts() {
+    const records = [request("2", "r0", "left", "race", "4"), request("3", "r0", "right", "race", "5")]
+    const receiptKey = i => "cas/" + records[i].identity.attemptId
+    const attemptKey = i => "attempt/" + records[i].identity.attemptId
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+    db.close()
+    db = await Journal.open(id)
+    let peer = await Journal.open(id)
+    try {
+      await Promise.all([stage(records[0]), stage(records[1], peer)])
+      check(!await db.read("state/race") && !await db.read(receiptKey(0)) && !await peer.read(receiptKey(1)))
+      // Both strict read-write transactions start from Accepted. Drop both replies
+      // before either client gets to persist a terminal attempt.
+      await Promise.all([db.reply({...cas, requestId: "2"}, encode(records[0])),
+        peer.reply({...cas, requestId: "3"}, encode(records[1]))])
+      check([db, peer].every(writer => writer.casCounts.created === 1 && writer.casCounts.cached === 0))
+      const saved = await Promise.all([db.read(receiptKey(0)), peer.read(receiptKey(1))])
+      const winner = saved.findIndex(receipt => receipt.committed === true)
+      check(winner !== -1)
+      for (const i of [0, 1])
+        check(same(saved[i], {identity: records[i].identity, revision: "r1", committed: i === winner}))
+      db.close()
+      peer.close()
+      db = await Journal.open(id)
+      peer = await Journal.open(id)
+      const writers = [db, peer]
+      const checkStore = async () => {
+        for (const i of [0, 1]) {
+          const state = await writers[i].read("state/race")
+          check(state.revision === 1n && same(state.values, {key: {value: winner === 0 ? "left" : "right"}}))
+          check(same(await writers[i].read(receiptKey(i)), saved[i]))
+        }
+      }
+      await checkStore()
+      let retries = 0
+      for (const i of [0, 1, 1, 0]) {
+        const stored = await writers[i].read(attemptKey(i))
+        const bytes = encode(records[i])
+        check(stored.phase === "Accepted" && stored.revision === 4n &&
+          stored.bytes.length === bytes.length && stored.bytes.every((byte, j) => byte === bytes[j]))
+        const reply = await writers[i].reply({...cas, requestId: String(4 + retries)}, stored.bytes)
+        check(same(reply, {kind: "cas", ...saved[i]}))
+        await checkStore()
+        retries++
+      }
+      check(writers.every(writer => writer.casCounts.created === 0 && writer.casCounts.cached === 2))
+      for (const i of [0, 1]) {
+        const phase = i === winner ? "Committed" : "Conflicted"
+        const opposite = i === winner ? "Conflicted" : "Committed"
+        const {identity} = records[i]
+        const other = records[1 - i].identity
+        const persist = changes => writers[i].reply({...cas, operation: "journal.persist.v1",
+          expectedRevision: "4", immutableDigest: identity.journalDigest},
+          encode({...records[i], phase, cas: saved[i], ...changes}))
+        // Keep the original request token and vary one field in the private record.
+        for (const changed of [{cas: saved[1 - i]}, {phase: opposite}, {cas: {...saved[i], revision: "r2"}},
+          {identity: {...identity, transactionId: other.transactionId}},
+          {identity: {...identity, journalDigest: other.journalDigest}},
+          {identity: {...identity, baseRevision: "r1"}}]) {
+          await rejected(() => persist(changed), "Unknown private-state receipt")
+          const pending = await writers[1 - i].read(attemptKey(i))
+          check(pending.phase === "Accepted" && pending.revision === 4n)
+          await checkStore()
+        }
+        check((await persist({})).revision === "5")
+        const terminal = await writers[1 - i].read(attemptKey(i))
+        check(terminal.phase === phase && terminal.revision === 5n &&
+          same(JSON.parse(new TextDecoder().decode(terminal.bytes)).cas, saved[i]))
+      }
+      await checkStore()
+      return retries
+    } finally { peer.close() }
+  }
   async function revisionLimits() {
     const record = request("1", "r0", "boundary")
     const {attemptId, journalDigest} = record.identity
@@ -123,7 +196,8 @@ async function replay() {
     const state = await db.read("state/fixture")
     check(db.casCounts.cached === 2 && db.casCounts.created === 0)
     check(state.revision === 2n && state.values.key.value === "later")
-    return {passed: true, firstPersistRetries: 3, revisionRefusals, retained: 2, crossedRejected: 6}
+    const competingRetries = await competingAttempts()
+    return {passed: true, firstPersistRetries: 3, revisionRefusals, retained: 2, crossedRejected: 6, competingRetries}
   } finally {
     db.close()
     indexedDB.deleteDatabase("noctium-localnet-" + id)

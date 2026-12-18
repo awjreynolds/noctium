@@ -26,6 +26,11 @@ cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
 for test_name in restart_stale_writer_conflict_and_private_permissions retries_lost_initial_persist_acknowledgement; do
   grep -Fxq "test ${suite}${test_name} ... ok" "$scratch/rust.log"
 done
+race=client::tests::competing_attempts::concurrent_distinct_attempts_recover_after_lost_cas_replies
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 "$race" -- --exact --color never \
+  | tee "$scratch/race.log"
+grep -Fxq "test $race ... ok" "$scratch/race.log"
 mkdir "$scratch/web"
 for name in noctium_witness.js noctium_witness.d.ts; do
   tar -xOf "$package" "package/web/$name" > "$scratch/web/$name"
