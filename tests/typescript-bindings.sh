@@ -43,6 +43,7 @@ mkdir "$scratch/web"
 cp "$sdk/test/proof/app.ts" "$sdk/test/proof/recover.ts" \
   "$scratch/first/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" "$scratch/"
 node "$sdk/test/shared-client.mjs" "$scratch"
+node "$sdk/test/shared-client-schedules.mjs" "$scratch"
 cp "$sdk/test/generated/caller.ts" "$scratch/src/"
 for dir in first ctor; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"
