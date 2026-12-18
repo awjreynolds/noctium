@@ -75,7 +75,8 @@ A [four-host replay](development/native-k7-audit.md) checked Rust and C++
 after lost submission acknowledgements, plus Swift on macOS and Android
 on an API 35 ARM64 emulator after acknowledged submissions. The comparison
 with four Node and Chrome deployments checked 16 receipts and the same
-two public states for ScalarWitness.claim.
+two public states for ScalarWitness.claim. A [second run](development/native-k7-audit.md#losing-the-call-submission-reply-on-all-four-hosts)
+checked lost submission acknowledgements on all four native hosts.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.

@@ -34,7 +34,31 @@ def stream(report):
             ANDROID.PASS + "\r\n" + json.dumps(report) + "\r\n\r\nINSTRUMENTATION_CODE: -1")
 
 
+def lost_pair():
+    return dict(pair(), submitReplyDiscarded=True, callSubmitDispatches=1)
+
+
+def lost_stream(report):
+    return stream(report).replace(ANDROID.PASS, ANDROID.LOSS_PASS)
+
+
 class AndroidK7(unittest.TestCase):
+    def test_lost_submit_requires_exclusive_marker_and_one_dispatch(self):
+        report = lost_pair()
+        self.assertEqual(ANDROID.instrumentation(lost_stream(report), lost_submit=True), report)
+        with self.assertRaises(ValueError):
+            ANDROID.instrumentation(lost_stream(report))
+        for output in (stream(pair()), stream(report), lost_stream(pair()),
+                       lost_stream(dict(report, extra=True))):
+            with self.assertRaises(ValueError):
+                ANDROID.instrumentation(output, lost_submit=True)
+        for field, value in (("submitReplyDiscarded", 1), ("submitReplyDiscarded", False),
+                             ("callSubmitDispatches", 0), ("callSubmitDispatches", 2),
+                             ("callSubmitDispatches", True), ("callSubmitDispatches", 1.0),
+                             ("recoveredTransactionId", "0" * 64), ("privateAcknowledged", False)):
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                ANDROID.instrumentation(lost_stream({**report, field: value}), lost_submit=True)
+
     def test_success_only_no_unexpected_diagnostics(self):
         output = stream(pair())
         self.assertEqual(ANDROID.instrumentation(output), pair())
@@ -84,6 +108,21 @@ class AndroidK7(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check({})
 
+    def test_loss_hook_only_in_matching_test_aar_and_apk(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(ANDROID, "command"), \
+                patch.dict(ANDROID.PROOF, check_bundle=Mock()):
+            aar, apk = ANDROID.package_files(Path(directory), True).values()
+            for loss in (False, True):
+                jni = ARCHIVE["elf"]() + (ANDROID.LOSS_SYMBOL if loss else b"")
+                aar.write_bytes(ARCHIVE["archive_bytes"](ARCHIVE["aar_members"](True) | {ANDROID.AAR["JNI"]: jni}))
+                apk.write_bytes(ARCHIVE["archive_bytes"]({
+                    ANDROID.PROOF["LIB"]: jni, "AndroidManifest.xml": b"manifest", "classes.dex": b"dex",
+                    "assets/plan.json": ANDROID.PLAN.read_bytes()}))
+                env = {"ANDROID_SDK_ROOT": directory}
+                ANDROID.check_packages(aar, apk, {}, env, lost_submit=loss)
+                with self.assertRaises(ValueError):
+                    ANDROID.check_packages(aar, apk, {}, env, lost_submit=not loss)
+
     def test_preflight_no_emulator_and_stale_apk_refused_before_boot(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(ANDROID, "environment", return_value=ENV), \
                 patch.object(ANDROID, "check_packages"), patch.object(ANDROID, "assets", return_value={}), \
@@ -114,8 +153,10 @@ class AndroidK7(unittest.TestCase):
             launch.assert_not_called()
 
     def test_device_order_cleanup_and_failure_paths(self):
-        for failure in (None, "avd", "identity", "existing", "reverse", "install", "instrument"):
+        for failure in (None, "avd", "identity", "existing", "reverse", "install", "instrument", "loss"):
             actions = []
+            lost_submit = failure == "loss"
+            options = ("-e", "noctiumLostSubmit", "1") if lost_submit else ()
 
             def command(args, env, timeout):
                 self.assertEqual(env, ENV)
@@ -133,7 +174,7 @@ class AndroidK7(unittest.TestCase):
                         ("shell", "pm", "list", "packages", ANDROID.PACKAGE): "existing",
                         ("reverse", "--no-rebind", "tcp:39944", "tcp:39944"): "reverse",
                         ("install", "apk"): "install",
-                        ("shell", "am", "instrument", "-w", "-r", ANDROID.PACKAGE + "/.DevelopmentSmoke"):
+                        ("shell", "am", "instrument", "-w", "-r", *options, ANDROID.PACKAGE + "/.DevelopmentSmoke"):
                             "instrument",
                         ("uninstall", ANDROID.PACKAGE): "uninstall",
                         ("reverse", "--remove", "tcp:39944"): "remove",
@@ -143,15 +184,17 @@ class AndroidK7(unittest.TestCase):
                     if action in ("avd", "existing"):
                         return "unexpected"
                     raise subprocess.CalledProcessError(1, args)
-                return {"boot": "1", "avd": ANDROID.AVD, "existing": "", "instrument": stream(pair()),
+                marker = lost_stream(lost_pair()) if lost_submit else stream(pair())
+                return {"boot": "1", "avd": ANDROID.AVD, "existing": "", "instrument": marker,
                         "install": "Success", "uninstall": "Success"}.get(action, "")
 
             with self.subTest(failure=failure), patch.object(ANDROID, "command", command), \
                     patch.object(subprocess, "Popen") as launch:
                 child = launch.return_value
                 child.poll.return_value = None
-                if failure is None:
-                    self.assertEqual(ANDROID.run_emulator(ENV, "apk", ENDPOINT), pair())
+                if failure is None or lost_submit:
+                    self.assertEqual(ANDROID.run_emulator(ENV, "apk", ENDPOINT, lost_submit=lost_submit),
+                                     lost_pair() if lost_submit else pair())
                 else:
                     with self.assertRaises((ValueError, subprocess.CalledProcessError)):
                         ANDROID.run_emulator(ENV, "apk", ENDPOINT)
@@ -160,7 +203,7 @@ class AndroidK7(unittest.TestCase):
                 child.terminate.assert_called_once()
                 child.wait.assert_called_once()
                 expected = ["boot", "avd", "identity", "existing", "reverse", "install", "instrument"]
-                if failure:
+                if failure and not lost_submit:
                     expected = expected[:expected.index(failure) + 1]
                 if "instrument" in expected:
                     expected.append("uninstall")

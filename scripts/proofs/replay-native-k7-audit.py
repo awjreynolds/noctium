@@ -4,7 +4,8 @@
 Source scripts/noctium-dev-env.sh, set NOCTIUM_REPLAY_PARAMETERS to the trusted
 funding cache, then run this script. --preflight builds without starting a ledger.
 --swift adds macOS ARM64 and --android adds an Android ARM64 emulator. The
-optional hosts reload after a successful submit, without dropping the reply.
+optional hosts reload after an acknowledged submit by default. Add
+--drop-package-submit with both hosts to discard each call submit reply.
 """
 import argparse
 import hashlib
@@ -61,10 +62,16 @@ def project(report, call_key="call"):
     return FINALITY["validate"](pair)
 
 
-def host_pair(host, report):
+def host_pair(host, report, *, drop_package_submit=False):
     if host in OPTIONAL:
         # Package-specific runners enforce the test selector and recovery checks.
-        require(type(report) is dict and set(report) == {"deployment", "call"}, "mobile receipts")
+        fields = {"deployment", "call"}
+        if drop_package_submit:
+            fields.update(("submitReplyDiscarded", "callSubmitDispatches"))
+            require(type(report) is dict and report.get("submitReplyDiscarded") is True and
+                    type(report.get("callSubmitDispatches")) is int and report["callSubmitDispatches"] == 1,
+                    "package submit loss")
+        require(type(report) is dict and set(report) == fields, "mobile receipts")
         return project(report)
     require(type(report) is dict and all(type(report.get(k)) is type(v) and report[k] == v
                                           for k, v in COMMON.items()), "operation")
@@ -106,7 +113,9 @@ def distinct(pairs):
             "independent contracts")
 
 
-def audit(runners, auditor, srs):
+def audit(runners, auditor, srs, *, drop_package_submit=False):
+    require(type(drop_package_submit) is bool and (not drop_package_submit or OPTIONAL.keys() <= runners.keys()),
+            "package recovery selection")
     # Each chain is still running for the separate verifier and its public RPC reads.
     starts, pairs = {}, {}
     require(set(BASE) <= set(runners) <= set(BASE) | OPTIONAL.keys(), "runner selection")
@@ -117,7 +126,7 @@ def audit(runners, auditor, srs):
         with CHAIN["disposable_node"](f"noctium-k7-{host}-") as endpoint:
             start = FINALITY["capture_start"](endpoint)
             print(f"Running {host} recovery", file=sys.stderr, flush=True)
-            pair = host_pair(host, runners[host](endpoint))
+            pair = host_pair(host, runners[host](endpoint), drop_package_submit=drop_package_submit)
             print(f"Verifying {host} receipts", file=sys.stderr, flush=True)
             pairs[host] = FINALITY["verify"](endpoint, pair, auditor, srs, start=start)
             starts[host] = start
@@ -129,7 +138,9 @@ def audit(runners, auditor, srs):
             for key in BASE
         }
         for key in OPTIONAL.keys() & pairs.keys():
-            recovery[key] = dict(boundary="acknowledgedSubmit", platform=OPTIONAL[key], seedless=True)
+            recovery[key] = dict(platform=OPTIONAL[key], seedless=True, boundary="acknowledgedSubmit")
+            if drop_package_submit:
+                recovery[key].update(boundary="lostSubmitAcknowledgement", callSubmitDispatches=1)
         return dict(starts=starts, receipts=pairs, recovery=recovery, recoveredSameTransaction=True,
                     privateValueMatchedAfterFinality=True)
     return dict(starts=starts, receipts=pairs, callbacksPerHost=len(CALLBACKS),
@@ -181,7 +192,7 @@ def rust_report(output):
     return report
 
 
-def prepare_optional(work, bundle, params, selected, binaries):
+def prepare_optional(work, bundle, params, selected, binaries, *, drop_package_submit=False):
     runners = {}
     require(set(selected) <= OPTIONAL.keys(), "optional selection")
     for host in OPTIONAL:
@@ -191,7 +202,12 @@ def prepare_optional(work, bundle, params, selected, binaries):
         root.mkdir()
         module = runpy.run_path(str(Path(__file__).with_name(f"native_k7_{host}.py")))
         print(f"Preparing {host} package", file=sys.stderr, flush=True)
-        run, files = module["prepare"](root, bundle, params)
+        mode = "prepare_lost_submit" if drop_package_submit else "prepare"
+        run, files = module[mode](root, bundle, params)
+        if drop_package_submit:
+            expected = {"swift": {"swiftLossRuntime", "swiftLossTests"},
+                        "android": {"androidLossAar", "androidLossApk"}}
+            require(set(files) == expected[host], "package loss binaries")
         require(callable(run) and files and all(name.startswith(host) and name not in binaries
                                                 and path.is_file() for name, path in files.items()),
                 "optional binaries")
@@ -201,7 +217,9 @@ def prepare_optional(work, bundle, params, selected, binaries):
     return runners
 
 
-def replay(work, preflight, selected=()):
+def replay(work, preflight, selected=(), *, drop_package_submit=False):
+    require(type(drop_package_submit) is bool and (not drop_package_submit or set(selected) == OPTIONAL.keys()),
+            "package recovery selection")
     bundle, params = prepare_inputs(work)
     print("Preparing native runners and receipt auditor", file=sys.stderr, flush=True)
     target = work / "cargo"
@@ -213,7 +231,7 @@ def replay(work, preflight, selected=()):
     binaries = {"rust": rust, "cpp": cpp / "host", "auditor": auditor,
                 "runtime": target / "debug" / ("libnoctium_runtime.dylib" if sys.platform == "darwin"
                                                 else "libnoctium_runtime.so")}
-    optional = prepare_optional(work, bundle, params, selected, binaries)
+    optional = prepare_optional(work, bundle, params, selected, binaries, drop_package_submit=drop_package_submit)
     pins = {key: digest(path) for key, path in binaries.items()}
     summary = dict(COMMON, impactSha256=IMPACT, witnessControlSha256=CONTROL,
                    genesis=CHAIN["GENESIS"], binaries=pins, preflightOnly=preflight)
@@ -231,17 +249,22 @@ def replay(work, preflight, selected=()):
                                 cwd=ROOT, env=env, timeout=480, capture_output=True, check=True)
         return rust_report(result.stdout)
 
-    verified = audit({"rust": run_rust, "cpp": run_cpp, **optional}, auditor, params / "bls_midnight_2p7")
+    verified = audit({"rust": run_rust, "cpp": run_cpp, **optional}, auditor, params / "bls_midnight_2p7",
+                     drop_package_submit=drop_package_submit)
     require(pins == {key: digest(path) for key, path in binaries.items()}, "build stability")
     return summary | verified
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--preflight", action="store_true", help="only verify inputs and build local executables")
     for host, platform in OPTIONAL.items():
         parser.add_argument("--" + host, action="store_true", help="also require " + platform)
+    parser.add_argument("--drop-package-submit", action="store_true",
+                        help="require both package tests to drop the only call submit reply")
     args = parser.parse_args()
+    if args.drop_package_submit and not (args.swift and args.android):
+        parser.error("--drop-package-submit requires --swift and --android")
     selected = [host for host in OPTIONAL if getattr(args, host)]
     signal.signal(signal.SIGTERM, CPP["terminate"])
     os.umask(0o077)
@@ -252,7 +275,8 @@ def main():
     scratch = ROOT / "build/experiments"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native-k7.", dir=scratch) as directory:
-        print(json.dumps(replay(Path(directory), args.preflight, selected), sort_keys=True))
+        print(json.dumps(replay(Path(directory), args.preflight, selected,
+                                drop_package_submit=args.drop_package_submit), sort_keys=True))
 
 
 if __name__ == "__main__":

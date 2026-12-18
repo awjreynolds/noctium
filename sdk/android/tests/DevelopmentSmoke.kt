@@ -1,5 +1,6 @@
 package org.noctium.sdk.tests
 
+import android.os.Bundle
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -13,6 +14,19 @@ import org.noctium.sdk.startDevelopmentCall
 import org.noctium.sdk.startDevelopmentDeployment
 
 class DevelopmentSmoke : WitnessSmoke() {
+    private enum class Submit { FORBID, ACKNOWLEDGE, DROP }
+    private var dropSubmit = false
+    private var callSubmitDispatches = 0
+    private var submitReplyDiscarded = false
+
+    // Only the loss instrumentation package includes this JNI hook.
+    private external fun submitLoss(arm: Boolean): Boolean
+
+    override fun onCreate(arguments: Bundle?) {
+        dropSubmit = arguments?.getString("noctiumLostSubmit") == "1"
+        super.onCreate(arguments)
+    }
+
     override fun testProof(directory: File): String {
         val fixture = File(directory, "localnet")
         val descriptor = File(fixture, "client.json").readBytes()
@@ -30,8 +44,10 @@ class DevelopmentSmoke : WitnessSmoke() {
         }
         val claim = File(directory, "synthetic-claim.json")
         if (claim.isFile) {
+            check(!dropSubmit)
             return development.use { testClaim(directory, claim, descriptor, it) }
         }
+        val expectedPhase = if (dropSubmit) "Uncertain" else "Submitted"
         val (deploymentReceipt, sealed, transactionId) = development.use { localnet ->
             val ttl = localnet.context().json().getString("blockTime").toLong() + 1800
             val begin = beginEnvelope(attempt, namespace, "r0").bytes()
@@ -42,7 +58,7 @@ class DevelopmentSmoke : WitnessSmoke() {
                     val request = it.send(Command.PREPARE)
                     expectStatus(3) { it.close() }
                     drive(it, localnet, request)
-                    drive(it, localnet, it.send(Command.SUBMIT))
+                    drive(it, localnet, it.send(Command.SUBMIT), Submit.ACKNOWLEDGE)
                     val finalized = observe(it, localnet)
                     check(finalized.getString("event") == "Deploy")
                     check(drive(it, localnet, it.send(Command.COMMIT)).getString("phase") == "Committed")
@@ -51,7 +67,9 @@ class DevelopmentSmoke : WitnessSmoke() {
                 val call = proof.startDevelopmentCall(descriptor)
                 expectStatus(3) { proof.startDevelopmentCall(descriptor).close() }
                 call.use {
-                    drive(it, localnet, it.send(Command.PREPARE))
+                    val prepared = drive(it, localnet, it.send(Command.PREPARE))
+                    check(prepared.get("attemptId") == attempt && prepared.get("phase") == "Prepared")
+                    check(prepared.get("event") == "Call" && prepared.get("contractAddress") == receipt.get("contractAddress"))
                     val recovery = it.recoveryContext()
                     try {
                         recoveryFile.outputStream().use { output ->
@@ -63,8 +81,11 @@ class DevelopmentSmoke : WitnessSmoke() {
                     }
                     val transaction = it.sealedTransaction()
                     check(localnet.privateValue(namespace, "cache/last").contentEquals("null".toByteArray()))
-                    val submitted = drive(it, localnet, it.send(Command.SUBMIT))
-                    check(submitted.get("phase") == "Submitted" && submitted.get("durableAcknowledged") == true)
+                    val mode = if (dropSubmit) Submit.DROP else Submit.ACKNOWLEDGE
+                    val submitted = drive(it, localnet, it.send(Command.SUBMIT), mode)
+                    check(submitted.get("phase") == expectedPhase && submitted.get("durableAcknowledged") == true)
+                    check(submitted.get("attemptId") == attempt && submitted.get("transactionId") == prepared.get("transactionId"))
+                    check(localnet.privateValue(namespace, "cache/last").contentEquals("null".toByteArray()))
                     Triple(receipt, transaction, submitted.get("transactionId") as String)
                 }
             }
@@ -86,8 +107,8 @@ class DevelopmentSmoke : WitnessSmoke() {
             }
             resumed.use {
                 val restored = drive(it, localnet, it.advance())
-                check(restored.get("phase") == "Submitted" && restored.get("durableAcknowledged") == true)
-                check(restored.get("transactionId") == transactionId)
+                check(restored.get("phase") == expectedPhase && restored.get("durableAcknowledged") == true)
+                check(restored.get("attemptId") == attempt && restored.get("transactionId") == transactionId)
                 val sameBytes = it.sealedTransaction().contentEquals(sealed)
                 check(sameBytes)
                 val receipt = observe(it, localnet)
@@ -113,6 +134,12 @@ class DevelopmentSmoke : WitnessSmoke() {
             }
         }
         report.put("call", callReceipt)
+        if (dropSubmit) {
+            check(submitReplyDiscarded && callSubmitDispatches == 1)
+            report.put("submitReplyDiscarded", submitReplyDiscarded)
+                .put("callSubmitDispatches", callSubmitDispatches)
+            return "Noctium Android lost submit reply recovery passed\n$report\n"
+        }
         return "Noctium Android localnet transaction and private recovery passed\n$report\n"
     }
 
@@ -156,26 +183,43 @@ class DevelopmentSmoke : WitnessSmoke() {
 
     private fun finalize(transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet): JSONObject {
         drive(transaction, adapter, transaction.send(Command.PREPARE))
-        drive(transaction, adapter, transaction.send(Command.SUBMIT))
+        drive(transaction, adapter, transaction.send(Command.SUBMIT), Submit.ACKNOWLEDGE)
         val receipt = observe(transaction, adapter)
         check(drive(transaction, adapter, transaction.send(Command.COMMIT)).getString("phase") == "Committed")
         return receipt
     }
 
-    private fun drive(transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet, initial: ByteArray): JSONObject {
+    private fun drive(transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet, initial: ByteArray,
+                      submit: Submit = Submit.FORBID): JSONObject {
         var pending = initial
+        var permitted = submit
         repeat(128) {
             val step = pending.json()
             if (step.getString("status") != "need_host") {
-                check(step.getString("status") == "step_done")
+                check(step.getString("status") == "step_done" && permitted == Submit.FORBID)
                 return step
             }
-            val sign = step.getString("operation") == "approval.sign.v1"
+            val operation = step.getString("operation")
+            val sign = operation == "approval.sign.v1"
             if (sign) {
                 val crossed = JSONObject(step.toString()).put("requestId", "1")
                 expectStatus(4) { transaction.resolve(crossed.bytes(), adapter, approveSigning = true) }
             }
+            val drop = operation == "chain.submit.v1" && permitted == Submit.DROP
+            if (operation == "chain.submit.v1") {
+                check(permitted != Submit.FORBID)
+                permitted = Submit.FORBID
+            }
+            if (drop) {
+                check(callSubmitDispatches == 0 && submitLoss(true))
+                callSubmitDispatches++
+            }
+            // resolve compares the pending bytes with advance() before dispatch.
             pending = transaction.resolve(pending, adapter, approveSigning = sign)
+            if (drop) {
+                submitReplyDiscarded = submitLoss(false)
+                check(submitReplyDiscarded)
+            }
         }
         error("Development transaction exceeded its host request limit")
     }

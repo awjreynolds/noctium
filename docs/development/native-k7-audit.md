@@ -91,3 +91,35 @@ Offline review checks the pinned reports and their consistency. The
 original live audit relied on each development node for finality and on
 each client for private state assertions. The retained reports alone
 do not establish inclusion, private state or release approval.
+
+## Losing the call submission reply on all four hosts
+
+The [separate loss run](native-k7-loss-2026-12-18.json) used four fresh
+ledgers. All started at height 1. Rust, C++ and Swift deployed at 5 and
+called at 8. Android deployed at 8 and called at 11. The Swift package
+ran on macOS arm64. Android used the API 35 ARM64 emulator.
+
+```sh
+python3 -B scripts/proofs/replay-native-k7-audit.py --swift --android --drop-package-submit
+```
+
+Both package tests dispatched one call submission and discarded its
+opaque service reply. The Swift test uses an isolated compile flag. A
+test-only Android library intercepts the synchronous JNI resolution on
+the same thread. The ordinary packages omit both hooks. Each test required
+a durable Uncertain record, reconstructed the client without the seed
+and rejected another submit during recovery. The matching transaction
+in the finalized block establishes inclusion. The reply contents are
+unknown. Neither test simulates a process crash.
+
+The offline checker pairs these receipts with the [progress replay](sdk-scalar-progress-2026-12-18.json).
+The eight distinct deployments and sixteen receipts passed. The checker
+rejected 48 changes, including a second dispatch and a crossed recovery
+mode. The earlier acknowledged runs keep their original scope.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py docs/development/native-k7-loss-2026-12-18.json \
+  --drop-package-submit --sha256 08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773 \
+  --sdk docs/development/sdk-scalar-progress-2026-12-18.json \
+  --sdk-sha256 50f113fc45828f544efe023e5b51d67a77ebc982404a3311fac2f8ff54b1137b
+```

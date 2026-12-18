@@ -2,7 +2,8 @@
 
 Used by replay-native-k7-audit.py --android. DevelopmentSmoke completes submit,
 reopens the on-disk journal without a seed, compares the sealed transaction and
-checks private commit after finality. The caller independently audits receipts.
+checks private commit after finality. The optional submit-loss test drops the
+opaque result from one call dispatch. The caller independently audits receipts.
 """
 import hashlib
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import sys
 import time
 import zipfile
 
@@ -28,6 +30,8 @@ SERIAL = "emulator-5554"
 PACKAGE = "org.noctium.sdk.tests"
 PORT = "tcp:39944"
 PASS = "Noctium Android localnet transaction and private recovery passed"
+LOSS_PASS = "Noctium Android lost submit reply recovery passed"
+LOSS_SYMBOL = b"Java_org_noctium_sdk_tests_DevelopmentSmoke_submitLoss\0"
 
 
 def require(condition, reason):
@@ -96,16 +100,18 @@ def command(args, env, timeout):
                           timeout=timeout).stdout.decode().strip()
 
 
-def check_packages(aar, apk, files, env):
+def check_packages(aar, apk, files, env, *, lost_submit=False):
     signer = Path(env["ANDROID_SDK_ROOT"]) / "build-tools/35.0.0/apksigner"
     command([signer, "verify", apk], env, 60)
     try:
         AAR["check_archive"](aar, True)
         with zipfile.ZipFile(aar) as library, zipfile.ZipFile(apk) as app:
             names = AAR["members"](app, "APK")
+            jni = library.read(AAR["JNI"])
             require({"AndroidManifest.xml", "classes.dex"} <= names and
                     {n for n in names if n.startswith("lib/")} == {PROOF["LIB"]} and
-                    app.read(PROOF["LIB"]) == library.read(AAR["JNI"]), "wrong JNI package")
+                    app.read(PROOF["LIB"]) == jni and (LOSS_SYMBOL in jni) == lost_submit,
+                    "wrong JNI package")
             expected = {"assets/proof/" + name: data for name, data in files.items()}
             expected["assets/plan.json"] = PLAN.read_bytes()
             require({n for n in names if n.startswith("assets/")} == expected.keys() and
@@ -115,16 +121,17 @@ def check_packages(aar, apk, files, env):
         raise ValueError("invalid Android development archive") from exc
 
 
-def instrumentation(output):
+def instrumentation(output, *, lost_submit=False):
     # Require precisely the success stream from WitnessSmoke and DevelopmentSmoke.
     # Never echo an unexpected stream or error containing private application data.
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     require(len(lines) == 4 and lines[:2] == [
-        "INSTRUMENTATION_RESULT: stream=Noctium Android witness passed", PASS]
+        "INSTRUMENTATION_RESULT: stream=Noctium Android witness passed", LOSS_PASS if lost_submit else PASS]
         and lines[-1] == "INSTRUMENTATION_CODE: -1", "instrumentation failed")
     report = PROOF["parse"](lines[2])
     flags = {"staleReplyRejected", "sameTransactionBytes", "privateAcknowledged", "sourcePrivateValueMatched"}
-    require(set(report) == flags | {"callbacks", "recoveredTransactionId", "deployment", "call"} and
+    extra = {"callSubmitDispatches", "submitReplyDiscarded"} if lost_submit else set()
+    require(set(report) == flags | extra | {"callbacks", "recoveredTransactionId", "deployment", "call"} and
             all(report[name] is True for name in flags) and
             report["callbacks"] == ["cache", "cache", "lookup", "cache", "lookup"], "host controls")
     pair = {name: report[name] for name in ("deployment", "call")}
@@ -137,10 +144,14 @@ def instrumentation(output):
     require(pair["deployment"]["intentId"] != pair["call"]["intentId"], "duplicate intent")
     require(report["recoveredTransactionId"] == pair["call"]["transactionId"], "crossed recovery")
     FINALITY["validate"]({k: {f: row[f] for f in fields} for k, row in pair.items()})
+    if lost_submit:
+        require(report["submitReplyDiscarded"] is True and type(report["callSubmitDispatches"]) is int
+                and report["callSubmitDispatches"] == 1, "submit loss controls")
+        pair.update({name: report[name] for name in extra})
     return pair
 
 
-def run_emulator(env, apk, endpoint):
+def run_emulator(env, apk, endpoint, *, lost_submit=False):
     require(endpoint == FINALITY["ENDPOINT"] == "http://127.0.0.1:39944", "wrong endpoint")
     devices = command([env["ADB"], "devices"], env, 10).splitlines()
     require(devices and devices[0] == "List of devices attached" and
@@ -171,8 +182,10 @@ def run_emulator(env, apk, endpoint):
         try:
             require(adb("install", apk, timeout=120).splitlines()[-1:] == ["Success"], "install failed")
             try:
-                return instrumentation(adb("shell", "am", "instrument", "-w", "-r",
-                                           PACKAGE + "/.DevelopmentSmoke", timeout=600))
+                options = ["-e", "noctiumLostSubmit", "1"] if lost_submit else []
+                output = adb("shell", "am", "instrument", "-w", "-r", *options,
+                             PACKAGE + "/.DevelopmentSmoke", timeout=600)
+                return instrumentation(output, lost_submit=lost_submit)
             finally:
                 require(adb("uninstall", PACKAGE, timeout=30) == "Success", "uninstall failed")
         finally:
@@ -188,40 +201,71 @@ def run_emulator(env, apk, endpoint):
                 process.wait(timeout=10)
 
 
-def verified_runner(work, bundle, params, pins):
+def package_files(work, lost_submit):
+    prefix, stem = ("androidLoss", "submit-loss") if lost_submit else ("android", "development")
+    return {prefix + ext.title(): work / f"{stem}.{ext}" for ext in ("aar", "apk")}
+
+
+def verified_runner(work, bundle, params, pins, *, lost_submit=False):
     """Recheck an isolated build using two independently retained package digests."""
     env = environment(work)
-    files = {"androidAar": work / "development.aar", "androidApk": work / "development.apk"}
+    files = package_files(work, lost_submit)
+    aar, apk = files.values()
 
     def checked():
         require({k: hashlib.sha256(path.read_bytes()).hexdigest() for k, path in files.items()} == pins,
                 "changed package")
 
     checked()
-    check_packages(files["androidAar"], files["androidApk"], assets(bundle, params), env)
+    check_packages(aar, apk, assets(bundle, params), env, lost_submit=lost_submit)
 
     def run(endpoint):
         checked()
-        return run_emulator(env, files["androidApk"], endpoint)
+        return run_emulator(env, apk, endpoint, lost_submit=lost_submit)
 
     return run, files
 
 
-def package_apk(work, bundle, params, env):
+def package_apk(work, bundle, params, env, *, lost_submit=False):
     fixture = work / "fixture"
     fixture.mkdir()
     for name, data in assets(bundle, params).items():
         path = fixture / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    aar, apk = work / "development.aar", work / "development.apk"
+    files = package_files(work, lost_submit)
+    aar, apk = files.values()
     command(["bash", SDK / "tests/package-smoke.sh", "--localnet", aar, PLAN, apk, fixture], env, 240)
-    pins = {"androidAar": hashlib.sha256(aar.read_bytes()).hexdigest(),
-            "androidApk": hashlib.sha256(apk.read_bytes()).hexdigest()}
-    return verified_runner(work, bundle, params, pins)
+    pins = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in files.items()}
+    return verified_runner(work, bundle, params, pins, lost_submit=lost_submit)
 
 
 def prepare(work, bundle, params):
     env = environment(work)
     command(["bash", SDK / "package.sh", "--localnet", work / "development.aar"], env, 1800)
     return package_apk(work, bundle, params, env)
+
+
+def link_submit_loss(work, env):
+    """Relink only the test JNI library, reusing the isolated build's Rust archive."""
+    host = "darwin-x86_64" if sys.platform == "darwin" else "linux-x86_64"
+    tools = Path(env["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt" / host / "bin"
+    archive = work / "cargo/aarch64-linux-android/debug/libnoctium_runtime.a"
+    library = work / "submit-loss.so"
+    command([tools / "aarch64-linux-android24-clang", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+             "-fPIC", "-shared", "-fvisibility=hidden", "-DNOCTIUM_LOCALNET", "-I", ROOT / "runtime/include",
+             SDK / "noctium_jni.c", SDK / "tests/lost-submit.c", archive, "-Wl,--wrap=noctium_localnet_resolve",
+             "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-Wl,-z,defs", "-Wl,-z,max-page-size=16384",
+             "-Wl,-soname,libnoctium_jni.so", "-llog", "-ldl", "-lm", "-o", library], env, 180)
+    command([tools / "llvm-strip", "--strip-debug", library], env, 60)
+    with zipfile.ZipFile(work / "base.aar") as base, zipfile.ZipFile(work / "submit-loss.aar", "x") as test:
+        require(LOSS_SYMBOL not in base.read(AAR["JNI"]), "test hook in normal package")
+        for item in base.infolist():
+            test.writestr(item, library.read_bytes() if item.filename == AAR["JNI"] else base.read(item))
+
+
+def prepare_lost_submit(work, bundle, params):
+    env = environment(work)
+    command(["bash", SDK / "package.sh", "--localnet", work / "base.aar"], env, 1800)
+    link_submit_loss(work, env)
+    return package_apk(work, bundle, params, env, lost_submit=True)

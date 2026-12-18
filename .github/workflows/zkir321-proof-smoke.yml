@@ -77,6 +77,7 @@ jobs:
           npm test --prefix sdk/typescript
           node --test sdk/node/tests/contract-request.test.mjs
           python3 -B tests/test_sdk_scalar_finality.py
+          python3 -B tests/test_sdk_bootstrap.py
           for suite in audit retained swift android; do
             python3 -B "tests/test_native_k7_${suite}.py"
           done

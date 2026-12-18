@@ -142,6 +142,19 @@ public final class DevelopmentTransaction {
         try respond(to: pending) { _, request, reply in noctium_client_service_failure(request, reply) }
     }
 
+    #if NOCTIUM_TEST_SUBMIT_LOSS
+    /// Exercise the actual development submit service, then discard its reply before resuming.
+    package func discardSubmitReply(_ pending: Data, using localnet: DevelopmentLocalnet) throws -> Data {
+        try respond(to: pending) { operation, request, reply in
+            guard operation == "chain.submit.v1" else { throw WitnessSession.Failure.invalidResult }
+            var discarded: UInt64 = 0
+            try WitnessSession.check(noctium_localnet_resolve(localnet.handle, request, 0, nil, 0, &discarded))
+            try WitnessSession.check(noctium_client_service_free(discarded))
+            return noctium_client_service_failure(request, reply)
+        }
+    }
+    #endif
+
     /// Persist these private bytes separately before submitting if you need process recovery.
     public func recoveryContext() throws -> Data {
         try result(noctium_client_recovery_context, privateResult: true)

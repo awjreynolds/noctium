@@ -56,12 +56,19 @@ NATIVE_PIN = "82543efd477ff67da8665c41b74cf47c0962deb7d8324edc49e601f296d67e97"
 ALL_NATIVE_PIN = "b7c54f4a826c391dddfc2c1d164a63205953bc6d4bd8c833977095d01ff74316"
 
 
-def native_controls(sdk_raw, sdk_pin, *, base_only):
+LOSS_PIN = "08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773"
+
+
+def native_controls(sdk_raw, sdk_pin, *, base_only, drop_package_submit=False):
     review = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))["review"]
     name, pin, sdk_name = ("audit", NATIVE_PIN, "audit") if base_only else ("all", ALL_NATIVE_PIN, "delayed")
+    if drop_package_submit:
+        REQUIRE(not base_only, "package loss requires four hosts")
+        name, pin, sdk_name = "loss", LOSS_PIN, "progress"
     REQUIRE(sdk_pin == SDK["HEAD_REPORTS"][sdk_name], "unreviewed K7 report pairing")
     raw = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
-    result = review(raw, pin, sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only)
+    result = review(raw, pin, sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only,
+                    drop_package_submit=drop_package_submit)
     native, current = json.loads(raw), json.loads(sdk_raw)
     recovered = "recoveredSameTransactionAfterLostAcknowledgement" if base_only else "recoveredSameTransaction"
     cases = [(("preflightOnly",), True), (("privateValueMatchedAfterFinality",), 1),
@@ -72,7 +79,10 @@ def native_controls(sdk_raw, sdk_pin, *, base_only):
         for host in ("rust", "cpp"):
             cases.append((("recovery", host, "boundary"), "acknowledgedSubmit"))
         for host in ("android", "swift"):
-            cases.extend([(("recovery", host, "boundary"), "lostSubmitAcknowledgement"),
+            other = "acknowledgedSubmit" if drop_package_submit else "lostSubmitAcknowledgement"
+            if drop_package_submit:
+                cases.extend([(("recovery", host, "callSubmitDispatches"), count) for count in (0, 2, True)])
+            cases.extend([(("recovery", host, "boundary"), other),
                           (("recovery", host, "platform"), "physical device"),
                           (("recovery", host, "seedless"), 1)])
     for host in native["receipts"]:
@@ -91,7 +101,8 @@ def native_controls(sdk_raw, sdk_pin, *, base_only):
             # Recompute the test pin to exercise the semantic checks behind it.
             changed = json.dumps(altered).encode()
             review(changed, hashlib.sha256(changed).hexdigest(),
-                   sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only)
+                   sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only,
+                    drop_package_submit=drop_package_submit)
         except ValueError:
             continue
         raise AssertionError(f"accepted native change at {path}")
@@ -117,7 +128,14 @@ def main(directory):
     delayed_operation = SDK["replay_rows"](delayed["finalizedHeads"])[0]["operationProfile"]
     REQUIRE(delayed_operation == operation and join(history, data, delayed_operation, edition, delayed) == result,
             "different SDK operation, target or public state")
+    progress_raw = SDK["head_report"]("progress")
+    progress_pin = SDK["check_qualification"](directory, progress_raw, "progress")
+    progress = json.loads(progress_raw)
+    progress_operation = SDK["replay_rows"](progress["finalizedHeads"])[0]["operationProfile"]
+    REQUIRE(progress_operation == operation and join(history, data, progress_operation, edition, progress) == result,
+            "different progress operation, target or public state")
     result.update(native_controls(raw, sdk_pin, base_only=True))
+    result["lostSubmit"] = native_controls(progress_raw, progress_pin, base_only=False, drop_package_submit=True)
     result["allNative"] = native_controls(delayed_raw, delayed_pin, base_only=False)
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")
                for name in history["hosts"]]

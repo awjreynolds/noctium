@@ -14,3 +14,4 @@ build/
 *.ilean
 *.c
 !/sdk/android/noctium_jni.c
+!/sdk/android/tests/lost-submit.c

@@ -1,0 +1,90 @@
+"""Offline synthetic checks for the browser restart and reporting inputs."""
+from copy import deepcopy
+from hashlib import sha256
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
+    from test_native_k7_retained import synthetic_progress
+    from replay_corpus import audit_fields, progress_fields
+
+PINS = {
+    "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
+    "browserController": "869982e6428194775547dfa34ab081a8c6a09576674af7202361675330f1c550",
+}
+SUPPLEMENT = "dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81"
+
+
+class BrowserBootstrap(unittest.TestCase):
+    def setUp(self):
+        self.historical = synthetic_progress()
+        self.fresh = deepcopy(self.historical)
+        self.fresh["buildSha256"].update(PINS)
+        self.fresh["sdkSupplementSha256"] = SUPPLEMENT
+
+    def test_exact_browser_inputs_and_progress_scope(self):
+        for key, file in (("browserBootstrap", "witness-smoke.html"), ("browserController", "run-localnet.py")):
+            self.assertEqual(sha256((ROOT / "sdk/web/tests" / file).read_bytes()).hexdigest(), PINS[key])
+        self.assertEqual(audit_fields(self.fresh, bootstrap=True), audit_fields(self.historical))
+        prior = progress_fields(self.historical)
+        self.assertNotEqual(prior["sdkSupplementSha256"], SUPPLEMENT)
+        self.assertEqual(progress_fields(self.fresh, bootstrap=True), dict(prior, sdkSupplementSha256=SUPPLEMENT))
+
+    def test_schema_selection_is_explicit(self):
+        for check in (audit_fields, progress_fields):
+            with self.subTest(check=check.__name__):
+                with self.assertRaises(ValueError):
+                    check(self.fresh)
+                with self.assertRaises(ValueError):
+                    check(self.historical, bootstrap=True)
+                for mode in (None, 0, 1, "false"):
+                    with self.subTest(mode=mode), self.assertRaises(ValueError):
+                        check(self.fresh if mode else self.historical, bootstrap=mode)
+                for key, pin in PINS.items():
+                    historical = deepcopy(self.historical)
+                    historical["buildSha256"][key] = pin
+                    with self.subTest(extra=key), self.assertRaises(ValueError):
+                        check(historical)
+
+    def test_closed_bootstrap_inventory(self):
+        for check in (audit_fields, progress_fields):
+            for key, pin in PINS.items():
+                changed = deepcopy(self.fresh)
+                build = changed["buildSha256"]
+                del build[key]
+                with self.subTest(check=check.__name__, missing=key), self.assertRaises(ValueError):
+                    check(changed, bootstrap=True)
+                crossed = next(value for value in PINS.values() if value != pin)
+                for bad in (crossed, "1" * 64, pin.upper(), None, True):
+                    build[key] = bad
+                    with self.subTest(check=check.__name__, field=key, value=bad), self.assertRaises(ValueError):
+                        check(changed, bootstrap=True)
+            for key in ("browserLauncher", "web/chunk-00000000.js"):
+                changed = deepcopy(self.fresh)
+                changed["buildSha256"][key] = PINS["browserBootstrap"]
+                with self.subTest(check=check.__name__, extra=key), self.assertRaises(ValueError):
+                    check(changed, bootstrap=True)
+
+    def test_supplement_and_progress_claims_are_bound_to_the_run(self):
+        old = self.historical["sdkSupplementSha256"]
+        with self.assertRaises(ValueError):
+            progress_fields(dict(self.historical, sdkSupplementSha256=SUPPLEMENT))
+        for bad in (old, None, "1" * 64):
+            with self.subTest(supplement=bad), self.assertRaises(ValueError):
+                progress_fields(dict(self.fresh, sdkSupplementSha256=bad), bootstrap=True)
+        for key in ("sdkSupplementSha256", "preparedProgressInterruptedOnBothHosts",
+                    "committedProgressInterruptedOnBothHosts", "staleJournalRevisionRejectedOnBothHosts"):
+            changed = self.fresh.copy()
+            del changed[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                progress_fields(changed, bootstrap=True)
+            for bad in (False, 1):
+                with self.subTest(field=key, value=bad), self.assertRaises(ValueError):
+                    progress_fields(dict(self.fresh, **{key: bad}), bootstrap=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -124,6 +124,37 @@ class NativeK7AuditTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CHECK["audit"]({"rust": None, "cpp": None, "unknown": None}, None, None)
 
+    @patch("sys.stderr", new=io.StringIO())
+    def test_package_loss_requires_one_discarded_dispatch_on_each_host(self):
+        swift = record("swift-localnet-receipts")["runs"][0]
+        for host, source in [("swift", swift), ("android", record("android-localnet-receipt"))]:
+            pair = {key: source[key] for key in ("deployment", "call")}
+            dropped = dict(pair, submitReplyDiscarded=True, callSubmitDispatches=1)
+            self.reports[host] = dropped
+            with self.assertRaises(ValueError):
+                CHECK["host_pair"](host, dropped)
+            for bad in [pair, dict(dropped, extra=True), dict(dropped, submitReplyDiscarded=1),
+                        dict(dropped, submitReplyDiscarded=False), dict(dropped, callSubmitDispatches=True),
+                        dict(dropped, callSubmitDispatches=0), dict(dropped, callSubmitDispatches=2)]:
+                with self.subTest(host=host, keys=bad.keys()), self.assertRaises(ValueError):
+                    CHECK["host_pair"](host, bad, drop_package_submit=True)
+
+        @contextmanager
+        def ledger(prefix):
+            yield prefix
+
+        with patch.dict(CHECK["CHAIN"], disposable_node=ledger), patch.dict(
+                FINALITY, capture_start=lambda _: {}, verify=lambda _, pair, *a, **kw: pair):
+            runners = {key: (lambda _, h=key: self.reports[h]) for key in self.reports}
+            result = CHECK["audit"](runners, "auditor", "srs", drop_package_submit=True)
+            for host, platform in CHECK["OPTIONAL"].items():
+                self.assertEqual(result["recovery"][host],
+                                 dict(boundary="lostSubmitAcknowledgement", callSubmitDispatches=1,
+                                      seedless=True, platform=platform))
+                with self.assertRaisesRegex(ValueError, "package recovery selection"):
+                    CHECK["audit"]({k: r for k, r in runners.items() if k != host},
+                                   "auditor", "srs", drop_package_submit=True)
+
     def test_exact_single_rust_selector_without_skips_or_duplicate_report(self):
         success = ("test " + CHECK["SELECTOR"] + " ... ok\n").encode()
         row = json.dumps(self.reports["rust"]).encode() + b"\n"

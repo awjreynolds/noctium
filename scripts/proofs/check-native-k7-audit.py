@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
-    from replay_corpus import EDITION, FINALITY, retained_fields
+    from replay_corpus import EDITION, FINALITY, progress_fields, retained_fields
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
 finally:
@@ -26,6 +26,7 @@ BASE = {"rust", "cpp"}
 MOBILE = {"swift": "macOS arm64", "android": "AOSP Android 35 ARM64 emulator"}
 BINARIES = {"auditor", "rust", "runtime", "cpp"}
 PACKAGES = {"swiftRuntime", "swiftTests", "androidAar", "androidApk"}
+LOSS_PACKAGES = {"swiftLossRuntime", "swiftLossTests", "androidLossAar", "androidLossApk"}
 OP = "TypedWitness.ScalarWitness.claim"
 
 
@@ -64,7 +65,7 @@ def subject():
     return identity, edition["profileSha256"], rows
 
 
-def native_pairs(record, identity, base_only):
+def native_pairs(record, identity, base_only, drop_package_submit):
     hosts = BASE if base_only else BASE | MOBILE.keys()
     expected = dict(identity, preflightOnly=False, privateValueMatchedAfterFinality=True)
     fields = {"starts", "receipts", "binaries"}
@@ -80,9 +81,13 @@ def native_pairs(record, identity, base_only):
         for host in BASE:
             exact(record["recovery"][host], dict(boundary="lostSubmitAcknowledgement", callbacks=5))
         for host, platform in MOBILE.items():
-            exact(record["recovery"][host], dict(boundary="acknowledgedSubmit", platform=platform, seedless=True))
+            expected = dict(boundary="acknowledgedSubmit", platform=platform, seedless=True)
+            if drop_package_submit:
+                expected.update(boundary="lostSubmitAcknowledgement", callSubmitDispatches=1)
+            exact(record["recovery"][host], expected)
     binaries = record["binaries"]
-    exact(binaries, {}, BINARIES if base_only else BINARIES | PACKAGES)
+    packages = LOSS_PACKAGES if drop_package_submit else PACKAGES
+    exact(binaries, {}, BINARIES if base_only else BINARIES | packages)
     require(all(type(v) is str and re.fullmatch("[0-9a-f]{64}", v) and v != "0" * 64
                 for v in binaries.values()) and len(set(binaries.values())) == len(binaries))
     pairs = []
@@ -94,10 +99,11 @@ def native_pairs(record, identity, base_only):
 
 
 def sdk_pairs(record, auditor, profile, rows):
-    # Only the two reviewed public SDK schemas have pre-worker start heads.
     require(type(record) is dict)
-    delayed = "sdkSupplementSha256" in record
-    fields = retained_fields(record, delayed=delayed)
+    if {"preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts"} & record.keys():
+        fields = progress_fields(record, bootstrap="browserBootstrap" in record["buildSha256"])
+    else:
+        fields = retained_fields(record, delayed="sdkSupplementSha256" in record)
     require(record["buildSha256"]["receiptAuditor"] == auditor and
             record["buildSha256"]["binding"] == rows[0]["operationProfile"]["bindingSha256"])
     for row, mode in zip(rows, ("normal", "dropped"), strict=True):
@@ -114,13 +120,14 @@ def sdk_pairs(record, auditor, profile, rows):
     return [pair for group in fields["publicReceipts"].values() for pair in group.values()]
 
 
-def review(raw, pin, *, sdk_raw=None, sdk_pin=None, base_only=False):
-    """Require caller-supplied SHA-256 for every file. Default to all four native hosts."""
+def review(raw, pin, *, sdk_raw=None, sdk_pin=None, base_only=False, drop_package_submit=False):
+    """Require caller-supplied SHA-256 for every file. Default to acknowledged package submissions."""
     try:
-        require(type(base_only) is bool and (sdk_raw is None) == (sdk_pin is None))
+        require(type(base_only) is bool and type(drop_package_submit) is bool and not (base_only and drop_package_submit))
+        require((sdk_raw is None) == (sdk_pin is None))
         native = pinned(raw, pin)
         identity, profile, rows = subject()
-        pairs = native_pairs(native, identity, base_only)
+        pairs = native_pairs(native, identity, base_only, drop_package_submit)
         result = dict(nativeAuditSha256=pin, nativeHosts=sorted(native["receipts"]), releaseApproved=False)
         if sdk_raw is not None:
             sdk = pinned(sdk_raw, sdk_pin)
@@ -138,12 +145,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("report", type=Path)
     parser.add_argument("--sha256", required=True)
-    parser.add_argument("--base-only", action="store_true", help="require the Rust and C++ report only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--base-only", action="store_true", help="require the Rust and C++ report only")
+    mode.add_argument("--drop-package-submit", action="store_true",
+                      help="require lost call submission acknowledgements on Swift and Android")
     parser.add_argument("--sdk", type=Path)
     parser.add_argument("--sdk-sha256")
     args = parser.parse_args()
     try:
         result = review(args.report.read_bytes(), args.sha256, base_only=args.base_only,
+                        drop_package_submit=args.drop_package_submit,
                         sdk_raw=args.sdk.read_bytes() if args.sdk else None, sdk_pin=args.sdk_sha256)
     except (OSError, ValueError):
         sys.exit("invalid retained K7 audit")

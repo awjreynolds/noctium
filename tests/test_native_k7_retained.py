@@ -4,7 +4,9 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +29,14 @@ class RegisteredNativeK7(unittest.TestCase):
             sys.path.pop(0)
         sdk = registration["SDK"]
         check = registration["native_controls"]
+        progress = sdk["head_report"]("progress")
+        pin = sdk["HEAD_REPORTS"]["progress"]
+        result = check(progress, pin, base_only=False, drop_package_submit=True)
+        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"], result["nativeRefusals"]),
+                         (8, 16, 48))
+        for base, loss in [(True, False), (True, True), (False, False)]:
+            with self.assertRaises(registration["HISTORY"]["EvidenceError"]):
+                check(progress, pin, base_only=base, drop_package_submit=loss)
         for base_only, name, hosts, refusals in (
             (True, "audit", ["cpp", "rust"], 20),
             (False, "delayed", ["android", "cpp", "rust", "swift"], 42),
@@ -55,16 +65,20 @@ def fixture(record):
     return raw, sha(raw)
 
 
-def synthetic():
+def synthetic(*, loss=False):
     data = json.loads(BASE)
     del data["callbacksPerHost"], data["recoveredSameTransactionAfterLostAcknowledgement"]
     data.update(recoveredSameTransaction=True, recovery={
         name: dict(boundary="lostSubmitAcknowledgement", callbacks=5) for name in ("rust", "cpp")
     })
-    for key in ("androidAar", "androidApk", "swiftRuntime", "swiftTests"):
+    packages = ("androidLossAar", "androidLossApk", "swiftLossRuntime", "swiftLossTests") if loss else (
+        "androidAar", "androidApk", "swiftRuntime", "swiftTests")
+    for key in packages:
         data["binaries"][key] = sha(key.encode())
     for host, platform in (("android", "AOSP Android 35 ARM64 emulator"), ("swift", "macOS arm64")):
         data["recovery"][host] = dict(boundary="acknowledgedSubmit", platform=platform, seedless=True)
+        if loss:
+            data["recovery"][host].update(boundary="lostSubmitAcknowledgement", callSubmitDispatches=1)
         data["starts"][host] = dict(height="0", blockHash=CHECK["FINALITY"]["GENESIS"])
         pair = deepcopy(data["receipts"]["rust"])
         for row in pair.values():
@@ -74,17 +88,121 @@ def synthetic():
     return data
 
 
+def synthetic_progress():
+    # Test the schema against the rebuilt package without claiming a new live run.
+    sdk = json.loads(SDK)
+    sdk.update(sdkSupplementSha256="91ddd2aabeb05b1db9d1210aafad406e7c3d5e6b5ef262761957f8f09e4f0e03",
+               staleJournalRevisionRejectedOnBothHosts=True, preparedProgressInterruptedOnBothHosts=True,
+               committedProgressInterruptedOnBothHosts=True)
+    build = sdk["buildSha256"]
+    build.update(archive="b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61",
+                 transactionCore="eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
+                 browserAdapter="344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7",
+                 nodeWorker="3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
+                 browserWorker="19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a")
+    build["installedFiles"]["typescript/dist/transaction.js"] = build["transactionCore"]
+    build["installedFiles"]["README.md"] = "bdf351d2e658edc41e4549199500431b2ad28ad1ac42b2290d115a93c02481b5"
+    return sdk
+
+
 class RetainedNativeK7(unittest.TestCase):
     def setUp(self):
         self.data = synthetic()
 
-    def refuse(self, data, sdk=None):
+    def refuse(self, data, sdk=None, **options):
         raw, pin = fixture(data)
-        options = {}
         if sdk is not None:
             options["sdk_raw"], options["sdk_pin"] = fixture(sdk)
         with self.assertRaisesRegex(ValueError, "^invalid retained K7 audit$"):
             review(raw, pin, **options)
+
+    def test_package_loss_requires_explicit_exclusive_mode(self):
+        data = synthetic(loss=True)
+        raw, pin = fixture(data)
+        expected = dict(nativeAuditSha256=pin, nativeHosts=["android", "cpp", "rust", "swift"],
+                        comparedDeployments=4, comparedReceipts=8, releaseApproved=False)
+        self.assertEqual(review(raw, pin, drop_package_submit=True), expected)
+        self.refuse(data)
+        self.refuse(data, base_only=True)
+        self.refuse(self.data, drop_package_submit=True)
+        self.refuse(json.loads(BASE), base_only=True, drop_package_submit=True)
+        self.refuse(data, base_only=True, drop_package_submit=True)
+        for bad in (None, 0, 1, "true"):
+            self.refuse(data if bad else self.data, drop_package_submit=bad)
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+            path = Path(directory) / "synthetic.json"
+            path.write_bytes(raw)
+            command = [sys.executable, "-B", ROOT / "scripts/proofs/check-native-k7-audit.py", path,
+                       "--sha256", pin, "--drop-package-submit"]
+            result = subprocess.run(command, capture_output=True, check=True)
+            self.assertEqual(json.loads(result.stdout), expected)
+            combined = subprocess.run(command + ["--base-only"], capture_output=True)
+            self.assertEqual(combined.returncode, 2)
+
+    def test_package_loss_requires_exact_recovery_and_distinct_binaries(self):
+        loss = synthetic(loss=True)
+        for host in ("android", "swift"):
+            changes = [dict(callSubmitDispatches=n) for n in (True, 1.0, 0, 2, "1", None)]
+            changes.extend([dict(boundary="acknowledgedSubmit"), dict(platform="physical device"),
+                            dict(seedless=1), dict(callbacks=5), dict(privateJournal="private-sentinel")])
+            for change in changes:
+                data = deepcopy(loss)
+                data["recovery"][host].update(change)
+                self.refuse(data, drop_package_submit=True)
+            for key in loss["recovery"][host]:
+                data = deepcopy(loss)
+                del data["recovery"][host][key]
+                self.refuse(data, drop_package_submit=True)
+            data = deepcopy(loss)
+            data["recovery"][host] = self.data["recovery"][host]
+            self.refuse(data, drop_package_submit=True)
+        for host in ("rust", "cpp"):
+            for change in (dict(callbacks=4), dict(boundary="acknowledgedSubmit"), dict(callSubmitDispatches=1)):
+                data = deepcopy(loss)
+                data["recovery"][host].update(change)
+                self.refuse(data, drop_package_submit=True)
+        for key in ("androidLossAar", "androidLossApk", "swiftLossRuntime", "swiftLossTests"):
+            data = deepcopy(loss)
+            data["binaries"][key] = data["binaries"]["runtime"]
+            self.refuse(data, drop_package_submit=True)
+            del data["binaries"][key]
+            self.refuse(data, drop_package_submit=True)
+            old = key.replace("Loss", "")
+            data["binaries"][old] = self.data["binaries"][old]
+            self.refuse(data, drop_package_submit=True)
+            data["binaries"][key] = loss["binaries"][key]
+            self.refuse(data, drop_package_submit=True)
+        self.refuse(dict(loss, binaries=self.data["binaries"]), drop_package_submit=True)
+        self.refuse(dict(self.data, binaries=loss["binaries"]))
+
+    def test_progress_requires_both_probes_and_matching_build(self):
+        sdk = synthetic_progress()
+        native = synthetic(loss=True)
+        raw, pin = fixture(sdk)
+        result = review(*fixture(native), sdk_raw=raw, sdk_pin=pin, drop_package_submit=True)
+        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (8, 16))
+        self.assertEqual(result["sdkAuditSha256"], pin)
+        self.assertIs(result["releaseApproved"], False)
+        for key in ("preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+                    "staleJournalRevisionRejectedOnBothHosts", "sdkSupplementSha256"):
+            changed = deepcopy(sdk)
+            del changed[key]
+            self.refuse(native, changed, drop_package_submit=True)
+            for bad in (False, 1, "true"):
+                self.refuse(native, dict(sdk, **{key: bad}), drop_package_submit=True)
+        historical = json.loads(CHECK["SDK"]["head_report"]("delayed"))
+        for key in ("nodeWorker", "browserWorker", "archive", "browserAdapter", "installedFiles"):
+            changed = deepcopy(sdk)
+            changed["buildSha256"][key] = historical["buildSha256"][key]
+            self.refuse(native, changed, drop_package_submit=True)
+        self.refuse(native, dict(sdk, sdkSupplementSha256=historical["sdkSupplementSha256"]), drop_package_submit=True)
+        self.refuse(native, dict(historical, preparedProgressInterruptedOnBothHosts=True,
+                                 committedProgressInterruptedOnBothHosts=True), drop_package_submit=True)
+        self.refuse(native, dict(sdk, privateJournal="private-sentinel"), drop_package_submit=True)
+        native["receipts"]["android"]["call"]["transactionId"] = sdk["publicReceipts"]["normal"]["node"]["call"]["transactionId"]
+        self.refuse(native, sdk, drop_package_submit=True)
 
     def test_closed_counts_and_scope(self):
         for base, raw, pin, hosts in (

@@ -186,6 +186,20 @@ final class WitnessSessionTests: XCTestCase {
     }
 
     func testDevelopmentTransactionRecoversTypedPrivateCommit() throws {
+        try recoverTypedPrivateCommit(submission: .acknowledge)
+    }
+
+    #if NOCTIUM_TEST_SUBMIT_LOSS
+    func testDevelopmentTransactionRecoversLostSubmitReply() throws {
+        try recoverTypedPrivateCommit(submission: .discardReply)
+    }
+    #endif
+
+    private enum Submission {
+        case acknowledge, discardReply
+    }
+
+    private func recoverTypedPrivateCommit(submission: Submission) throws {
         guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_LOCALNET_FIXTURE"] else {
             throw XCTSkip("Set NOCTIUM_SWIFT_LOCALNET_FIXTURE for an isolated development run")
         }
@@ -214,8 +228,16 @@ final class WitnessSessionTests: XCTestCase {
         )
         let initial = try deploy.send(.prepare)
         XCTAssertThrowsError(try deploy.close())
+        #if NOCTIUM_TEST_SUBMIT_LOSS
+        if submission == .discardReply {
+            XCTAssertThrowsError(try deploy.discardSubmitReply(initial, using: localnet)) { error in
+                XCTAssertEqual(error as? WitnessSession.Failure, .invalidResult)
+            }
+            XCTAssertTrue(try deploy.advance() == initial)
+        }
+        #endif
         try drive(deploy, on: localnet, from: initial)
-        try drive(deploy, on: localnet, from: deploy.send(.submit))
+        try drive(deploy, on: localnet, from: deploy.send(.submit), submission: .acknowledge)
         let deploymentReceipt = try observe(deploy, on: localnet)
         XCTAssertEqual(deploymentReceipt["event"] as? String, "Deploy")
         try drive(deploy, on: localnet, from: deploy.send(.commit))
@@ -227,10 +249,19 @@ final class WitnessSessionTests: XCTestCase {
         let recovery = try call.recoveryContext()
         let sealed = try call.sealedTransaction()
         XCTAssertEqual(try localnet.privateValue(namespace: namespace, key: "cache/last"), Data("null".utf8))
-        let submitted = try drive(call, on: localnet, from: call.send(.submit))
-        XCTAssertEqual(submitted["phase"] as? String, "Submitted")
+        var callSubmitDispatches = 0
+        var submitReplyDiscarded = false
+        let submitted = try drive(call, on: localnet, from: call.send(.submit), submission: submission) { discarded in
+            callSubmitDispatches += 1
+            submitReplyDiscarded = discarded
+        }
+        XCTAssertEqual(callSubmitDispatches, 1)
+        XCTAssertEqual(submitReplyDiscarded, submission == .discardReply)
+        let phase = submission == .discardReply ? "Uncertain" : "Submitted"
+        XCTAssertEqual(submitted["phase"] as? String, phase)
         XCTAssertEqual(submitted["durableAcknowledged"] as? Bool, true)
         let transactionID = try XCTUnwrap(submitted["transactionId"] as? String)
+        XCTAssertTrue(try localnet.privateValue(namespace: namespace, key: "cache/last") == Data("null".utf8))
         try call.close()
 
         for key in ["parameterCache", "parameterSource", "dustSrsSha256"] {
@@ -239,7 +270,7 @@ final class WitnessSessionTests: XCTestCase {
         let recoveryHost = try DevelopmentLocalnet(configuration: encode(config))
         let resumed = try DevelopmentTransaction.recover(descriptor: descriptor, context: recovery)
         let restored = try drive(resumed, on: recoveryHost, from: resumed.advance())
-        XCTAssertEqual(restored["phase"] as? String, "Submitted")
+        XCTAssertEqual(restored["phase"] as? String, phase)
         XCTAssertEqual(restored["durableAcknowledged"] as? Bool, true)
         XCTAssertEqual(restored["transactionId"] as? String, transactionID)
         let sameBytes = try resumed.sealedTransaction() == sealed
@@ -264,26 +295,52 @@ final class WitnessSessionTests: XCTestCase {
         let matched = saved["value"] as? String == trace.result
         XCTAssertTrue(matched)
         try resumed.close()
-        let receipts = try encode([
+        var report: [String: Any] = [
             "deployment": deploymentReceipt, "call": callReceipt,
             "callbacks": trace.callbacks, "staleReplyRejected": trace.staleReplyRejected,
             "recoveredTransactionId": transactionID, "sameTransactionBytes": sameBytes,
             "privateAcknowledged": try XCTUnwrap(committed["privateAcknowledged"] as? Bool),
             "sourcePrivateValueMatched": matched,
-        ])
+        ]
+        if submission == .discardReply {
+            report["callSubmitDispatches"] = callSubmitDispatches
+            report["submitReplyDiscarded"] = submitReplyDiscarded
+            report["submittedPhase"] = submitted["phase"]
+            report["restoredPhase"] = restored["phase"]
+            report["restoredDurable"] = restored["durableAcknowledged"]
+        }
+        let receipts = try encode(report)
         print("NOCTIUM_SWIFT_RECEIPTS \(String(decoding: receipts, as: UTF8.self))")
     }
 
     @discardableResult
     private func drive(
-        _ transaction: DevelopmentTransaction, on localnet: DevelopmentLocalnet, from initial: Data
+        _ transaction: DevelopmentTransaction, on localnet: DevelopmentLocalnet, from initial: Data,
+        submission: Submission? = nil, onSubmit: ((Bool) -> Void)? = nil
     ) throws -> [String: Any] {
         var pending = initial
+        var expectedSubmit = submission
         for _ in 0..<128 {
             let step = try decode(pending)
             guard step["status"] as? String == "need_host" else {
+                guard expectedSubmit == nil else { throw WitnessSession.Failure.invalidResult }
                 XCTAssertEqual(step["status"] as? String, "step_done", step["error"] as? String ?? "")
                 return step
+            }
+            // No broadcast during reload, observation or commit. Each submit gets exactly one request.
+            if step["operation"] as? String == "chain.submit.v1" {
+                guard let mode = expectedSubmit else { throw WitnessSession.Failure.invalidResult }
+                expectedSubmit = nil
+                if mode == .discardReply {
+                    #if NOCTIUM_TEST_SUBMIT_LOSS
+                    pending = try transaction.discardSubmitReply(pending, using: localnet)
+                    onSubmit?(true)
+                    continue
+                    #else
+                    throw WitnessSession.Failure.invalidResult
+                    #endif
+                }
+                onSubmit?(false)
             }
             let sign = step["operation"] as? String == "approval.sign.v1"
             if sign {
@@ -307,7 +364,7 @@ final class WitnessSessionTests: XCTestCase {
 
     private func finalize(_ transaction: DevelopmentTransaction, on localnet: DevelopmentLocalnet) throws -> [String: Any] {
         try drive(transaction, on: localnet, from: transaction.send(.prepare))
-        try drive(transaction, on: localnet, from: transaction.send(.submit))
+        try drive(transaction, on: localnet, from: transaction.send(.submit), submission: .acknowledge)
         let receipt = try observe(transaction, on: localnet)
         XCTAssertEqual(try drive(transaction, on: localnet, from: transaction.send(.commit))["phase"] as? String, "Committed")
         return receipt
