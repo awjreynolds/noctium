@@ -11,6 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 RENDER = runpy.run_path(str(Path(__file__).with_name("proof-profile-v1.py")))
 # Reviewed replays, never supplied by the report producer at verification time.
 PINS = {
+    "ConstructorPreflight.inspect": (
+        "5923c0ec9ee77fda5e4d7fa300b21bc11093fc1a4a4ba20597bec515d07a5e93",
+        "83fbc39214069a62b9537a6f9601e59d9df3682c8da94275296a66984307f526",
+    ),
     "TypedWitness.PairCallArguments.claim": (
         "d4af7f7bdc72a74f3e3527eb807a1430d145547acce0b046a7685fccd5a3934c",
         "6a82b37dcc704f2f4bf4543f41d15b0a6f801038bc060c2ef8313e613bbce01d",

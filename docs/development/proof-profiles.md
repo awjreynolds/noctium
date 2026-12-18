@@ -591,8 +591,8 @@ bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-linked
 python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar build/experiments/sdk-linked
 ```
 
-The workflow checks all six named Rust tests with both parameters.
-K7 alone selects five tests, including the callee proof. With neither
+The workflow checks all seven named Rust tests with both parameters.
+K7 alone selects six tests, including the callee and inspect proofs. With neither
 file, three host and assembly checks run. The harness rejects K8 alone.
 
 | Product | Callee K7 | Caller K8 |
@@ -604,3 +604,34 @@ file, three host and assembly checks run. The harness rejects K8 alone.
 These proofs cover one assembled intent. They establish neither settlement
 nor a general caller preservation theorem. The SDK report keeps processor,
 policy, host and deployment gates open.
+
+The [composition proof](../../proofs/SDKPairComposition.lean) derives
+the callee header from the selected caller's ordered commitment input.
+The driver checks both generated plans and circuits, the entrypoint
+identifier and seven changes to the commitment input. Equality of
+digests alone does not establish equality of inputs. The proof inspects
+the caller's expressions. The reference evaluator rejects foreign dispatch.
+The standalone callee profile still requires `HeaderMatches` for soundness.
+
+## ConstructorPreflight.inspect development profile
+
+The [source policy](../../proofs/SDKConstructorInspectPolicy.lean) admits
+either public permission and any two-cell ledger with a UInt16 amount
+and a Boolean spent flag. Inspection succeeds exactly when permission
+is true and the flag is false. The call returns the prior amount,
+preserves the amount and marks the state spent. Another inspection fails.
+Equal public inputs, context and prior ledger give equal outcomes including
+errors. This entrypoint has no private inputs.
+
+The [decoded proof](../../proofs/SDKConstructorInspectOperation.lean)
+checks both directions for the matched 23-instruction program and 11
+Impact operations. The driver compares both generated files and exercises
+33 refusals. The [Rust replay](../../runtime/tests/constructor_preflight.rs)
+initializes state from seeds 0, 19 and 65535. Each 78-row K7 proof verifies
+against a separately reconstructed statement. All 24 altered statements
+fail. Disabled calls, spent state and seed 65536 also fail.
+
+The host initializes the two slots. The inspect proof covers the later
+call and uses diagnostic zero binding and opening. The profile gives
+no constructor credit. Processor agreement, policy review, cross-host
+execution and authenticated deployment stay open.

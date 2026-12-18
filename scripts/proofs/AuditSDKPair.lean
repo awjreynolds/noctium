@@ -10,6 +10,10 @@ private def argumentRoles : List (Name × Name) := [
   (`Noctium.SDKPairArgumentsVerification.Soundness, `Noctium.SDKPairArgumentsVerification.soundness),
   (`Noctium.SDKPairArgumentsVerification.Completeness, `Noctium.SDKPairArgumentsVerification.completeness)]
 
+private def inspectRoles : List (Name × Name) := [
+  (`Noctium.SDKConstructorInspectVerification.Soundness, `Noctium.SDKConstructorInspectVerification.soundness),
+  (`Noctium.SDKConstructorInspectVerification.Completeness, `Noctium.SDKConstructorInspectVerification.completeness)]
+
 /-- The native theorem must refer directly to the reviewed proposition.
 A theorem about the source result alone omits the decoded operation. -/
 private def checkRole (env : Environment) (anchor proof : Name) :
@@ -42,7 +46,9 @@ def main (args : List String) : IO Unit := do
       pure (model, candidate, pairRoles, `Noctium.SDKPairWitnessVerification.accepted)
     | [model, candidate, "--pair-arguments"] =>
       pure (model, candidate, argumentRoles, `Noctium.SDKPairArgumentsVerification.accepted)
-    | _ => throw (IO.userError "expected MODEL PROOFS [--pair-arguments]")
+    | [model, candidate, "--inspect"] =>
+      pure (model, candidate, inspectRoles, `Noctium.SDKConstructorInspectVerification.accepted)
+    | _ => throw (IO.userError "expected MODEL PROOFS [--pair-arguments | --inspect]")
   let env ← GenericStateExportAudit.replayExports model candidate
     (roles.map Prod.fst) (sourceOnly :: roles.map Prod.snd)
   let records ← roles.mapM fun (anchor, proof) => do

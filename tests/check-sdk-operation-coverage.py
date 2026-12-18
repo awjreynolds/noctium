@@ -19,7 +19,10 @@ DIRECTORY = Path(sys.argv[1])
 SCALAR = COVERAGE["OP"]
 PAIR = "TypedWitness.PairWitness.claim"
 ARGUMENTS = "TypedWitness.PairCallArguments.claim"
-REPORTS = {SCALAR: "", PAIR: "pair-witness", ARGUMENTS: "pair-arguments"}
+INSPECT = "ConstructorPreflight.inspect"
+CONSTRUCTOR = "ConstructorPreflight.constructor"
+REPORTS = {SCALAR: "", PAIR: "pair-witness", ARGUMENTS: "pair-arguments",
+           INSPECT: "constructor-inspect"}
 SDK_TEST = ROOT / "sdk/typescript/test"
 sys.path.insert(0, str(SDK_TEST))
 try:
@@ -105,8 +108,8 @@ def check_reports():
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    assert len(proofs) == len(set(proofs)) == 12
-    assert len(diagnostics) == 31
+    assert len(proofs) == len(set(proofs)) == 16
+    assert len(diagnostics) == 27
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -114,7 +117,7 @@ def check_reports():
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 43
+    assert len(diagnostics) == 27 + 16
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -201,6 +204,20 @@ def check_join(data):
             record, op = copy.deepcopy((report, row))
             mutate(record, op)
             reject(record, op)
+    # The inspection plan embeds the initializer, and both rows use the same
+    # source declaration. Neither fact grants the constructor a proof role.
+    inspect, constructor = rows[INSPECT], rows[CONSTRUCTOR]
+    assert inspect["declaration"] == constructor["declaration"] == "ConstructorPreflight"
+    assert inspect["source"] == constructor["source"] == "tests/ConstructorPreflight.lean"
+    assert constructor["artifactSha256"].items() < inspect["artifactSha256"].items()
+    assert all(role["status"] == "missing" for role in constructor["roles"])
+    reject(reports[INSPECT], constructor)
+    reject(reports[INSPECT], {**inspect, "operation": CONSTRUCTOR})
+    reject(reports[INSPECT], {**inspect, "artifactSha256": constructor["artifactSha256"]})
+    for name in (SCALAR, PAIR, ARGUMENTS):
+        for operation, donor in ((name, INSPECT), (INSPECT, name)):
+            reject(reports[operation], {**rows[operation], "source": rows[donor]["source"],
+                                        "sourceSha256": rows[donor]["sourceSha256"]})
     report = reports[ARGUMENTS]
     other_assumptions = [a for a in report["assumptions"] if a["kind"] != "premise"]
     premise, = [a for a in report["assumptions"] if a["kind"] == "premise"]
@@ -208,7 +225,7 @@ def check_join(data):
     for change in ({"status": "checked"}, {"identity": "Noctium.SDKPairWitnessVerification.HeaderMatches"},
                    {"usedBy": ["Noctium.SDKPairArgumentsVerification.completeness"]}):
         reject({**report, "assumptions": [*other_assumptions, {**premise, **change}]}, rows[ARGUMENTS])
-    for name in (SCALAR, PAIR):
+    for name in (SCALAR, PAIR, INSPECT):
         extra = {**premise, "usedBy": [reports[name]["roles"][2]["proofDeclaration"]]}
         reject({**reports[name], "assumptions": [*reports[name]["assumptions"], extra]}, rows[name])
 
@@ -289,7 +306,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
         check_pin(directory, "sdk-registry.json", change)
     for operation, prefix in REPORTS.items():
         filename = str(Path(prefix) / "proof-profile.json")
-        for other in REPORTS:
+        for other in (*REPORTS, CONSTRUCTOR):
             if other != operation:
                 check_pin(directory, filename, lambda r: r.update(operation=other))
         check_pin(directory, filename, lambda r: r["roles"][1].update(proposition="True"))
@@ -307,5 +324,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, twelve scoped proofs and 43 strict findings. "
+print(f"SDK coverage checked six operations, sixteen scoped proofs and 43 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

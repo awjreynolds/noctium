@@ -3,8 +3,9 @@
 The [offline reviewer](../../scripts/proofs/sdk-operation-coverage.py) joins
 the [Lean inventory](../../scripts/proofs/SDKOperationRegistry.lean) to the
 [ScalarWitness](proof-profiles.md#scalarwitnessclaim-development-profile),
-[PairWitness](proof-profiles.md#pairwitnessclaim-development-profile) and
-[PairCallArguments](../../scripts/proofs/check-sdk-pair-arguments.py) proof records.
+[PairWitness](proof-profiles.md#pairwitnessclaim-development-profile),
+[PairCallArguments](../../scripts/proofs/check-sdk-pair-arguments.py) and
+[ConstructorPreflight.inspect](proof-profiles.md#constructorpreflightinspect-development-profile) proof records.
 Every generated entrypoint and explicit constructor has a separate row.
 `PairWitness.claim` and `PairCallArguments.claim` share `TypedWitness.pairRelation`.
 Each has its own argument and return layout, proof declarations and export hashes.
@@ -14,7 +15,8 @@ Each has its own argument and return layout, proof declarations and export hashe
 From the repository root, choose a new directory for the initial replay.
 Keep `sdk-registry.json` and the ScalarWitness files `proof-profile.json`
 and `proof-profile.md` at the top level. The reviewer expects the same two
-filenames under `pair-witness/` for PairWitness and `pair-arguments/` for PairCallArguments.
+filenames under `pair-witness/` for PairWitness, `pair-arguments/` for PairCallArguments
+and `constructor-inspect/` for inspect.
 
 ```sh
 report=build/experiments/sdk-coverage-replay
@@ -50,7 +52,8 @@ operation list and its 18 strict findings stay separate.
 | TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
 | TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
 | TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness | 3 |
-| TypedWitness.PairCaller.forward and ConstructorPreflight.inspect | Fixture identity for each entrypoint | 14 |
+| TypedWitness.PairCaller.forward | Fixture identity | 7 |
+| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness | 3 |
 | ConstructorPreflight.constructor | Schema, manifest, Impact plan and TypeScript binding hashes | 8 |
 
 The registry checks the constructor initializer theorem. The constructor
@@ -83,15 +86,16 @@ selected by the source. Completeness constructs a matching header from the
 source request. The proof leaves commitment computation and caller linkage
 open. The privacy observer excludes call arguments and commitments.
 
-All three source privacy proofs compare successful calls with the same public
+The three witness privacy proofs compare successful calls with the same public
 input, starting ledger and context. They exclude failures and provider
-traffic. Applying the six decoded proofs to Midnight assumes a trusted
+traffic. Inspect covers errors too. Its public permission and both prior
+ledger cells must agree. Applying the eight decoded proofs to Midnight assumes a trusted
 Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have twelve development proofs and five fixture identities.
-The 31 missing roles and twelve open gates give 43 strict diagnostics.
+The six operations have sixteen development proofs and five fixture identities.
+The 27 missing roles and sixteen open gates give 43 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

@@ -9,6 +9,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
+INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
 SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
 VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
@@ -17,11 +18,14 @@ require = SDK["require"]
 OP = SCALAR["OP"]
 PAIR_OP = PAIR["OP"]
 ARGUMENT_OP = ARGUMENTS["OP"]
-CHECKERS = {OP: SCALAR, PAIR_OP: PAIR, ARGUMENT_OP: ARGUMENTS}
-REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments"}
+INSPECT_OP = INSPECT["OP"]
+CHECKERS = {INSPECT_OP: INSPECT, OP: SCALAR, PAIR_OP: PAIR, ARGUMENT_OP: ARGUMENTS}
+REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments",
+               INSPECT_OP: "constructor-inspect"}
 # The ScalarWitness checker measures its proof exports at replay time. Pin the
 # two exports from the reviewed report here, separately from the model pins.
 EXPORTS = {
+    INSPECT_OP: (INSPECT["PROOFS"], INSPECT["NATIVE_PROOFS"]),
     OP: ("b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
          "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef"),
     PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
@@ -65,13 +69,15 @@ def artifacts(source, op):
 def join_proofs(record, row):
     """Never infer proof coverage from a circuit shared by two declarations."""
     operation = row["operation"]
+    suffix, source = ((".inspect", "tests/ConstructorPreflight.lean") if operation == INSPECT_OP
+                      else (".claim", "tests/WitnessSource.lean"))
     require(operation in CHECKERS and record["operation"] == operation and row["kind"] == "entrypoint"
-            and operation == row["declaration"] + ".claim"
+            and operation == row["declaration"] + suffix
             and type(row["index"]) is int and row["index"] == 0,
             "wrong SDK proof subject")
     checker = CHECKERS[operation]
     sources = checker["source_snapshot"]()
-    require(row["source"] == "tests/WitnessSource.lean" and sources[row["source"]] == row["sourceSha256"],
+    require(row["source"] == source and sources[row["source"]] == row["sourceSha256"],
             f"{operation} crossed SDK source")
     expected = []
     for prefix, proof_pin in zip(("", "NATIVE_"), EXPORTS[operation], strict=True):

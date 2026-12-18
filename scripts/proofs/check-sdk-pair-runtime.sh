@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Pass the same fresh WitnessSource output used by the SDK inventory and Lean replay.
+# Use the same WitnessSource and ConstructorPreflight outputs as the SDK inventory.
 set -euo pipefail
-if [[ $# != 1 || ! -d "$1" ]]; then
-  echo "usage: $0 WITNESS_SOURCE_OUTPUT_DIRECTORY" >&2
+if [[ $# -lt 1 || $# -gt 2 || ! -d "$1" || ( $# == 2 && ! -d "$2" ) ]]; then
+  echo "usage: $0 WITNESS_SOURCE_OUTPUT_DIRECTORY [CONSTRUCTOR_PREFLIGHT_OUTPUT_DIRECTORY]" >&2
   exit 2
 fi
 export NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS
@@ -26,10 +26,19 @@ checker_tests=(
   emitted_pair_control_drives_the_optimized_claim
 )
 control_tests=(aggregate_argument_binds_hosted_callee_and_typed_caller)
-unset NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS
+unset NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS NOCTIUM_CONSTRUCTOR_PROOF_SRS
 if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS+x}" ]]; then
   NOCTIUM_PAIR_WITNESS_PROOF_SRS=$(parameter_file NOCTIUM_PAIR_WITNESS_PROOF_SRS "$NOCTIUM_PAIR_WITNESS_PROOF_SRS")
   export NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+  # check-sdk-inventory.sh emits ctor beside first, both with TypeScript bindings.
+  ctor=${2:-"${NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS%/*}/ctor"}
+  if [[ ! -d "$ctor" ]]; then
+    echo "K7 replay requires the ConstructorPreflight SDK output directory: $ctor" >&2
+    exit 2
+  fi
+  export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR
+  NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=$(cd "$ctor" && pwd -P)
+  export NOCTIUM_CONSTRUCTOR_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
   checker_tests+=(emitted_pair_claim_proves_and_verifies_the_bound_statement)
   control_tests+=(aggregate_argument_proves_the_assembled_callee_commitment)
 fi
@@ -63,3 +72,6 @@ run_pair_tests() {
 
 run_pair_tests witness_checker "${checker_tests[@]}"
 run_pair_tests witness_control "${control_tests[@]}"
+if [[ -n "${NOCTIUM_CONSTRUCTOR_PROOF_SRS:-}" ]]; then
+  run_pair_tests constructor_preflight constructor_preflight_proves_inspect_from_initialized_state
+fi
