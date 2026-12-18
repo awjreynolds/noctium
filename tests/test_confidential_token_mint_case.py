@@ -493,6 +493,8 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "scripts/proofs/ConfidentialTokenMintSuccessor.lean",
                          "scripts/proofs/check-owner-mint-fields.py",
                          "scripts/proofs/replay-mint-caller-native.sh",
+                         "proofs/ConfidentialTokenMintFreshSupply.lean",
+                         "scripts/proofs/ConfidentialTokenMintFreshSupply.lean",
                          "scripts/proofs/native/harness.patch",
                          "scripts/proofs/native/linked.rs",
                          "scripts/proofs/native/funded_fields.rs",

@@ -63,7 +63,11 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "ef46d35afef752f1726acbf6a769d7017f119fc09e7aadcc65d87eb11e9de926",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "f4faa9d8bee91bf592e3540fadf788e28cfe3d4ecbdb712f75740617014cab3e",
+        "b08832770d08227777375c5260b53edd07d53b949cfd03793423118f63397f12",
+    "proofs/ConfidentialTokenMintFreshSupply.lean":
+        "08a6cb18e958ce47d868bad788c86a4bfcde76ee748d495bfc77dc6086213d2e",
+    "scripts/proofs/ConfidentialTokenMintFreshSupply.lean":
+        "d12b4de82272fd5fa0dbc23b94350fff32188ef01f59acc91cfbafcf93cf0f1b",
     "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean":
         "ab5284733ddb5f59b6ce365c4a87756222e536be284693affd02a8701a7dbf6f",
     "proofs/ConfidentialTokenMintNativeObservers.lean":

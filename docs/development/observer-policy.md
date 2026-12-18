@@ -347,6 +347,15 @@ The driver rejected 116 changes to the private comparison inputs. Dormant
 slots use checked initial values. This fixture covers one new recipient
 before settlement.
 
+The [supply conflict check](../../proofs/ConfidentialTokenMintFreshSupply.lean)
+models two offers with distinct identifiers on one authenticated snapshot.
+After the first positive mint, the second identifier stays fresh but the
+supply read is stale. The refusal preserves both modeled ledgers and the
+spent list and produces no committed event. The 55-operation fixture checks
+15 reads. Supply advances from 16 to 17, the old read fails, and replacing
+only the old supply in the tape permits the step to 18. The proof assumes
+the host rechecks the entering snapshot before settlement.
+
 ## Committed mint state
 
 Matching a caller preview leaves the private seed, epoch, recipient
