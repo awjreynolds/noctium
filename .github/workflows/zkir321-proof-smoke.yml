@@ -118,7 +118,8 @@ jobs:
           node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
       - name: Verify standalone escrow release against decoded Impact and ZKIR
         run: |
-          lake build Noctium.Cli Noctium.Frontend Noctium.Verification.SourceEffects \
+          lake build Noctium.Cli Noctium.Frontend Noctium.Verification \
+            Noctium.Verification.SourceEffects \
             Noctium.Verification.ImpactScheduleComparison Noctium.Verification.NativeRelationJson
           python3 -B tests/test_eligibility_escrow_source_audit.py
           bash scripts/proofs/replay-eligibility-escrow-artifact.sh

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prerequisites: lake build Noctium.Cli Noctium.Frontend \
+# Prerequisites: lake build Noctium.Cli Noctium.Frontend Noctium.Verification \
 #   Noctium.Verification.SourceEffects Noctium.Verification.ImpactScheduleComparison \
 #   Noctium.Verification.NativeRelationJson
 set -euo pipefail
