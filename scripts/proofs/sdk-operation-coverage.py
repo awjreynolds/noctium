@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
@@ -129,6 +130,22 @@ def join_proofs(record, row):
             for role in record["roles"]}
 
 
+def initializer_trace(index, root):
+    """Associate retained evidence only with the matching embedded initializer and inspection."""
+    init, inspect = index[INIT_OP], index[INSPECT_OP]
+    shared = ("noctium.json", inspect["plan"], inspect["binding"])
+    require(init["sourceSha256"] == inspect["sourceSha256"] and
+            init["artifactSha256"] == {name: inspect["artifactSha256"][name] for name in shared},
+            "initializer and inspection refer to different compiler outputs")
+    VERIFY["checked"](root / TRACE["SOURCE"], TRACE["SOURCE_SHA256"])
+    evidence = json.loads(VERIFY["checked"](root / TRACE["RETAINED"], TRACE["REPORT"]))
+    return {"operations": [INIT_OP, INSPECT_OP], "scope": "decoded-operations",
+            "source": TRACE["SOURCE"], "sourceSha256": TRACE["SOURCE_SHA256"],
+            "reportSha256": TRACE["REPORT"], "modelSha256": TRACE["MODEL"],
+            "proofExportSha256": TRACE["PROOFS"],
+            "evidence": evidence["evidence"]}
+
+
 def review(directory, inventory=None):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
@@ -176,6 +193,7 @@ def review(directory, inventory=None):
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
                         for op, report in reports.items()},
+            "supportingTraces": [initializer_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -209,6 +227,9 @@ def markdown(result):
         for path, digest in row["artifactSha256"].items():
             lines.append(f"- `{path}` SHA-256 `{digest}`")
         lines.append("")
+        for trace in result["supportingTraces"]:
+            if row["operation"] in trace["operations"]:
+                lines.extend(["[Constructor and inspection proof](#constructor-and-inspection-proof)", ""])
         for role in row["roles"]:
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
@@ -217,6 +238,17 @@ def markdown(result):
         report = result["reports"][op]
         lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
                       VERIFY["RENDER"]["render_markdown"](report["evidence"])])
+    for trace in result["supportingTraces"]:
+        lines.extend(["## Constructor and inspection proof", "",
+                      " → ".join(trace["operations"]), "",
+                      "Retained evidence for decoded operations only. No release role is discharged.",
+                      f"`{trace['source']}` SHA-256 `{trace['sourceSha256']}`.",
+                      f"Report SHA-256 `{trace['reportSha256']}`.",
+                      f"Model SHA-256 `{trace['modelSha256']}`.",
+                      f"Proof export SHA-256 `{trace['proofExportSha256']}`.", ""])
+        for item in trace["evidence"]:
+            lines.extend([f"### `{item['declaration']}`", "", "Axioms used include " +
+                          ", ".join(item["axioms"]) + ".", "", "```lean", item["proposition"], "```", ""])
     return "\n".join(lines)
 
 

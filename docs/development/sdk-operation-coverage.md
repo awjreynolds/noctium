@@ -70,6 +70,19 @@ keys `reports` by fully qualified operation name. Each entry includes
 the reviewed report digest in `sha256` and the complete report in `evidence`.
 The individual proof records and policy names keep their own versions.
 
+The `supportingTraces` array links the constructor and inspection rows to
+[the five retained propositions](sdk-initializer-inspection.json). Both
+rows must agree on the Lean fixture, manifest, Impact plan and TypeScript
+binding. The offline reviewer checks the joined Lean source and retained
+report against their pins. The full scalar replay also exports the proof
+closure and checks its digest and axioms in a fresh kernel. In Markdown,
+both operations link to one section with the exact propositions.
+
+This trace starts after argument parsing. The constructor supplies the
+two cells consumed by inspection. A mismatched seed or a second attempt
+on the spent state fails. The trace leaves the 24 operation proofs and
+43 strict findings unchanged.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the

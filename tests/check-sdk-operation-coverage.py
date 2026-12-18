@@ -79,6 +79,21 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
+    trace, = data["supportingTraces"]
+    assert trace["operations"] == [CONSTRUCTOR, INSPECT]
+    assert trace["scope"] == "decoded-operations"
+    assert trace["source"] == "proofs/SDKInitializerInspection.lean"
+    assert trace["sourceSha256"] == COVERAGE["SDK"]["digest"]((ROOT / trace["source"]).read_bytes())
+    retained = (ROOT / "docs/development/sdk-initializer-inspection.json").read_bytes()
+    assert trace["reportSha256"] == COVERAGE["SDK"]["digest"](retained)
+    assert trace["evidence"] == json.loads(retained)["evidence"]
+    assert len(trace["evidence"]) == 5
+    assert trace["modelSha256"] == COVERAGE["TRACE"]["MODEL"]
+    assert trace["proofExportSha256"] == COVERAGE["TRACE"]["PROOFS"]
+    for key in ("sourceSha256", "reportSha256", "modelSha256", "proofExportSha256"):
+        assert trace[key] in human.stdout
+    for item in trace["evidence"]:
+        assert item["declaration"] in human.stdout and item["proposition"] in human.stdout
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -89,6 +104,7 @@ def check_reports():
         name = row["operation"]
         assert human.stdout.count(f"## {name}\n") == 1
         section = human.stdout.split(f"## {name}\n")[1].split("\n#")[0]
+        assert ("(#constructor-and-inspection-proof)" in section) == (name in (CONSTRUCTOR, INSPECT))
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -328,6 +344,36 @@ def check_replay_binding(data):
     return stale
 
 
+def check_trace_rejections(data):
+    rows = {row["operation"]: row for row in data["operations"]}
+    def reject(index, root):
+        try:
+            COVERAGE["initializer_trace"](index, root)
+        except ValueError:
+            return
+        raise AssertionError("accepted mismatched constructor trace")
+
+    for name in rows[CONSTRUCTOR]["artifactSha256"]:
+        changed = copy.deepcopy(rows)
+        changed[CONSTRUCTOR]["artifactSha256"][name] = "0" * 64
+        reject(changed, ROOT)
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+        root = Path(work)
+        for name in ("SOURCE", "RETAINED"):
+            path = COVERAGE["TRACE"][name]
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, root / path)
+        assert COVERAGE["initializer_trace"](rows, root) == data["supportingTraces"][0]
+        for name in ("SOURCE", "RETAINED"):
+            path = root / COVERAGE["TRACE"][name]
+            raw = path.read_bytes()
+            path.write_bytes(raw + b" ")
+            reject(rows, root)
+            path.unlink()
+            reject(rows, root)
+            path.write_bytes(raw)
+
+
 def check_inventory(inventory):
     ordinary = run(DIRECTORY, 0)
     matched = run(DIRECTORY, 0, inventory=inventory)
@@ -360,6 +406,7 @@ def check_inventory(inventory):
 if len(sys.argv) == 3:
     check_inventory(Path(sys.argv[2]))
 data = check_reports()
+check_trace_rejections(data)
 check_join(data)
 stale = check_replay_binding(data)
 with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
