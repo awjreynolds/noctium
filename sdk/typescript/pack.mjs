@@ -1,6 +1,6 @@
 // Stage an explicit public file list. Never recurse into a checkout or fixture.
 import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import pkg from "./package.json" with {type: "json"}
@@ -10,7 +10,8 @@ const destination = resolve(process.argv[2] ?? join(repo, "build/packages"))
 mkdirSync(destination, {recursive: true})
 const scratch = join(repo, "build/experiments")
 mkdirSync(scratch, {recursive: true})
-const stage = mkdtempSync(join(scratch, "sdk-pack."))
+const work = mkdtempSync(join(scratch, "sdk-pack."))
+const stage = join(work, "package")
 const run = (command, ...args) => execFileSync(command, args, {cwd: repo, stdio: "inherit"})
 function copy(source, target) {
   const out = join(stage, target)
@@ -43,7 +44,16 @@ try {
     }
   }
   writeFileSync(join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n")
-  run("npm", "pack", stage, "--ignore-scripts", "--pack-destination", destination)
+  // Inspect the explicit staging tree only. Never put a local path in an error.
+  const roots = [repo, process.env.HOME, process.env.CARGO_HOME, process.env.NOCTIUM_CHECKOUT]
+    .filter(path => path && path.length > 1).map(path => join(path, "/"))
+  for (const entry of readdirSync(stage, {recursive: true, withFileTypes: true})) {
+    if (entry.isDirectory()) continue
+    if (!entry.isFile()) throw Error("unexpected SDK package entry")
+    const bytes = readFileSync(join(entry.parentPath, entry.name))
+    if (roots.some(path => bytes.includes(path))) throw Error("local path in SDK file " + entry.name)
+  }
+  run("npm", "pack", stage, "--ignore-scripts", "--cache", join(work, "cache"), "--pack-destination", destination)
 } finally {
-  rmSync(stage, {recursive: true, force: true})
+  rmSync(work, {recursive: true, force: true})
 }

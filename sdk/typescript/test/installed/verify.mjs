@@ -18,6 +18,14 @@ const expected = [
   ...["node", "web"].flatMap(dir => ["proof.mjs", "proof.d.mts", "proof-worker.mjs", "transaction.mjs"].map(f => dir + "/" + f))
 ]
 assert.deepEqual(files.sort(), expected.map(f => "package/" + f).sort())
+for (const name of expected) {
+  const native = readFileSync(join(scratch, "node/node_modules/@noctium/sdk", name))
+  const browser = readFileSync(join(scratch, "browser/node_modules/@noctium/sdk", name))
+  assert.ok(native.equals(browser), "installed SDK file mismatch: " + name)
+  for (const root of [process.cwd(), process.env.HOME, process.env.CARGO_HOME]) {
+    if (root && root.length > 1) assert.ok(!native.includes(join(root, "/")), "build path in " + name)
+  }
+}
 for (const name of ["app.ts", "consumer.ts", "TypedWitness.ScalarWitness.claim.ts"]) {
   const data = readFileSync(join(scratch, "node", name))
   assert.deepEqual(data, readFileSync(join(scratch, "browser", name)))

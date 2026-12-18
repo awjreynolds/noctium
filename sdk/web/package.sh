@@ -26,7 +26,18 @@ mkdir -p "$parent"
 stage="$(mktemp -d "$parent/.noctium-web.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 
-wasm="$(cargo +1.100.0 build --locked --profile wasm --lib --manifest-path "$repo/runtime/web/Cargo.toml" \
+# Keep local checkout and dependency paths out of WASM panic locations.
+# Cargo merges these target flags with the workspace configuration.
+remap="$(python3 - "$repo" "${CARGO_HOME:-$HOME/.cargo}" <<'PYTHON'
+import json
+import sys
+
+flags = [f"--remap-path-prefix={path}={label}"
+         for path, label in zip(sys.argv[1:], ("noctium", "cargo"))]
+print("target.wasm32-unknown-unknown.rustflags=" + json.dumps(flags, ensure_ascii=False))
+PYTHON
+)"
+wasm="$(cargo +1.100.0 build --config "$remap" --locked --profile wasm --lib --manifest-path "$repo/runtime/web/Cargo.toml" \
   --target wasm32-unknown-unknown \
   --message-format=json-render-diagnostics | python3 -c '
 import json
