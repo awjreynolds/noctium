@@ -96,12 +96,11 @@ jobs:
             "$CC_wasm32_unknown_unknown" --target=wasm32-unknown-unknown -x c -c - -o "$probe/probe.o"
           "$AR_wasm32_unknown_unknown" rcs "$probe/probe.a" "$probe/probe.o"
           "$AR_wasm32_unknown_unknown" t "$probe/probe.a" | grep -Fx probe.o
-      - name: Install the locked Rust and WASM tools
+      - name: Install the locked Rust toolchain
         shell: bash
         run: |
           rustup toolchain install 1.100.0 --profile minimal --no-self-update
           rustup target add --toolchain 1.100.0 wasm32-unknown-unknown
-          cargo +1.100.0 install wasm-bindgen-cli --version 0.2.130 --locked
       - name: Identify the Rust build environment
         id: rust-env
         shell: bash
@@ -110,6 +109,43 @@ jobs:
           if [[ ${ImageOS:-} == ubuntu24 && ${ImageVersion:-} =~ ^[0-9]{8}(\.[0-9]+)+$ ]]; then
             echo "image=ubuntu24-$ImageVersion" >> "$GITHUB_OUTPUT"
           fi
+      - name: Restore the pinned wasm-bindgen executable
+        id: bindgen-cache
+        if: steps.rust-env.outputs.image != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/noctium-bindgen/bin/wasm-bindgen
+          key: noctium-bindgen-v1-${{ runner.arch }}-${{ steps.rust-env.outputs.image }}-rust1.100.0-cli0.2.130
+      - name: Check or build wasm-bindgen
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.bindgen-cache.outputs.cache-hit }}
+        run: |
+          root="$RUNNER_TEMP/noctium-bindgen"
+          tool="$root/bin/wasm-bindgen"
+          matches() {
+            local version
+            [[ -f "$tool" && -x "$tool" && ! -L "$tool" ]] &&
+              version=$("$tool" --version) && [[ "$version" == 'wasm-bindgen 0.2.130' ]]
+          }
+          if [[ "$CACHE_HIT" != true ]] || ! matches; then
+            rm -rf -- "$root"
+            CARGO_TARGET_DIR="$root/build" cargo +1.100.0 install wasm-bindgen-cli \
+              --version '=0.2.130' --locked --bin wasm-bindgen --root "$root"
+            rm -rf -- "$root/build"
+          fi
+          matches || exit 1
+          echo "$root/bin" >> "$GITHUB_PATH"
+      - name: Save the pinned wasm-bindgen executable
+        if: steps.bindgen-cache.outcome == 'success' && steps.bindgen-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/noctium-bindgen/bin/wasm-bindgen
+          key: ${{ steps.bindgen-cache.outputs.cache-primary-key }}
       - name: Restore matching Cargo build outputs
         id: rust-cache
         if: steps.rust-env.outputs.image != ''
@@ -234,7 +270,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf -- "$RUNNER_TEMP/noctium-sdk-cargo" "$RUNNER_TEMP/noctium-sdk-snapshot"
+          rm -rf -- "$RUNNER_TEMP/noctium-bindgen" "$RUNNER_TEMP/noctium-sdk-cargo" "$RUNNER_TEMP/noctium-sdk-snapshot"
           if [[ "${SDK_WORK:-}" == "$RUNNER_TEMP"/noctium-sdk-qualification.?????? ]]; then
             rm -rf -- "$SDK_WORK"
           fi

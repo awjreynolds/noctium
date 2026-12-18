@@ -61,7 +61,10 @@ all five parameter digests before preparing the fixture.
 
 GitHub reports the Lean build, Rust fixture, installed package checks, proof
 replay and four-ledger run separately. Lake checks the compiler snapshot
-against the current build inputs. Cargo reuses build outputs only for a
+against the current build inputs. A separate cache holds only the
+wasm-bindgen executable for the same runner image, architecture, Rust
+and CLI versions. A miss or failed version check triggers a locked build
+of the CLI. Cargo reuses build outputs only for a
 matching runner image, architecture, toolchain and source key. The job
 stages native, WebAssembly and ZKIR outputs in order within a 2,500 MiB
 limit. If one group exceeds the remaining space, the next group still
