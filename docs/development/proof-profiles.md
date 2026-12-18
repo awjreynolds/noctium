@@ -745,6 +745,21 @@ state of inspect. The driver checks three valid initializations, 26 altered
 plans and 20 malformed arguments. The proof starts after parsing and
 excludes deployment encoding and on-chain identity.
 
+The [SDK runtime replay](../../scripts/proofs/check-sdk-pair-runtime.sh)
+also checks the [serialized initial state](../../runtime/tests/constructor_preflight.rs)
+for all 65,536 UInt16 seeds against the pinned inspect plan. For each seed,
+the test builds an independent two-cell array containing the seed and a
+zero spent flag. Both paths use the Ledger 9 tagged serializer with default
+contract metadata. At seed 19, changing either value or reversing the cells
+changes the bytes. The initializer rejects 65536.
+
+In ascending order, the test hashes each seed and byte length as little-endian
+64-bit integers followed by the tagged contract state. The SHA-256 digest is
+`8964ad43904aaa838ddd09eae62a64100c77d28f80a1d1045ba8104691eb0b70`.
+This pins the shared encoding for the fixture. A real deployment includes
+installed keys and transaction data outside this check. The constructor
+artifact-bytes requirement stays open.
+
 ## ScalarWitness processor controls
 
 The [Rust checker](../../runtime/tests/witness_checker.rs) checks the

@@ -27,17 +27,20 @@ checker_tests=(
 )
 control_tests=(aggregate_argument_binds_hosted_callee_and_typed_caller)
 unset NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS NOCTIUM_CONSTRUCTOR_PROOF_SRS
-if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS+x}" ]]; then
-  NOCTIUM_PAIR_WITNESS_PROOF_SRS=$(parameter_file NOCTIUM_PAIR_WITNESS_PROOF_SRS "$NOCTIUM_PAIR_WITNESS_PROOF_SRS")
-  export NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+unset NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR
+if [[ $# == 2 || -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS+x}" ]]; then
   # check-sdk-inventory.sh emits ctor beside first, both with TypeScript bindings.
   ctor=${2:-"${NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS%/*}/ctor"}
   if [[ ! -d "$ctor" ]]; then
-    echo "K7 replay requires the ConstructorPreflight SDK output directory: $ctor" >&2
+    echo "SDK replay requires the ConstructorPreflight SDK output directory: $ctor" >&2
     exit 2
   fi
   export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR
   NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=$(cd "$ctor" && pwd -P)
+fi
+if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS+x}" ]]; then
+  NOCTIUM_PAIR_WITNESS_PROOF_SRS=$(parameter_file NOCTIUM_PAIR_WITNESS_PROOF_SRS "$NOCTIUM_PAIR_WITNESS_PROOF_SRS")
+  export NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
   export NOCTIUM_CONSTRUCTOR_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
   checker_tests+=(emitted_scalar_claim_proves_and_verifies_the_bound_statement)
   checker_tests+=(emitted_pair_claim_proves_and_verifies_the_bound_statement)
@@ -73,6 +76,9 @@ run_pair_tests() {
 
 run_pair_tests witness_checker "${checker_tests[@]}"
 run_pair_tests witness_control "${control_tests[@]}"
+if [[ -n "${NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR:-}" ]]; then
+  run_pair_tests constructor_preflight constructor_initial_bytes_cover_uint16
+fi
 if [[ -n "${NOCTIUM_CONSTRUCTOR_PROOF_SRS:-}" ]]; then
   run_pair_tests sdk_scalar_key emitted_scalar_key_matches_both_retained_states
   run_pair_tests constructor_preflight constructor_preflight_proves_inspect_from_initialized_state

@@ -189,6 +189,60 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
 }
 
 // Each of the eleven unguarded Impact groups follows the two statement headers.
+// Compare the actual initializer with the source layout, without deriving the
+// expected slots from the emitted plan. No installed key or address is implied.
+#[test]
+#[ignore = "requires fresh ConstructorPreflight SDK output"]
+fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
+    use noctium_runtime::{artifacts::digest, field_value};
+    use onchain_runtime::state::{ChargedState, StateValue};
+    use sha2::{Digest, Sha256};
+    use storage::arena::Sp;
+    use transient_crypto::curve::Fr;
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+    assert_eq!(
+        digest(&impact),
+        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+    );
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let initialize = |seed: u64| {
+        deployment_state(
+            &plan,
+            &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
+        )
+    };
+    let bytes = |data| {
+        let mut state = ContractState::<Db>::default();
+        state.data = data;
+        encoded(&state)
+    };
+    let reference = |amount: u64, spent: u64| {
+        let cells = [amount, spent].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+        bytes(ChargedState::new(StateValue::Array(cells.to_vec().into())))
+    };
+    // Pin the shared serializer independently of the per-seed layout comparison.
+    let mut corpus = Sha256::new();
+    for seed in 0..=u64::from(u16::MAX) {
+        let actual = bytes(initialize(seed)?);
+        assert_eq!(actual, reference(seed, 0), "seed {seed}");
+        corpus.update(seed.to_le_bytes());
+        corpus.update((actual.len() as u64).to_le_bytes());
+        corpus.update(&actual);
+    }
+    assert_eq!(
+        hex::encode(corpus.finalize()),
+        "8964ad43904aaa838ddd09eae62a64100c77d28f80a1d1045ba8104691eb0b70"
+    );
+    let actual = bytes(initialize(19)?);
+    assert_ne!(actual, reference(18, 0));
+    assert_ne!(actual, reference(19, 1));
+    assert_ne!(actual, reference(0, 19));
+    assert!(initialize(65536).is_err());
+    Ok(())
+}
+
 // The constructor initializes host state. Only inspect has a native circuit.
 #[test]
 #[ignore = "requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K7 NOCTIUM_CONSTRUCTOR_PROOF_SRS"]
