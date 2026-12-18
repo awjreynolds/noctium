@@ -1,3 +1,5 @@
+import proofs.EligibilityEscrowLinkedAdequacy
+import proofs.EligibilityEscrowLinkedRefusal
 import proofs.EligibilityEscrowLinkedFunctional
 import proofs.EligibilityEscrowLinkedPrivacy
 import proofs.EligibilityEscrowCommittedComparison
@@ -18,7 +20,15 @@ run_cmd do
       ``EligibilityEscrowLinkedPrivacy.successful_observation,
       ``EligibilityEscrowLinkedPrivacy.successful_two_run_iff,
       ``EligibilityEscrowLinkedPrivacy.refused,
-      ``EligibilityEscrowLinkedPrivacy.distinct_witnesses_same_observation] do
+      ``EligibilityEscrowLinkedPrivacy.distinct_witnesses_same_observation,
+      ``EligibilityEscrowLinkedAdequacy.reviewed_guard_satisfies_both,
+      ``EligibilityEscrowLinkedAdequacy.impossible_guard_progress_is_vacuous,
+      ``EligibilityEscrowLinkedAdequacy.impossible_guard_invalidates_nonvacuity,
+      ``EligibilityEscrowLinkedAdequacy.impossible_guard_excludes_funded_witness,
+      ``EligibilityEscrowLinkedAdequacy.omitted_child_target_preserves_nonvacuity,
+      ``EligibilityEscrowLinkedAdequacy.redirected_child_refutes_targetless_progress,
+      ``EligibilityEscrowLinkedAdequacy.omitted_child_target_invalidates_progress,
+      ``EligibilityEscrowLinkedAdequacy.guard_mutations_fail_distinct_obligations] do
     let axioms ← Lean.collectAxioms root
     for name in axioms do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
@@ -173,6 +183,7 @@ def main (arguments : List String) : IO Unit := do
       have _ := EligibilityEscrowLinkedFunctional.functional artifacts
       have _ := EligibilityEscrowLinkedFunctional.funded_witness artifacts
       have _ := EligibilityEscrowLinkedFunctional.changed_child_control artifacts
+      have _ := EligibilityEscrowLinkedAdequacy.guard_mutations_fail_distinct_obligations artifacts
       IO.ofExcept (replayDecoded artifacts)
       IO.println "Decoded escrow operands: openings 11 and 12 change the linked digest from 51 to 52 with the same payout"
     else

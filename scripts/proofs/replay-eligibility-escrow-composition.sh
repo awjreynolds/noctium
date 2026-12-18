@@ -9,7 +9,7 @@ export CARGO_NET_OFFLINE=true
 export CARGO_PROFILE_TEST_DEBUG=0
 tests=(--test eligibility_escrow_composition)
 case "$#:${1:-}" in
-  0:) ;;
+  0:|1:--policy-only) ;;
   1:--with-proofs)
     export NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321"
     for k in 8 9; do
@@ -17,7 +17,7 @@ case "$#:${1:-}" in
       [[ -s "$parameter" ]] || { echo "missing parameter: $parameter" >&2; exit 1; }
     done
     tests+=(--test eligibility_escrow_proof_pair) ;;
-  *) echo "usage: $0 [--with-proofs]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--policy-only | --with-proofs]" >&2; exit 2 ;;
 esac
 
 mkdir -p build/experiments
@@ -29,6 +29,7 @@ export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
     proofs/EligibilityEscrowLinkedFunctional proofs/EligibilityEscrowLinkedPrivacy \
+    proofs/EligibilityEscrowLinkedAdequacy proofs/EligibilityEscrowLinkedRefusal \
     proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
 done
@@ -36,6 +37,11 @@ lean -DwarningAsError=true -o "$scratch/EscrowLinkedEvidence.olean" \
   scripts/proofs/EscrowLinkedEvidence.lean > "$scratch/report.json"
 python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch" "$(lake env which leanexport)"
 python3 -B tests/test_escrow_linked_evidence.py "$scratch/report.json"
+policy=docs/development/escrow-linked-policy-candidate.json
+policy_pin=b64ee47b69ab1b57dda8ac7d4346844865a8c4c7475f405a2eea8e30e88978ac
+python3 -B scripts/proofs/check-escrow-linked-policy.py --candidate "$policy" \
+  --candidate-sha256 "$policy_pin" --artifacts "$scratch/artifacts"
+python3 -B tests/test_escrow_linked_policy.py "$policy" "$policy_pin" "$scratch/artifacts"
 cat > "$scratch/PayoutAxioms.lean" <<'LEAN'
 import Lean
 import proofs.EligibilityEscrowPayoutBridge
@@ -50,6 +56,10 @@ run_cmd do
 LEAN
 lean --root="$scratch" "$scratch/PayoutAxioms.lean"
 lean -DwarningAsError=true --run scripts/proofs/EligibilityEscrowCommittedComparison.lean "$scratch/artifacts"
+if [[ ${1:-} == --policy-only ]]; then
+  echo "Checked linked policy and emitted artifacts. No Rust execution or ledger submission."
+  exit 0
+fi
 if [[ ${1:-} == --with-proofs ]]; then
   # Reuse one proof run only for identical artifacts, including the manifest.
   lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \

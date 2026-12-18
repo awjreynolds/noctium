@@ -171,6 +171,20 @@ owner ledgers agree exactly when the supplied child commitments agree. The
 observer publishes nothing on refusal. The proof assumes this publication
 rule and leaves host authentication and atomic settlement to the host.
 
+Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh --policy-only`
+for the [candidate policy](escrow-linked-policy-candidate.json), the 17
+[linked statements](escrow-linked-evidence.json) and the five emitted files.
+The replay checks the source pins, both operations and the full manifest.
+The candidate still requires independent review.
+
+Two [guard controls](../../proofs/EligibilityEscrowLinkedAdequacy.lean)
+separate progress from reachability. Requiring zero funding excludes the
+42-unit payout and leaves progress vacuous. Ignoring the child address
+admits a redirect whose execution fails. The [refusal control](../../proofs/EligibilityEscrowLinkedRefusal.lean)
+changes only the credential. One failure occurs at registry authorization
+and the other at child matching. Raw errors reveal the difference even
+though both owner ledgers stay unchanged.
+
 The [committed comparison](../../proofs/EligibilityEscrowCommittedComparison.lean)
 takes two checked traces with a winning submission in each. Equal standalone
 outcomes require the same amount, beneficiary and registration tag. The two
