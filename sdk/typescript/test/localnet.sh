@@ -8,9 +8,5 @@ source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 work="$(mktemp -d "$PWD/build/experiments/sdk-localnet.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-fixture="$NOCTIUM_REPLAY_FIXTURE"
-export NOCTIUM_SDK_BOUNDARY_REPORT="$work/sdk-boundaries.json"
-bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
-NOCTIUM_PAIR_WITNESS_PROOF_SRS="$fixture/web/srs" bash scripts/proofs/replay-sdk-scalar.sh "$work/scalar-profile"
-bash sdk/typescript/test/prepare-replay-build.sh "$work" "$@"
+bash sdk/typescript/test/prepare-localnet.sh "$work" "$@"
 python3 -B sdk/typescript/test/localnet.py "$work"

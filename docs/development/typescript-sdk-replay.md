@@ -57,8 +57,15 @@ Before building the SDK, the job compiles and archives a
 WebAssembly object with Clang 18 and llvm-ar-18. The runner installs the
 versioned tools if either is missing. The job needs the historical ABI header from Git, Google Chrome,
 Docker and the public Midnight parameter service. Fixture preparation checks
-all five parameter digests before starting the compiler. A local dry run
-checked the fixture and command handoff. Hosted execution still needs verification.
+all five parameter digests before preparing the fixture.
+
+GitHub reports the Lean build, Rust fixture, installed package checks, proof
+replay and four-ledger run separately. Lake checks the compiler snapshot
+against the current build inputs. Cargo reuses build outputs only for a
+matching runner image, architecture, toolchain and source key. The cache
+excludes the qualification directory with its fixtures, SDK package and
+ledger evidence. The job still regenerates the proofs and starts fresh
+ledgers. Hosted end-to-end verification remains outstanding.
 
 From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute K7
 fixture directory containing the pinned bundle, web/srs and web/client.json.
