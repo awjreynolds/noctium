@@ -41,6 +41,9 @@ CHANNELS = {
     "foundation.bounded-scalars-abi": (
         "BoundedScalars.apply", "BoundedScalarsABI",
         "Parsed input map and observed prior cell, excluding the host parser"),
+    "foundation.bounded-scalars-raw-abi": (
+        "BoundedScalars.apply", "BoundedScalarsRawABI",
+        "Lean ASCII configuration parser and synthetic prior cell, excluding general Rust parser agreement"),
     "foundation.private-claim-impact-lowering": (
         "PrivateClaim.claim", "PrivateClaimImpactLowering",
         "Selected claim entrypoint and Impact lowering mode"),

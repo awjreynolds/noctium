@@ -1,4 +1,4 @@
-import proofs.BoundedScalarsABI
+import proofs.BoundedScalarsRawABI
 import proofs.PrivateClaimImpactLowering
 import proofs.PrivateClaimHistory
 import proofs.PrivateClaimNativeHistory
@@ -13,7 +13,7 @@ set_option pp.universes true
 set_option pp.maxSteps 1000000
 
 /- These roots supplement the Foundation profiles. The ABI theorems start
-with a parsed input map and an observed cell. The Impact theorems cover
+with a parsed input map or a raw configuration for the Lean parser. The Impact theorems cover
 the selected entry and lowering mode. The history roots cover the source
 entrypoint and matched native steps. No profile gate changes here. -/
 run_cmd do
@@ -22,6 +22,10 @@ run_cmd do
       ``BoundedScalarsABI.layout, ``BoundedScalarsABI.parse_iff, ``BoundedScalarsABI.decode_iff,
       ``BoundedScalarsABI.project_iff, ``BoundedScalarsABI.accepted_iff,
       ``BoundedScalarsABI.unique_frame, ``BoundedScalarsABI.checkFrame_iff]),
+    ("foundation.bounded-scalars-raw-abi", [
+      ``BoundedScalarsRawABI.projectConfig_iff, ``BoundedScalarsRawABI.projectRaw_iff,
+      ``BoundedScalarsRawABI.checkRaw_native_iff, ``BoundedScalarsRawABI.checkRaw_iff,
+      ``BoundedScalarsRawABI.decoded_key_controls, ``BoundedScalarsRawABI.decision_controls]),
     ("foundation.private-claim-impact-lowering", [
       ``PrivateClaimImpactLowering.plan_and_boundaries, ``PrivateClaimImpactLowering.plan_lowered,
       ``PrivateClaimImpactLowering.checked, ``PrivateClaimImpactLowering.operations,

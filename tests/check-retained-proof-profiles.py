@@ -121,7 +121,8 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
         "PrivateClaim.claim": {"foundation.private-claim-impact-lowering": 6,
                                "foundation.private-claim-history": 4,
                                "foundation.private-claim-native-history": 9},
-        "BoundedScalars.apply": {"foundation.bounded-scalars-abi": 7},
+        "BoundedScalars.apply": {"foundation.bounded-scalars-abi": 7,
+                                 "foundation.bounded-scalars-raw-abi": 6},
     }
     read_bridge = review_cli["read_source_bridge"]
     with tempfile.TemporaryDirectory(prefix="foundation-source-bridge.", dir=ROOT / "build/experiments") as scratch:

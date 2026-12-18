@@ -98,9 +98,10 @@ fields. Across nine ledgers the auditor checked 18 receipts.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.
-A separate [26-statement report](development/foundation-supplement.json)
+A separate [32-statement report](development/foundation-supplement.json)
 covers the claim Impact plan, retries after intervening claims at the source
-and decoded VM levels, and the bounded scalar input map.
+and decoded VM levels, and bounded scalar inputs from raw configuration
+bytes through the decoded input map.
 The [five execution proofs](development/foundation-source-execution.json)
 connect each named source entrypoint to its typed implementation and check
 four incorrect name combinations.

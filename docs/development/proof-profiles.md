@@ -163,20 +163,25 @@ Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
 
 Run `bash scripts/proofs/replay-foundation-supplement.sh` to check the
-[26 additional propositions](foundation-supplement.json) in a fresh kernel.
+[32 additional propositions](foundation-supplement.json) in a fresh kernel.
 Six cover [PrivateClaim Impact lowering](private-claim-native-state-proofs.md#production-impact-lowering).
 Seven cover [BoundedScalars inputs](bounded-scalars-policy.md#sorted-inputs-and-the-prior-cell).
+Six cover [raw configuration bytes](bounded-scalars-policy.md#from-raw-configuration-bytes-to-a-source-call),
+including escaped duplicate names and a well-formed but incorrect sum.
 Four cover [replay after intervening claims](private-claim-proofs.md#replay-after-intervening-claims).
 Nine cover [linked VM executions](private-claim-native-state-proofs.md#linked-claim-executions).
 The script compiles both contracts for Ledger 9, checks the emitted plans and
-relations, runs two linked claims and generates 27 scalar cases. The separate
-Rust replay checks those scalar cases against the runtime.
+relations, runs two linked claims and generates 27 parsed scalar cases and 16 raw
+configurations. The [Rust replay](../../tests/scalars/replay-bounded-scalars.sh)
+checks both sets against the runtime.
 The export pins bind the exact statements, proof dependencies and allowed
 axioms. The offline reviewer checks the retained report digest and groups
 the statements by operation in `supportingChannels`. The Markdown view
-shows the same statements, axioms and limits. The seven ABI statements
-start with a parsed input map. The nine VM history statements assume
-matched native steps. None of the 26 statements changes a gate decision.
+shows the same statements, axioms and limits. The seven input map statements
+start after parsing. The six raw configuration statements use Lean’s
+ASCII parser and a synthetic initial cell. Agreement with the Rust parser
+is limited to the exercised fixtures. The nine VM history statements assume
+matched native steps. None of the 32 statements changes a gate decision.
 Only the separate replay rebuilds this evidence.
 
 The [source syntax replay](../../scripts/proofs/replay-foundation-syntax.sh)
