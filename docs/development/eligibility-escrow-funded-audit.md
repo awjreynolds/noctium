@@ -25,9 +25,10 @@ installed `authorize` and `release` slots in deployment and final states.
 It decodes the sealed call transaction, checks the vault claim against the
 registry call and rebuilds both public statements from the included intent.
 It verifies the 87-field vault proof and 40-field registry proof with the
-installed verifiers and pinned parameters. Each proof must fail if only
-its binding field changes. For
-each signed transaction it derives a public transaction reference and asks the
+installed verifiers and pinned parameters. The auditor changes the binding and the first active
+operation field separately. Each original proof must fail both checks.
+The transaction reader rejects crossed expected slots, reversed serialized
+calls and a third call. For each signed transaction the auditor derives a public transaction reference and asks the
 live node for the canonical finalized receipt. It checks the two final states
 against the node's finalized state view. The audit rejects altered genesis,
 profile, manifest, verifier key, operation slot, inclusion hash, finality

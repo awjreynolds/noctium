@@ -13,8 +13,8 @@ use noctium_runtime::{
     assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
     check,
     client::{
-        BoundTransaction, ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy,
-        PublicTransactionReference, Submission,
+        BoundTransaction, ChainAdapter, ContractEvent, Error as ClientError, FinalizedReceipt,
+        NetworkPolicy, PublicTransactionReference, Submission,
     },
     create_state, field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
@@ -804,20 +804,81 @@ fn verify_included_calls(
             path,
             escrow_fields::public_case(&**call, binding, &fields, tag_field())?,
         ));
-        fields[0] = if fields[0] == Fr::from(0u64) {
-            Fr::from(1u64)
-        } else {
-            Fr::from(0u64)
-        };
-        ensure!(
-            verifier
-                .verify(&material.verifier_parameters, proof, fields.into_iter())
-                .is_err(),
-            "included proof accepted a different binding"
-        );
+        // The first two fields are the binding and communication headers.
+        // Field two belongs to the first active operation.
+        for (index, field) in [(0, "binding"), (2, "active operation")] {
+            let original = fields[index];
+            fields[index] = original + Fr::from(1u64);
+            ensure!(
+                verifier
+                    .verify(&material.verifier_parameters, proof, fields.iter().copied())
+                    .is_err(),
+                "included proof accepted a changed {field}"
+            );
+            fields[index] = original;
+        }
     }
     for (path, case) in exports {
         serde_json::to_writer(fs::File::create_new(path)?, &case)?;
+    }
+    Ok(())
+}
+
+fn audit_call_order_controls(
+    transaction: &[u8],
+    after_height: u64,
+    expected_calls: [(&[u8], &[u8], &[u8]); 2],
+) -> Result<()> {
+    let read = |bytes: &[u8], calls| {
+        PublicTransactionReference::from_composed_calls(policy(), bytes, after_height, calls)
+    };
+    ensure!(
+        read(transaction, [expected_calls[1], expected_calls[0]]).err()
+            == Some(ClientError::Identity),
+        "crossed operation slots did not fail identity validation"
+    );
+
+    let native: SealedTransaction = tagged_deserialize(transaction)?;
+    let Transaction::Standard(stx) = &native else {
+        anyhow::bail!("expected a standard funded transaction");
+    };
+    let contract_intent = stx
+        .intents
+        .get(&CONTRACT_SEGMENT)
+        .context("missing contract intent")?;
+    let actions = contract_intent
+        .actions
+        .iter_deref()
+        .cloned()
+        .collect::<Vec<_>>();
+    let [parent, child] = actions.as_slice() else {
+        anyhow::bail!("expected exactly two included actions");
+    };
+    for (actions, reason, case) in [
+        (
+            vec![child.clone(), parent.clone()],
+            ClientError::Identity,
+            "reversed native calls",
+        ),
+        (
+            vec![parent.clone(), child.clone(), child.clone()],
+            ClientError::InvalidTransaction,
+            "extra native call",
+        ),
+    ] {
+        let mut altered = native.clone();
+        let Transaction::Standard(stx) = &mut altered else {
+            anyhow::bail!("expected a standard funded transaction");
+        };
+        let mut intent = (*contract_intent).clone();
+        intent.actions = actions.into();
+        stx.intents = stx.intents.insert(CONTRACT_SEGMENT, intent);
+        let mut bytes = Vec::new();
+        tagged_serialize(&altered, &mut bytes)?;
+        ensure!(
+            read(&bytes, expected_calls).err() == Some(reason),
+            "{case} did not fail native call validation"
+        );
     }
     Ok(())
 }
@@ -855,21 +916,16 @@ fn independently_audit_funded_public_run() -> Result<()> {
                 .context("registry address")?,
         )
         .context("registry state")?;
-    ensure!(
-        PublicTransactionReference::from_composed_calls(
-            policy(),
-            &transaction,
-            public["fundedCall"]["afterHeight"]
-                .as_u64()
-                .context("after height")?,
-            [
-                (&registry_address, b"authorize", registry_state),
-                (&vault_address, b"release", &call.contract_state)
-            ],
-        )
-        .is_err(),
-        "crossed operation slots accepted"
-    );
+    audit_call_order_controls(
+        &transaction,
+        public["fundedCall"]["afterHeight"]
+            .as_u64()
+            .context("after height")?,
+        [
+            (&vault_address, b"release", &call.contract_state),
+            (&registry_address, b"authorize", registry_state),
+        ],
+    )?;
     for (field, altered) in [
         ("genesis", json!("00".repeat(32))),
         ("profile", json!("wrong-profile")),
