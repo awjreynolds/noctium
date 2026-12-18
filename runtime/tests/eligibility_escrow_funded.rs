@@ -636,6 +636,23 @@ fn audit_reference(
     Ok(live)
 }
 
+fn audit_installed_operations(
+    deployed: &ContractState<Db>,
+    finalized: &ContractState<Db>,
+    entrypoint: &str,
+    verifier: VerifierKey,
+) -> Result<()> {
+    let expected = ContractState::<Db>::default().operations.insert(
+        EntryPointBuf(entrypoint.as_bytes().to_vec()),
+        ContractOperation::new(Some(verifier), None),
+    );
+    ensure!(
+        deployed.operations == expected && finalized.operations == expected,
+        "installed operation slot differs from regenerated verifier"
+    );
+    Ok(())
+}
+
 fn audit_public(
     node: &Node,
     registry: &Material,
@@ -697,16 +714,12 @@ fn audit_public(
         let mut key = material.bundle.file(Role::VerifierKey)?;
         let verifier: VerifierKey = tagged_deserialize(&mut key)?;
         ensure!(key.is_empty(), "verifier trailing bytes");
-        let mut expected_operations = ContractState::<Db>::default().operations;
-        expected_operations = expected_operations.insert(
-            EntryPointBuf(material.plan.entrypoint.as_bytes().to_vec()),
-            ContractOperation::new(Some(verifier), None),
-        );
-        ensure!(
-            deployed_state.operations == expected_operations
-                && final_state.operations == expected_operations,
-            "installed operation slot differs from regenerated verifier"
-        );
+        audit_installed_operations(
+            &deployed_state,
+            &final_state,
+            &material.plan.entrypoint,
+            verifier,
+        )?;
         let latest = node.finalized_contract_state(
             expected[format!("{role}Address")]
                 .as_str()
@@ -926,6 +939,23 @@ fn independently_audit_funded_public_run() -> Result<()> {
             (&registry_address, b"authorize", registry_state),
         ],
     )?;
+    // Keep both canonical callee states and the authorize slot. Substitute
+    // only the verifier previously audited for the vault's installed operation.
+    let registry_deployment: FinalizedReceipt =
+        serde_json::from_value(public["registryDeployment"]["receipt"].clone())?;
+    let mut vault_key = vault.bundle.file(Role::VerifierKey)?;
+    let wrong_verifier: VerifierKey = tagged_deserialize(&mut vault_key)?;
+    ensure!(vault_key.is_empty(), "vault verifier trailing bytes");
+    ensure!(
+        audit_installed_operations(
+            &decoded_state(&registry_deployment.contract_state)?,
+            &decoded_state(registry_state)?,
+            &registry.plan.entrypoint,
+            wrong_verifier,
+        )
+        .is_err(),
+        "installed registry accepted the vault verifier in the authorize slot"
+    );
     for (field, altered) in [
         ("genesis", json!("00".repeat(32))),
         ("profile", json!("wrong-profile")),

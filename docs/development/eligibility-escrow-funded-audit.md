@@ -27,6 +27,9 @@ registry call and rebuilds both public statements from the included intent.
 It verifies the 87-field vault proof and 40-field registry proof with the
 installed verifiers and pinned parameters. The auditor changes the binding and the first active
 operation field separately. Each original proof must fail both checks.
+The installed-operation check also substitutes the vault verifier under
+the unchanged registry slot and requires rejection against the original
+deployment and finalized registry states.
 The transaction reader rejects crossed expected slots, reversed serialized
 calls and a third call. For each signed transaction the auditor derives a public transaction reference and asks the
 live node for the canonical finalized receipt. It checks the two final states
@@ -62,7 +65,8 @@ outside the selected node.
 The [second public receipt](eligibility-escrow-funded-4ed93393.json) records
 one synthetic development intent included and finalized at height 11. The
 live audit above checked both installed operations, both proofs and both
-finalized states. The post-finality checks retried each operation locally
+finalized states. The direct vault-key substitution control was added after
+this run. The post-finality checks retried each operation locally
 against paid state. They do not demonstrate an additional on-chain rejection.
 
 Run the compact comparison from the repository root.
