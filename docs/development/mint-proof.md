@@ -27,8 +27,11 @@ staged count, pending balance, memo and epoch changes. In a second history,
 two offers each succeed alone at supply 16. The winner raises supply to 17.
 Refreshing only the competing offer’s supply check leaves a stale pending
 ciphertext. The guard rejects the offer and preserves the winner’s entire
-snapshot. The example changes the modeled supply check only. A new proof
-or a Rust rollback needs separate evidence.
+snapshot. Refreshing the pending values and epoch as well lets the second
+offer commit at supply 18. The checked Impact plan matches all 15 reads
+and 12 successor slots. Keeping epoch 6 instead of 7 still rejects the call.
+These examples cover the source and decoded plan. Rust rollback and funded
+settlement require separate evidence.
 
 [History](../../proofs/ConfidentialTokenMintHistory.lean) assumes existing map roots with optional list and counter entries. Missing children default independently to an empty list and zero. The mint prepends the three circuit memo outputs and advances the counter by one. Old memo payloads receive no validation. [Examples](../../proofs/ConfidentialTokenMintHistoryExamples.lean) include a retained malformed payload, stale epoch and counter overflow. The [supply observer](../../proofs/ConfidentialTokenMintObserver.lean) recovers the amount by subtraction given two consecutive supply readings around one successful mint. This benchmark has no mint authority check.
 

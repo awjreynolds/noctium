@@ -494,6 +494,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "scripts/proofs/check-owner-mint-fields.py",
                          "scripts/proofs/replay-mint-caller-native.sh",
                          "proofs/ConfidentialTokenMintFreshSupply.lean",
+                         "proofs/ConfidentialTokenMintFailureFrame.lean",
                          "scripts/proofs/ConfidentialTokenMintFreshSupply.lean",
                          "scripts/proofs/native/harness.patch",
                          "scripts/proofs/native/linked.rs",

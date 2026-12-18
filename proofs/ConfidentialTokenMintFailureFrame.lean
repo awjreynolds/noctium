@@ -12,6 +12,7 @@ open ConfidentialTokenMintPairExamples (after before claim ctx fullSupply identi
 open ConfidentialTokenMintRunExamples (expectedOutputs expectedState)
 open ConfidentialTokenMintSupply
 open ConfidentialTokenMintFreshSupply (State failed_read revalidate supplyMatches)
+open ConfidentialTokenMintInputCompleteness (Inputs)
 open ConfidentialTokenMintPairRelease (Attempt result)
 open ConfidentialTokenMintPairRollback (reviewed_callee_failure_rolls_back
   reviewed_overflow_is_nonvacuous)
@@ -98,10 +99,81 @@ theorem refreshed_supply_preserves_winner_frame :
     rfl, caller, fixture_circuit, by with_unfolding_all rfl, by with_unfolding_all rfl, mint,
     rollback.2.1⟩
 
+private def refreshedInputs : Inputs :=
+  {inputs with previous1 := (3, 9), previous2 := (14, 20), epoch := 7}
+
+private def refreshed : Attempt := {competing with inputs := refreshedInputs}
+
+private def refreshedOutputs : EvalEnv := mintCircuitOutputs (5, 13) (25, 36) (3, 6) 8
+
+private def refreshedState : State :=
+  let account := Value.bytes 32 request.recipient
+  let creditedMemo := [Value.native 3, .native 6, .native 8]
+  let earlierMemo := [Value.native 11, .native 12, .native 13]
+  let epochs := updateAssoc "creditEpochs" (.map [(account, .scalar (.uint (2 ^ 64 - 1) 7))])
+    winnerState.callee.trees
+  let memos := updateAssoc "memos" (.map [(account, .list [creditedMemo, creditedMemo, earlierMemo])])
+    epochs
+  let trees := updateAssoc "pending" (.map [(account, mintPendingCiphertext 5 13 25 36)]) memos
+  ⟨successor winnerState.caller 8, {supplyUpdatedState winnerState.callee 18 with trees},
+    freshId :: winnerState.spent⟩
+
+private def staleEpoch : Attempt := {refreshed with inputs := {refreshedInputs with epoch := 6}}
+
+set_option maxRecDepth 6000 in
+set_option maxHeartbeats 700000 in
+/-- From the real winning snapshot, a fresh competitor whose pending inputs
+match the new ciphertext and whose requested epoch is 7 commits at supply
+18. Its complete successor has three memos, count 9 and both spent IDs.
+Keeping epoch 6 with the same refreshed ciphertext rejects and preserves
+the winning snapshot. -/
+theorem fully_refreshed_offer_commits :
+    result (revalidate winner shared 16) = some winnerState ∧
+    mintEntry.run ctx refreshedInputs.source winnerState.callee =
+      .ok (refreshedOutputs, refreshedState.callee) ∧
+    result (revalidate refreshed winnerState 17) = some refreshedState ∧
+    mintEntry.run ctx staleEpoch.inputs.source winnerState.callee =
+      .error "state transition guard failed" ∧
+    result (revalidate staleEpoch winnerState 17) = none ∧
+    settled (revalidate staleEpoch winnerState 17) = winnerState := by
+  refine ⟨refreshed_supply_preserves_winner_frame.1, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    with_unfolding_all rfl
+
+open NativeRelation
+open ConfidentialTokenMintImpactMachine (encode fieldCell bitCell runPlan)
+
+private def refreshedTape : List Scalar :=
+  [5, 7, 3, 9, 14, 20, 7, 1, 1, 5, 7, 3, 9, 14, 20, 1, 1, 7, 17].map scalar
+
+private def refreshedReads : List ConfidentialTokenMintImpactMachine.Cell :=
+  [5, 7, 3, 9, 14, 20, 7, 1].map fieldCell ++
+    [bitCell Bool.true, .record .jubjubKey ([5, 7].map scalar),
+     .record .pending ([3, 9, 14, 20].map scalar), bitCell Bool.true, bitCell Bool.true,
+     .u64 7, fieldCell 17]
+
+set_option maxRecDepth 6000 in
+set_option maxHeartbeats 1200000 in
+/-- The checked mint plan runs on the complete winning ledger and matches
+all twelve encoded successor slots and fifteen reads. Keeping the old epoch
+input rejects the same refreshed ledger and ciphertext. -/
+theorem checked_fully_refreshed_plan {bytes : ArtifactBytes.Bytes}
+    {plan : ConfidentialTokenMintImpactPlan.Plan}
+    (checked : ConfidentialTokenMintImpactPlan.check bytes = Bool.true)
+    (decoded : ConfidentialTokenMintImpactPlan.decode (ArtifactBytes.tree bytes) = .ok plan) :
+    ∃ next, encode refreshedState.callee = some next ∧
+      runPlan winnerState.callee plan refreshedInputs.arguments refreshedTape refreshedOutputs ctx =
+        some (55, ⟨next, refreshedReads⟩) ∧
+      runPlan winnerState.callee plan refreshedInputs.arguments (refreshedTape.set 6 (scalar 6))
+        refreshedOutputs ctx = none := by
+  rw [(ConfidentialTokenMintImpactPlan.check_sound checked).2] at decoded
+  cases decoded
+  refine ⟨(encode refreshedState.callee).getD [], ?_, ?_, ?_⟩ <;> with_unfolding_all rfl
+
 open Lean in
 run_cmd do
   let env ← getEnv
-  for root in [``overflow_discards_staged_frame, ``refreshed_supply_preserves_winner_frame] do
+  for root in [``overflow_discards_staged_frame, ``refreshed_supply_preserves_winner_frame,
+      ``fully_refreshed_offer_commits, ``checked_fully_refreshed_plan] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing mint failure frame theorem {root}"
     let axioms ← collectAxioms root
