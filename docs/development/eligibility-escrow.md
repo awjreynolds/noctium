@@ -8,7 +8,9 @@ The [standalone verification policies](../../proofs/EligibilityEscrowVerificatio
 
 In the other direction, [admitted_executes_artifacts](../../proofs/EligibilityEscrowArtifactProgress.lean) starts from the author’s invariant, precondition and enabled predicate. Under the same hash agreement, every such release has a satisfying witness for the decoded circuit. The decoded Impact program produces the paid state with the same 22 public groups.
 
-Run `bash scripts/proofs/replay-eligibility-escrow-artifact.sh` to compile the standalone operation, compare the decoded Impact and ZKIR programs and exercise rejection cases. The comparison accepts equivalent JSON encodings. The theorem covers the decoded programs. Rust processor agreement, proof verification and deployment identity require separate checks.
+The [privacy theorem](../../proofs/EligibilityEscrowArtifactPrivacy.lean) compares two successful releases with the same public request and initial ledger. Public inputs, activity, transcript groups, returns and final ledger agree. A test oracle accepts credentials 9 and 11 for the same request. Exposing the private input would distinguish those releases. The theorem excludes failures, commitments, proof bytes and host behavior.
+
+Build the Lean prerequisites listed at the top of the [artifact replay](../../scripts/proofs/replay-eligibility-escrow-artifact.sh). Run `bash scripts/proofs/replay-eligibility-escrow-artifact.sh` to compile the standalone operation, compare the decoded Impact and ZKIR programs and exercise rejection cases. The comparison accepts equivalent JSON encodings. The theorem covers the decoded programs. Rust processor agreement, proof verification and deployment identity require separate checks.
 
 Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` from the repository root with the pinned Lean and Rust toolchains and the official K8 parameters. The script uses the shared build caches, compiles both source files in a temporary directory and checks the native transition and proof against one set of emitted artifacts. The directory is removed on exit.
 

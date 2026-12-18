@@ -15,7 +15,7 @@ export LEAN_PATH="$scratch/lean:$lean_path"
 
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowVerification \
-    proofs/EligibilityEscrowArtifactProgress; do
+    proofs/EligibilityEscrowArtifactProgress proofs/EligibilityEscrowArtifactPrivacy; do
   lean -D warningAsError=true -o "$scratch/lean/$module.olean" "$module.lean"
 done
 
