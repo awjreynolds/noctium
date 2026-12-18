@@ -140,6 +140,13 @@ Privacy covers the successful source executions specified in each report.
 Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
 
+The manual Foundation workflow runs both policies on freshly generated
+inputs. It compares the aggregate JSON and text, then checks the JSON and
+Markdown for each operation against the reviewed bytes. An independent
+BoundedScalars replay supplies the operation proofs. The workflow compares
+all 18 strict diagnostics in order before returning the selected policy's
+status.
+
 Use `--policy strict-v1` for a full review. The fresh and retained commands
 share one ordered list of Foundation roles and repairs. Each operation has
 five missing roles and four broader requirements. The JSON field
