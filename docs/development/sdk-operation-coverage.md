@@ -71,7 +71,7 @@ the reviewed report digest in `sha256` and the complete report in `evidence`.
 The individual proof records and policy names keep their own versions.
 
 The `supportingTraces` array links the constructor and inspection rows to
-[the five retained propositions](sdk-initializer-inspection.json). Both
+[the seven retained propositions](sdk-initializer-inspection.json). Both
 rows must agree on the Lean fixture, manifest, Impact plan and TypeScript
 binding. The offline reviewer checks the joined Lean source and retained
 report against their pins. The full scalar replay also exports the proof

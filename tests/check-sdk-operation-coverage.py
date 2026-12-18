@@ -87,7 +87,11 @@ def check_reports():
     retained = (ROOT / "docs/development/sdk-initializer-inspection.json").read_bytes()
     assert trace["reportSha256"] == COVERAGE["SDK"]["digest"](retained)
     assert trace["evidence"] == json.loads(retained)["evidence"]
-    assert len(trace["evidence"]) == 5
+    assert len(trace["evidence"]) == 7
+    assert [row["declaration"] for row in trace["evidence"][-2:]] == [
+        "Noctium.SDKInitializerInspection.release_trace",
+        "Noctium.SDKInitializerInspection.inspection_two_run",
+    ]
     assert trace["modelSha256"] == COVERAGE["TRACE"]["MODEL"]
     assert trace["proofExportSha256"] == COVERAGE["TRACE"]["PROOFS"]
     for key in ("sourceSha256", "reportSha256", "modelSha256", "proofExportSha256"):

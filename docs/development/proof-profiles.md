@@ -778,7 +778,15 @@ of the spent state, even with fresh witnesses. These statements start
 after JSON parsing and assume the selected plans. They do not authenticate
 a deployment or establish processor agreement.
 
-The scalar replay checks [five exact propositions](sdk-initializer-inspection.json)
+The first inspection releases the parsed seed to the caller when
+allowCall is true. A malformed constructor argument or a denied call
+yields a single refusal in this model. Two runs with the same checked
+plan and circuit have equal releases exactly when they admit the same
+observations and successor states, even with different hash functions.
+This observer excludes deployment, refusal reasons, host logs and timing.
+The constructor already discloses the seed in public state.
+
+The scalar replay checks [seven exact propositions](sdk-initializer-inspection.json)
 and their transitive axioms in a fresh Lean kernel. They supplement the
 separate operation reports without changing any release decision.
 
