@@ -193,6 +193,17 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
 #[test]
 #[ignore = "requires fresh ConstructorPreflight SDK output"]
 fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
+    check_initial_bytes(None)
+}
+
+#[test]
+#[ignore = "requires the generated TypeScript constructor corpus"]
+fn generated_constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
+    let corpus = fs::read_to_string(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
+    check_initial_bytes(Some(&corpus))
+}
+
+fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     use noctium_runtime::{artifacts::digest, field_value};
     use onchain_runtime::state::{ChargedState, StateValue};
     use sha2::{Digest, Sha256};
@@ -261,12 +272,24 @@ fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
     };
     // Pin the shared serializer independently of the per-seed layout comparison.
     let mut corpus = Sha256::new();
+    let mut lines = frames.map(str::lines);
     for seed in 0..=u64::from(u16::MAX) {
-        let actual = bytes(initialize(seed)?);
+        let actual = if let Some(rows) = &mut lines {
+            let row = rows
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("missing SDK seed {seed}"))?;
+            let config = parse(row)?;
+            bytes(deployment_state(&plan, &config.state)?)
+        } else {
+            bytes(initialize(seed)?)
+        };
         assert_eq!(actual, reference(seed, 0), "seed {seed}");
         corpus.update(seed.to_le_bytes());
         corpus.update((actual.len() as u64).to_le_bytes());
         corpus.update(&actual);
+    }
+    if let Some(mut rows) = lines {
+        anyhow::ensure!(rows.next().is_none(), "extra SDK constructor frame");
     }
     assert_eq!(
         hex::encode(corpus.finalize()),
@@ -279,6 +302,28 @@ fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
     let escaped = parse(r#"{"seed\u0056alue":"1\u0039"}"#)?;
     assert_eq!(bytes(deployment_state(&plan, &escaped.state)?), actual);
     Ok(())
+}
+
+fn inspect_once(
+    plan: &Plan,
+    circuit: &IrSource,
+    initial: &onchain_runtime::state::ChargedState<Db>,
+) -> anyhow::Result<noctium_runtime::Execution> {
+    let inspect = |state, allow: bool| {
+        let execution = prepare(
+            plan,
+            &BTreeMap::from([("allowCall".into(), json!(allow))]),
+            state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )?;
+        assert_eq!(check(&execution, circuit)?, [None; 11]);
+        Ok::<_, anyhow::Error>(execution)
+    };
+    assert!(inspect(initial, false).is_err());
+    let execution = inspect(initial, true)?;
+    assert!(inspect(&execution.after.state, true).is_err());
+    Ok(execution)
 }
 
 // Each of the eleven unguarded Impact groups follows the two statement headers.
@@ -365,19 +410,6 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     };
     assert!(initialize(65536).is_err());
     assert!(deployment_state(&plan, &BTreeMap::new()).is_err());
-    let inspect = |state: &ChargedState<Db>, allow: bool| {
-        let execution = prepare(
-            &plan,
-            &BTreeMap::from([("allowCall".into(), json!(allow))]),
-            state,
-            &ledger::structure::INITIAL_PARAMETERS,
-            ContractAddress::default(),
-        )?;
-        let active = check(&execution, &circuit)?;
-        assert_eq!(active, [None; 11]);
-        Ok::<_, anyhow::Error>(execution)
-    };
-
     // prepare uses a zero binding and opening in its offline diagnostic context.
     let statement = |allow: u64, amount: u64, spent: u64| {
         let commitment =
@@ -403,10 +435,8 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     for seed in [0u64, 19, 65535] {
         let initial = initialize(seed)?;
         check_cells(&initial, seed, 0);
-        assert!(inspect(&initial, false).is_err());
-        let execution = inspect(&initial, true)?;
+        let execution = inspect_once(&plan, &circuit, &initial)?;
         check_cells(&execution.after.state, seed, 1);
-        assert!(inspect(&execution.after.state, true).is_err());
         assert_eq!(
             serde_json::to_value(execution.returns_json())?,
             json!({"amountResult": seed.to_string()})
@@ -466,5 +496,133 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
             );
         }
     }
+    Ok(())
+}
+
+#[path = "common/cell_snapshot.rs"]
+mod cell_snapshot;
+
+#[test]
+#[ignore = "requires generated SDK frames and a fresh output path"]
+fn generated_inspection_reads_native_cells() -> anyhow::Result<()> {
+    use cell_snapshot::Snapshot;
+    use noctium_runtime::{artifacts::digest, native_ffi::INVALID_ARGUMENT};
+    use std::io::Write;
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let circuit = IrSource::load(fs::File::open(
+        dir.join("ConstructorPreflight.inspect.zkir"),
+    )?)?;
+    let corpus = fs::read_to_string(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
+    let frames: Vec<_> = corpus.lines().collect();
+    assert_eq!(frames.len(), 65536);
+    let mut results = Vec::new();
+    for seed in [0, 19, 65535] {
+        let raw = format!(r#"{{"inputs":{{}},"state":{}}}"#, frames[seed]);
+        let config = noctium_runtime::parse_private_config(raw.as_bytes())?;
+        let initial = deployment_state(&plan, &config.state)?;
+        let execution = inspect_once(&plan, &circuit, &initial)?;
+        let before = Snapshot::new(impact.clone(), initial);
+        let after = Snapshot::new(impact.clone(), execution.after.state.clone());
+        let cells = |snapshot: &Snapshot| {
+            json!({
+                "digest": digest(&snapshot.state),
+                "initialAmount": snapshot.read("initialAmount").unwrap(),
+                "spent": snapshot.read("spent").unwrap(),
+            })
+        };
+        for name in ["initialAmount", "spent"] {
+            assert_eq!(
+                after.get(name, &digest(&before.state)),
+                Err(INVALID_ARGUMENT)
+            );
+        }
+        results.push(json!({
+            "seed": seed,
+            "before": cells(&before),
+            "after": cells(&after),
+            "result": execution.returns_json(),
+        }));
+    }
+    let mut output = fs::File::create_new(env::var("NOCTIUM_INSPECTION_SDK_RESULTS")?)?;
+    output.write_all(&serde_json::to_vec(&results)?)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh constructor artifacts and NOCTIUM_INSPECTION_HISTORY from Lean"]
+fn inspection_matches_lean_histories() -> anyhow::Result<()> {
+    use noctium_runtime::field_value;
+    use onchain_runtime::state::StateValue;
+    use transient_crypto::curve::Fr;
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let plan: Plan = serde_json::from_slice(&fs::read(
+        dir.join("ConstructorPreflight.inspect.impact.json"),
+    )?)?;
+    let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
+    let circuit = IrSource::load(zkir.as_slice())?;
+    type History = (u64, Vec<bool>, Vec<Option<u64>>, u64, bool);
+    let rows: Vec<History> =
+        serde_json::from_slice(&fs::read(env::var("NOCTIUM_INSPECTION_HISTORY")?)?)?;
+    let mut histories = rows.into_iter();
+    for seed in [0u64, 19, 65535] {
+        for size in 0..=4 {
+            for mask in 0..(1 << size) {
+                let (source, requests, replies, amount, spent) =
+                    histories.next().expect("missing Lean history");
+                assert_eq!(source, seed);
+                let schedule: Vec<_> = (0..size).rev().map(|i| mask & (1 << i) != 0).collect();
+                assert_eq!(requests, schedule);
+                assert_eq!(requests.len(), replies.len());
+                let mut state = deployment_state(
+                    &plan,
+                    &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
+                )?;
+                for (allow, reply) in requests.into_iter().zip(replies) {
+                    let execution = prepare(
+                        &plan,
+                        &BTreeMap::from([("allowCall".into(), json!(allow))]),
+                        &state,
+                        &ledger::structure::INITIAL_PARAMETERS,
+                        ContractAddress::default(),
+                    )?;
+                    // Only a successful native check commits the proposed state.
+                    let actual = match check(&execution, &circuit) {
+                        Ok(groups) => {
+                            assert_eq!(groups, [None; 11]);
+                            let value = serde_json::to_value(execution.returns_json())?;
+                            state = execution.after.state;
+                            Some(value)
+                        }
+                        Err(error) => {
+                            assert_eq!(
+                                error.to_string(),
+                                "native circuit assertion or preimage check failed"
+                            );
+                            None
+                        }
+                    };
+                    assert_eq!(
+                        actual,
+                        reply.map(|value| json!({"amountResult": value.to_string()}))
+                    );
+                }
+                let StateValue::Array(cells) = state.get_ref() else {
+                    panic!("missing inspection state");
+                };
+                assert_eq!(cells.len(), 2);
+                for (slot, value) in [amount, u64::from(spent)].into_iter().enumerate() {
+                    let StateValue::Cell(actual) = cells.get(slot).unwrap() else {
+                        panic!("missing inspection cell {slot}");
+                    };
+                    assert_eq!(**actual, field_value(Fr::from(value)));
+                }
+            }
+        }
+    }
+    assert!(histories.next().is_none(), "extra Lean history");
     Ok(())
 }

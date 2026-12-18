@@ -32,12 +32,39 @@ finally:
     sys.path.pop(0)
 
 
-def run(directory, code, policy="sdk-development-v1", output="json"):
+def run(directory, code, policy="sdk-development-v1", output="json", inventory=None):
     result = subprocess.run([sys.executable, "-B", str(CLI), str(directory), "--policy", policy,
-                             "--format", output], capture_output=True, text=True)
+                             "--format", output] + ([] if inventory is None else ["--inventory", str(inventory)]),
+                            capture_output=True, text=True)
     if result.returncode != code:
         raise AssertionError((policy, output, result.returncode, result.stderr))
     return result
+
+
+def check_supporting_trace(trace, checker, retained, markdown):
+    digest = COVERAGE["SDK"]["digest"]
+    assert trace["sourceSha256"] == digest((ROOT / trace["source"]).read_bytes())
+    retained = (ROOT / retained).read_bytes()
+    assert trace["reportSha256"] == digest(retained)
+    assert trace["evidence"] and trace["evidence"] == json.loads(retained)["evidence"]
+    assert trace["modelSha256"] == checker["MODEL"]
+    assert trace["proofExportSha256"] == checker["PROOFS"]
+    for key in ("sourceSha256", "reportSha256", "modelSha256", "proofExportSha256"):
+        assert trace[key] in markdown
+    for item in trace["evidence"]:
+        assert item["declaration"] in markdown and item["proposition"] in markdown
+
+
+def check_framed_trace(trace, checker, retained, markdown):
+    digest = COVERAGE["SDK"]["digest"]
+    assert trace["supportSha256"] == checker["SUPPORT"]
+    for path, pin in trace["supportSha256"].items():
+        assert pin == digest((ROOT / path).read_bytes())
+        assert path in markdown and pin in markdown
+    frame = (ROOT / trace["frameSource"]).read_bytes()
+    assert trace["frameSourceSha256"] == digest(frame)
+    assert trace["frameSourceSha256"] in markdown
+    check_supporting_trace(trace, checker, retained, markdown)
 
 
 def check_reports():
@@ -78,6 +105,101 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
+    trace, pair_trace, linked_trace, abi_trace, provider_trace = data["supportingTraces"]
+    assert trace["operations"] == [CONSTRUCTOR, INSPECT]
+    assert trace["scope"] == "decoded-operations"
+    assert trace["source"] == "proofs/SDKInitializerInspection.lean"
+    check_supporting_trace(trace, COVERAGE["TRACE"], "docs/development/sdk-initializer-inspection.json", human.stdout)
+    assert len(trace["evidence"]) == 12
+    assert [row["declaration"] for row in trace["evidence"][-7:]] == [
+        "Noctium.SDKInitializerInspection.release_trace",
+        "Noctium.SDKInitializerInspection.inspection_two_run",
+        "Noctium.SDKInitializerInspection.spent_history",
+        "Noctium.SDKInitializerInspection.first_permitted",
+        "Noctium.SDKInitializerInspection.history_state",
+        "Noctium.SDKInitializerInspection.history_release",
+        "Noctium.SDKInitializerInspection.next_inspection",
+    ]
+    assert pair_trace.keys() == trace.keys() | {"frameSource", "frameSourceSha256", "supportSha256"}
+    assert pair_trace["operations"] == [PAIR, ARGUMENTS]
+    assert pair_trace["scope"] == "elaborated-pair-inputs"
+    assert [item["declaration"] for item in pair_trace["evidence"]] == [
+        "Noctium.SDKPairWitnessElaboration.run_iff",
+        "Noctium.SDKPairArgumentsElaboration.run_iff",
+        "Noctium.SDKPairArgumentsElaboration.rejection_iff",
+        "Noctium.SDKPairArgumentsFrame.project_encoded",
+        "Noctium.SDKPairArgumentsFrame.sibling_iff",
+        "Noctium.SDKPairArgumentsFrame.frame_iff",
+        "Noctium.SDKPairArgumentsFrame.crossed_header",
+        "Noctium.SDKPairArgumentsFrame.crossed_source",
+    ]
+    assert pair_trace["source"] == "proofs/SDKPairArgumentsElaboration.lean"
+    assert pair_trace["frameSource"] == "proofs/SDKPairArgumentsFrame.lean"
+    check_framed_trace(pair_trace, COVERAGE["PAIR_TRACE"], "docs/development/sdk-pair-arguments-elaboration.json",
+                       human.stdout)
+    assert linked_trace.keys() == pair_trace.keys()
+    assert linked_trace["operations"] == [CALLER, ARGUMENTS]
+    assert linked_trace["scope"] == "linked-pair-inputs"
+    assert linked_trace["source"] == "proofs/SDKPairLinkedFrame.lean"
+    assert linked_trace["frameSource"] == "proofs/SDKPairNativeJoin.lean"
+    assert [item["declaration"] for item in linked_trace["evidence"]] == [
+        "Noctium.SDKPairLinkedFrame.decoded_source",
+        "Noctium.SDKPairLinkedFrame.projected_iff",
+        "Noctium.SDKPairLinkedFrame.replaced_header_rejected",
+    ]
+    heading = "\n## Linked pair inputs\n"
+    assert human.stdout.count(heading) == 1
+    linked_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "Decoded caller and callee inputs only. Offer authentication remains external." in linked_section
+    check_framed_trace(linked_trace, COVERAGE["LINKED_TRACE"], "docs/development/sdk-pair-linked.json", linked_section)
+    assert abi_trace.keys() == pair_trace.keys()
+    assert abi_trace["operations"] == [PAIR, ARGUMENTS]
+    assert abi_trace["scope"] == "pair-abi"
+    assert abi_trace["source"] == "proofs/SDKPairABI.lean"
+    assert abi_trace["frameSource"] == "proofs/SDKPairArgumentsFrame.lean"
+    assert [item["declaration"] for item in abi_trace["evidence"]] == [
+        "Noctium.SDKPairABI.pair_iff",
+        "Noctium.SDKPairABI.pair_roundtrip",
+        "Noctium.SDKPairABI.frame_iff",
+        "Noctium.SDKPairABI.frame_roundtrip",
+        "Noctium.SDKPairABI.frame_fields_iff",
+        "Noctium.SDKPairABI.decoded_source",
+    ]
+    heading = "\n## Pair ABI\n"
+    assert human.stdout.count(heading) == 1
+    abi_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "Projected codec fields only. Provider argument equality is checked separately." in abi_section
+    check_framed_trace(abi_trace, COVERAGE["ABI_TRACE"], "docs/development/sdk-pair-abi.json", abi_section)
+    assert provider_trace.keys() == pair_trace.keys()
+    assert provider_trace["operations"] == [PAIR, ARGUMENTS]
+    assert provider_trace["scope"] == "pair-provider"
+    assert provider_trace["source"] == "proofs/SDKPairProvider.lean"
+    assert provider_trace["frameSource"] == "proofs/SDKPairABI.lean"
+    assert [item["declaration"] for item in provider_trace["evidence"]] == [
+        "Noctium.SDKPairProvider.source_schedule",
+        "Noctium.SDKPairProvider.erased_schedule",
+        "Noctium.SDKPairProvider.source_observation",
+        "Noctium.SDKPairProvider.erased_observation",
+        "Noctium.SDKPairProvider.decoded_observation",
+        "Noctium.SDKPairProvider.decoded_observers_iff",
+        "Noctium.SDKPairPending.reply_roundtrip",
+        "Noctium.SDKPairPending.rejected_iff",
+        "Noctium.SDKPairPending.mismatch_rejected",
+        "Noctium.SDKPairPending.malformed_rejected",
+        "Noctium.SDKPairPending.rejected_prefix",
+        "Noctium.SDKPairPending.provider_failure_terminal",
+        "Noctium.SDKPairPending.value_ready",
+        "Noctium.SDKPairPending.late_rejected",
+        "Noctium.SDKPairPending.late_prefix",
+        "Noctium.SDKPairPending.advance_observation",
+        "Noctium.SDKPairPending.eventual_journal",
+    ]
+    heading = "\n## Pair provider\n"
+    assert human.stdout.count(heading) == 1
+    provider_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "Provider arguments and invocation journal only. Durable commits remain external." in provider_section
+    check_framed_trace(provider_trace, COVERAGE["PROVIDER_TRACE"],
+                       "docs/development/sdk-pair-provider.json", provider_section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -88,6 +210,11 @@ def check_reports():
         name = row["operation"]
         assert human.stdout.count(f"## {name}\n") == 1
         section = human.stdout.split(f"## {name}\n")[1].split("\n#")[0]
+        assert ("(#constructor-and-inspection-proof)" in section) == (name in (CONSTRUCTOR, INSPECT))
+        assert ("(#pair-argument-elaboration)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
+        assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -119,6 +246,8 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
+    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace):
+        assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
@@ -327,7 +456,107 @@ def check_replay_binding(data):
     return stale
 
 
+def check_trace_rejections(data):
+    rows = {row["operation"]: row for row in data["operations"]}
+    def reject(verify, index, root):
+        try:
+            verify(index, root)
+        except ValueError:
+            return
+        raise AssertionError(f"{verify.__name__} accepted mismatched trace")
+
+    initializer = COVERAGE["initializer_trace"]
+    for name in rows[CONSTRUCTOR]["artifactSha256"]:
+        changed = copy.deepcopy(rows)
+        changed[CONSTRUCTOR]["artifactSha256"][name] = "0" * 64
+        reject(initializer, changed, ROOT)
+
+    pair_arguments = COVERAGE["pair_arguments_trace"]
+    pair_abi = COVERAGE["pair_abi_trace"]
+    pair_provider = COVERAGE["pair_provider_trace"]
+    pair, arguments = rows[PAIR], rows[ARGUMENTS]
+    for verify in (pair_arguments, pair_abi, pair_provider):
+        for field in ("operation", "binding", "plan", "zkir"):
+            reject(verify, {**rows, PAIR: {**pair, field: arguments[field]}}, ROOT)
+        for field in ("source", "sourceSha256"):
+            reject(verify, {**rows, PAIR: {**pair, field: rows[INSPECT][field]}}, ROOT)
+        changed = copy.deepcopy(rows)
+        changed[PAIR]["artifactSha256"]["noctium.json"] = "0" * 64
+        reject(verify, changed, ROOT)
+        changed = {**rows, PAIR: {**pair, "circuit": rows[SCALAR]["circuit"]},
+                   ARGUMENTS: {**arguments, "circuit": rows[SCALAR]["circuit"]}}
+        reject(verify, changed, ROOT)
+
+    linked_pair = COVERAGE["linked_pair_trace"]
+    for operation, donor in ((CALLER, ARGUMENTS), (ARGUMENTS, CALLER)):
+        for field in ("operation", "declaration", "binding", "plan", "zkir", "circuit"):
+            changed = {**rows, operation: {**rows[operation], field: rows[donor][field]}}
+            reject(linked_pair, changed, ROOT)
+        for field in ("source", "sourceSha256"):
+            changed = {**rows, operation: {**rows[operation], field: rows[INSPECT][field]}}
+            reject(linked_pair, changed, ROOT)
+    changed = copy.deepcopy(rows)
+    changed[CALLER]["artifactSha256"]["noctium.json"] = "0" * 64
+    reject(linked_pair, changed, ROOT)
+
+    checks = (
+        (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
+        (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (pair_provider, COVERAGE["PROVIDER_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+    )
+    for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
+        with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+            root = Path(work)
+            inputs = [checker[key] for key in files] + list(checker.get("SUPPORT", {}))
+            for path in inputs:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / path, root / path)
+            assert verify(rows, root) == trace
+            for name in inputs:
+                path = root / name
+                raw = path.read_bytes()
+                path.write_bytes(raw + b" ")
+                reject(verify, rows, root)
+                path.unlink()
+                reject(verify, rows, root)
+                path.write_bytes(raw)
+
+
+def check_inventory(inventory):
+    ordinary = run(DIRECTORY, 0)
+    matched = run(DIRECTORY, 0, inventory=inventory)
+    assert ordinary.stdout == matched.stdout and not matched.stderr
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+        candidate = Path(work)
+        for name in ("first", "ctor"):
+            shutil.copytree(inventory / name, candidate / name)
+        shutil.copyfile(inventory / "lean-registry.json", candidate / "lean-registry.json")
+        # A valid sidecar must not conceal later changes to the compiled files.
+        shutil.copyfile(DIRECTORY / "sdk-registry.json", candidate / "sdk-registry.json")
+        assert run(DIRECTORY, 0, inventory=candidate).stdout == ordinary.stdout
+        for filename in (
+            "ctor/ConstructorPreflight.inspect.impact.json",
+            "ctor/bindings/typescript/ConstructorPreflight.inspect.ts",
+            "first/TypedWitness.ScalarWitness.claim.zkir",
+            "first/noctium.json",
+            "lean-registry.json",
+        ):
+            path = candidate / filename
+            original = path.read_bytes()
+            path.write_bytes(b"{}" if filename == "lean-registry.json" else original + b" ")
+            rejected = run(DIRECTORY, 2, inventory=candidate)
+            assert not rejected.stdout and "Traceback" not in rejected.stderr
+            path.write_bytes(original)
+        (candidate / "ctor/ConstructorPreflight.inspect.impact.json").unlink()
+        assert not run(DIRECTORY, 2, "sdk-strict-v1", inventory=candidate).stdout
+
+
+if len(sys.argv) == 3:
+    check_inventory(Path(sys.argv[2]))
 data = check_reports()
+check_trace_rejections(data)
 check_join(data)
 stale = check_replay_binding(data)
 with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:

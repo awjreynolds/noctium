@@ -177,6 +177,36 @@ TERMINAL_NODE_CROSSED_WORKERS = {
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
+
+def verify_terminal_workers(pins):
+    """Check the terminal retry assertions before starting any ledger."""
+    verify_replay_workers(pins)
+    if any(pins.get(key) != value for key, value in TERMINAL_NODE_CROSSED_WORKERS.items()):
+        raise ValueError("unreviewed SDK terminal recovery workers")
+
+
+def live_scenario(raw, node, browser, drop, pins):
+    """Project only controls checked by both workers for this scenario."""
+    from replay_evidence import evidence
+
+    verify_terminal_workers(pins)
+    result = evidence(raw, node, browser, drop)
+    if drop:
+        keys = ("lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
+                "staleJournalRevisionRejected", "stalePrivateRevisionRejected")
+    else:
+        keys = ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted",
+                "committedProgressInterrupted")
+    claims = {key + "OnBothHosts": node[key] is True and browser[key] is True for key in keys}
+    require(all(claims.values()))
+    if drop:
+        # Only these reviewed workers complete the dropped path after the
+        # terminal retry and unchanged-journal checks. A new worker pin alone
+        # must never inherit this claim from the private CAS retry flag.
+        claims[TERMINAL_LOSS_CLAIM] = True
+    return result, claims
+
+
 # Keep the new archive separate from the earlier run with identical worker scripts.
 RECOVERY_DISPATCH_ARCHIVE = "0b40c0af84a5a74e66e52fdcf410e0eccb33833c44738876b4c36d41d1acd097"
 RECOVERY_DISPATCH_BUILD = "4090b53f0c9ea2cf317b39ff4fe2876579cdcb98748cdb9ec1e3fdadc250fbc7"

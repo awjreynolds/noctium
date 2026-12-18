@@ -138,8 +138,8 @@
     "processorOutputSha256": null,
     "historyOutputSha256": null,
     "fundedOutputSha256": null,
-    "currentNativeAssuranceRunnerSha256": "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
-    "currentNativeTestDriverSha256": "7b44922bba69283e49b5ce85bde640365ac15c5df3ff71f800cc18718237009a",
+    "currentNativeAssuranceRunnerSha256": "42aa1f9e74022b16b7a3eebafef9f1edb89c0fcdd1a7ce426eb07fda434c313d",
+    "currentNativeTestDriverSha256": "21bd1c93d5f62bdb25b33b24cb9c823c828b8b8386ac0e718c5adc3089c2a49d",
     "currentFundedObserverAdapterSha256": "019d87fbd0b935c1d3f15667ba899cbe3d3ed430ee155748511e099b6c2ad171",
     "claimBlocker": "Passed stays disabled until proof, history, current-artifact and live funded observer replays all pass on the same HEAD."
   },

@@ -1,4 +1,5 @@
 import proofs.SDKPairWitnessControl
+import proofs.SDKPairProvider
 import Noctium.Witness.Semantics
 
 open Lean Noctium Noctium.SDKPairWitnessVerification Noctium.SDKPairWitnessControl
@@ -103,8 +104,31 @@ private def controls (control : Json) (text : String) (call : Json) : Except Str
     if checked (control.setObjVal! "binding" (.str changed)) changed call then
       throw "accepted crossed callback metadata"
 
+/-- Emit only synthetic values after comparing both executions with the
+typed observation. The Rust controls consume three replies per request. -/
+private def vectors : IO Unit := do
+  let pair := fun (p : Fields) => SDKPairABI.encodePair ⟨p.1, p.2⟩
+  for n in [:256] do
+    for flag in [Bool.false, Bool.true] do
+      let mut row := #[]
+      for answer in [Pair.mk 14 Bool.true, Pair.mk 13 Bool.true, Pair.mk 14 Bool.false] do
+        let r : Request := ⟨14, ⟨Fin.ofNat 256 n, flag⟩, answer⟩
+        IO.ofExcept (exercise r)
+        let input := SDKPairABI.encodeRequest r.request
+        let some seen := SDKPairProvider.observeDecoded TypedWitness.pairProgram
+            (SDKPairABI.encodePublic r.expected) input SDKPairABI.pairRoute input
+            (SDKPairABI.encodePair r.answer)
+          | throw (IO.userError "provider schedule rejected a typed frame")
+        unless seen == interpret r do throw (IO.userError "provider schedule changed")
+        let writes := Json.mkObj (seen.writes.map fun (key, amount) =>
+          (key, toJson (toString amount.val)))
+        row := row.push (Json.mkObj [("request", pair seen.request), ("reply", pair seen.reply),
+          ("success", toJson seen.disclosed.isSome), ("writes", writes)])
+      IO.println (Json.arr row).compress
+
 def main (args : List String) : IO Unit := do
-  let [dir] := args | throw (IO.userError "expected SDK artifact directory")
+  if args == ["--vectors"] then return ← vectors
+  let [dir] := args | throw (IO.userError "expected SDK artifact directory or --vectors")
   for root in [dir, "runtime/tests/fixtures/witness/321"] do
     let readFile := fun suffix => IO.FS.readFile (System.FilePath.mk root /
       ("TypedWitness.PairWitness.claim." ++ suffix))

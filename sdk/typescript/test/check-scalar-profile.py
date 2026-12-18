@@ -19,6 +19,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "recovery-repeat": "4b83c0baf82eaebafbd8b53f3a44277e0a98cfd4db13ba5a6678d1e98aad4050",
     "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
     "wallet-cancel": "ae316d9212dc0459335c36815f9540ea27405f3dc9360b3acafc956af047e0cb",
     "cell-reply": "41c622723e4aec37af27e46ed077412c12d136509beeb376710e656187e8869d",
@@ -76,6 +77,33 @@ def check_live(directory, records):
             "developmentReviewSha256": reviewed_policy(report),
             "proofProfileSha256": REPORT_PIN, "releaseApproved": False,
             "localnetProjectionSha256": sha((json.dumps(records, indent=2) + "\n").encode())}
+
+
+def check_publication(directory, summary, records):
+    """Reconstruct the permitted public summary from the audited receipt heights."""
+    from replay_corpus import audit_fields, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
+
+    fields = audit_fields(summary, bootstrap=True, current_edition=True)
+    rows = replay_rows(summary["finalizedHeads"])
+    require(json.dumps(rows) == json.dumps(records), "scenario differs from audited receipts")
+    expected = check_live(directory, rows)
+    build = summary["buildSha256"]
+    verify_terminal_workers(build)
+    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
+    require(build["browserAdapter"] == REPLAY_BROWSER_ADAPTER, "unexpected browser adapter")
+    supplement = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-supplement.py"))["REPORT"]
+    require(sha((directory / "sdk-supplement.json").read_bytes()) == supplement,
+            "changed SDK supplement")
+    expected.update(fields, finalizedHeads=summary["finalizedHeads"], buildSha256=build,
+                    sdkSupplementSha256=supplement)
+    for control in ("crossedApprovalsRefused", "preparedCancellationDurable",
+                    "preparedProgressInterrupted", "committedProgressInterrupted",
+                    "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
+                    "lostTerminalPersistAcknowledgementRecovered", "staleJournalRevisionRejected",
+                    "stalePrivateRevisionRejected"):
+        expected[control + "OnBothHosts"] = True
+    require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            "unexpected live SDK summary")
 
 
 def replay_rows(heads):
@@ -152,6 +180,10 @@ def check_qualification(directory, raw, name=None):
     pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS.get(name)
     require(sha(raw) == pin, "unreviewed SDK qualification")
     summary = json.loads(raw)
+    if name == "recovery-repeat":
+        # Separate ledger run, same reviewed build and offline proof comparison.
+        # Authenticate the run-specific bytes before selecting the shared policy.
+        name = "recovery-dispatch"
     build = summary["buildSha256"]
     if name in K7_REPORTS:
         check_k7_comparison(build, K7_REPORTS[name][0].read_bytes(), name)
@@ -202,6 +234,21 @@ def check_qualification(directory, raw, name=None):
     return pin
 
 
+def check_operation(report, op):
+    require(report["operation"] == op["operation"] == SCALAR["OP"] and
+            report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
+    roles = SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"]
+    require([r["role"] for r in report["roles"]] == [r["role"] for r in roles], "missing role")
+    for row in report["roles"]:
+        pins = row["provenance"]
+        artifacts = pins["artifactSha256"]
+        require(pins["relatedEvidenceSha256"]["sdk-registry.json"] == op["registrySha256"] and
+                pins["sourceSha256"]["tests/WitnessSource.lean"] == op["sourceSha256"] and
+                artifacts["noctium.json"] == op["metadataSha256"] and
+                artifacts["bindings/typescript/" + SCALAR["OP"] + ".ts"] == op["bindingSha256"] and
+                artifacts[SCALAR["OP"] + ".impact.json"] == op["planSha256"], "crossed SDK identity")
+
+
 def compare(report, records, normal_height="8"):
     require(len(records) == 2, "expected normal and dropped acknowledgement scenarios")
     for record, drop in zip(records, (False, True)):
@@ -222,18 +269,7 @@ def compare(report, records, normal_height="8"):
                 record["droppedAcknowledgement"] is drop and type(record["privateCommitsPerCall"]) is int and
                 record["privateCommitsPerCall"] == 1 and
                 record["contractStateSha256"] == STATE, "wrong localnet outcome")
-        require(report["operation"] == op["operation"] == SCALAR["OP"] and
-                report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
-        roles = SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"]
-        require([r["role"] for r in report["roles"]] == [r["role"] for r in roles], "missing role")
-        for row in report["roles"]:
-            pins = row["provenance"]
-            artifacts = pins["artifactSha256"]
-            require(pins["relatedEvidenceSha256"]["sdk-registry.json"] == op["registrySha256"] and
-                    pins["sourceSha256"]["tests/WitnessSource.lean"] == op["sourceSha256"] and
-                    artifacts["noctium.json"] == op["metadataSha256"] and
-                    artifacts["bindings/typescript/" + SCALAR["OP"] + ".ts"] == op["bindingSha256"] and
-                    artifacts[SCALAR["OP"] + ".impact.json"] == op["planSha256"], "crossed SDK identity")
+        check_operation(report, op)
 
 
 if __name__ == "__main__":

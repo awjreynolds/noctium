@@ -41,6 +41,53 @@ python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-devel
 python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-strict-v1
 ```
 
+The manual [Linux SDK workflow](../../.github/workflows/sdk-linux-qualification.yml)
+defaults to `sdk-development-v1`. Select `sdk-strict-v1` to require all roles
+and gates after fresh proof replay. The workflow prints each gap and stops
+before starting the four transaction ledgers. The early genesis probe still
+runs. The two policies have separate concurrency groups.
+
+Preparation records the selected policy in the private work directory after
+the build passes. The ledger step receives the same workflow input. Before
+starting a transaction ledger and again before printing public results,
+[the live reviewer](../../sdk/typescript/test/replay_qualification.py)
+checks the saved policy, reconstructs the coverage report from all six proof
+profiles and compares the canonical bytes with `sdk-coverage.json`. It
+rebuilds the registry from both compiled fixture directories and checks the
+ScalarWitness operation, copied binding, development review and boundary
+report. A direct launch with missing evidence or a different policy fails.
+
+The Linux workflow also [tests altered inputs](../../sdk/typescript/test/check-live-qualification.py)
+on private copies before starting the four transaction ledgers. The
+checks use the prepared compiler output and require no new proof builds.
+
+For the same strict check with the [local SDK setup](typescript-sdk-replay.md#run-the-check), run
+
+```sh
+NOCTIUM_SDK_POLICY=sdk-strict-v1 bash sdk/typescript/test/qualify.sh
+```
+
+To compare the report with compiler outputs on disk, add `--inventory`.
+The directory must contain `lean-registry.json`, the WitnessSource output
+in `first/` and the ConstructorPreflight output in `ctor/`. For example,
+from a checkout with the compiled CLI and Lean dependencies available:
+
+```sh
+inventory=$(mktemp -d "$PWD/build/experiments/sdk-inventory.XXXXXX")
+.lake/build/bin/noctium compile tests/WitnessSource.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --emit control --bindings typescript --output "$inventory/first"
+bash scripts/proofs/check-sdk-inventory.sh "$inventory" "$inventory/first"
+python3 -B scripts/proofs/sdk-operation-coverage.py "$report" \
+  --inventory "$inventory" --policy sdk-development-v1
+```
+
+The reviewer reconstructs the inventory from the declarations, both
+manifests and their files. A mismatch stops the review before any report
+is printed. The full scalar replay runs this check again after the proof
+and runtime checks, before copying the report to its destination. The
+check does not grant deployment or release approval.
+
 Both policies reject invalid inputs with exit 2. The reviewer checks the
 pinned inventory, all twelve report files, local Lean sources, target profile
 and each proof's operation and artifact identities. Only the fresh replay
@@ -48,6 +95,113 @@ rebuilds the artifacts and reruns Lean. Version 2 of the SDK coverage JSON
 keys `reports` by fully qualified operation name. Each entry includes
 the reviewed report digest in `sha256` and the complete report in `evidence`.
 The individual proof records and policy names keep their own versions.
+
+The `supportingTraces` array links the constructor and inspection rows to
+[the twelve retained propositions](sdk-initializer-inspection.json). Both
+rows must agree on the Lean fixture, manifest, Impact plan and TypeScript
+binding. The offline reviewer checks the joined Lean source and retained
+report against their pins. The full scalar replay also exports the proof
+closure and checks its digest and axioms in a fresh kernel. In Markdown,
+both operations link to one section with the exact propositions.
+
+This trace starts after argument parsing. The constructor supplies the
+two cells consumed by inspection. A mismatched seed or a second attempt
+on the spent state fails. The source history proofs cover denied prefixes,
+the first allowed call, arbitrary retries and the resulting ledger. A
+separate theorem checks the next decoded call from those cells.
+A second trace links `PairWitness.claim` and `PairCallArguments.claim` to
+[eight checked propositions](sdk-pair-arguments-elaboration.json).
+The two rows share a source, manifest and quoted circuit. The reviewer
+checks each binding, Impact plan and ZKIR path against its own operation.
+The [source proof](../../proofs/SDKPairArgumentsElaboration.lean) recovers
+the five inputs in declaration order. The [decoded comparison](../../proofs/SDKPairArgumentsFrame.lean)
+checks which request fields came from the call header and which reply
+fields came from the private stream. Both rows link to the same Markdown
+section with the full statements and axiom lists.
+
+A third trace links `PairCaller.forward` and `PairCallArguments.claim` to
+[three checked propositions](sdk-pair-linked.json). The entries share a
+compiler manifest and have distinct circuits. The
+[link check](../../proofs/SDKPairNativeJoin.lean) compares the caller's
+private fields with the opening, request header and return in order.
+The [source proof](../../proofs/SDKPairLinkedFrame.lean) recovers the
+callee environment from the decoded caller and checks the return and
+ledger update. Across accepted frames, the environments agree exactly
+when the caller's private fields after the opening agree. This comparison
+omits the route and opening. Changing only the header breaks the link
+even if both hash functions return a constant.
+
+The [executable control](../../scripts/proofs/SDKPairLinkedFrameControls.lean)
+fixes the expected amount at 7 and tries all 512 UInt8 and Boolean
+headers. Both local checks pass for every header. Rebuilding the caller
+for each header gives 512 successful links. Keeping the caller fixed at
+amount 1 and flag false gives one.
+
+The [pair ABI trace](sdk-pair-abi.json) checks the projected JSON fields
+of both generated pair codecs. The [Lean decoder](../../proofs/SDKPairABI.lean)
+requires the nominal structure identifier, ordered field names, integer
+tag and maximum, canonical decimal byte and Boolean flag. Extra object
+properties disappear during projection. A decoded frame keeps the provider
+reply independent of the private request. The source theorem covers
+`PairCallArguments.claim` and requires the reply amount to match the
+public amount and the reply flag to be true for success.
+
+The frame check requires the callback argument to equal the private
+request. The TypeScript dispatcher checks the name, operation, capability
+and argument shape. The callback receives a different well-typed
+argument when the test transport supplies one. The dispatcher alone
+does not enforce equality. The
+[generated client comparison](../../sdk/typescript/test/pair-abi.sh)
+runs during boundary replay with `NOCTIUM_SDK_BOUNDARY_REPORT` set.
+It compares all 512 pair encodings and 22 malformed wire values against
+Lean using fresh bindings and a source build of the SDK.
+
+The [provider trace](sdk-pair-provider.json) checks the route and request
+reference in the declared helper and the two assertions before the
+private stage. The [schedule proof](../../proofs/SDKPairProvider.lean)
+compares decoded frames with the same public input. The provider sees
+both request and reply, even on failure. Its observations agree exactly
+when both pairs agree. The staged journals agree exactly when both calls
+succeed or both fail. Erasing the stage preserves the callback and removes
+the invocation write. These statements describe the extracted schedule
+with one authorized provider and an initially empty journal.
+
+The [Lean control test](../../scripts/proofs/SDKPairWitnessControl.lean)
+records and replays all 512 requests with expected amount 14 and replies
+(14, true), (13, true) and (14, false). It compares each recorded callback
+and journal with the model, then checks replay after stage erasure.
+The [Rust comparison](../../runtime/tests/pair_callback_identity.rs)
+uses the same 1,536 cases on each of the two generated control plans.
+A valid reply discloses the pair and stages only `cache/last = 14`.
+Neither invalid reply stages a value or yields a private completion.
+A separate test crosses request IDs between two pending calls with the
+same attempt and schema. Each call rejects the other reply without
+changing the pending request or journal, then completes with its own
+reply. These tests exclude archive installation, transport authentication
+and settlement.
+
+The [pending response model](../../proofs/SDKPairPending.lean) starts
+after Rust deserializes a typed reply. It assumes one pending pair request,
+matching host state, sufficient resources and the required permissions.
+A rejected reply leaves the call waiting. A matching `provider_failed`
+error ends the call immediately. A well-formed pair moves the call to
+`ready`, where the next advance checks the amount and flag. Later replies
+cannot change the result or add a write. The model covers any sequence
+of rejected replies before a valid response and any later duplicates.
+
+The [Lean driver](../../scripts/proofs/SDKPairPending.lean) generates
+84 sequences for each Rust plan. Each of four final replies follows either
+an empty prefix, one of 18 malformed or crossed replies, or all 18 in
+forward or reverse order. The runtime checks the pending request, private
+arguments and trace after each refusal, then checks duplicate responses
+before and after advance. The Rust pair decoder rejects extra object
+members, including nested ones. The TypeScript codec projects declared
+properties and ignores extras. Neither the model nor the comparison
+establishes durable storage behavior.
+
+These traces leave the 24 operation proofs and 43 strict findings unchanged.
+They start from elaborated declarations. The frontend and authentication
+of a caller's intended request remain outside the comparison.
 
 ## Read the findings
 

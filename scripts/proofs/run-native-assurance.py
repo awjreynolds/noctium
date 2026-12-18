@@ -21,7 +21,7 @@ if local_cargo.is_dir() and local_rustup.is_dir():
     os.environ.setdefault("CARGO_NET_OFFLINE", "true")
 EXTENSIONS = ROOT / "scripts/proofs/native"
 PINS = {
-    "confidential_token": "7b44922bba69283e49b5ce85bde640365ac15c5df3ff71f800cc18718237009a",
+    "confidential_token": "21bd1c93d5f62bdb25b33b24cb9c823c828b8b8386ac0e718c5adc3089c2a49d",
     "host_protocol": "096c3855653aeb7cb2c1d1f467e8f5b12074ab5a528bf61de8e0c2722facefda",
 }
 

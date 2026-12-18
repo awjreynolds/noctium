@@ -46,10 +46,35 @@ reports still identify the exact archive used by each run.
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
-Ubuntu 24.04. The job needs the historical ABI header from Git, Google Chrome,
+Ubuntu 24.04. The amd64 node variant returned a different genesis on the
+hosted runner. The workflow selects the arm64 variant of the same pinned
+image index under QEMU. Chrome, the relay and the SDK run natively.
+A disposable probe checks the pinned genesis through the
+same relay as the four SDK runs, then removes its own containers and
+networks. Empty replies and transport errors retry at one-second intervals
+for up to 60 attempts. A different block hash fails immediately.
+Before building the SDK, the job compiles and archives a
+WebAssembly object with Clang 18 and llvm-ar-18. The runner installs the
+versioned tools if either is missing. The job needs the historical ABI header from Git, Google Chrome,
 Docker and the public Midnight parameter service. Fixture preparation checks
-all five parameter digests before starting the compiler. A local dry run
-checked the fixture and command handoff. Hosted execution still needs verification.
+all five parameter digests before preparing the fixture.
+
+GitHub reports the Lean build, Rust fixture, installed package checks, proof
+replay and four-ledger run separately. Lake checks the compiler snapshot
+against the current build inputs. A separate cache holds only the
+wasm-bindgen executable for the same runner image, architecture, Rust
+and CLI versions. A miss or failed version check triggers a locked build
+of the CLI. Cargo reuses build outputs only for a
+matching runner image, architecture, toolchain and source key. The job
+stages native, WebAssembly and ZKIR outputs in order within a 2,500 MiB
+limit. If one group exceeds the remaining space, the next group still
+gets a size check. Both WebAssembly directories travel together. The cache
+excludes the qualification directory with its fixtures, SDK package and
+ledger evidence. The job still regenerates the proofs and starts fresh
+ledgers. Each worker must pass recovery, receipt and height checks before
+the chain and Rust audit. A failed Node check stops the run before Chrome
+starts. The final audit still compares all four ledger histories.
+Hosted end-to-end verification remains outstanding.
 
 From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute K7
 fixture directory containing the pinned bundle, web/srs and web/client.json.
@@ -66,10 +91,15 @@ sdk/typescript/test/qualify.sh
 ```
 
 The command builds Lean, checks type errors, builds the package and runs
-proof and transaction tests. Before the live runs, the command rebuilds the
+proof and transaction tests. Before packaging, the generated constructor
+must encode all 65,536 UInt16 inputs for Rust. The generated inspection
+client also checks three Rust results and six native cell snapshots.
+These checks use synthetic receipt metadata and do not qualify a deployed
+constructor. Before the live runs, the command rebuilds the
 [ScalarWitness proof profile](proof-profiles.md#scalarwitnessclaim-development-profile)
-and checks four kernel proof roles. After both host pairs finish, the checker
-verifies the profile and source pins again. Each pair must match the same
+and checks four kernel proof roles. The [qualification policy](sdk-operation-coverage.md)
+and all six operation profiles are checked against the prepared build before
+the first transaction ledger starts and after both host pairs finish. Each pair must match the same
 operation, plan, binding, registry, target and finalized contract state.
 Independent ledgers may finalize at different positive heights.
 
@@ -109,6 +139,13 @@ ID, operation, capability and schema. Its replay checks all five against the
 selected provider route, then matches the protected name, namespace, key,
 argument names and protocol version before dispatch. The checks depend on
 the startup policy, trusted manifest and authentic runtime.
+
+The [Chrome K7 proof replay](../../sdk/web/tests/proof-replay.mjs)
+also throws a private diagnostic from the first cache callback. The
+client must return the fixed `provider_failed` code and message without
+the original cause or diagnostic. The failed call stops before lookup
+or proving. A new call on the same host must complete and verify a proof.
+This check covers the proof adapter before transaction submission.
 
 The worker checks the public input projection and dispatches five typed
 witness requests. The development provider refuses the first signing request.
@@ -812,10 +849,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares thirteen TypeScript reports, including the
+compares fourteen TypeScript reports, including the
 [cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 62 distinct
-deployment addresses and 124 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 66 distinct
+deployment addresses and 132 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -890,6 +927,20 @@ the correct ID. The private revision stayed at r2. No second private
 commit or broadcast followed. The digest substitution still runs in
 Chrome and the Rust tests. Node computes its digest inside the addon.
 The public record pins the workers. Private journal contents stay local.
+
+The live summary takes its approval, progress, stale revision and recovery
+flags from the matching scenario on both hosts. The terminal acknowledgement
+has no separate wire field. Its evidence comes from the dropped scenario
+completing on the specific Node and Chrome workers reviewed above. A change
+to either worker requires a separate review of those assertions before
+the summary accepts the terminal claim. Before printing either scenario,
+the harness reconstructs both public rows from the audited receipt heights
+and checks the complete summary. Extra fields, missing controls and numeric
+substitutes for booleans stop publication.
+
+Node also reports the five ordered
+provider calls, altered circuit rejection, contract address and K7 parameter
+digest. The harness checks these fields before starting Chrome.
 
 ## Replay with the updated runtime source
 
@@ -980,3 +1031,19 @@ crossed statement controls, plus the recorded counts for duplicate keys,
 crossed headers and altered intent envelopes. The
 [negative tests](../../tests/test_sdk_journal_rejection.py) change each
 result and recompute the candidate hash before checking rejection.
+
+## Repeat recovery audit
+
+The [second recovery run](sdk-scalar-recovery-repeat-2026-12-18.json)
+used the [recovery dispatch build](sdk-scalar-recovery-dispatch-2026-12-18.json)
+on macOS. All 31 build inputs matched, including the archive and 24 installed
+files. The two runs have separate report digests and share one offline K7
+comparison. The repeat used a previously verified proof profile.
+
+Node and Chrome each deployed and called the contract twice on separate
+development ledgers. All four calls entered block 8. Normal recovery waited
+for block 9. After a dropped acknowledgement both hosts recovered at block 8.
+Each call committed private state once. The live auditor checked eight new
+receipts before teardown. The publication checker subsequently reproduced
+both public rows from the audited heights and checked all nine recovery
+controls. This run gives no Linux timing or release approval.

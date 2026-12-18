@@ -1,11 +1,11 @@
-"""Replay the mint membership guard refusals in a separate pinned kernel export."""
+"""Replay the mint membership guards and refusal diagnostics in a separate pinned kernel export."""
 from pathlib import Path
 import runpy
 import sys
 
-REPORT = "075e648de97d8aa5c115709f4a548f77f7a31ee65c20e334029e3bf43f567f00"
+REPORT = "0f81d7406a360dc72e48187e71afe29f8b1b12a85a8389fcc651638d65e5f2c2"
 MODEL = "3161cada6d59c35be1776a7eabb803f99522c465c37af56ec7972cc6d56821b0"
-PROOFS = "f2c0f60310a18583f30669245b99fd2a4464099fadaef40bad4f8c70722df521"
+PROOFS = "5fe18df3320b62c8d0520b667dae2ea3ec773644c951c7526264fcf41203545b"
 
 
 def replay(directory: Path, exporter: str) -> None:

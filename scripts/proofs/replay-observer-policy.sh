@@ -77,6 +77,9 @@ else
     python3 -B "scripts/proofs/check-$stem-evidence.py" "$scratch/$stem" "$exporter"
   }
   replay_mint_supplement MintDustEvidence mint-dust
+  isolated_lean -DElab.async=false -DwarningAsError=true \
+    -o "$scratch/oleans/proofs/ConfidentialTokenMintRefusalObserver.olean" \
+    proofs/ConfidentialTokenMintRefusalObserver.lean
   replay_mint_supplement MintMembershipEvidence mint-membership
   isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/MintCommittedReleaseControls.lean
   replay_mint_supplement MintCommittedReleaseEvidence mint-committed-release

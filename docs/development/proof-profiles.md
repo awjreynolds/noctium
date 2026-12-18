@@ -600,7 +600,11 @@ even though no UInt8 represents it.
 
 The [control replay](../../scripts/proofs/SDKPairWitnessControl.lean)
 compares the callback routes and binding to the Lean program. It evaluates
-27 calls and replays, with separate checks for refused host permissions.
+27 focused calls and replays, with separate checks for refused host permissions.
+The [provider comparison](sdk-operation-coverage.md) adds 1,536 recorded
+and replayed calls. It checks the argument and reply visible to the
+provider separately from the invocation journal. Each generated Rust
+control consumes the same cases. No durable store participates.
 The [Rust checks](../../scripts/proofs/check-sdk-pair-runtime.sh) use the
 same freshly emitted directory. For request (7, true) and expected 14,
 the provider response (14, true) stages `cache/last = 14`. A wrong amount
@@ -666,6 +670,30 @@ source request. The [reconstruction test](../../scripts/proofs/SDKPairArgumentsR
 keeps one accepted reply fixed and checks all 512 typed request pairs.
 Exactly one header matches the selected request. Swapping (1, 0) and (0, 1)
 produces two valid raw headers for different requests.
+
+### Pair argument elaboration
+
+The [five-slot proof](../../proofs/SDKPairArgumentsElaboration.lean) starts
+with arbitrary Lean values in the declared order. Success requires a unique
+typed request and a valid reply. Both quoted entries write the same ledger.
+PairCallArguments additionally returns the expected UInt8 amount.
+[Executable controls](../../scripts/proofs/SDKPairArgumentsElaborationControls.lean)
+check four successful frames and twelve refusals across the two entries.
+
+For a matched plan and checked circuit, [frame_iff](../../proofs/SDKPairArgumentsFrame.lean)
+relates source success to the existence of an accepted decoded call whose
+public input, two header fields and two private replies reconstruct exactly
+those five slots. It checks the returned amount and successor state.
+The proof constructs a matching header. It does not authenticate an
+independently supplied header.
+
+In particular, `crossed_source` starts from any accepted decoded call with
+a byte-sized prior total. For any request amount, changing the request flag
+between false and true yields two different successful source frames with
+the same disclosure, return and ledger write. The reply flag must still be
+true. The caller must independently bind the intended request. The
+[retained statements](sdk-pair-arguments-elaboration.json) cover decoded
+scalar values and quoted entries, excluding byte parsing and frontend correctness.
 
 ### Linked caller and callee proofs
 
@@ -767,6 +795,54 @@ state of inspect. The driver checks three valid initializations, 26 altered
 plans and 20 malformed arguments. The proof starts after parsing and
 excludes deployment encoding and on-chain identity.
 
+The [joined trace](../../proofs/SDKInitializerInspection.lean) passes the
+constructor's actual two-cell result to inspection. Under the checked
+initializer, Impact plan and CALL relation, a trace succeeds exactly for
+a canonical UInt16 seed, permission set to true, the corresponding reads
+and return, and the spent successor. A different seed in the inspection
+environment fails. The source returns the same amount and rejects a
+second inspection. The decoded model also rejects a new inspection
+of the spent state, even with fresh witnesses. These statements start
+after JSON parsing and assume the selected plans. They do not authenticate
+a deployment or establish processor agreement.
+
+The first inspection releases the parsed seed to the caller when
+allowCall is true. A malformed constructor argument or a denied call
+yields a single refusal in this model. Two runs with the same checked
+plan and circuit have equal releases exactly when they admit the same
+observations and successor states, even with different hash functions.
+This observer excludes deployment, refusal reasons, host logs and timing.
+The constructor already discloses the seed in public state.
+
+The source history model runs each Boolean request as a separate
+transaction. A failed call keeps the previous ledger. Any number of denied
+calls can precede the first permitted call, which returns the amount and
+sets spent. Every later call fails. A denied call fails the circuit check
+even after the amount has been spent. An allowed retry fails the state
+guard. For the same request sequence, two seeds give identical ordered
+replies, including exact error strings, precisely when the seeds agree
+or no call was permitted. This caller view excludes the public ledger.
+
+The final ledger keeps the original amount. Its spent flag records whether
+any request was permitted. Starting a fresh decoded inspection from those
+cells succeeds exactly when the next request is allowed and the flag is
+false. This statement assumes a fresh transcript per attempt. It does not
+model persistence of failed native executions or network settlement.
+
+The [Lean driver](../../scripts/proofs/SDKInspectionHistory.lean) executes
+all Boolean request lists of length zero through four for seeds 0, 19 and
+65,535. The [Rust comparison](../../runtime/tests/constructor_preflight.rs)
+independently enumerates the same 93 histories and checks 294 attempts.
+Each successful circuit check must give the Lean return and eleven active
+groups. Both Lean errors correspond to the same native circuit rejection.
+The harness discards the proposed write on refusal. Each history ends with
+a comparison of both native cells, including the empty history for each seed.
+This exercises local preparation and checking without submitting a transaction.
+
+The scalar replay checks [twelve exact propositions](sdk-initializer-inspection.json)
+and their transitive axioms in a fresh Lean kernel. They supplement the
+separate operation reports without changing any release decision.
+
 The [SDK runtime replay](../../scripts/proofs/check-sdk-pair-runtime.sh)
 also checks the [serialized initial state](../../runtime/tests/constructor_preflight.rs)
 for all 65,536 UInt16 seeds against the pinned inspect plan. Each seed
@@ -775,6 +851,27 @@ replays all 20 malformed argument cases from the Lean driver. A second
 duplicate with an escaped name fails during parsing, even when both values
 agree. Escaping the name and digits of a single valid member preserves
 the bytes for seed 19.
+
+Run `bash tests/typescript-bindings.sh --native-constructor` after installing
+the SDK dependencies, building the compiler and caching the locked Rust
+dependencies for ZKIR 3.2.1. This check compiles the generated TypeScript
+binding and sends one JSON record per seed to the Rust test in ascending
+order. Rust places each record unchanged in the private configuration's
+`state` field alongside empty `inputs`. The parser and initializer must
+produce the expected state at each position. Missing and extra records fail. The [native proof workflow](../../.github/workflows/zkir321-proof-smoke.yml)
+runs this check. The standalone Rust replay builds its own inputs.
+
+The same command sends the generated records for seeds 0, 19 and 65535
+through the Rust initializer and inspection circuit checker. The
+[generated client test](../../sdk/typescript/test/generated/inspect-native.mjs)
+decodes the Rust return and reads both cells through the SDK recovery
+transport. The native Cell getter checks each snapshot against its
+state and plan hashes. A stale state hash fails for either cell. For
+each seed, the amount stays fixed and `spent` changes from false to true.
+The client rejects an amount reply in the Boolean slot and a return
+with leading zeroes. The recovery receipt metadata is synthetic. This
+check covers the wire format and excludes ledger finality. The separate
+K7 test proves and verifies the three successful inspections.
 
 For each seed, the test builds an independent two-cell array containing the seed and a
 zero spent flag. Both paths use the Ledger 9 tagged serializer with default
@@ -1014,6 +1111,14 @@ of 512 independently accepted headers matched the caller. The expanded
 observation omits the opening. Recovering the full frame requires the
 opening as well. These proofs assume authenticated offer data and exclude
 dispatch, settlement and cryptographic hiding.
+
+Three [source correspondence proofs](../../proofs/SDKPairLinkedFrame.lean)
+connect a checked join to the callee's five input slots and ledger update.
+Replacing the header alone always fails the join, even under different hash
+functions. The [generated client test](../../sdk/typescript/test/generated/caller.ts)
+checks all 512 request encodings, callback arguments and fixed provider
+replies against a test transport. The transport supplies the result and
+does not perform the native join.
 
 Seven [pending progress proofs](../../proofs/SDKPendingProgress.lean)
 model a listener receiving an abort before its callback settles. After

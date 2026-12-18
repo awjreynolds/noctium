@@ -32,7 +32,21 @@ The current driver also checks three separate kernel exports. The
 [membership report](mint-membership-evidence.json) covers two refusals
 for an admitted mint at the same entering state. The same recipient
 cannot have different reset activity. A different recipient cannot use
-the same observed groups. The [committed release report](mint-committed-release-evidence.json)
+the same observed groups. Four further theorems compare source diagnostics
+with the refusal view. In a deterministic mint fixture, changing only the
+private recipient produces three distinct errors with identical public inputs
+and ledger state. All three yield refusal without a claim. Publishing the
+raw error would distinguish these attempts. This check covers the source
+observer only. Host logs and timing stay outside the proof.
+
+The [SDK witness test](../../sdk/typescript/test/binding-witness-refusals.test.mjs)
+injects the same three diagnostics into a synthetic provider through the real
+TypeScript dispatcher. Both `prove` and `submit` return a fresh
+`provider_failed` error without the provider message or cause. The test
+checks callback rejection only. It does not run the mint circuit. A recovery
+provider's rejected promise follows a separate contract and preserves its error.
+
+The [committed release report](mint-committed-release-evidence.json)
 checks that the decoded claim and membership match the same settled source attempt.
 Its two-run theorem compares the effective commit decision and, on commitment,
 the authorized claim and membership. Different causes of refusal give the same view.
@@ -183,6 +197,7 @@ channel imply no secrecy for the others.
 | sdk.private-store | Store callers see refusal, conflict or commit and revision. Paired histories require corresponding digests, identical schedules and acceptance decisions. | [Retry and history proofs](../../proofs/SDKJournal.lean) |
 | sdk.caller-failure | A recovery caller sees the outcome class and read permission. Crossed targets fail. Late callbacks leave the latest decision unchanged. | [Recovery](../../proofs/SDKRecovery.lean) |
 | mint.membership-guard | The chain observer's memo presence guard must match the selected operation. Substituting the epoch guard at operation 33 fails even where the two presence bits agree. | [Decoded guard check](../../proofs/ConfidentialTokenMintRelease.lean) |
+| mint.refusal-diagnostic | The source observer drops the error reason on every refusal. Three private recipients give distinct raw errors and the same refusal view. | [Mint refusal examples](../../proofs/ConfidentialTokenMintRefusalObserver.lean) |
 | journal.execution-retry | A repeated success in the prepared phase preserves the frozen journal and emits no effect. A new digest fails. | [Prepared retry](../../proofs/JournalLifecycle.lean) |
 | sdk.precommit | A store receives a fresh write only for a correlated, durable observation and an accepted request with a fresh attempt and current revision. Lost write acknowledgements leave a cached receipt. | [Authorization and retries](../../proofs/SDKFinality.lean) |
 | sdk.commit-reply | The caller sees uncertainty after a missing or inconsistent commit receipt, even when the native host already reported a private commit. A recovery reply for a different target grants no read. | [Commit and recovery](../../proofs/SDKFinality.lean) |

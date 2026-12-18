@@ -80,6 +80,7 @@ run_pair_tests() {
 
 run_pair_tests witness_checker "${checker_tests[@]}"
 run_pair_tests witness_control "${control_tests[@]}"
+run_pair_tests pair_callback_identity emitted_pair_control_rejects_crossed_request_ids
 if [[ -n "${NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR:-}" ]]; then
   run_pair_tests constructor_preflight constructor_initial_bytes_cover_uint16
 fi

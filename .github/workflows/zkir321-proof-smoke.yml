@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           lake build noctium
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
-          tests/typescript-bindings.sh
+          tests/typescript-bindings.sh --native-constructor
       - name: Replay SDK proof roles and check retained cross-host evidence offline
         run: |
           set -euo pipefail

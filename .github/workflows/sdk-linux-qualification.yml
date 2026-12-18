@@ -2,12 +2,21 @@ name: Linux SDK development qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      policy:
+        description: Required SDK operation evidence before transaction replay
+        type: choice
+        required: true
+        default: sdk-development-v1
+        options:
+          - sdk-development-v1
+          - sdk-strict-v1
 
 permissions:
   contents: read
 
 concurrency:
-  group: sdk-linux-qualification-${{ github.ref }}
+  group: sdk-linux-qualification-${{ github.ref }}-${{ inputs.policy }}
   cancel-in-progress: true
 
 jobs:
@@ -18,6 +27,9 @@ jobs:
     env:
       LAKE_ARTIFACT_CACHE: 'false'
       LAKE_RESTORE_ARTIFACTS: 'false'
+      CARGO_INCREMENTAL: '0'
+      CC_wasm32_unknown_unknown: clang-18
+      AR_wasm32_unknown_unknown: llvm-ar-18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -38,10 +50,41 @@ jobs:
           python3 -B tests/test_sdk_journal_rejection.py
           python3 -B tests/test_native_k7_retained.py
           python3 -B tests/test_sdk_qualification_inputs.py
+          python3 -B tests/test_sdk_qualification_stages.py
+          python3 -B tests/test_sdk_live_preflight.py
+          python3 -B tests/test_sdk_cargo_cache.py
+          python3 -B tests/test_private_claim_handoff.py -k genesis_startup
           python3 -B sdk/typescript/test/test_installed_archive.py \
             InstalledArchive.test_chrome_verdict_must_match_the_selected_proof_mode \
             InstalledArchive.test_each_install_and_served_copy_must_match \
             InstalledArchive.test_served_browser_adapter_requires_a_separate_replay_pin
+      - name: Check the pinned development ledger before compiling
+        shell: bash
+        run: |
+          # The pinned development genesis belongs to the arm64 node variant.
+          # Keep Chrome, the relay, and the SDK native to the Ubuntu runner.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          if ! grep -q '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64; then
+            sudo systemctl restart systemd-binfmt
+          fi
+          grep -q '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64
+          python3 -B - <<'PY'
+          import runpy
+          import subprocess
+
+          pins = runpy.run_path("scripts/proofs/replay-bounded-scalars-finality.py")
+          image = pins["NODE_IMAGE"]
+          subprocess.run(["docker", "pull", "--platform=linux/arm64", image], check=True)
+          arch = subprocess.check_output(
+              ["docker", "image", "inspect", "--format", "{{.Architecture}}", image], text=True)
+          if arch.strip() != "arm64":
+              raise SystemExit("Expected the arm64 variant of the pinned development node")
+          subprocess.run(["docker", "pull", pins["RELAY_IMAGE"]], check=True)
+          with pins["disposable_node"]("noctium-sdk-probe-", separate_relay_bridge=True):
+              print("Pinned Ledger 9 development genesis verified")
+          PY
+
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
@@ -50,21 +93,94 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-      - name: Install the locked Rust and WASM tools
+      - name: Check the WebAssembly C compiler and archiver
+        shell: bash
+        run: |
+          if ! command -v "$CC_wasm32_unknown_unknown" || ! command -v "$AR_wasm32_unknown_unknown"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang-18 llvm-18
+          fi
+          probe=$(mktemp -d "$RUNNER_TEMP/noctium-wasm-tools.XXXXXX")
+          trap 'rm -rf -- "$probe"' EXIT
+          echo 'int probe(void) { return 1; }' |
+            "$CC_wasm32_unknown_unknown" --target=wasm32-unknown-unknown -x c -c - -o "$probe/probe.o"
+          "$AR_wasm32_unknown_unknown" rcs "$probe/probe.a" "$probe/probe.o"
+          "$AR_wasm32_unknown_unknown" t "$probe/probe.a" | grep -Fx probe.o
+      - name: Install the locked Rust toolchain
         shell: bash
         run: |
           rustup toolchain install 1.100.0 --profile minimal --no-self-update
           rustup target add --toolchain 1.100.0 wasm32-unknown-unknown
-          cargo +1.100.0 install wasm-bindgen-cli --version 0.2.130 --locked
-      - name: Prepare public inputs and replay development ledgers
+      - name: Identify the Rust build environment
+        id: rust-env
         shell: bash
         run: |
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/noctium-sdk-cargo" >> "$GITHUB_ENV"
+          if [[ ${ImageOS:-} == ubuntu24 && ${ImageVersion:-} =~ ^[0-9]{8}(\.[0-9]+)+$ ]]; then
+            echo "image=ubuntu24-$ImageVersion" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore the pinned wasm-bindgen executable
+        id: bindgen-cache
+        if: steps.rust-env.outputs.image != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/noctium-bindgen/bin/wasm-bindgen
+          key: noctium-bindgen-v1-${{ runner.arch }}-${{ steps.rust-env.outputs.image }}-rust1.100.0-cli0.2.130
+      - name: Check or build wasm-bindgen
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.bindgen-cache.outputs.cache-hit }}
+        run: |
+          root="$RUNNER_TEMP/noctium-bindgen"
+          tool="$root/bin/wasm-bindgen"
+          matches() {
+            local version
+            [[ -f "$tool" && -x "$tool" && ! -L "$tool" ]] &&
+              version=$("$tool" --version) && [[ "$version" == 'wasm-bindgen 0.2.130' ]]
+          }
+          if [[ "$CACHE_HIT" != true ]] || ! matches; then
+            rm -rf -- "$root"
+            CARGO_TARGET_DIR="$root/build" cargo +1.100.0 install wasm-bindgen-cli \
+              --version '=0.2.130' --locked --bin wasm-bindgen --root "$root"
+            rm -rf -- "$root/build"
+          fi
+          matches || exit 1
+          echo "$root/bin" >> "$GITHUB_PATH"
+      - name: Save the pinned wasm-bindgen executable
+        if: steps.bindgen-cache.outcome == 'success' && steps.bindgen-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/noctium-bindgen/bin/wasm-bindgen
+          key: ${{ steps.bindgen-cache.outputs.cache-primary-key }}
+      - name: Restore matching Cargo build outputs
+        id: rust-cache
+        if: steps.rust-env.outputs.image != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/noctium-sdk-snapshot
+          key: noctium-sdk-cargo-v2-${{ runner.arch }}-${{ steps.rust-env.outputs.image }}-rust1.100.0-llvm18-${{ hashFiles('runtime/**', '!runtime/target/**', '.cargo/**', 'scripts/zkir/bootstrap-native.mjs', 'tests/fixtures/checkpoint-artifact/native-zkir.json', 'sdk/web/package.sh') }}
+      - name: Fetch proof parameters and build the pinned ZKIR tool
+        shell: bash
+        run: |
+          if [[ '${{ steps.rust-cache.outputs.cache-hit }}' == true ]]; then
+            mv "$RUNNER_TEMP/noctium-sdk-snapshot" "$CARGO_TARGET_DIR"
+          else
+            rm -rf -- "$RUNNER_TEMP/noctium-sdk-snapshot"
+          fi
           work=$(mktemp -d "$RUNNER_TEMP/noctium-sdk-qualification.XXXXXX")
-          trap 'rm -rf -- "$work"' EXIT
-          export CARGO_TARGET_DIR="$work/cargo-target"
-          export CHROME
-          CHROME=$(command -v google-chrome || command -v google-chrome-stable)
-
+          chrome=$(command -v google-chrome || command -v google-chrome-stable)
+          {
+            echo "SDK_WORK=$work"
+            echo "NOCTIUM_REPLAY_FIXTURE=$work/prepared/fixture"
+            echo "NOCTIUM_REPLAY_PARAMETERS=$work/prepared/parameters"
+            echo "CHROME=$chrome"
+          } >> "$GITHUB_ENV"
           params="$work/public-parameters"
           mkdir -p "$params/dust/10"
           # The fixture preparation helper checks these five published parameter pins before using them.
@@ -92,22 +208,84 @@ jobs:
                   raise SystemExit(f"Changed ZKIR toolchain input {field}")
           PY
 
-          lake build noctium
+      - name: Restore Lake compiler snapshot
+        id: compiler-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/noctium-compiler-snapshot
+          key: noctium-sdk-lake-v1-ubuntu24-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            noctium-sdk-lake-v1-ubuntu24-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lake-manifest.json') }}-
+            noctium-lake-v1-ubuntu24-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lake-manifest.json') }}-
+      - name: Import Lake compiler snapshot
+        if: steps.compiler-cache.outputs.cache-matched-key != ''
+        env:
+          LAKE_CACHE_DIR: ${{ runner.temp }}/noctium-lake-cache
+        run: lake cache unstage "$RUNNER_TEMP/noctium-compiler-snapshot"
+      - name: Build the POC compiler
+        env:
+          LAKE_CACHE_DIR: ${{ runner.temp }}/noctium-lake-cache
+          LAKE_ARTIFACT_CACHE: 'true'
+          LAKE_RESTORE_ARTIFACTS: 'true'
+        run: |
+          lake build -o "$RUNNER_TEMP/noctium-compiler-outputs.jsonl" noctium
+      - name: Stage Lake compiler snapshot
+        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        env:
+          LAKE_CACHE_DIR: ${{ runner.temp }}/noctium-lake-cache
+        run: |
+          snapshot="$RUNNER_TEMP/noctium-compiler-snapshot"
+          rm -rf -- "$snapshot"
+          lake cache stage "$RUNNER_TEMP/noctium-compiler-outputs.jsonl" "$snapshot"
+      - name: Save Lake compiler snapshot
+        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/noctium-compiler-snapshot
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+      - name: Build the Rust bundler and prepare the Ledger 9 fixture
+        shell: bash
+        run: |
+          work=$SDK_WORK
+          params="$work/public-parameters"
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
             --no-default-features --features localnet,zkir-321 --bin noctium-bundle
           python3 -B sdk/typescript/test/prepare-qualification.py \
             --compiler .lake/build/bin/noctium --bundler "$CARGO_TARGET_DIR/debug/noctium-bundle" \
             --zkir "$work/zkir/bin/zkir" --parameters "$params" "$work/prepared"
 
-          python3 -B - <<'PY'
-          import runpy
-          import subprocess
-
-          pins = runpy.run_path("scripts/proofs/replay-bounded-scalars-finality.py")
-          for name in ("NODE_IMAGE", "RELAY_IMAGE"):
-              subprocess.run(["docker", "pull", pins[name]], check=True)
-          PY
-
-          export NOCTIUM_REPLAY_FIXTURE="$work/prepared/fixture"
-          export NOCTIUM_REPLAY_PARAMETERS="$work/prepared/parameters"
-          bash sdk/typescript/test/qualify.sh
+      - name: Build and test the installed Node and browser SDK
+        run: bash sdk/typescript/test/check-qualification-package.sh "$SDK_WORK/package"
+      - name: Stage complete Cargo profiles within the cache limit
+        id: rust-stage
+        if: steps.rust-cache.outcome == 'success' && steps.rust-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: python3 -B sdk/typescript/test/stage-cargo-cache.py "$RUNNER_TEMP/noctium-sdk-snapshot"
+      - name: Save Cargo outputs before ledger replay
+        if: steps.rust-stage.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/noctium-sdk-snapshot
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - name: Replay Lean proofs and require ${{ inputs.policy }} before transaction replay
+        env:
+          NOCTIUM_SDK_POLICY: ${{ inputs.policy }}
+        shell: bash
+        run: |
+          mkdir -m 700 "$SDK_WORK/replay"
+          bash sdk/typescript/test/prepare-localnet.sh "$SDK_WORK/replay" "$SDK_WORK/package/"*.tgz
+          python3 -B sdk/typescript/test/check-live-qualification.py "$SDK_WORK/replay"
+      - name: Run Node and Chrome on four fresh development ledgers
+        env:
+          NOCTIUM_SDK_POLICY: ${{ inputs.policy }}
+        run: python3 -B sdk/typescript/test/localnet.py "$SDK_WORK/replay"
+      - name: Remove qualification scratch files
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/noctium-bindgen" "$RUNNER_TEMP/noctium-sdk-cargo" "$RUNNER_TEMP/noctium-sdk-snapshot"
+          if [[ "${SDK_WORK:-}" == "$RUNNER_TEMP"/noctium-sdk-qualification.?????? ]]; then
+            rm -rf -- "$SDK_WORK"
+          fi

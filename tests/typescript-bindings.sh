@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case "$#:${1:-}" in
+  0:) native=false ;;
+  1:--native-constructor) native=true ;;
+  *) echo "usage: $0 [--native-constructor]" >&2; exit 2 ;;
+esac
+root=$PWD
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/typescript.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
@@ -103,6 +109,29 @@ check() {
 check --module NodeNext --lib ES2022 --declaration
 check --module ESNext --moduleResolution Bundler --lib ES2022,DOM --noEmit
 node dist/caller.js
+if "$native"; then
+  node --input-type=module > constructor.ndjson <<'JS'
+import {schema} from "./dist/ConstructorPreflight.inspect.js"
+for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {
+  console.log(JSON.stringify(schema.constructor.encode({seedValue})))
+}
+JS
+  (
+    cd "$root"
+    export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor"
+    export NOCTIUM_CONSTRUCTOR_SDK_FRAMES="$scratch/constructor.ndjson"
+    export NOCTIUM_INSPECTION_SDK_RESULTS="$scratch/inspection.json"
+    names=(generated_constructor_initial_bytes_cover_uint16 generated_inspection_reads_native_cells)
+    cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+      --no-default-features --features zkir-321 --test constructor_preflight \
+      -- --ignored --exact --color never --format pretty "${names[@]}" | tee "$scratch/constructor.log"
+    for name in "${names[@]}"; do
+      grep -Fxq "test $name ... ok" "$scratch/constructor.log"
+    done
+  )
+  cp "$sdk/test/generated/inspect-native.mjs" dist/
+  node dist/inspect-native.mjs
+fi
 cp renamed/bindings/typescript/*.ts src/
 if check --module NodeNext --noEmit > stale.log; then
   echo "stale caller accepted" >&2

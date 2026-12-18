@@ -1,13 +1,16 @@
 """Exercise the shareable projection against a freshly checked operation."""
 import hashlib
 import json
+import runpy
 import subprocess
 import tempfile
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
-from replay_evidence import PROFILE, STATE, evidence, shared_graph
+import replay_corpus as corpus
+from replay_evidence import PROFILE, STATE, check_live_host, evidence, shared_graph
 
 
 class HostDiagnostics(unittest.TestCase):
@@ -77,6 +80,44 @@ class Projection(unittest.TestCase):
     def project(self, profile=None):
         return evidence(raw if profile is None else profile, self.node, self.browser, False)
 
+    def test_worker_checks_before_chain_audit(self):
+        root = Path(__file__).resolve().parents[3]
+        validate = runpy.run_path(str(root / "scripts/proofs/check-sdk-scalar-finality.py"))["validate"]
+        record = json.loads((root / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json").read_bytes())
+        pins = record["buildSha256"]
+        for name, host in (("node", self.node), ("browser", self.browser)):
+            pair = record["publicReceipts"]["normal"][name]
+            included, ack, tip = record["finalizedHeads"]["normal"][name]
+            host.update(finality=pair, acknowledgedHead=ack)
+            if name == "node":
+                host.update(callReceipt=dict(pair["call"]), deploymentReceipt=dict(pair["deployment"]))
+                host["fixture"].update(addonSha256=pins["nodeAddon"], runtimeSha256=pins["nativeRuntime"],
+                                       srsSha256=pins["proofParameters"])
+                host.update(contractAddress=pair["call"]["contractAddress"],
+                            providerCalls=["cache", "cache", "lookup", "cache", "lookup"],
+                            alteredArtifactRejected={"status": 1, "message": "artifact_mismatch"})
+                changes = [(host, "providerCalls", host["providerCalls"][:-1]),
+                           (host, "contractAddress", "wrong"),
+                           (host["alteredArtifactRejected"], "status", True),
+                           (host["alteredArtifactRejected"], "message", "unexpected"),
+                           (host["fixture"], "srsSha256", "wrong"),
+                           (host["fixture"], "addonSha256", "wrong"),
+                           (host["fixture"], "runtimeSha256", "wrong"),
+                           (host["callReceipt"], "extrinsicIndex", float(pair["call"]["extrinsicIndex"])),
+                           (host["deploymentReceipt"], "transactionId", pair["call"]["transactionId"]),
+                           (host["retryCommit"], "privateRevision", "r3")]
+            else:
+                host.update(finalizedHeight=included, observedHead=tip)
+                changes = [(host, "finalizedHeight", str(int(included) - 1)),
+                           (host, "observedHead", str(int(tip) + 1)), (host, "privateCommits", True)]
+            self.assertEqual(check_live_host(raw, name, host, False, pins, validate), pair)
+            for obj, key, value in changes + [(host, "finality", {}), (host, "committedProgressInterrupted", 1)]:
+                with self.subTest(host=name, field=key):
+                    saved, obj[key] = obj[key], value
+                    with self.assertRaises(ValueError):
+                        check_live_host(raw, name, host, False, pins, validate)
+                    obj[key] = saved
+
     def test_complete_shared_graph(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
@@ -142,7 +183,7 @@ class Projection(unittest.TestCase):
                     self.project()
             host["staleJournalRevisionRejected"] = False
 
-    def test_stale_revision_on_both_hosts(self):
+    def dropped(self):
         for host in (self.node, self.browser):
             del host["crossedApprovalsRefused"], host["preparedCancellationDurable"], host["preparedProgressInterrupted"]
             host["lostInitialPersistAcknowledgementRecovered"] = True
@@ -150,6 +191,36 @@ class Projection(unittest.TestCase):
             host["staleJournalRevisionRejected"] = True
         self.node.update(acknowledgedHead=None, lostSubmissionAcknowledgementRecovered=True, stalePrivateRevisionRejected=True)
         self.browser.update(acknowledgedHead=None, dropAck=True, staleRejected=True, stalePrivateRevisionRejected=True)
+
+    def test_terminal_recovery_requires_two_reviewed_workers_and_both_retries(self):
+        pins = dict(corpus.REPLAY_WORKERS)
+        result, normal = corpus.live_scenario(raw, self.node, self.browser, False, pins)
+        self.assertEqual(result, self.project())
+        self.assertNotIn(corpus.TERMINAL_LOSS_CLAIM, normal)
+        self.dropped()
+        _, dropped = corpus.live_scenario(raw, self.node, self.browser, True, pins)
+        self.assertIs(dropped[corpus.TERMINAL_LOSS_CLAIM], True)
+        self.assertTrue(normal.keys().isdisjoint(dropped))
+        record = corpus.ROOT / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json"
+        expected = {k: v for k, v in json.loads(record.read_bytes()).items() if k.endswith("OnBothHosts")}
+        self.assertEqual(normal | dropped, expected)
+        for key in pins:
+            changed = {**pins, key: "1" * 64}
+            with self.subTest(worker=key), patch.dict(corpus.REPLAY_WORKERS, changed):
+                corpus.verify_replay_workers(changed)
+                with self.assertRaisesRegex(ValueError, "unreviewed SDK terminal"):
+                    corpus.verify_terminal_workers(changed)
+                with self.assertRaisesRegex(ValueError, "unreviewed SDK terminal"):
+                    corpus.live_scenario(raw, self.node, self.browser, True, changed)
+        for host in (self.node, self.browser):
+            key = "lostPrivateCommitAcknowledgementRecovered"
+            del host[key]
+            with self.assertRaises(ValueError):
+                corpus.live_scenario(raw, self.node, self.browser, True, pins)
+            host[key] = True
+
+    def test_stale_revision_on_both_hosts(self):
+        self.dropped()
         evidence(raw, self.node, self.browser, True)
         for host in (self.node, self.browser):
             host["preparedProgressInterrupted"] = True

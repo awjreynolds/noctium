@@ -1232,7 +1232,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
-    use std::{fs::File, path::PathBuf};
+    use std::{fs::File, io::Write, path::PathBuf};
 
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_MINT_BINDING_ARTIFACTS")
@@ -1463,6 +1463,39 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
         Some(CompositionError::InvalidIntent)
     );
 
+    // Change only the entry name in the public offer. A standalone draft
+    // must still decode and assemble before testing the caller's selector.
+    let mut crossed_bytes = mint_offer_bytes.clone();
+    let positions: Vec<_> = crossed_bytes
+        .windows(4)
+        .enumerate()
+        .filter_map(|(i, bytes)| (bytes == b"mint").then_some(i))
+        .collect();
+    assert_eq!(positions.len(), 1);
+    crossed_bytes[positions[0]..positions[0] + 4].copy_from_slice(b"burn");
+    let crossed = CompositionOffer::from_public_bytes(&crossed_bytes)?;
+    assert_eq!(crossed.public_bytes()?, crossed_bytes);
+    assert_eq!(crossed.commitment(), mint_offer.commitment());
+    let standalone = CompositionDraft::from_offers(
+        std::slice::from_ref(&crossed),
+        &ledger_snapshot,
+        binding,
+        ttl,
+    )?;
+    assert_eq!(standalone.calls()[0].entry_point.0, b"burn");
+    assert_eq!(standalone.calls()[0].address, callee);
+    assert!(!draft.calls()[0].calls(&standalone.calls()[0]));
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[caller_offer.clone(), crossed],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
     let mint_with_changed_randomness = CheckedNativeCall {
         execution: &mint_execution,
         circuit: &mint_circuit,
@@ -1539,6 +1572,21 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
             ),
             "{error:#}"
         );
+    }
+
+    if let Some(directory) = std::env::var_os("NOCTIUM_MINT_PARENT_DIR").map(PathBuf::from) {
+        anyhow::ensure!(
+            directory.is_dir(),
+            "NOCTIUM_MINT_PARENT_DIR must name an existing directory"
+        );
+        for (name, bytes) in [
+            ("caller.offer", &caller_offer_bytes),
+            ("mint.offer", &mint_offer_bytes),
+            ("burn.offer", &crossed_bytes),
+            ("changed.offer", &changed_commitment_bytes),
+        ] {
+            File::create_new(directory.join(name))?.write_all(bytes)?;
+        }
     }
     Ok(())
 }

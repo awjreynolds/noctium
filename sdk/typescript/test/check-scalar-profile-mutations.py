@@ -40,6 +40,26 @@ class Profile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker["check_live"](directory, changed)
 
+    def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
+        summary = json.loads(checker["head_report"]("recovery-dispatch"))
+        rows = checker["replay_rows"](summary["finalizedHeads"])
+        verify = checker["check_publication"]
+        verify(directory, summary, rows)
+        for field, value in (("private", "private-marker"), ("releaseApproved", 0),
+                             ("localnetProjectionSha256", "0" * 64),
+                             ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+                verify(directory, {**summary, field: value}, rows)
+        excluded = dict(summary)
+        del excluded["preparedCancellationDurableOnBothHosts"]
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            verify(directory, excluded, rows)
+        changed = deepcopy(rows)
+        changed[0]["nodeFinalizedHeight"] = "100"
+        checker["check_live"](directory, changed)
+        with self.assertRaisesRegex(ValueError, "scenario differs from audited receipts"):
+            verify(directory, summary, changed)
+
     def test_head_advancement(self):
         rows = checker["replay_rows"]
         heads = {"normal": {"node": ["7", "8", "9"], "browser": ["6", "6", "10"]},
@@ -139,6 +159,21 @@ class Profile(unittest.TestCase):
             with self.subTest(nonboolean=key), self.assertRaisesRegex(ValueError, "wrong SDK qualification"):
                 with patch.dict(checker["HEAD_REPORTS"], progress=checker["sha"](raw)):
                     checker["check_qualification"](directory, raw, "progress")
+
+    def test_repeat_requires_its_own_receipts_and_the_same_reviewed_build(self):
+        original, repeat = "recovery-dispatch", "recovery-repeat"
+        before, after = (checker["head_report"](name) for name in (original, repeat))
+        left, right = json.loads(before), json.loads(after)
+        self.assertEqual(left["buildSha256"], right["buildSha256"])
+        for name, other in ((original, after), (repeat, before)):
+            with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                checker["check_qualification"](directory, other, name)
+        checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
+        for field in ("contractAddress", "transactionId", "extrinsicHash"):
+            def values(report):
+                return {receipt[field] for hosts in report["publicReceipts"].values()
+                        for pair in hosts.values() for receipt in pair.values()}
+            self.assertTrue(values(left).isdisjoint(values(right)))
 
     def test_retained_heads(self):
         verify = checker["check_qualification"]

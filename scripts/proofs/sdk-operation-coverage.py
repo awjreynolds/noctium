@@ -10,6 +10,11 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
+ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
+LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
+PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
+TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
@@ -78,10 +83,8 @@ def artifacts(source, op):
     return selected
 
 
-def join_proofs(record, row):
-    """Never infer proof coverage from a circuit shared by two declarations."""
-    operation = row["operation"]
-    require(operation in CHECKERS and record["operation"] == operation, "wrong SDK proof subject")
+def check_subject(operation, row):
+    require(row["operation"] == operation, "crossed SDK operation")
     source = ("tests/ConstructorPreflight.lean" if operation in {INSPECT_OP, INIT_OP}
               else "tests/WitnessSource.lean")
     if operation == INIT_OP:
@@ -104,6 +107,15 @@ def join_proofs(record, row):
     sources = checker["source_snapshot"]()
     require(row["source"] == source and sources[row["source"]] == row["sourceSha256"],
             f"{operation} crossed SDK source")
+    return sources
+
+
+def join_proofs(record, row):
+    """Never infer proof coverage from a circuit shared by two declarations."""
+    operation = row["operation"]
+    require(operation in CHECKERS and record["operation"] == operation, "wrong SDK proof subject")
+    checker = CHECKERS[operation]
+    sources = check_subject(operation, row)
     expected = []
     for prefix, proof_pin in zip(("", "NATIVE_"), EXPORTS[operation], strict=True):
         provenance = {"sourceSha256": sources, "modelSha256": checker[prefix + "MODEL"],
@@ -129,8 +141,65 @@ def join_proofs(record, row):
             for role in record["roles"]}
 
 
-def review(directory):
+def initializer_trace(index, root):
+    """Associate retained evidence only with the matching embedded initializer and inspection."""
+    init, inspect = index[INIT_OP], index[INSPECT_OP]
+    shared = ("noctium.json", inspect["plan"], inspect["binding"])
+    require(init["sourceSha256"] == inspect["sourceSha256"] and
+            init["artifactSha256"] == {name: inspect["artifactSha256"][name] for name in shared},
+            "initializer and inspection refer to different compiler outputs")
+    VERIFY["checked"](root / TRACE["SOURCE"], TRACE["SOURCE_SHA256"])
+    evidence = json.loads(VERIFY["checked"](root / TRACE["RETAINED"], TRACE["REPORT"]))
+    return {"operations": [INIT_OP, INSPECT_OP], "scope": "decoded-operations",
+            "source": TRACE["SOURCE"], "sourceSha256": TRACE["SOURCE_SHA256"],
+            "reportSha256": TRACE["REPORT"], "modelSha256": TRACE["MODEL"],
+            "proofExportSha256": TRACE["PROOFS"],
+            "evidence": evidence["evidence"]}
+
+
+def pair_arguments_trace(index, root):
+    return pair_trace(index, root, PAIR_OP, PAIR_TRACE, "elaborated-pair-inputs")
+
+
+def linked_pair_trace(index, root):
+    return pair_trace(index, root, CALLER_OP, LINKED_TRACE, "linked-pair-inputs")
+
+
+def pair_abi_trace(index, root):
+    return pair_trace(index, root, PAIR_OP, ABI_TRACE, "pair-abi")
+
+
+def pair_provider_trace(index, root):
+    return pair_trace(index, root, PAIR_OP, PROVIDER_TRACE, "pair-provider")
+
+
+def pair_trace(index, root, first, checker, scope):
+    """Keep distinct proof subjects and require a shared source build."""
+    for operation in (first, ARGUMENT_OP):
+        check_subject(operation, index[operation])
+    pair, arguments = index[first], index[ARGUMENT_OP]
+    require(pair["artifactSha256"]["noctium.json"] == arguments["artifactSha256"]["noctium.json"],
+            "pair operations refer to different compiler outputs")
+    for field in ("SOURCE", "FRAME"):
+        VERIFY["checked"](root / checker[field], checker[field + "_SHA256"])
+    for path, digest in checker["SUPPORT"].items():
+        VERIFY["checked"](root / path, digest)
+    evidence = json.loads(VERIFY["checked"](root / checker["RETAINED"], checker["REPORT"]))
+    return {"operations": [first, ARGUMENT_OP], "scope": scope,
+            "source": checker["SOURCE"], "sourceSha256": checker["SOURCE_SHA256"],
+            "supportSha256": checker["SUPPORT"],
+            "frameSource": checker["FRAME"], "frameSourceSha256": checker["FRAME_SHA256"],
+            "reportSha256": checker["REPORT"], "modelSha256": checker["MODEL"],
+            "proofExportSha256": checker["PROOFS"], "evidence": evidence["evidence"]}
+
+
+def review(directory, inventory=None):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
+    if inventory is not None:
+        # Re-read both manifests and their files. Never accept a second copy of
+        # sdk-registry.json as evidence for the bytes still on disk.
+        actual = SDK["report"](inventory / "lean-registry.json", inventory / "first", inventory / "ctor")
+        require(actual == raw, "compiler output differs from the reviewed SDK registry")
     registry = json.loads(raw)
     require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
     require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
@@ -171,6 +240,11 @@ def review(directory):
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
                         for op, report in reports.items()},
+            "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
+                                 pair_arguments_trace(index, SDK["ROOT"]),
+                                 linked_pair_trace(index, SDK["ROOT"]),
+                                 pair_abi_trace(index, SDK["ROOT"]),
+                                 pair_provider_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -184,6 +258,23 @@ def gaps(result):
         for gate in report["gates"]:
             if gate["status"] == "missing":
                 yield report["operation"], "gate/" + gate["name"], gate["repairAction"]
+
+
+TRACE_TITLES = {
+    "decoded-operations": "Constructor and inspection proof",
+    "elaborated-pair-inputs": "Pair argument elaboration",
+    "linked-pair-inputs": "Linked pair inputs",
+    "pair-abi": "Pair ABI",
+    "pair-provider": "Pair provider",
+}
+
+TRACE_SCOPES = {
+    "decoded-operations": "Retained evidence for decoded operations only.",
+    "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
+    "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
+    "pair-provider": "Provider arguments and invocation journal only. Durable commits remain external.",
+    "pair-abi": "Projected codec fields only. Provider argument equality is checked separately.",
+}
 
 
 def markdown(result):
@@ -204,6 +295,10 @@ def markdown(result):
         for path, digest in row["artifactSha256"].items():
             lines.append(f"- `{path}` SHA-256 `{digest}`")
         lines.append("")
+        for trace in result["supportingTraces"]:
+            if row["operation"] in trace["operations"]:
+                title = TRACE_TITLES[trace["scope"]]
+                lines.extend([f"[{title}](#{title.lower().replace(' ', '-')})", ""])
         for role in row["roles"]:
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
@@ -212,18 +307,36 @@ def markdown(result):
         report = result["reports"][op]
         lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
                       VERIFY["RENDER"]["render_markdown"](report["evidence"])])
+    for trace in result["supportingTraces"]:
+        scope = TRACE_SCOPES[trace["scope"]]
+        frame = []
+        if "frameSource" in trace:
+            frame = [f"`{trace['frameSource']}` SHA-256 `{trace['frameSourceSha256']}`."]
+            frame.extend(f"`{path}` SHA-256 `{digest}`." for path, digest in trace["supportSha256"].items())
+        lines.extend(["## " + TRACE_TITLES[trace["scope"]], "",
+                      " → ".join(trace["operations"]), "",
+                      scope + " No release role is discharged.", *frame,
+                      f"`{trace['source']}` SHA-256 `{trace['sourceSha256']}`.",
+                      f"Report SHA-256 `{trace['reportSha256']}`.",
+                      f"Model SHA-256 `{trace['modelSha256']}`.",
+                      f"Proof export SHA-256 `{trace['proofExportSha256']}`.", ""])
+        for item in trace["evidence"]:
+            lines.extend([f"### `{item['declaration']}`", "", "Axioms used include " +
+                          ", ".join(item["axioms"]) + ".", "", "```lean", item["proposition"], "```", ""])
     return "\n".join(lines)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("directory", type=Path, help="SDK registry and reports at the root, pair-witness/ and pair-arguments/")
+    parser.add_argument("--inventory", type=Path,
+                        help="recheck lean-registry.json and compiler outputs first/ and ctor/ against the report")
     parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args()
     try:
-        result = review(args.directory)
-    except (OSError, ValueError) as error:
+        result = review(args.directory, args.inventory)
+    except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]
     sys.stdout.write(render(result))

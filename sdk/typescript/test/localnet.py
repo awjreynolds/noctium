@@ -7,13 +7,15 @@ import runpy
 import sys
 
 from replay_build import build_identity
-from replay_evidence import evidence
+from replay_qualification import verify_qualification
+from replay_evidence import check_live_host
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import PROTOCOLS, audit_fields
+from replay_corpus import PROTOCOLS, live_scenario, verify_terminal_workers
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
+operation = verify_qualification(work)
 target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
 suffix = "dylib" if sys.platform == "darwin" else "so"
 disposable_node = runpy.run_path(str(root / "scripts/proofs/replay-bounded-scalars-finality.py"))["disposable_node"]
@@ -36,9 +38,10 @@ protocols = json.loads((work / "protocols.json").read_bytes())
 if protocols != PROTOCOLS or any(type(v) is not int for v in protocols.values()):
     raise ValueError("unexpected installed SDK protocol versions")
 pins = build_identity(work, target)
+verify_terminal_workers(pins)
 supplement = supplement_identity()
-operation = (work / "operation.json").read_bytes()
 results = []
+controls = {}
 heads = {}
 receipts = {}
 starts = {}
@@ -57,10 +60,8 @@ for drop in (False, True):
             NOCTIUM_REPLAY_APP=str(work / "web/recover.js"),
         )
 
-        node_pair = finality["verify"](endpoint, node["finality"], auditor, work / "web/srs", start=node_start)
-        for label, key in (("deployment", "deploymentReceipt"), ("call", "callReceipt")):
-            if any(node[key][field] != value for field, value in node_pair[label].items()):
-                raise ValueError("inconsistent Node receipt projection")
+        pair = check_live_host(operation, "node", node, drop, pins, finality["validate"])
+        node_pair = finality["verify"](endpoint, pair, auditor, work / "web/srs", start=node_start)
 
     with disposable_node("noctium-sdk-web-", separate_relay_bridge=True) as endpoint:
         browser_start = finality["capture_start"](endpoint)
@@ -70,17 +71,15 @@ for drop in (False, True):
             "--parameters", parameters, "--endpoint", endpoint, "--chrome", os.environ["CHROME"],
         ])
 
-        browser_pair = finality["verify"](endpoint, browser["finality"], auditor, work / "web/srs", start=browser_start)
-        if browser_pair["call"]["contractStateSha256"] != browser["digest"]:
-            raise ValueError("inconsistent browser receipt projection")
+        pair = check_live_host(operation, "browser", browser, drop, pins, finality["validate"])
+        browser_pair = finality["verify"](endpoint, pair, auditor, work / "web/srs", start=browser_start)
 
     scenario = "dropped" if drop else "normal"
     starts[scenario] = {"node": node_start, "browser": browser_start}
     receipts[scenario] = {"node": node_pair, "browser": browser_pair}
-    if (node["fixture"]["addonSha256"] != pins["nodeAddon"]
-            or node["fixture"]["runtimeSha256"] != pins["nativeRuntime"]):
-        raise ValueError("worker used a different native build")
-    results.append(evidence(operation, node, browser, drop))
+    result, claims = live_scenario(operation, node, browser, drop, pins)
+    results.append(result)
+    controls.update(claims)
     # Retain only the public heights validated by evidence().
     heads["dropped" if drop else "normal"] = {
         "node": [node["callReceipt"]["height"], node["acknowledgedHead"],
@@ -92,18 +91,13 @@ for drop in (False, True):
 # Recheck the proof and source pins after the last host finishes.
 checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
 summary = checker["check_live"](work / "scalar-profile", results)
-if (versions != capture_versions() or pins != build_identity(work, target) or supplement != supplement_identity()
+if (operation != verify_qualification(work) or versions != capture_versions()
+        or pins != build_identity(work, target) or supplement != supplement_identity()
         or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]):
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
-               sdkSupplementSha256=supplement, crossedApprovalsRefusedOnBothHosts=True,
-               preparedCancellationDurableOnBothHosts=True,
-               preparedProgressInterruptedOnBothHosts=True, committedProgressInterruptedOnBothHosts=True,
-               lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
-               lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
-               lostTerminalPersistAcknowledgementRecoveredOnBothHosts=True,
-               staleJournalRevisionRejectedOnBothHosts=True, stalePrivateRevisionRejectedOnBothHosts=True)
-audit_fields(summary, bootstrap=True, current_edition=True)
+               sdkSupplementSha256=supplement, **controls)
+checker["check_publication"](work / "scalar-profile", summary, results)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:
