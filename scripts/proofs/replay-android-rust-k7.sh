@@ -289,37 +289,51 @@ if $claim; then
   exit 0
 fi
 
-python3 - "$experiment/android-instrumentation.log" "$experiment/android-report.json" <<'PY'
+python3 -I - "$experiment/android-instrumentation.log" "$experiment/android-report.json" <<'PY'
 import json
 import sys
 from pathlib import Path
+
+def unique(items):
+    obj = dict(items)
+    if len(items) != len(obj):
+        raise SystemExit("duplicate Android evidence field")
+    return obj
 
 lines = Path(sys.argv[1]).read_text().splitlines()
 reports = []
 for line in lines:
     try:
-        value = json.loads(line)
+        value = json.loads(line, object_pairs_hook=unique)
     except json.JSONDecodeError:
         continue
-    if isinstance(value, dict) and "publicIntentHex" in value.get("intent", {}):
+    if isinstance(value, dict) and "intent" in value:
         reports.append(value)
 if len(reports) != 1:
-    print(Path(sys.argv[1]).read_text(), file=sys.stderr)
     raise SystemExit(f"expected one Android proof report, found {len(reports)}")
-if not any("INSTRUMENTATION_CODE: -1" in line for line in lines):
-    print(Path(sys.argv[1]).read_text(), file=sys.stderr)
+codes = [line.strip() for line in lines if line.strip().startswith("INSTRUMENTATION_CODE:")]
+if codes != ["INSTRUMENTATION_CODE: -1"]:
     raise SystemExit("Android instrumentation did not report success")
 report = reports[0]
-assert report["message"] == "Noctium Android K7 authenticated witness proof passed"
-assert report["operation"] == "TypedWitness.ScalarWitness.claim"
-assert report["profile"] == "midnight-ledger-9-zkir-3.2.1" and report["k"] == 7
-assert report["result"] == "14" and report["resultUtf8Hex"] == "3134"
-assert report["callbacks"] == ["cache", "cache", "lookup", "cache", "lookup"]
-assert report["callbackValueBytesHex"] == ["31", "31", "3134", "31", "3134"]
-assert len(report["callbackReplyBytesHex"]) == 5
-assert report["malformedReplyRejected"] and report["crossedReplyRejected"] and report["wrongTargetRejected"]
-assert report["intent"]["status"] == "proved"
-assert report["intent"]["funded"] is False and report["intent"]["submitted"] is False
+expected = {
+    "message": "Noctium Android K7 authenticated witness proof passed",
+    "operation": "TypedWitness.ScalarWitness.claim", "profile": "midnight-ledger-9-zkir-3.2.1",
+    "k": 7, "result": "14", "resultUtf8Hex": "3134",
+    "callbacks": ["cache", "cache", "lookup", "cache", "lookup"],
+    "callbackValueBytesHex": ["31", "31", "3134", "31", "3134"],
+}
+if type(report.get("k")) is not int or any(report.get(key) != value for key, value in expected.items()):
+    raise SystemExit("wrong Android K7 proof marker, operation or result")
+replies = report.get("callbackReplyBytesHex")
+if not isinstance(replies, list) or len(replies) != 5 or not all(bytes.fromhex(item) for item in replies):
+    raise SystemExit("wrong Android callback count or missing reply")
+if not all(report.get(field) is True for field in (
+        "malformedReplyRejected", "crossedReplyRejected", "staleReplyRejected", "wrongTargetRejected")):
+    raise SystemExit("Android K7 rejection check failed")
+intent = report["intent"]
+if (intent.get("status") != "proved" or intent.get("funded") is not False
+        or intent.get("submitted") is not False or not intent.get("publicIntentHex")):
+    raise SystemExit("expected an unfunded, unsubmitted Android proof")
 Path(sys.argv[2]).write_text(json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n")
 PY
 
@@ -338,32 +352,47 @@ cargo +1.100.0 test --locked --manifest-path "$repo/runtime/Cargo.toml" \
     exit 1
   }
 
-python3 - "$experiment" "$shared" "$repo" "$aar_sha" <<'PY'
+python3 -I - "$experiment" "$shared" "$repo" "$aar_sha" <<'PY'
 import hashlib
 import json
 import os
+import re
 import sys
 import zipfile
 from pathlib import Path
 
+def unique(items):
+    obj = dict(items)
+    if len(items) != len(obj):
+        raise SystemExit("duplicate K7 evidence field")
+    return obj
+
 experiment = Path(sys.argv[1])
 shared = Path(sys.argv[2])
 repo = Path(sys.argv[3])
-report = json.loads((experiment / "android-report.json").read_text())
-preflight = json.loads((experiment / "android-preflight.json").read_text())
+report = json.loads((experiment / "android-report.json").read_text(), object_pairs_hook=unique)
+preflight = json.loads((experiment / "android-preflight.json").read_text(), object_pairs_hook=unique)
 rust_log = (experiment / "rust-reference.log").read_text()
 summaries = []
 for line in rust_log.splitlines():
     try:
-        value = json.loads(line)
+        value = json.loads(line, object_pairs_hook=unique)
     except json.JSONDecodeError:
         continue
     if isinstance(value, dict) and "matchingTranscriptFields" in value:
         summaries.append(value)
-assert len(summaries) == 1, f"expected Rust cross-host summary, found {len(summaries)}"
+if len(summaries) != 1:
+    raise SystemExit(f"expected one Rust cross-host summary, found {len(summaries)}")
 rust = summaries[0]
-assert rust["result"] == report["result"]
-assert rust["callbacks"] == report["callbacks"]
+if rust["result"] != report["result"] or rust["callbacks"] != report["callbacks"]:
+    raise SystemExit("different Rust and Android results or callbacks")
+counts = {"publicStatementFields": 22, "matchingTranscriptFields": 20, "individuallyCrossedHeadersRejected": 2}
+if any(type(rust.get(k)) is not int or rust[k] != n for k, n in counts.items()):
+    raise SystemExit("unexpected K7 statement comparison")
+if not all(rust.get(field) is True for field in (
+        "rustStaleReplyRejected", "hostReportedStaleReplyRejected", "crossedReplyRejected",
+        "mismatchedBundleRejected", "crossedStatementRejected")):
+    raise SystemExit("missing Android or Rust K7 refusal")
 
 fixture = shared / "build/experiments/1657-k7/web"
 files = {
@@ -385,6 +414,15 @@ def digest(value):
     return hashlib.sha256(value).hexdigest()
 
 hashes = {name: digest(value) for name, value in files.items()}
+artifacts = preflight["artifacts"]
+intent_pin = digest(bytes.fromhex(report["intent"]["publicIntentHex"]))
+if not (intent_pin == report["intent"]["publicIntentSha256"] == rust["swiftIntentSha256"]
+        and re.fullmatch("[0-9a-f]{64}", rust["rustIntentSha256"]) and rust["rustIntentSha256"] != intent_pin
+        and hashes["bundleManifest"] == artifacts["manifestSha256"] == rust["bundleManifestSha256"]
+        and hashes["proofParameters"] == artifacts["proofParametersSha256"] == rust["proofParametersSha256"]
+        and hashes["circuit"] == artifacts["circuitSha256"] and hashes["profile"] == artifacts["profileSha256"]
+        and report["attemptId"] == json.loads(files["replayCorpus"].read_bytes())["hostContext"]["attemptId"]):
+    raise SystemExit("crossed Android, Rust or preflight inputs")
 aar = experiment / "noctium-android.aar"
 apk = experiment / "noctium-android-k7.apk"
 with zipfile.ZipFile(aar) as archive:
@@ -392,11 +430,12 @@ with zipfile.ZipFile(aar) as archive:
     assert jni_hash == preflight["artifacts"]["jniSha256"]
 assert digest(aar) == preflight["artifacts"]["aarSha256"] == sys.argv[4]
 assert digest(apk) == preflight["artifacts"]["apkSha256"]
-assert report["intent"]["publicIntentSha256"] == digest(bytes.fromhex(report["intent"]["publicIntentHex"]))
 assert report["profile"] == preflight["artifacts"]["profile"]
 assert report["operation"] == preflight["artifacts"]["operation"]
 assert hashes["hostControlPlan"] == preflight["artifacts"]["hostPlanSha256"]
 
+for command in ("install", "instrument"):
+    preflight.pop(command, None)
 preflight["emulatorBinarySha256"] = digest(Path(os.environ["ANDROID_EMULATOR"]))
 avd = shared / "build/toolchains/android-sdk/avd/noctium-api35-arm64.avd/config.ini"
 preflight["avdConfigSha256"] = digest(avd)
@@ -423,12 +462,16 @@ evidence = {
     "result": report["result"],
     "resultUtf8Hex": report["resultUtf8Hex"],
     "androidPublicIntentSha256": report["intent"]["publicIntentSha256"],
+    "rustPublicIntentSha256": rust["rustIntentSha256"],
     "androidAcceptedByRustVerifier": True,
     "rustGeneratedProofAccepted": True,
     "matchingPublicTranscriptFields": rust["matchingTranscriptFields"],
     "publicStatementFields": rust["publicStatementFields"],
+    "individuallyCrossedHeadersRejected": rust["individuallyCrossedHeadersRejected"],
     "malformedReplyRejected": report["malformedReplyRejected"],
     "crossedReplyRejected": report["crossedReplyRejected"],
+    "staleReplyRejected": report["staleReplyRejected"],
+    "rustStaleReplyRejected": rust["rustStaleReplyRejected"],
     "wrongTargetRejected": report["wrongTargetRejected"],
     "funded": report["intent"]["funded"],
     "submitted": report["intent"]["submitted"],

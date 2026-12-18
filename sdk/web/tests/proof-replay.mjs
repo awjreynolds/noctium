@@ -1,5 +1,5 @@
 import { openProofHost } from "./proof.mjs"
-import { binding } from "./TypedWitness.ScalarWitness.claim.js"
+import { binding, client } from "./TypedWitness.ScalarWitness.claim.js"
 import { runClaim } from "./app.js"
 import { k7 } from "./k7.mjs"
 
@@ -32,23 +32,36 @@ async function run() {
     } finally { await mismatch.close() }
   }
 
-  const worker = new Worker("./proof-worker.mjs", {type: "module"})
-  function send(message) {
-    return new Promise((resolve, reject) => {
-      worker.onmessage = e => resolve(e.data)
-      worker.onerror = () => reject(Error("worker failed"))
-      worker.postMessage(message)
-    })
+  for (const stale of [false, true]) {
+    const attemptId = "a".repeat(64)
+    const worker = new Worker("./proof-worker.mjs", {type: "module"})
+    function send(message) {
+      return new Promise((resolve, reject) => {
+        worker.onmessage = e => resolve(e.data)
+        worker.onerror = () => reject(Error("worker failed"))
+        worker.postMessage(message)
+      })
+    }
+    function cacheRequest(step) {
+      check(step.kind === "witness" && step.name === "cache" && !("invocationWrites" in step) &&
+        Object.keys(step.request).sort().join() === "attemptId,capability,operation,requestId" &&
+        step.request.attemptId === attemptId && step.request.operation === "private_state.read.v1" &&
+        step.request.capability === "private" && typeof step.request.requestId === "string" &&
+        /^[1-9][0-9]*$/.test(step.request.requestId), "unexpected callback data")
+      return step.request.requestId
+    }
+    try {
+      const requestId = cacheRequest(await send({kind: "start", config: {...config,
+        inputs: {expected: "14", seed: "7"}, hostContext: {...config.hostContext, attemptId}}}))
+      const reply = {kind: "reply", requestId, attemptId, value: "1"}
+      if (stale) {
+        check(cacheRequest(await send(reply)) !== requestId, "reused callback ID")
+      } else reply.attemptId = "b".repeat(64)
+      const denied = await send(reply)
+      check(Object.keys(denied).sort().join() === "code,kind" &&
+        denied.kind === "error" && denied.code === "invalid_reply", "accepted invalid reply")
+    } finally { worker.terminate() }
   }
-  try {
-    const step = await send({kind: "start", config: {...config, inputs: {expected: "14", seed: "7"},
-      hostContext: {...config.hostContext, attemptId: "a".repeat(64)}}})
-    check(step.kind === "witness" && !("invocationWrites" in step) &&
-      !("invocationWrites" in step.request), "unexpected callback data")
-    const reply = await send({kind: "reply", requestId: step.request.requestId,
-      attemptId: "b".repeat(64), value: "1"})
-    check(reply.code === "invalid_reply", "accepted crossed reply")
-  } finally { worker.terminate() }
 
   const adapter = openProofHost(config)
   try {
@@ -58,13 +71,37 @@ async function run() {
         onProgress(e) { if (e.kind === "witness") abort.abort() }})
       throw Error("cancellation failed")
     } catch (error) { check(error.code === "cancelled", "unexpected cancellation error") }
+    // Hold a real provider reply until the public proof promise rejects.
+    const app = client(adapter.host, ["prove"], adapter.transport)
+    const pending = new AbortController()
+    const trace = []
+    let release, timeout
+    const gate = new Promise(resolve => { release = resolve })
+    try {
+      await app.prove({public: {expected: 14n}, private: {seed: 7n}, witnesses: {
+        cache: async () => {
+          trace.push("entered")
+          timeout = setTimeout(release, 10000)
+          queueMicrotask(() => pending.abort())
+          await gate
+          trace.push("returned")
+          return 1n
+        },
+        lookup: async () => { trace.push("lookup"); return 14n }
+      }}, {signal: pending.signal, onProgress: e => trace.push(e.kind)})
+      throw Error("accepted cancelled proof")
+    } catch (error) {
+      check(error.code === "cancelled" && trace.join() === "witness,entered", "pending cancellation failed")
+    } finally { clearTimeout(timeout); release() }
     const {verified, calls} = await runClaim(adapter.host, adapter.transport, {
       onProgress: e => events.push(e.kind)
     })
     check(calls.join(",") === "cache,cache,lookup,cache,lookup", "callback order")
+    check(trace.join() === "witness,entered,returned", "late reply advanced cancelled proof")
     check(events.slice(-2).join(",") === "proving,verified", "proof events")
     check(verified.publicIntent.length > 0 && verified.result === undefined, "invalid result")
-    return {passed: true, calls, publicBytes: verified.publicIntent.length}
+    return {passed: true, calls, publicBytes: verified.publicIntent.length,
+      staleReplyRejected: true, pendingCancellation: true}
   } finally { await adapter.close() }
 }
 const result = await run().catch(error => ({passed: false, error: error.code ?? error.message}))

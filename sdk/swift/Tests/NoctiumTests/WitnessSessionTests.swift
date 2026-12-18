@@ -29,19 +29,23 @@ final class WitnessSessionTests: XCTestCase {
         }
         let root = URL(fileURLWithPath: directory, isDirectory: true)
         let corpus = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_CROSS_HOST_CORPUS"]
-        var callbacks: [String] = []
-        var result = ""
+        var captured: WitnessTrace?
         let proof = try prepareFixture(
             root: root, attemptID: String(repeating: "d", count: 64), corpusPath: corpus,
-            traceSink: { callbacks = $0; result = $1 }
+            traceSink: { captured = $0 }
         )
+        let trace = try XCTUnwrap(captured)
+        XCTAssertTrue(trace.staleReplyRejected)
         let intent = try decode(proof.proveLocally())
         XCTAssertEqual(intent["status"] as? String, "proved")
         XCTAssertEqual(intent["funded"] as? Bool, false)
         XCTAssertEqual(intent["submitted"] as? Bool, false)
         XCTAssertFalse(try XCTUnwrap(intent["publicIntentHex"] as? String).isEmpty)
         if corpus != nil {
-            let report = try encode(["callbacks": callbacks, "result": result, "intent": intent])
+            let report = try encode([
+                "callbacks": trace.callbacks, "result": trace.result, "intent": intent,
+                "staleReplyRejected": trace.staleReplyRejected,
+            ])
             print("NOCTIUM_SWIFT_STATEMENT \(String(decoding: report, as: UTF8.self))")
         }
     }
@@ -332,10 +336,12 @@ final class WitnessSessionTests: XCTestCase {
         return decoded
     }
 
+    private typealias WitnessTrace = (callbacks: [String], result: String, staleReplyRejected: Bool)
+
     private func prepareFixture(
         root: URL, attemptID: String, namespace: String = "noctium",
         revision: String = "fixture-r0", ttl: UInt64? = nil, corpusPath: String? = nil,
-        traceSink: (([String], String) -> Void)? = nil
+        traceSink: ((WitnessTrace) -> Void)? = nil
     ) throws -> NativeProof {
         var descriptor = try decode(Data(contentsOf: root.appendingPathComponent("target.json")))
         if let ttl { descriptor["ttl"] = ttl }
@@ -378,7 +384,7 @@ final class WitnessSessionTests: XCTestCase {
             XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(3))
         }
         let trace = try complete(target.session, attemptID: attemptID)
-        traceSink?(trace.callbacks, trace.result)
+        traceSink?(trace)
         let proof = try target.prepareProof(descriptor: proofDescriptor)
         XCTAssertThrowsError(try target.session.advance())
         XCTAssertThrowsError(try target.prepareProof(descriptor: proofDescriptor))
@@ -412,8 +418,9 @@ final class WitnessSessionTests: XCTestCase {
     }
 
     @discardableResult
-    private func complete(_ session: WitnessSession, attemptID: String) throws -> (callbacks: [String], result: String) {
+    private func complete(_ session: WitnessSession, attemptID: String) throws -> WitnessTrace {
         var previousReply: Data?
+        var staleReplyRejected = false
         var callbacks: [String] = []
         for (index, name) in ["cache", "cache", "lookup", "cache", "lookup"].enumerated() {
             let pending = try session.advance()
@@ -459,16 +466,18 @@ final class WitnessSessionTests: XCTestCase {
                     XCTAssertEqual(try session.privateRequest(), privateRequestBytes, label)
                 }
             }
-            if index == 1, let previousReply {
-                XCTAssertThrowsError(
-                    try session.resume(previousReply, typed: true), "stale replay"
-                ) {
-                    XCTAssertEqual(
-                        $0 as? WitnessSession.Failure, .nativeStatus(4), "stale replay"
-                    )
+            if index == 1 {
+                let stale = try XCTUnwrap(previousReply)
+                do {
+                    _ = try session.resume(stale, typed: true)
+                    XCTFail("accepted stale replay")
+                } catch WitnessSession.Failure.nativeStatus(4) {
+                    let retry = try session.advance()
+                    let privateRetry = try session.privateRequest()
+                    XCTAssertEqual(retry, pending, "stale replay")
+                    XCTAssertEqual(privateRetry, privateRequestBytes, "stale replay")
+                    staleReplyRejected = retry == pending && privateRetry == privateRequestBytes
                 }
-                XCTAssertEqual(try session.advance(), pending, "stale replay")
-                XCTAssertEqual(try session.privateRequest(), privateRequestBytes, "stale replay")
             }
             let validReply = try encode(reply)
             _ = try session.resume(validReply, typed: true)
@@ -477,7 +486,7 @@ final class WitnessSessionTests: XCTestCase {
         let finished = try decode(session.advance())
         XCTAssertEqual(finished["status"] as? String, "completed")
         XCTAssertEqual(finished["result"] as? String, "14")
-        return (callbacks, try XCTUnwrap(finished["result"] as? String))
+        return (callbacks, try XCTUnwrap(finished["result"] as? String), staleReplyRejected)
     }
 
     private func decode(_ bytes: Data) throws -> [String: Any] {

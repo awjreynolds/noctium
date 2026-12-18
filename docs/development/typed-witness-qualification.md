@@ -119,6 +119,38 @@ inside those calls. This example does not qualify the Pair fixture.
 
 ## Rust and C++ offline K7 statement
 
+### Replay the 1657-k7 fixture
+
+Run the [offline comparison](../../scripts/proofs/replay-cpp-rust-k7.sh) on
+macOS ARM64 with Xcode, APFS, Rust 1.100.0 and cached Cargo dependencies.
+Supply a `zkir-321` runtime dylib and its independently trusted SHA-256.
+The optional final argument selects a directory containing `bundle/` and
+`srs`. The default is `build/experiments/1657-k7/web` in the main checkout.
+
+```sh
+bash scripts/proofs/replay-cpp-rust-k7.sh "$runtime_dylib" "$trusted_dylib_sha256"
+```
+
+This fixture uses manifest `700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc`.
+The runner checks the manifest, 3.2.1 profile, public K7 parameters and
+staged library before running the hosts. Xcode links through a text stub
+so the library bytes stay unchanged. Cargo uses a private build directory.
+
+The C++ host rejects a reply from a different attempt and replays the first
+accepted cache reply on the second request. Both rejections must preserve
+the pending public and private request bytes. The verifier checks two
+22-field statements against the same key, compares the 20 transcript fields
+with an independent expected sequence, and rejects each crossed commitment
+field separately and both together. This check ends before funding or submission.
+
+On 2026-12-18 the comparison passed on macOS 26.7.3 ARM64 with Apple
+Clang 21.0.0, Rust 1.100.0 and the `localnet,zkir-321` dylib
+`ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3`.
+Both hosts rejected the stale reply, completed `cache, cache, lookup, cache, lookup`
+and returned `"14"`. The verifier rejected all three header substitutions.
+
+### Historical comparison
+
 The 2026-11-30 comparison ran `TypedWitness.ScalarWitness.claim` through both public hosts on macOS 26.7.3 ARM64. Rust 1.100.0 (`0ef1bc386`) built the runtime. Apple Clang 21.0.0 (`clang-2100.4.1.1`) built the C++17 smoke against the packaged C headers. The smoke loaded the staged dylib with SHA-256 `f90837de9fa03c5d632196fd88cefcbd56f7289b0f604d02eef9d2ec269277e3`.
 
 Both hosts returned the decimal string `"14"` after `cache, cache, lookup, cache, lookup`. The C ABI rejected a reply from a different attempt and preserved the pending request. The test decoded both public intents, matched the entrypoint and transcripts, and verified both complete 22-field statements with one verifier and one SRS. The 20 transcript fields matched across runs. The separately randomized binding input and communication commitment occupy the first two fields. The verifier rejected the C++ proof against the Rust statement.

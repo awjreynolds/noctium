@@ -21,6 +21,7 @@ open class WitnessSmoke : Instrumentation() {
         val valueBytesHex: List<String>,
         val malformedReplyRejected: Boolean,
         val crossedReplyRejected: Boolean,
+        val staleReplyRejected: Boolean,
     )
 
     private var selectedBegin: ByteArray? = null
@@ -111,13 +112,15 @@ open class WitnessSmoke : Instrumentation() {
         val valueBytesHex = mutableListOf<String>()
         var malformedReplyRejected = false
         var crossedReplyRejected = false
+        var staleReplyRejected = false
         for ((index, name) in listOf("cache", "cache", "lookup", "cache", "lookup").withIndex()) {
             val pending = session.advance()
             val step = pending.json()
             check(step.getString("status") == "need_host")
             val request = step.getJSONObject("request")
             check(request.getString("name") == name && !request.has("invocationWrites"))
-            val overlay = session.privateRequest().json().getJSONObject("invocationWrites")
+            val privatePending = session.privateRequest()
+            val overlay = privatePending.json().getJSONObject("invocationWrites")
             check(overlay.getJSONObject("cache/last").getString("value") == "1")
             val reply = JSONObject().put("protocolVersion", 2).put("attemptId", attempt)
                 .put("outcome", "value").put("value", if (name == "cache") "1" else "14")
@@ -131,11 +134,23 @@ open class WitnessSmoke : Instrumentation() {
                 expectStatus(4, "malformed callback reply") { session.resume(malformed) }
                 malformedReplyRejected = true
                 check(session.advance().contentEquals(pending))
+                check(session.privateRequest().contentEquals(privatePending))
                 reply.put("attemptId", "c".repeat(64))
                 expectStatus(4, "crossed callback attempt") { session.resume(reply.bytes()) }
                 crossedReplyRejected = true
                 check(session.advance().contentEquals(pending))
+                check(session.privateRequest().contentEquals(privatePending))
                 reply.put("attemptId", attempt)
+            } else if (index == 1) {
+                // Both cache reads have the same route and value. Only the request ID changes.
+                val stale = replyBytesHex.single().hexBytes()
+                val first = stale.json()
+                check(first.getString("requestId") != request.getString("requestId"))
+                check(first.put("requestId", request.getString("requestId")).bytes().contentEquals(reply.bytes()))
+                expectStatus(4, "stale cache reply") { session.resume(stale) }
+                check(session.advance().contentEquals(pending))
+                check(session.privateRequest().contentEquals(privatePending))
+                staleReplyRejected = true
             }
             val responseBytes = reply.bytes()
             replyBytesHex += responseBytes.hex()
@@ -145,7 +160,7 @@ open class WitnessSmoke : Instrumentation() {
         val finished = session.advance().json()
         check(finished.getString("status") == "completed" && finished.getString("result") == "14")
         return CallbackRun(finished.getString("result"), callbacks, replyBytesHex, valueBytesHex,
-            malformedReplyRejected, crossedReplyRejected)
+            malformedReplyRejected, crossedReplyRejected, staleReplyRejected)
     }
 
     protected open fun testProof(directory: File): String {
@@ -173,6 +188,7 @@ open class WitnessSmoke : Instrumentation() {
             .put("callbackValueBytesHex", JSONArray(callbacks.valueBytesHex))
             .put("malformedReplyRejected", callbacks.malformedReplyRejected)
             .put("crossedReplyRejected", callbacks.crossedReplyRejected)
+            .put("staleReplyRejected", callbacks.staleReplyRejected)
             .put("wrongTargetRejected", wrongTargetRejected)
             .put("intent", intent)
             .toString()

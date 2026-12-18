@@ -41,6 +41,26 @@ static std::string take_control(uint64_t token) {
               noctium_control_result_free>(token);
 }
 
+static std::string private_request(uint64_t control) {
+  uint64_t token = 0;
+  assert(noctium_control_private_request(control, &token) == NOCTIUM_CONTROL_OK);
+  return take<noctium_control_private_length, noctium_control_private_copy,
+              noctium_control_private_free>(token);
+}
+
+static void reject_without_consuming(uint64_t control, const std::string& pending,
+                                     std::string_view invalid) {
+  const auto before = private_request(control);
+  assert(!before.empty());
+  uint64_t result = 99;
+  assert(noctium_control_resume_typed(control, bytes(invalid), invalid.size(), &result) ==
+         NOCTIUM_CONTROL_INVALID_RESPONSE);
+  assert(result == 0);
+  assert(noctium_control_advance(control, &result) == NOCTIUM_CONTROL_OK);
+  assert(take_control(result) == pending);
+  assert(private_request(control) == before);
+}
+
 static std::string take_native(uint64_t token) {
   return take<noctium_native_result_length, noctium_native_result_copy,
               noctium_native_result_free>(token);
@@ -91,7 +111,9 @@ int main(int argc, char** argv) {
 
   const std::vector<std::string> expected{"cache", "cache", "lookup", "cache", "lookup"};
   std::string callback_json = "[";
-  for (const auto& name : expected) {
+  std::string first_cache_reply;
+  for (size_t index = 0; index < expected.size(); ++index) {
+    const auto& name = expected[index];
     assert(noctium_control_advance(control, &result) == NOCTIUM_CONTROL_OK);
     const auto pending = take_control(result);
     assert(field(pending, "status") == "need_host");
@@ -103,22 +125,23 @@ int main(int argc, char** argv) {
           field(pending, "operation") + "\",\"capability\":\"" + field(pending, "capability") +
           "\",\"schema\":\"UIntRange<256>\",\"value\":\"" + (name == "cache" ? "1" : "14") + "\"}";
     };
-    if (callback_json == "[") {
-      const auto crossed = reply(std::string(64, 'c'));
-      result = 99;
-      assert(noctium_control_resume_typed(control, bytes(crossed), crossed.size(), &result) ==
-             NOCTIUM_CONTROL_INVALID_RESPONSE);
-      assert(result == 0);
-      assert(noctium_control_advance(control, &result) == NOCTIUM_CONTROL_OK);
-      assert(take_control(result) == pending);
-    } else {
-      callback_json += ",";
+    if (index == 0) {
+      reject_without_consuming(control, pending, reply(std::string(64, 'c')));
+    } else if (index == 1) {
+      // These reads share an attempt, capability, operation, schema and value.
+      // Replay the exact accepted reply with the previous request ID.
+      assert(field(first_cache_reply, "requestId") != field(pending, "requestId"));
+      assert(field(first_cache_reply, "operation") == field(pending, "operation"));
+      assert(field(first_cache_reply, "capability") == field(pending, "capability"));
+      reject_without_consuming(control, pending, first_cache_reply);
     }
+    if (index != 0) callback_json += ",";
     callback_json += "\"" + name + "\"";
     const auto matched = reply(attempt);
     assert(noctium_control_resume_typed(control, bytes(matched), matched.size(), &result) ==
            NOCTIUM_CONTROL_OK);
     take_control(result);
+    if (index == 0) first_cache_reply = matched;
   }
   assert(noctium_control_advance(control, &result) == NOCTIUM_CONTROL_OK);
   const auto completed = take_control(result);
@@ -149,5 +172,6 @@ int main(int argc, char** argv) {
   assert(noctium_native_free(proof) == NOCTIUM_NATIVE_OK);
 
   std::cout << "{\"result\":\"" << value << "\",\"callbacks\":" << callback_json
-            << "],\"crossedCallbackRejected\":true,\"proof\":" << proved << "}\n";
+            << "],\"crossedCallbackRejected\":true,\"staleReplyRejected\":true,\"proof\":"
+            << proved << "}\n";
 }
