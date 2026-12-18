@@ -830,3 +830,18 @@ The [public audit](typescript-sdk-replay.md#independent-receipt-audit-18-decembe
 separately checked the same state digests against four development ledgers.
 The key test does not establish parameter provenance, reproduce randomized
 proofs or qualify other operations.
+
+### Module export identity
+
+Run `bash tests/modules/check.sh` to compare two compiler outputs and
+check the [expanded source](../../tests/modules/OperationCoverage.lean)
+against the manifest. The four exports have indices 0 through 3 in order,
+`againRead`, `againUpdate`, `differentUpdate` and `firstUpdate`.
+The two aliases of the same update share ZKIR bytes. Their ledger plans
+differ. The checker keeps each export's source obligations separate and
+checks the distinct specialization at index 2.
+
+The fixture registers no source proofs. Its [negative test](../../tests/modules/test-operation-coverage.py)
+requires four missing functionality proofs and four missing privacy proofs.
+It rejects 20 changes to the inventory and evidence. This check adds no
+roles to the Foundation or SDK profiles.
