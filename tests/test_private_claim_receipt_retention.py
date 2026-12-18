@@ -28,6 +28,7 @@ finally:
 class RetainedReceiptTest(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.umask, os.umask(0o077))
+        (ROOT / "build/experiments").mkdir(parents=True, exist_ok=True)
         scratch = tempfile.TemporaryDirectory(prefix="synthetic-k9-retention.", dir=ROOT / "build/experiments")
         self.addCleanup(scratch.cleanup)
         self.work = Path(scratch.name)
