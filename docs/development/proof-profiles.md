@@ -175,14 +175,20 @@ The export pins bind the exact statements, proof dependencies and allowed
 axioms. This separate replay leaves the source and strict policies unchanged.
 
 The [source syntax replay](../../scripts/proofs/replay-foundation-syntax.sh)
-parses both fixture files without running their Noctium commands. It compares
+uses a parser check which leaves both fixtures’ Noctium commands unevaluated.
+A separate elaboration step supplies the typed contracts for comparison.
+The parser check compares
 the ordered inputs, expressions, state fields and effects with two
 [handwritten programs](../../scripts/proofs/FoundationSourceSyntax.lean).
 Six changes exercise reordered declarations, unsupported forms and
 trailing commands. The [typed comparison](../../proofs/FoundationSourceBridge.lean)
 interprets these two programs and proves equality with the imported typed
-contracts after erasing source locations. The comparison trusts Lean’s parser
-and covers only these fixtures. It supplies no general frontend guarantee.
+contracts after erasing source locations. An empty Lean kernel replays both
+[equalities](foundation-source-bridge.json) from pinned exports. The
+standard library export includes `String.toList` for literal comparisons.
+The checker compares the reconstructed propositions and transitive axioms
+with the retained report. Both proofs use only `propext`. This comparison
+trusts Lean’s parser and covers only these two fixtures.
 
 The manual Foundation workflow runs both policies on freshly generated
 inputs. A fresh kernel replays the [four PrivateClaim declarations](private-claim-elaboration.json)
