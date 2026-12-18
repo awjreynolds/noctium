@@ -69,6 +69,7 @@ Build the separate Rust auditor from the reviewed checkout and review its execut
 
 ```sh
 source scripts/noctium-dev-env.sh
+mkdir -p build/experiments
 claim_auditor_target=$(mktemp -d "$PWD/build/experiments/private-claim-auditor.XXXXXX")
 CARGO_TARGET_DIR="$claim_auditor_target" cargo +1.100.0 build --offline --locked \
   --manifest-path runtime/Cargo.toml --no-default-features --features localnet,zkir-321 \
