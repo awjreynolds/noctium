@@ -57,6 +57,15 @@ separately. The shared `protocolVersions` object describes SDK support.
 It does not query a running native library. The proof workers check their
 own wire format separately.
 
+The proof workers and the WASM transaction driver check ABI 1 on each
+advance, including completion. For typed callbacks they compare the public
+signature against the authenticated control artifact before reading private
+arguments. The stateful Node contract API exposes only request ID, attempt
+ID, operation, capability and schema. Its replay checks all five against the
+selected provider route, then matches the protected name, namespace, key,
+argument names and protocol version before dispatch. The checks depend on
+the startup policy, trusted manifest and authentic runtime.
+
 The worker checks the public input projection and dispatches five typed
 witness requests. The development provider refuses the first signing request.
 The next preparation receives approval. Each host submits normally and on a
