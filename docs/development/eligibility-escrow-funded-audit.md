@@ -91,3 +91,15 @@ The comparison checks both file digests and 23 stable fields, including
 runtime identity, circuit pins, statement widths and recorded retry outcomes.
 Only the live audit verifies proofs and queries the ledger. Neither receipt
 establishes independent authorship or production deployment.
+
+## Owner and installed-state checks at bd1a92cc
+
+The [third receipt](eligibility-escrow-funded-bd1a92cc.json) records a
+separate synthetic intent finalized at height 11. Both owner snapshot hashes
+matched the finalized deployments. The independent audit checked both
+entering and paid ledgers, rejected the substituted verifier, wrong
+beneficiary and wrong locked amount, and verified both included proofs.
+
+Run `python3 -B tests/test_compare_funded_escrow_receipts.py` to check
+all three receipt digests, the two repeat revisions and distinct transaction,
+extrinsic and intent IDs. Each repeat agrees with the original on 23 fields.

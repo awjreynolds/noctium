@@ -41,15 +41,25 @@ class FundedEscrowComparisonTest(unittest.TestCase):
             **kwargs,
         )
 
-    def test_retained_funded_pair(self):
-        candidate = ARCHIVE.with_name("eligibility-escrow-funded-4ed93393.json")
-        result = CHECK["compare"](
-            self.historical, candidate.read_bytes(),
-            fresh_pin="06ca3df63838b32be5bda42d0d05178e53b5ed6d8ba17154e4ed7ebbcb3930a9",
-        )
-        self.assertEqual(result["status"], "matched")
-        self.assertEqual(len(result["matchedStableFields"]), 23)
-        self.assertFalse(result["independentLedgerVerification"])
+    def test_retained_funded_pairs(self):
+        runs = [
+            ("4ed93393", "06ca3df63838b32be5bda42d0d05178e53b5ed6d8ba17154e4ed7ebbcb3930a9"),
+            ("bd1a92cc", "f10638e42e91998fc13ad15f3fff6bf5b7ddb285d6f0d03d20d8fa1959066b53"),
+        ]
+        seen = {key: {self.archive[key]} for key in CHECK["FRESH_IDS"]}
+        for revision, pin in runs:
+            with self.subTest(revision=revision):
+                raw = ARCHIVE.with_name(f"eligibility-escrow-funded-{revision}.json").read_bytes()
+                result = CHECK["compare"](self.historical, raw, fresh_pin=pin)
+                self.assertEqual(result["status"], "matched")
+                self.assertEqual(len(result["matchedStableFields"]), 23)
+                self.assertFalse(result["independentLedgerVerification"])
+                run = json.loads(raw)
+                for bundle in run["bundles"].values():
+                    self.assertTrue(bundle["compilerRevision"].startswith(revision))
+                for key, values in seen.items():
+                    self.assertNotIn(run[key], values)
+                    values.add(run[key])
 
     def test_allows_independently_varying_run_fields(self):
         result = self.compare(fresh_pin=sha256(json.dumps(self.fresh).encode()).hexdigest())
