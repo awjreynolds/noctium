@@ -18,12 +18,29 @@ diff -r "$scratch/first/bindings" "$scratch/second/bindings"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 python3 -B tests/check-sdk-operation-registry.py "$scratch"
-if compile examples/PrivateClaim.lean unsupported --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
-  echo "unsupported map accepted" >&2
+# Reject this exact handoff without dropping the spent map or emitting a partial bundle.
+claim_roles=(--emit ledger --emit witness --emit control)
+if compile examples/PrivateClaim.lean unsupported "${claim_roles[@]}" --bindings typescript > "$scratch/rejected" 2>&1; then
+  echo "PrivateClaim's spent map unexpectedly received a TypeScript binding" >&2
   exit 1
 fi
-grep -Fq 'unsupported ledger kind' "$scratch/rejected"
+grep -Fq 'invalid TypeScript interface for PrivateClaim.claim: unsupported ledger kind' "$scratch/rejected"
+grep -Fq '{"map":["Native","Bool"]}' "$scratch/rejected"
 test ! -e "$scratch/unsupported"
+compile examples/PrivateClaim.lean raw-claim "${claim_roles[@]}"
+test -f "$scratch/raw-claim/PrivateClaim.claim.zkir"
+test ! -e "$scratch/raw-claim/bindings"
+test ! -e "$scratch/raw-claim/PrivateClaim.claim.witness.json"
+test ! -e "$scratch/raw-claim/PrivateClaim.claim.witness.control.json"
+python3 -B - "$scratch/raw-claim/PrivateClaim.claim.impact.json" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+plan = json.loads(Path(sys.argv[1]).read_bytes())
+assert plan["contractName"] == "PrivateClaim" and plan["entrypoint"] == "claim"
+assert [row["kind"] for row in plan["state"] if row["name"] == "spent"] == [{"map": ["Native", "Bool"]}]
+PYTHON
 sed 's/allowCall/__proto__/g' tests/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
 if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
   echo "unsafe name accepted" >&2

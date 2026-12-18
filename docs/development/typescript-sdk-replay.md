@@ -5,6 +5,14 @@ This development check covers the ScalarWitness.claim fixture. Issues
 [#98](https://github.com/awjreynolds/noctium/issues/98) still govern release
 assurance and private-state evidence. The replay carries no release approval.
 
+The [four native K9 hosts](private-claim-receipt-replay.md) exercise a
+different operation. `PrivateClaim.claim` stores spent keys in a map from
+Native to Bool. The TypeScript generator supports cell reads only. The
+reviewed native bundle also lacks the typed witness binding and control
+files used by the Node and browser workers. The [binding test](../../tests/typescript-bindings.sh)
+checks the compiler rejects this request without publishing partial output
+and retains the map in the native plan.
+
 ## Run the check
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
