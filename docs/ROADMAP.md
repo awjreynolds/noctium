@@ -69,7 +69,10 @@ proof speedup.
 Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
 after losing an acknowledgement. Each host recovered one private commit.
 Both also [interrupted pending progress callbacks](development/typescript-sdk-replay.md#pending-transaction-progress)
-before submission and after a durable commit.
+before submission and after a durable commit. The [revoked-read replay](development/typescript-sdk-replay.md#revoked-reads)
+covers four fresh deployments with normal and lost acknowledgements.
+A [generated binding test](../sdk/typescript/test/generated-read-epoch.mjs)
+interrupts a pending total read with recovery or cancellation.
 
 A [four-host replay](development/native-k7-audit.md) checked Rust and C++
 after lost submission acknowledgements, plus Swift on macOS and Android
@@ -81,7 +84,10 @@ checked lost submission acknowledgements on all four native hosts.
 [PrivateClaim K9](development/private-claim-hosts.md) also passed offline
 proof generation and SDK verification in Rust, C++, Swift and Android.
 Each host used a fresh local deployment. The Rust state replay separately
-checked the audited address. Fresh SDK finality is still open.
+checked the audited address. In a separate [live K9 replay](development/private-claim-receipt-replay.md#retained-development-evidence),
+Swift on macOS and Android on an emulator finalized one deployment and one
+claim each. A Rust auditor checked all four receipts. Fresh Rust and C++
+SDK finality for this case is still open.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.
