@@ -41,6 +41,22 @@ reports `midnight-zkir 3.2.0`.
 | TypedWitness.PairCaller.forward | 8 | 234 | 6,197 | 2,037 |
 | ConstructorPreflight.inspect | 7 | 78 | 2,610 | 1,151 |
 
+## What the compiler proves
+
+The [structural proof](../../proofs/SDKComparisonCost.lean) covers any
+entrypoint accepted by both lowerings. The pass preserves instruction
+count and retains each recognized comparison key once, in first-occurrence
+order. A key includes both operands in order and the comparison width.
+Every duplicate adds one copy to the existing copies.
+
+For additive natural-number prices, suppose each replacement saves at
+least `discount`. Then the rewritten cost plus `duplicates × discount`
+is at most the original cost. The [driver](../../scripts/proofs/SDKComparisonCost.lean)
+checks both lowerings for six operations. Its controls include expensive
+copies, reversed operands, changed widths and a wrong copy source with
+unchanged counts. This bound does not predict synthesized rows, gas or
+proof time.
+
 ## How the replay distinguishes the modes
 
 Identical SDK bytes alone leave a missing optimization flag undetected.

@@ -64,8 +64,14 @@ for name in before:
         raise ValueError("reused or changed SDK output: " + name)
 print(f"Matched {len(before)} pinned SDK files in both rewrite modes.")
 PY
-  LEAN_PATH="$inputs/imports:$(lake env printenv LEAN_PATH)" \
-    lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRewrites.lean "$scratch"
+  mkdir -p "$scratch/proofs" "$scratch/examples"
+  export LEAN_PATH
+  LEAN_PATH="$scratch:$inputs/imports:$(lake env printenv LEAN_PATH)"
+  check=(lean -DElab.async=false -DwarningAsError=true)
+  "${check[@]}" --run scripts/proofs/SDKRewrites.lean "$scratch"
+  "${check[@]}" -o "$scratch/examples/BoundedScalars.olean" examples/BoundedScalars.lean
+  "${check[@]}" -o "$scratch/proofs/SDKComparisonCost.olean" proofs/SDKComparisonCost.lean
+  "${check[@]}" --run scripts/proofs/SDKComparisonCost.lean "$scratch"
 } >&2
 if (( $# )); then
   python3 -B scripts/proofs/check-sdk-rewrite-cost.py "$scratch" "$@"
