@@ -1,4 +1,4 @@
-import { approvals, transact } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, preparationInterrupted, transact } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -10,9 +10,14 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
   approve, checkpoint, journal, provider, dropSubmitAcknowledgement = false}) {
   const decide = approvals(profile, attemptId, approve, contractAddress, event)
   let dropped = false
+  function fail(requestId) {
+    client.complete(requestId, encode({kind: "failure"}))
+    client.poll()
+  }
   async function step(command, signal) {
     if (command !== "restore") client.command(command)
     for (let i = 0; i < 2048; i++) {
+      if (signal?.aborted) throw preparationInterrupted
       const status = decode(client.poll())
       const metadata = client.request()
       if (!metadata.byteLength) {
@@ -26,13 +31,13 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
       if (approval) {
         try {
           const approved = command === "prepare" && await decide(request, signal)
-          if (signal?.aborted) throw new SdkError("cancelled")
           if (!approved) throw new SdkError("signing_refused")
         } catch (error) {
-          client.complete(requestId, encode({kind: "failure"}))
-          client.poll()
+          if (signal?.aborted) throw preparationInterrupted
+          fail(requestId)
           throw error
         }
+        if (signal?.aborted) throw preparationInterrupted
         // An asynchronous decision must not release a newer request's private bytes.
         const current = client.request()
         if (current.length !== metadata.length || !metadata.every((byte, i) => current[i] === byte))
@@ -56,15 +61,34 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
         } else {
           if (operation === "chain.submit.v1" && command !== "submit") throw new SdkError("invalid_reply")
           const transaction = client.transactionRequest()
-          reply = await provider(operation, transaction.length ? decode(transaction) : undefined,
-            privateBytes, approval)
+          try {
+            reply = await interruptible(signal, async () => provider(operation,
+              transaction.length ? decode(transaction) : undefined, privateBytes, approval))
+          } catch (error) {
+            if (signal?.aborted) throw preparationInterrupted
+            if (command !== "prepare") throw error
+            fail(requestId)
+            throw new SdkError("provider_failed")
+          }
+          if (signal?.aborted) throw preparationInterrupted
           if (dropSubmitAcknowledgement && operation === "chain.submit.v1" && !dropped) {
             dropped = true
             reply = {kind: "failure"}
           }
         }
-        const wire = encode(reply)
-        try { client.complete(requestId, wire) } finally { wire.fill(0) }
+        // A provider getter or toJSON hook can abort during serialization.
+        let wire
+        try { wire = encode(reply) }
+        catch (error) {
+          if (signal?.aborted) throw preparationInterrupted
+          if (command !== "prepare") throw error
+          fail(requestId)
+          throw new SdkError("provider_failed")
+        }
+        try {
+          if (signal?.aborted) throw preparationInterrupted
+          client.complete(requestId, wire)
+        } finally { wire.fill(0) }
       } finally { privateBytes.fill(0) }
     }
     throw new SdkError("provider_failed")

@@ -188,6 +188,14 @@ run the following from the repository root after building the compiler.
 )
 ```
 
+## Cancelling wallet requests
+
+During preparation, aborting a wallet approval asks Rust to cancel the
+active attempt. Chrome also stops waiting for an outstanding wallet reply,
+clears the private argument buffer and ignores late results. Cancellation
+does not undo work the wallet has already performed. If signing has already
+bound a transaction, the driver requires a durable cancellation record.
+
 ## Recovery and read access
 
 A recovery source supplies the expected contract address, transaction ID,

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { isMainThread } from "node:worker_threads"
-import { approvals, transact } from "../typescript/dist/transaction.js"
+import { approvals, preparationInterrupted, transact } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
@@ -14,6 +14,7 @@ export function nativeAttempt({client, localnet, profile, attemptId, contractAdd
   async function step(command, signal) {
     let pending = command === "restore" ? client.advance() : client.command(command)
     for (let i = 0; i < 2048; i++) {
+      if (signal?.aborted) throw preparationInterrupted
       const request = JSON.parse(pending.toString("utf8"))
       if (request.status !== "need_host") return request
       if (request.profile !== profile || request.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
@@ -23,12 +24,13 @@ export function nativeAttempt({client, localnet, profile, attemptId, contractAdd
       if (sign || fund) {
         try {
           const approved = command === "prepare" && await decide(request, signal)
-          if (signal?.aborted) throw new SdkError("cancelled")
           if (!approved) throw new SdkError("signing_refused")
         } catch (error) {
+          if (signal?.aborted) throw preparationInterrupted
           client.reportServiceFailure(pending)
           throw error
         }
+        if (signal?.aborted) throw preparationInterrupted
       }
       if (operation === "chain.submit.v1") {
         if (command !== "submit") throw new SdkError("invalid_reply")

@@ -26,6 +26,7 @@ interface Status {
   transactionId: string
   contractAddress: string
   event: Event
+  busy?: boolean
   durableAcknowledged: boolean
   privateCommitted?: boolean
   privateAcknowledged?: boolean
@@ -45,10 +46,14 @@ export interface Driver {
 const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
 const invalid = (): never => { throw new SdkError("invalid_reply") }
 
+// Only the adapter driving the active Prepare command requests cancellation.
+export const preparationInterrupted = new SdkError("cancelled")
+
 // Callers check cancellation before dispatch. Listen before invoking the
 // callback, which may abort synchronously. The race also handles late rejection.
-async function interruptible<T>(signal: Cancellation | undefined, invoke: () => Promise<T>): Promise<T> {
+export async function interruptible<T>(signal: Cancellation | undefined, invoke: () => Promise<T>): Promise<T> {
   if (!signal) return invoke()
+  if (signal.aborted) throw new SdkError("cancelled")
   let abort!: () => void
   const cancelled = new Promise<never>((_, reject) => {
     abort = () => reject(new SdkError("cancelled"))
@@ -140,7 +145,17 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
   }
   async function cancelPrepared() {
     try {
-      let status = correlated(await driver.step("cancel"))
+      let status = await driver.step("cancel")
+      if (status.status === "cancelled") {
+        // Rust clears the staged runtime before an attempt is bound. There is no journal to persist.
+        if (transactionId !== undefined || status.abiVersion !== protocolVersions.abiVersion ||
+            status.profile !== profile || status.contractAddress !== contractAddress ||
+            status.phase !== "Cancelled" || status.busy !== false || status.transactionId !== undefined ||
+            status.attemptId !== undefined || status.durableAcknowledged !== undefined) invalid()
+        return
+      }
+      correlated(status)
+      transactionId = status.transactionId
       // Rust permits another persist when cancellation stopped before the journal acknowledgement.
       if (status.status === "step_error" && status.phase === "Cancelled" && status.durableAcknowledged === false)
         status = correlated(await driver.step("cancel"))
@@ -151,7 +166,15 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
     }
   }
   async function step(command: Command) {
-    const status = correlated(await driver.step(command, command === "prepare" ? options.signal : undefined))
+    let reply: Status
+    try {
+      reply = await driver.step(command, command === "prepare" ? options.signal : undefined)
+    } catch (error) {
+      if (command !== "prepare" || error !== preparationInterrupted) throw error
+      await cancelPrepared()
+      throw new SdkError("cancelled")
+    }
+    const status = correlated(reply)
     if (status.status !== "step_done") invalid()
     transactionId = status.transactionId
     if (status.phase === "Conflicted" || status.phase === "Rejected") {

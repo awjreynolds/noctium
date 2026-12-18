@@ -75,7 +75,7 @@ def verify_replay_workers(build):
         raise ValueError("unexpected SDK replay worker")
 
 
-REPLAY_BROWSER_ADAPTER = "b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f"
+REPLAY_BROWSER_ADAPTER = "a7c2e0ca50bcd7e006aa747b5a19069507605ad312f6582f3cede44b04f04134"
 
 
 def verify_replay_browser_adapter(path):
