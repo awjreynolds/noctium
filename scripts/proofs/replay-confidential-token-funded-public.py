@@ -81,6 +81,10 @@ RECEIPT_ORDER = ("deployToken", "deployCaller", "registerWithKey", "claimMintAnd
 RECEIPT_EVENTS = ("Deploy", "Deploy", "Call", "Call")
 OPERATION_ORDER = ("caller", "register", "mint")
 HEX_256 = re.compile(r"[0-9a-f]{64}\Z")
+# Development fixture policy in runtime/tests/confidential_token.rs.
+DUST_FUNDING_SEGMENT = 2
+DUST_MAX_SPENDS = 8
+DUST_MAX_SPECKS = 10**22
 
 
 class ReplayError(RuntimeError):
@@ -734,6 +738,40 @@ def parse_test_report(stdout: str) -> dict:
     return value
 
 
+def validate_dust_observation(stdout: str, mint_receipt: dict) -> dict:
+    marker = "NOCTIUM_FUNDED_MINT_DUST="
+    rows = [line[len(marker):] for line in stdout.splitlines() if line.startswith(marker)]
+    require(len(rows) == 1, "funded mint test did not emit exactly one DUST observation")
+
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        require(len(fields) == len(pairs), "duplicate DUST observation field")
+        return fields
+
+    try:
+        dust = json.loads(rows[0], object_pairs_hook=unique_fields)
+    except json.JSONDecodeError as error:
+        raise ReplayError("funded mint test emitted malformed DUST JSON") from error
+    require(isinstance(dust, dict) and set(dust) == {
+        "transactionId", "extrinsicBlake2b256", "fundingSegment",
+        "dustSpendCount", "dustSpentSpecks",
+    }, "funded mint DUST observation schema changed")
+    require(dust["transactionId"] == mint_receipt["transactionId"],
+            "DUST observation transaction differs from the linked mint receipt")
+    require(dust["extrinsicBlake2b256"] == mint_receipt["extrinsicBlake2b256"],
+            "DUST observation extrinsic differs from the linked mint receipt")
+    segment = dust["fundingSegment"]
+    require(type(segment) is int and segment == DUST_FUNDING_SEGMENT,
+            "wrong DUST funding segment")
+    count = dust["dustSpendCount"]
+    require(type(count) is int and 1 <= count <= DUST_MAX_SPENDS,
+            "invalid DUST spend count")
+    specks = dust["dustSpentSpecks"]
+    require(isinstance(specks, str) and re.fullmatch(r"[1-9][0-9]{0,22}", specks) is not None
+            and count <= int(specks) <= DUST_MAX_SPECKS, "invalid DUST spend total")
+    return dust
+
+
 def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
     # Build before starting the test network. Only a success marker leaves the owner.
     root = work / "field-check"
@@ -832,7 +870,7 @@ def cleanup_localnet(network: str | None, node: str | None, relay: str | None) -
         raise ReplayError("owned Docker cleanup failed") from first_error
 
 
-def run_replay() -> dict:
+def run_replay() -> tuple[dict, dict]:
     if not EXPERIMENTS.is_dir():
         raise ReplayError("project build/experiments directory is missing")
     revision = require_clean_tree()
@@ -864,12 +902,14 @@ def run_replay() -> dict:
         active_error: BaseException | None = None
         try:
             start_localnet(name, owned, localnet_port, rpc_call)
-            raw_report = parse_test_report(run_funded_test(env))
+            stdout = run_funded_test(env)
+            raw_report = parse_test_report(stdout)
             for role in ("mint", "claim"):
                 marker = field_check / f"{role}-passed"
                 require(marker.is_file() and marker.read_bytes() == b"passed",
                         f"missing owner-local {role} field comparison")
             public = validate_report(raw_report, expected_operations, revision)
+            dust = validate_dust_observation(stdout, public["receipts"]["claimMintAndMint"])
             verify_receipts_live(public, rpc_call)
             require_clean_tree(revision)
         except BaseException as error:
@@ -884,19 +924,25 @@ def run_replay() -> dict:
                 active_error.add_note("owned Docker cleanup failed")
         require(public is not None, "funded replay did not produce public evidence")
         require_clean_tree(revision)
-        return public
+        return public, dust
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--include-dust", action="store_true",
+                        help="also print the verified public spend summary for the linked mint")
+    args = parser.parse_args()
     try:
-        public = run_replay()
+        public, dust = run_replay()
     except (OSError, KeyError, TypeError, ValueError, ReplayError,
             subprocess.CalledProcessError) as error:
         notes = getattr(error, "__notes__", [])
         suffix = " (" + "; ".join(notes) + ")" if notes else ""
         print(f"funded mint public replay failed: {error}{suffix}", file=sys.stderr)
         return 1
+    if args.include_dust:
+        observation = dict(dust, reportSha256=public["canonicalReportSha256"])
+        print("NOCTIUM_MINT_DUST_PUBLIC=" + canonical_bytes(observation).decode("utf-8"))
     print("NOCTIUM_MINT_FUNDED_PUBLIC=" + canonical_bytes(public).decode("utf-8"))
     return 0
 

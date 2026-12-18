@@ -317,6 +317,84 @@ class FundedPublicAdapterTest(unittest.TestCase):
         with self.assertRaisesRegex(ADAPTER["ReplayError"], "event changed"):
             ADAPTER["validate_report"](changed, expected, revision)
 
+    def test_dust_observation_checks_linked_mint_and_preserves_public_report(self):
+        public, raw, expected, revision, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        registration = public["receipts"]["registerWithKey"]
+        marker = "NOCTIUM_FUNDED_MINT_DUST="
+        row = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 2,
+            "dustSpentSpecks": "10",
+        }
+        base = "NOCTIUM_FUNDED_MINT=" + json.dumps(raw) + "\n"
+        stdout = base + marker + json.dumps(row)
+        gate = ADAPTER["validate_dust_observation"]
+        self.assertEqual(gate(stdout, mint), row)
+        parsed = ADAPTER["parse_test_report"](stdout)
+        unchanged = ADAPTER["validate_report"](parsed, expected, revision)
+        self.assertEqual(ADAPTER["canonical_bytes"](unchanged), ADAPTER["canonical_bytes"](public))
+        for key, detail in (
+                ("transactionId", "transaction differs"),
+                ("extrinsicBlake2b256", "extrinsic differs")):
+            crossed = dict(row, **{key: registration[key]})
+            with self.subTest(key=key), self.assertRaisesRegex(ADAPTER["ReplayError"], detail):
+                gate(base + marker + json.dumps(crossed), mint)
+
+    def test_optional_dust_output_is_bound_to_the_same_public_report(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        dust = {key: mint[key] for key in ("transactionId", "extrinsicBlake2b256")}
+        dust.update(fundingSegment=2, dustSpendCount=1, dustSpentSpecks="10")
+        main = ADAPTER["main"]
+        encode = lambda value: ADAPTER["canonical_bytes"](value).decode("utf-8")
+        normal = "NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(public)
+        extra = "NOCTIUM_MINT_DUST_PUBLIC=" + encode(dict(dust, reportSha256=public["canonicalReportSha256"]))
+        for args, expected in [([], [normal]), (["--include-dust"], [extra, normal])]:
+            with self.subTest(args=args), mock.patch.object(sys, "argv", ["adapter", *args]), \
+                    mock.patch.dict(main.__globals__, run_replay=lambda: (public, dust)), \
+                    mock.patch("builtins.print") as output:
+                self.assertEqual(main(), 0)
+                self.assertEqual(output.call_args_list, [mock.call(line) for line in expected])
+
+    def test_dust_observation_rejects_missing_duplicate_or_malformed_records(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        marker = "NOCTIUM_FUNDED_MINT_DUST="
+        row = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 2,
+            "dustSpentSpecks": "10",
+        }
+        valid = marker + json.dumps(row)
+        duplicate_field = valid[:-1] + ', "fundingSegment": 2}'
+        cases = [
+            ("", "exactly one DUST observation"),
+            (valid + "\n" + valid, "exactly one DUST observation"),
+            (marker + "{", "malformed DUST JSON"),
+            (duplicate_field, "duplicate DUST observation field"),
+            (marker + "[]", "observation schema changed"),
+            (marker + json.dumps(dict(row, payer="unreviewed")), "observation schema changed"),
+        ]
+        for stdout, detail in cases:
+            with self.subTest(detail=detail), self.assertRaisesRegex(ADAPTER["ReplayError"], detail):
+                ADAPTER["validate_dust_observation"](stdout, mint)
+        for field, invalid in {
+            "fundingSegment": (1, 2.0, "2", True),
+            "dustSpendCount": (0, 9, "2", 2.0, True),
+            "dustSpentSpecks": (
+                10, "0", "1", "010", "+10", " 10", "10\n", "١٠", str(10**22 + 1),
+            ),
+        }.items():
+            for value in invalid:
+                with self.subTest(field=field, value=value), self.assertRaises(ADAPTER["ReplayError"]):
+                    changed = dict(row, **{field: value})
+                    ADAPTER["validate_dust_observation"](marker + json.dumps(changed), mint)
+
     def test_checks_live_hashes_finality_and_extrinsic_bytes(self):
         public, _, _, _, extrinsics = self.validate()
         hashes_by_height = {

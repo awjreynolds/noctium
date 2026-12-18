@@ -724,6 +724,14 @@ issuance, a supply increase from zero to 12, credit epoch one, and the expected
 pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.
 
+The development replay checks the funding segment against the finalized
+transaction ID and extrinsic hash. Add `--include-dust` to print the
+public spend count and total in specks with the receipt report digest.
+The fixture selects one to eight positive contributions. The funding
+margin means the amount spent might exceed the minimum required fee.
+This observation does not identify the payer. Earlier receipts have no
+retained spend breakdown.
+
 On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
 at `82cfcfb409a9ead2b73ae643ab26ebd822284804` verified four finalized receipts.
 The inclusion and finalization heights were 6 for token deployment, 9 for

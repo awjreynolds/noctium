@@ -54,9 +54,9 @@
         }
         // The checked public reference above binds these sealed bytes and both
         // ordered states to the linked receipt. Read the slots from those bytes.
-        let noctium_runtime::funding::SealedTransaction::Standard(submitted) =
-            tagged_deserialize(bound.bytes())?
-        else {
+        let sealed = tagged_deserialize(bound.bytes())?;
+        let dust = funded_mint_dust::project(&sealed, bound.policy().max_dust)?;
+        let noctium_runtime::funding::SealedTransaction::Standard(submitted) = sealed else {
             anyhow::bail!("expected a standard linked transaction");
         };
         let linked = submitted.intents.get(&CONTRACT_SEGMENT)
@@ -157,4 +157,12 @@
             }
         });
         println!("NOCTIUM_FUNDED_MINT={report}");
+        let dust_report = json!({
+            "transactionId": receipt.transaction_id,
+            "extrinsicBlake2b256": receipt.extrinsic_hash,
+            "fundingSegment": noctium_runtime::funding::FUNDING_SEGMENT,
+            "dustSpendCount": dust.count,
+            "dustSpentSpecks": dust.specks.to_string(),
+        });
+        println!("NOCTIUM_FUNDED_MINT_DUST={dust_report}");
 }

@@ -113,7 +113,16 @@ index 3c06a3c8..1a67fcac 100644
          create_state,
          funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
          localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
-@@ -1612,6 +1639,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1804,7 +1831,7 @@
+             FeePolicy {
+                 max_dust: policy.max_dust,
+                 margin_blocks: 3,
+-                max_spends: 8,
++                max_spends: funded_mint_dust::MAX_SPENDS,
+             },
+             StdRng::from_entropy(),
+         );
+@@ -1825,6 +1852,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          loop {
              if let Some(receipt) = node.finalized_receipt(&bound)? {
                  bound.check_receipt(&receipt)?;
@@ -204,7 +213,7 @@ index 3c06a3c8..1a67fcac 100644
          Ok(())
      })
  }
-@@ -2844,6 +2903,10 @@ fn assert_rejects_spend_overspend(
+@@ -2844,6 +2903,12 @@ fn assert_rejects_spend_overspend(
      }
  }
 
@@ -212,10 +221,12 @@ index 3c06a3c8..1a67fcac 100644
 +
 +include!("history.rs");
 +
++include!("dust_projection.rs");
++
  #[test]
  #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
  fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-@@ -2954,11 +3017,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -2954,11 +3019,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          &state,
      )
      .map_err(anyhow::Error::msg)?;
@@ -230,7 +241,7 @@ index 3c06a3c8..1a67fcac 100644
              .map_err(anyhow::Error::msg)?;
      assert_eq!(minted_return["supply"], "10");
      assert!(
-@@ -2966,6 +3029,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -2966,6 +3031,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          "minted totalSupply read changed the state frame"
      );
 
@@ -238,7 +249,7 @@ index 3c06a3c8..1a67fcac 100644
      let state_before_rejection = state.clone();
      let mut malformed_mint_inputs = mint_native_inputs;
      malformed_mint_inputs.insert("value".into(), json!(OUT_OF_RANGE_UINT128));
-@@ -2976,7 +3040,13 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -2976,7 +3042,13 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          &ledger::structure::INITIAL_PARAMETERS,
          coin_structure::contract::ContractAddress::default(),
      ) {
