@@ -89,3 +89,38 @@ for (const dropAck of [false, true]) {
   assert.deepEqual(early, late)
 }
 console.log("Shared app and recovery agree across both proof schedules and acknowledgement modes")
+
+// A lost acknowledgement is the only failure the app treats as recoverable.
+for (const prepareBeforeDeploy of [true, false]) {
+  for (const [code, duringProof] of [
+    ["signing_refused", false], ["cancelled", false],
+    ["invalid_reply", true], ["artifact_mismatch", true]
+  ]) {
+    const failure = Object.assign(new Error(code), {code, attemptId})
+    const phases = []
+    const prover = {
+      async prove() {
+        phases.push("prove")
+        if (duringProof) throw failure
+        return {publicIntent: Uint8Array.of(1), result: null}
+      }
+    }
+    await assert.rejects(runFresh(async prepare => {
+      if (prepareBeforeDeploy) await prepare(prover)
+      return {
+        async deploy() {
+          phases.push("deploy")
+          return deployment
+        },
+        async submit(input) {
+          if (!prepareBeforeDeploy) await prover.prove(input)
+          phases.push("submit")
+          throw failure
+        }
+      }
+    }, attemptId, true), error => error === failure)
+    const expected = prepareBeforeDeploy ? ["prove", "deploy", "submit"] : ["deploy", "prove", "submit"]
+    assert.deepEqual(phases, duringProof ? expected.slice(0, expected.indexOf("prove") + 1) : expected)
+  }
+}
+console.log("Shared app propagates wallet and proof refusals under both schedules")
