@@ -2,9 +2,10 @@
 
 [Big Bang 9](https://github.com/awjreynolds/noctium/pull/2685) merged into
 `main` at `ebe656c9`. [Big Bang 10](https://github.com/awjreynolds/noctium/pull/2686)
-is a draft on `codex/bigbang-10-sdk-qualification`. The last implementation
-commit is `77fea420`. No release, merge or hosted qualification is pending.
-Work stopped at the user's request. Resume only on further instruction.
+merged into [`main` at `1a5847e9`](https://github.com/awjreynolds/noctium/commit/1a5847e9b5512341f35df229cf8b67095d3ab412)
+on 18 December 2026 at 21:37 UTC. The merged tree matches the reviewed
+commit `865dfdb1`. Linux qualification passed under `sdk-development-v1`.
+Release approval is still open. Roadmap work is paused.
 
 ## What passed locally
 
@@ -18,41 +19,42 @@ Work stopped at the user's request. Resume only on further instruction.
 | Mint composition, #98 | [Native boundary checks](mint-caller-native-boundary.md) cover crossed selectors and parent selection. The [observer policy](observer-policy.md) distinguishes recipient diagnostics from public refusal. |
 | Browser refusal, #2673 | Chrome K7 returned a sanitized provider failure, stopped before proving, then verified a fresh call on the same host. All 101 SDK tests passed. This was a local proof replay. |
 
-The full local K7/K8 scalar replay passed at `1d18de16`. Later commits
-ran focused kernel, runtime, client and preflight checks. A full replay of
-the final branch and a fresh Linux qualification are still outstanding.
+The last full local K7/K8 scalar replay passed at `1d18de16`. Later commits
+ran focused kernel, runtime, client and preflight checks.
 
 ## Linux and CI
 
-The [cancelled Linux run](https://github.com/awjreynolds/noctium/actions/runs/50346821091)
-ran for 40 minutes 11 seconds. Its combined build and ledger step ran for
-36 minutes 17 seconds. The log does not isolate a compiler, prover or
-ledger bottleneck. The [workflow](../../.github/workflows/sdk-linux-qualification.yml)
-now separates these stages, probes the pinned arm64 genesis first, and
-caches the compiler, Cargo profiles and wasm-bindgen. Cache savings are
-unmeasured. The 90-minute job limit excludes queue time and does not
-guarantee completion.
+The [PR evidence check](https://github.com/awjreynolds/noctium/actions/runs/50379484643)
+and [compiler and contract examples](https://github.com/awjreynolds/noctium/actions/runs/50380900046)
+passed on `865dfdb1`. Independent code and evidence reviews found no
+blocker for the development merge.
 
-The [automatic PR check](https://github.com/awjreynolds/noctium/actions/runs/50378548351)
-failed twice with HTTP 503 during checkout, before project commands ran.
-The earlier job also saw a reset fetching the pinned historical revision.
-Commit `77fea420` retries that fetch. Local workflow lint, branch diff,
-script syntax, branding, 21 evidence tests and simulated fetch failures
-passed. The retry applies only after checkout.
+[Linux SDK qualification](https://github.com/awjreynolds/noctium/actions/runs/50380839573)
+passed in 72 minutes 35 seconds, including setup and cleanup. The
+[workflow](../../.github/workflows/sdk-linux-qualification.yml) checked
+the pinned development ledger before compiling. Selected stage times
+from this run follow.
 
-## Resume checklist
+| Stage | Duration |
+| --- | ---: |
+| Build and test the installed Node and browser SDK | 16m 26s |
+| Replay Lean proofs and check the development policy | 22m 31s |
+| Run Node and Chrome on four fresh development ledgers | 8m 00s |
 
-1. Check the remote branch and PR status. Retry the failed automatic check
-   once GitHub checkout is healthy. Keep manual Linux qualification stopped
-   until the user resumes the work.
-2. Follow the [SDK replay instructions](typescript-sdk-replay.md) with the
-   pinned toolchains and existing development fixtures. Record cold and
-   warm stage durations separately. Check both hosts and all four ledgers.
-3. Review #2673 and #2675 against #95 and #98. Verify callback failure
-   before transaction preparation, signing and private commit. Keep the
-   strict findings open until supported by independent evidence.
-4. Require independent review and passing protected checks before merging.
-   Continue the remaining #94 through #105 roadmap in dependency order.
+Both hosts exercised normal submission and recovery after a dropped
+acknowledgement. The earlier cancelled run and checkout failures predate
+these passing checks. A single run does not establish cache savings.
+
+## When work resumes
+
+1. Review #2668, #2673 and #2675 against the assurance requirements in
+   #95 and #98. Keep the 43 strict SDK findings open until independently
+   verified evidence supports closing them.
+2. On both hosts, exercise a live generated submission where a witness
+   callback fails after staging a private write. Verify no transaction
+   preparation, signing or private commit occurs.
+3. Use the [SDK replay instructions](typescript-sdk-replay.md) for future
+   qualification runs. Record cold and warm timings separately.
 
 The [repository instructions](../../AGENTS.md) retain the worker model
 choices. Local-only logs and private development state stay out of Git.
