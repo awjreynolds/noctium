@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { SdkError } from "../dist/index.js"
 import { approvals, transact } from "../dist/transaction.js"
 
 const profile = "midnight-ledger-9-zkir-3.2.1"
@@ -96,19 +97,61 @@ test("an inconsistent commit reply leaves the exposed attempt uncertain", async 
 
 test("terminal native decisions stay distinct from uncertain finality", async () => {
   for (const phase of ["Conflicted", "Rejected"]) {
-    for (const command of ["observe", "commit"]) {
+    for (const command of ["restore", "observe", "commit"]) {
       const io = driver({[command]: {phase}})
       await assert.rejects(transact(io, transactionId), {code: phase.toLowerCase(), attemptId})
       assert.equal(io.calls.at(-1), command)
+      for (const durableAcknowledged of [false, 1, "true", undefined]) {
+        const missing = driver({[command]: {phase, durableAcknowledged}})
+        await assert.rejects(transact(missing, transactionId), {code: "uncertain", attemptId})
+        assert.equal(missing.calls.at(-1), command)
+      }
     }
+  }
+})
+
+test("callback errors cannot report a native terminal outcome", async () => {
+  for (const code of ["conflicted", "rejected"]) {
+    const fail = () => { throw new SdkError(code, attemptId) }
+    for (const phase of ["Prepared", "Submitted", "Accepted", "Committed"]) {
+      const io = driver()
+      const options = {onProgress: event => { if (event.phase === phase) fail() }}
+      await assert.rejects(transact(io, undefined, options), phase === "Prepared"
+        ? {code: "provider_failed"} : {code: "uncertain", attemptId})
+      if (phase === "Prepared") assert.deepEqual(io.calls, ["prepare", "cancel"])
+    }
+    const io = driver()
+    io.step = fail
+    await assert.rejects(transact(io, transactionId), {code: "uncertain", attemptId})
+    io.step = () => { throw undefined }
+    await assert.rejects(transact(io, transactionId), {code: "uncertain", attemptId})
+  }
+})
+
+test("async progress failures settle before the next transaction step", async () => {
+  for (const [at, last] of [["Prepared", "cancel"], ["Submitted", "submit"],
+    ["Accepted", "observe"], ["Committed", "commit"]]) {
+    const io = driver()
+    const onProgress = async ({phase}) => {
+      await Promise.resolve()
+      if (phase === at) throw new Error("private callback detail")
+    }
+    const code = at === "Prepared" ? "provider_failed" : "uncertain"
+    await assert.rejects(transact(io, undefined, {onProgress}), {code, message: code})
+    assert.equal(io.calls.at(-1), last)
+    if (at === "Prepared") assert.deepEqual(io.calls, ["prepare", "cancel"])
   }
 })
 
 test("a failed checkpoint cancels before broadcast and redacts provider details", async () => {
   const io = driver()
-  io.checkpoint = async () => { throw Error("private state") }
-  await assert.rejects(transact(io), {code: "provider_failed", message: "provider_failed"})
-  assert.deepEqual(io.calls, ["prepare", "cancel"])
+  for (const error of [Error("private state"), new SdkError("signing_refused"),
+    new SdkError("cancelled"), new SdkError("invalid_reply")]) {
+    io.calls.length = 0
+    io.checkpoint = async () => { throw error }
+    await assert.rejects(transact(io), {code: "provider_failed", message: "provider_failed"})
+    assert.deepEqual(io.calls, ["prepare", "cancel"])
+  }
 })
 
 test("receipt reads require matching recovery and reject malformed cells", async () => {

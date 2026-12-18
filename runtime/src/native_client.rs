@@ -658,15 +658,22 @@ async fn step(
                     Command::Observe => {
                         let terminal =
                             matches!(attempt.phase()?, Phase::Committed | Phase::Conflicted);
-                        if let Some(receipt) =
-                            attempt.observe_once(runtime, &adapter, &adapter).await?
-                        {
-                            if let ObservedReceipt::Full(receipt) = receipt {
-                                state.receipt = Some(receipt);
+                        match attempt.observe_once(runtime, &adapter, &adapter).await {
+                            Ok(Some(receipt)) => {
+                                if let ObservedReceipt::Full(receipt) = receipt {
+                                    state.receipt = Some(receipt);
+                                }
+                                if !terminal {
+                                    state.durable = true;
+                                }
                             }
-                            if !terminal {
-                                state.durable = true
+                            Ok(None) => {}
+                            // observe_once returns Rejected only after validating the
+                            // store acknowledgement. A phase alone cannot prove durability.
+                            Err(client::Error::Rejected) if attempt.phase()? == Phase::Rejected => {
+                                state.durable = true;
                             }
+                            Err(error) => return Err(error),
                         }
                     }
                     Command::Commit => {
@@ -1513,6 +1520,104 @@ mod tests {
             assert!(serde_json::from_value::<Descriptor>(bad).is_err());
         }
     }
+    #[test]
+    fn observed_rejection_requires_a_correlated_durable_acknowledgement() {
+        let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
+        let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+        let descriptor = || Descriptor {
+            policy: attempt.transaction().policy().clone(),
+            ..witness_test_descriptor()
+        };
+        let identity = attempt.record().identity();
+        let reload = |private_bytes, revision| {
+            let mut driver = Driver::recover(descriptor(), &context).unwrap();
+            driver.poll().unwrap();
+            let request = driver.request().unwrap();
+            assert!(matches!(&request.data, RequestData::Load(id) if id == &identity.attempt_id));
+            driver
+                .complete(
+                    request.id,
+                    ServiceReply::Loaded(StoredRecord {
+                        private_bytes,
+                        revision,
+                    }),
+                )
+                .unwrap();
+            driver.poll().unwrap();
+            driver
+        };
+        let check_rejected = |driver: &Driver| {
+            let status = driver.status();
+            assert_eq!(status["status"], "step_done");
+            assert_eq!(status["phase"], "Rejected");
+            assert_eq!(status["attemptId"], identity.attempt_id);
+            assert_eq!(status["transactionId"], identity.transaction_id);
+            assert_eq!(status["durableAcknowledged"], true);
+            assert!(status.get("receipt").is_none());
+            assert!(status.get("privateCommitted").is_none());
+            assert!(driver.detachable());
+        };
+
+        for phase in ["Submitted", "Uncertain"] {
+            // Start from an already broadcast fixture. Exercise the native request
+            // and journal protocol without signing or submitting another transaction.
+            let mut record: Json =
+                serde_json::from_slice(&attempt.record().private_bytes().unwrap()).unwrap();
+            record["phase"] = json!(phase);
+            for outcome in ["acknowledged", "missing", "crossed", "wrong_digest"] {
+                let mut driver = reload(Zeroizing::new(serde_json::to_vec(&record).unwrap()), 3);
+                assert_eq!(driver.status()["phase"], phase);
+                driver.command(Command::Observe).unwrap();
+                driver.poll().unwrap();
+                let observe = driver.request().unwrap();
+                assert!(matches!(&observe.data, RequestData::Observe(tx)
+                    if tx.transaction_id() == identity.transaction_id));
+                driver
+                    .complete(observe.id, ServiceReply::Observed(Observation::Rejected))
+                    .unwrap();
+                driver.poll().unwrap();
+                let persist = driver.request().unwrap();
+                let RequestData::Persist {
+                    record,
+                    expected_revision,
+                } = &persist.data
+                else {
+                    panic!("expected durable rejection");
+                };
+                assert_eq!(*expected_revision, Some(3));
+                assert_eq!(record.phase(), Phase::Rejected);
+                assert!(!driver.detachable());
+                let bytes = record.private_bytes().unwrap();
+                let mut ack = StoreAcknowledgement {
+                    identity: identity.clone(),
+                    record_sha256: crate::artifacts::digest(&bytes),
+                    revision: 4,
+                };
+                match outcome {
+                    "crossed" => ack.identity.transaction_id = "0".repeat(64),
+                    "wrong_digest" => ack.record_sha256 = "0".repeat(64),
+                    _ => {}
+                }
+                let reply = if outcome == "missing" {
+                    ServiceReply::Failure
+                } else {
+                    ServiceReply::Persisted(ack)
+                };
+                driver.complete(persist.id, reply).unwrap();
+                driver.poll().unwrap();
+                if outcome == "acknowledged" {
+                    check_rejected(&driver);
+                    check_rejected(&reload(bytes, 4));
+                } else {
+                    let status = driver.status();
+                    assert_eq!(status["status"], "step_error");
+                    assert_eq!(status["durableAcknowledged"], false);
+                    assert!(!driver.detachable());
+                }
+            }
+        }
+    }
+
     #[test]
     fn cancellation_racing_completed_preparation_retries_undurable_terminal_record() {
         let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();

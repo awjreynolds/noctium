@@ -81,8 +81,17 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
       (recoveredId !== undefined && !digest(recoveredId))) invalid()
   let transactionId = recoveredId
   let exposed = recoveredId !== undefined
+  // Only a correlated native status establishes a terminal chain or CAS decision.
+  // A callback exception has no authority, even when it uses the public error type.
+  let terminal: SdkError | undefined
   const uncertain = () => new SdkError("uncertain", attemptId)
-  const progress = (phase: Phase) => options.onProgress?.({kind: "transaction", phase, attemptId})
+  async function progress(phase: Phase) {
+    try {
+      await options.onProgress?.({kind: "transaction", phase, attemptId})
+    } catch {
+      throw new SdkError("provider_failed")
+    }
+  }
   async function step(command: Command) {
     const status = await driver.step(command)
     if (status.abiVersion !== protocolVersions.abiVersion || status.profile !== profile || status.status !== "step_done" ||
@@ -90,8 +99,11 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
         !digest(status.transactionId) || (transactionId !== undefined && status.transactionId !== transactionId))
       invalid()
     transactionId = status.transactionId
-    if (status.phase === "Conflicted") throw new SdkError("conflicted", attemptId)
-    if (status.phase === "Rejected") throw new SdkError("rejected", attemptId)
+    if (status.phase === "Conflicted" || status.phase === "Rejected") {
+      if (status.durableAcknowledged !== true) invalid()
+      terminal = new SdkError(status.phase === "Conflicted" ? "conflicted" : "rejected", attemptId)
+      throw terminal
+    }
     return status
   }
   try {
@@ -101,8 +113,12 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
       status = await step("prepare")
       if (status.phase !== "Prepared") invalid()
       try {
-        progress("Prepared")
-        await driver.checkpoint(status.transactionId)
+        await progress("Prepared")
+        try {
+          await driver.checkpoint(status.transactionId)
+        } catch {
+          throw new SdkError("provider_failed")
+        }
         if (options.signal?.aborted) throw new SdkError("cancelled")
       } catch (error) {
         await driver.step("cancel")
@@ -112,7 +128,7 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
       status = await step("submit")
       if (status.phase === "Uncertain") throw uncertain()
       if (status.phase !== "Submitted" || !status.durableAcknowledged) throw uncertain()
-      progress("Submitted")
+      await progress("Submitted")
     } else {
       status = await step("restore")
       if (!["Submitted", "Uncertain", "AwaitingCas", "Committed"].includes(status.phase) ||
@@ -124,7 +140,7 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
       if (status.receipt) {
         if (!["AwaitingCas", "Committed"].includes(status.phase) || !status.durableAcknowledged) invalid()
         const finalized = receipt(status)
-        progress("Accepted")
+        await progress("Accepted")
         const committed = await step("commit")
         if (committed.phase !== "Committed" || !committed.privateCommitted ||
             !committed.privateAcknowledged || !committed.durableAcknowledged) throw uncertain()
@@ -132,7 +148,7 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
         if (result.finalizedHash !== finalized.finalizedHash ||
             result.finalizedHeight !== finalized.finalizedHeight ||
             result.contractStateSha256 !== finalized.contractStateSha256) invalid()
-        progress("Committed")
+        await progress("Committed")
         return result
       }
       if (!["Submitted", "Uncertain"].includes(status.phase)) invalid()
@@ -140,7 +156,14 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
     }
     throw uncertain()
   } catch (error) {
-    if (error instanceof SdkError && (!exposed || ["rejected", "conflicted"].includes(error.code))) throw error
-    throw exposed ? uncertain() : new SdkError("provider_failed")
+    if (terminal && error === terminal) throw terminal
+    if (exposed) throw uncertain()
+    let code: unknown
+    try {
+      if (error instanceof SdkError) code = error.code
+    } catch { /* Only fixed public codes cross the provider boundary. */ }
+    if (code === "signing_refused" || code === "cancelled" || code === "invalid_reply")
+      throw new SdkError(code)
+    throw new SdkError("provider_failed")
   }
 }
