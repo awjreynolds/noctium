@@ -172,7 +172,36 @@ def foundation(private, bounded, fresh_strict_stderr):
     print("Foundation passed source-v1 and rejected incomplete coverage under strict-v1")
 
 
+def sdk_statements(scratch):
+    view = runpy.run_path(str(CLI.with_name("sdk-propositions.py")))
+    inventory = view["inventory"]
+    reports = scratch / "sdk-statements"
+    reports.mkdir()
+    for group in view["GROUPS"]:
+        shutil.copyfile(view["REPORTS"] / f"sdk-{group}.json", reports / f"sdk-{group}.json")
+    rows = inventory(reports)
+    for path in reports.iterdir():
+        original = path.read_bytes()
+        for field in ("declaration", "proposition", "channel", "axioms"):
+            data = json.loads(original)
+            first = data["evidence"][0]
+            first[field] = [] if field == "axioms" else data["evidence"][-1][field]
+            path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")
+            try:
+                inventory(reports)
+            except ValueError as exc:
+                if "kernel replay pin" not in str(exc):
+                    raise
+            else:
+                raise ValueError(f"accepted altered {field} in {path.name}")
+        path.write_bytes(original)
+    if inventory(reports) != rows:
+        raise ValueError("unstable SDK proposition view")
+    print(f"Checked {len(rows)} pinned development statements and refused eight report changes")
+
+
 def sdk(directory, scratch):
+    sdk_statements(scratch)
     reports = {
         "TypedWitness.ScalarWitness.claim": directory,
         "TypedWitness.PairWitness.claim": directory / "pair-witness",

@@ -797,7 +797,7 @@ comparison file on exit.
 
 ### Elaboration, reconstruction and caller outcomes
 
-The scalar replay checks a separate [36-theorem export](../../scripts/proofs/SDKSupplementEvidence.lean).
+The scalar replay checks a separate [supplemental export](../../scripts/proofs/SDKSupplementEvidence.lean).
 Eight [ScalarWitness theorems](../../proofs/SDKScalarElaboration.lean)
 connect the two straight-line helper bodies, their stage erasure and the
 quoted circuit. Refusal means absence of a successful result. Four
@@ -805,7 +805,29 @@ PairWitness theorems cover the quoted source environment. Seven
 [inspection theorems](../../proofs/SDKConstructorInspectReconstruction.lean)
 recover the bounded amount and permitted inspection from decoded cells,
 flags and tapes. Seven caller theorems cover route reconstruction. The
-remaining ten concern [caller outcomes](typescript-sdk-replay.md#caller-outcomes-after-interruption).
+next ten concern [caller outcomes](typescript-sdk-replay.md#caller-outcomes-after-interruption).
+
+Seven [control proofs](../../proofs/SDKScalarControlElaboration.lean)
+distinguish waiting, failure and completion. The driver checks 128 masks,
+including four complete, 112 waiting and twelve failed cases. The source
+stages two writes to the same key. Control retains the last value on success
+and drops writes on failure. Five [recording proofs](../../proofs/SDKScalarRecording.lean)
+use the real recorder with empty initial state, fixed grants and a concrete
+provider. The two bytes vary. The recording theorem assumes static compiler
+checks, and its replay corollary assumes a returned report.
+
+Read all [boundary](sdk-boundaries.json) and [supplemental](sdk-supplement.json)
+propositions offline, or select an exact channel or declaration.
+
+```sh
+python3 -B scripts/proofs/sdk-propositions.py --channel sdk.scalar-recording
+python3 -B scripts/proofs/sdk-propositions.py --declaration Noctium.SDKScalarRecording.replayed --json
+```
+
+The command checks both reports against the replay pins before filtering.
+The JSON view adds source paths and the report, model and proof export
+digests. Reading retained statements does not rerun the kernel or grant
+release credit.
 
 The checker pins the ordered declaration report, dependency closure, axiom
 model and 67 Lean schedules. With the SDK boundary report configured, the
