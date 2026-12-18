@@ -1,4 +1,4 @@
-import { approvals, interruptible, preparationInterrupted, transact } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -102,10 +102,7 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
       finally { context.fill(0) }
     }
   }
-  return {
-    submit: options => transact(driver, undefined, options),
-    recover: (transactionId, options) => transact(driver, transactionId, options)
-  }
+  return transactions(driver)
 }
 
 // Authenticate the pending signature before reading any private arguments.

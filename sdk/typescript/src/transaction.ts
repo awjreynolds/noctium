@@ -112,6 +112,17 @@ function receipt(status: Status) {
   return {inclusion, headHeight: data.finalizedHeight, headHash: data.finalizedHash}
 }
 
+/** Only submit may select the fresh-attempt path, including for untyped callers. */
+export function transactions(driver: Driver) {
+  return {
+    submit: (options?: Options) => transact(driver, undefined, options),
+    async recover(transactionId: string, options?: Options) {
+      if (!digest(transactionId)) invalid()
+      return transact(driver, transactionId, options)
+    }
+  }
+}
+
 /** Reload observes the original transaction. Only a fresh attempt issues submit. */
 export async function transact(driver: Driver, recoveredId?: string, options: Options = {}): Promise<Receipt> {
   const {attemptId, profile, event, contractAddress} = driver

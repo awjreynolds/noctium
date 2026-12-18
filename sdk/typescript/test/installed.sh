@@ -34,8 +34,8 @@ for host in node browser; do
   "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
     --target ES2022 "${opts[@]}" "$dir"/*.ts
 done
-cp "$sdk/test/recovery-read-epoch.test.mjs" "$scratch/node/"
-node --test "$scratch/node/recovery-read-epoch.test.mjs"
+cp "$sdk/test/"{recovery-read-epoch,recovery-dispatch}.test.mjs "$scratch/node/"
+node --test "$scratch/node/"{recovery-read-epoch,recovery-dispatch}.test.mjs
 node "$sdk/test/installed/verify.mjs" "$scratch" "$package" "$NOCTIUM_REPLAY_FIXTURE"
 node "$scratch/node/node.mjs"
 web="$scratch/public"

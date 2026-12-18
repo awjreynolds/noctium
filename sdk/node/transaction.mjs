@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { isMainThread } from "node:worker_threads"
-import { approvals, preparationInterrupted, transact } from "../typescript/dist/transaction.js"
+import { approvals, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
@@ -54,8 +54,5 @@ export function nativeAttempt({client, localnet, profile, attemptId, contractAdd
       finally { context.fill(0) }
     }
   }
-  return {
-    submit: options => transact(driver, undefined, options),
-    recover: (transactionId, options) => transact(driver, transactionId, options)
-  }
+  return transactions(driver)
 }
