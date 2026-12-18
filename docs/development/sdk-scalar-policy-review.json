@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "reviewedRevision": "ae0e66e08fe72d73c6d620510b3ba62582c43ab2",
+  "review": "Independent agent review of the development specification and admitted observer",
+  "releaseApproved": false,
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "entrypointIndex": 0,
+  "proofProfileSha256": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
+  "operationProfileSha256": "b388c76c9f1a5a1f21c3d32a946f4e7134422837c6ff237723b6f545bdd032fa",
+  "modelSha256": {
+    "functional": "2fcd0ef89c8b5721f7154995dc1eed74bd1b5a78d602c74e4bc5873d2ef6017b",
+    "privacy": "2fcd0ef89c8b5721f7154995dc1eed74bd1b5a78d602c74e4bc5873d2ef6017b",
+    "native-soundness": "279f3bbf965d6034be3cf57f384454c6edbe3f07ccd940ef363cc49e98c8759d",
+    "native-completeness": "279f3bbf965d6034be3cf57f384454c6edbe3f07ccd940ef363cc49e98c8759d"
+  },
+  "reviewedProjections": [
+    "4a5d65e4ff215597e214799d7febb32ee684f77e6fa90dfd56cd61ab2842a257",
+    "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef"
+  ],
+  "policy": "Noctium.SDKScalarVerification.policy",
+  "admittedInputs": "Noctium field modulus, one UInt8 total cell, public UInt8 expected, private UInt8 seed and five independent UInt8 callback replies.",
+  "success": "Three cache reads equal one and both lookups equal expected. The source returns expected and writes expected to total. ZKIR has no return wire.",
+  "observer": "Successful source runs with equal public inputs, context and prior ledger have equal outputs and final ledger. No additional declared release.",
+  "limitations": [
+    "The success signal reveals callback validity. The lookup provider sees the seed twice.",
+    "The policy establishes no lookup truth or seed-to-result relation.",
+    "Timing, proof metadata, private journals, host behavior, Rust synthesis and deployment identity require separate evidence."
+  ]
+}

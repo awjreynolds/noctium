@@ -21,6 +21,37 @@ class Profile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong localnet outcome"):
             checker["compare"](json.loads(profile), json.loads(recovery))
 
+    def test_live_profile(self):
+        rows = json.loads(recovery)
+        result = checker["check_live"](directory, rows)
+        self.assertEqual(result["localnetProjectionSha256"], checker["RECOVERY_PIN"])
+        self.assertIs(result["releaseApproved"], False)
+        rows[0]["browserFinalizedHeight"] = "12"
+        self.assertNotEqual(result, checker["check_live"](directory, rows))
+        for field, value in (("privateCommitsPerCall", True), ("extra", "unreviewed"),
+                             ("browserFinalizedHeight", "0"), ("nodeFinalizedHeight", "08"),
+                             ("nodeFinalizedHeight", str(2**64)), ("droppedAcknowledgement", True)):
+            changed = deepcopy(rows)
+            changed[0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                checker["check_live"](directory, changed)
+        for changed in (rows[:1], rows[::-1], rows + rows):
+            with self.assertRaises(ValueError):
+                checker["check_live"](directory, changed)
+
+    def test_development_review(self):
+        review = json.loads(checker["REVIEW"].read_bytes())
+        for field, value in (("releaseApproved", True), ("observer", "all outcomes"),
+                             ("entrypointIndex", 1), ("reviewedRevision", "0" * 40)):
+            changed = (json.dumps({**review, field: value}, indent=2) + "\n").encode()
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unreviewed"):
+                checker["verify_review"](changed, json.loads(profile), checker["REPORT_PIN"],
+                                         checker["OPERATION_SHA256"], review["reviewedProjections"])
+        changed = json.loads(profile)
+        changed["roles"][1]["provenance"]["modelSha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "does not cover"):
+            checker["reviewed_policy"](changed)
+
     def test_changed_run(self):
         original = json.loads(record)
         self.assertEqual((json.dumps(original, indent=2) + "\n").encode(), record)
@@ -69,7 +100,9 @@ class Profile(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    profile = Path(sys.argv.pop(1)).read_bytes()
+    path = Path(sys.argv.pop(1))
+    directory = path.parent
+    profile = path.read_bytes()
     record = checker["RECORD"].read_bytes()
     recovery = checker["RECOVERY"].read_bytes()
     unittest.main()

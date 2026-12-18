@@ -5,7 +5,8 @@ from pathlib import Path
 import runpy
 import sys
 
-from replay_evidence import OPERATION_SHA256, PROFILE, STATE
+from scalar_review import REVIEW, verify_review
+from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height
 
 ROOT = Path(__file__).resolve().parents[3]
 SCALAR = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar.py"))
@@ -22,6 +23,11 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def reviewed_policy(report):
+    return verify_review(REVIEW.read_bytes(), report, REPORT_PIN, OPERATION_SHA256,
+                         [REPLAY_PIN, RECOVERY_PIN])
+
+
 def check(report_bytes, record_bytes, recovery_bytes):
     require(sha(record_bytes) == REPLAY_PIN, "unreviewed localnet projection")
     require(sha(recovery_bytes) == RECOVERY_PIN, "unreviewed recovery projection")
@@ -30,21 +36,40 @@ def check(report_bytes, record_bytes, recovery_bytes):
     compare(report, json.loads(record_bytes))
     compare(report, json.loads(recovery_bytes), normal_height="9")
     return {"scope": "development-replay", "operation": SCALAR["OP"],
+            "developmentReviewSha256": reviewed_policy(report),
             "proofProfileSha256": REPORT_PIN, "localnetProjectionSha256": REPLAY_PIN,
             "recoveryProjectionSha256": RECOVERY_PIN,
             "registrySha256": SCALAR["SDK"]["registry_pin"], "releaseApproved": False}
 
 
+def check_live(directory, records):
+    report = VERIFY["verify"](SCALAR["OP"], directory)
+    compare(report, records, normal_height=None)
+    return {"scope": "development-replay", "operation": SCALAR["OP"],
+            "developmentReviewSha256": reviewed_policy(report),
+            "proofProfileSha256": REPORT_PIN, "releaseApproved": False,
+            "localnetProjectionSha256": sha((json.dumps(records, indent=2) + "\n").encode())}
+
+
 def compare(report, records, normal_height="8"):
     require(len(records) == 2, "expected normal and dropped acknowledgement scenarios")
     for record, drop in zip(records, (False, True)):
+        require(set(record) == {"operationProfile", "profile", "manifestSha256", "recovered",
+                                "droppedAcknowledgement", "privateCommitsPerCall",
+                                "nodeFinalizedHeight", "browserFinalizedHeight", "contractStateSha256"},
+                "unexpected public field")
         op = record["operationProfile"]
+        native, browser = height(record["nodeFinalizedHeight"]), height(record["browserFinalizedHeight"])
+        # Independent ledgers need not finalize at the same height. Historical
+        # projections must still match their reviewed block numbers exactly.
+        if normal_height is not None:
+            require(native == browser == ("8" if drop else normal_height), "wrong localnet outcome")
         require(sha(json.dumps(op, separators=(",", ":")).encode()) == OPERATION_SHA256,
                 "unexpected K7 operation")
         require(record["profile"] == PROFILE == report["profile"]["name"] and
                 record["manifestSha256"] == op["manifestSha256"] and record["recovered"] is True and
-                record["droppedAcknowledgement"] is drop and record["privateCommitsPerCall"] == 1 and
-                record["nodeFinalizedHeight"] == record["browserFinalizedHeight"] == ("8" if drop else normal_height) and
+                record["droppedAcknowledgement"] is drop and type(record["privateCommitsPerCall"]) is int and
+                record["privateCommitsPerCall"] == 1 and
                 record["contractStateSha256"] == STATE, "wrong localnet outcome")
         require(report["operation"] == op["operation"] == SCALAR["OP"] and
                 report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
