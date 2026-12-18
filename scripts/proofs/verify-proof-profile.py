@@ -12,8 +12,8 @@ RENDER = runpy.run_path(str(Path(__file__).with_name("proof-profile-v1.py")))
 # Reviewed replays, never supplied by the report producer at verification time.
 PINS = {
     "TypedWitness.PairWitness.claim": (
-        "cba357fcf82027fe2ce7175740be372b551901ffc8684e8002b2da650e0749fd",
-        "dd1d0ba5be12fc35fb13839ba7d99be42739da96ff8e07565c16e7f4f5d6eca4",
+        "1673760f9b8f4a2522bc7c7cb442eff7c96afaa327cba632244cf53a8da3f9c0",
+        "4674ee7c7b94f5b26980ce762a4022a39d0c7bf716f1138f8e580c3ccbc0039c",
     ),
     "TypedWitness.ScalarWitness.claim": (
         "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",

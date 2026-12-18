@@ -371,8 +371,8 @@ data. Two fresh Lean kernels replay the proofs against separate model pins.
 The command rejects exchanged source roles and rechecks the source and
 artifact hashes before writing proof-profile.json and proof-profile.md.
 The same directory holds sdk-registry.json. The [SDK coverage report](sdk-operation-coverage.md)
-checks all six operations against this registry. Only ScalarWitness.claim
-has the four development proofs below. The Foundation release check
+checks all six operations against this registry. The table below describes ScalarWitness.claim.
+The pair-witness subdirectory holds separate evidence for PairWitness.claim. The Foundation release check
 evaluates a separate set of operations.
 
 | Role | What the kernel checks |
@@ -454,3 +454,92 @@ schemas from private values and a repeated success notification after the
 last write. The case invokes the host directly. The localnet replay
 separately exercises the full application. Neither proves the Rust
 interpreter equivalent to Lean for every input.
+
+
+## PairWitness.claim development profile
+
+The [SDK replay](../../scripts/proofs/replay-sdk-scalar.sh) emits a separate
+report under `pair-witness/`. The [policy](../../proofs/SDKPairWitnessPolicy.lean)
+selects entrypoint zero of TypedWitness.PairWitness. The private request
+and the provider reply each carry an amount and a flag. Their values vary
+independently.
+
+The [source proof](../../proofs/SDKPairWitnessVerification.lean) establishes
+success exactly when the reply amount equals the public expected value and
+the reply flag is true. The result discloses this pair. The total becomes
+the expected value. Successful calls with equal public inputs, starting
+ledger and context agree on the disclosed result and final ledger. A failed
+call reveals a different outcome. The provider sees the request.
+
+The [native bridge](../../proofs/SDKPairWitnessBridge.lean) uses typed
+private fields, UInt8 public operands and one prior UInt8 cell. The checker
+regenerates the production circuit and Impact plan, compares the exact
+bytes and checks all 36 instructions and five operations. The source result
+has two fields. The native call commits no arguments or return values.
+PairCallArguments uses the same witness circuit declaration with different
+call arguments and returns. Its operation receives no proof credit here.
+
+A [fresh kernel](../../scripts/proofs/AuditSDKPair.lean) checks soundness
+and completeness against independently measured model declarations. Each
+role rejects the opposite theorem and a source-only theorem. The native
+claim assumes the decoded model agrees with Midnight. Processor agreement,
+policy approval, host behavior and deployment remain separate checks.
+
+### PairWitness input bounds and host checks
+
+The [field reconstruction](../../proofs/SDKPairWitnessReconstruction.lean)
+starts with arbitrary field streams. A satisfying call fixes the public byte,
+both private amounts and both flags. Two different requests still yield the
+same public result. The prior ledger value needs a separate bound. This call
+overwrites the cell without reading it, so a native prior of 256 succeeds
+even though no UInt8 represents it.
+
+The [control replay](../../scripts/proofs/SDKPairWitnessControl.lean)
+compares the callback routes and binding to the Lean program. It evaluates
+27 calls and replays, with separate checks for refused host permissions.
+The [Rust checks](../../scripts/proofs/check-sdk-pair-runtime.sh) use the
+same freshly emitted directory. For request (7, true) and expected 14,
+the provider response (14, true) stages `cache/last = 14`. A wrong amount
+or false flag refuses completion.
+
+The historical 47-instruction control and the current 36-instruction
+control embed different native relations. The current Ledger 9 lowering
+removes nine repeated range checks and two repeated assertions. Each
+fixture uses its own circuit in the control test. The current Rust test
+rejects the old binding. The comparisons cover selected executions,
+without establishing universal host or ABI conformance.
+
+### PairWitness native proof
+
+The manual ZKIR 3.2.1 workflow downloads and checks the official K7
+parameters, then runs the [Rust proof test](../../runtime/tests/witness_checker.rs)
+against the SDK replay's fresh artifacts. For the same test offline, set
+`NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the absolute path of the K7 file
+before running `scripts/proofs/replay-sdk-scalar.sh`. Without this input,
+the script runs the two host checks and the Lean replay only.
+
+On 18 December 2026 the CLI and Rust generated the same keys from the
+36-instruction circuit. The prover used fresh randomness. The verifier
+accepted the original statement and rejected a change to its first public
+push from 14 to 13. The test also rejected a mismatched reply amount and
+a false flag. A separate run rejected K8 parameters.
+
+| Input or product | SHA-256 |
+| --- | --- |
+| 3.2.1 CLI | `79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc` |
+| Call | `7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab` |
+| K7 | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
+| Prover key | `6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45` |
+| Verifier key | `09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd` |
+
+To repeat the independent key generation, put the K7 file named
+`bls_midnight_2p7` and the generated call in a fresh directory. From
+there run the following with the reviewed CLI.
+
+```sh
+MIDNIGHT_PP="$PWD" "$ZKIR" compile TypedWitness.PairWitness.claim.zkir claim.prover claim.verifier
+shasum -a 256 claim.prover claim.verifier
+```
+
+This test uses one prepared execution. The processor and deployment gates
+stay open.

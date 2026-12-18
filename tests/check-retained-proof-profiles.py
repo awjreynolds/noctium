@@ -178,12 +178,8 @@ def sdk(directory, scratch):
     pair_dir = directory / "pair-witness"
     exercise(scalar, directory, pair_dir, scratch)
     exercise(pair, pair_dir, directory, scratch)
-    check(scalar, directory, 0, "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")
-    check(pair, pair_dir, 0, "--require-gate", "fixture-identity")
-    # Sharing a registry with ScalarWitness gives PairWitness no native proof.
-    rejected = check(pair, pair_dir, 2, "--require-gate", "decoded-operation")
-    if "unknown gates ['decoded-operation']" not in rejected.stderr:
-        raise AssertionError("expected PairWitness to refuse the unsupported decoded-operation gate")
+    for operation, path in ((scalar, directory), (pair, pair_dir)):
+        check(operation, path, 0, "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")
 
 
 if __name__ == "__main__":

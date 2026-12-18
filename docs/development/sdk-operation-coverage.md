@@ -3,10 +3,10 @@
 The [offline reviewer](../../scripts/proofs/sdk-operation-coverage.py) joins
 the [Lean inventory](../../scripts/proofs/SDKOperationRegistry.lean) to both
 [ScalarWitness](proof-profiles.md#scalarwitnessclaim-development-profile)
-and [PairWitness](../../scripts/proofs/check-sdk-pair.py) proof records.
+and [PairWitness](proof-profiles.md#pairwitnessclaim-development-profile) proof records.
 Every generated entrypoint and explicit constructor has a separate row.
 `PairWitness.claim` and `PairCallArguments.claim` share `TypedWitness.pairRelation`.
-The source proofs cover only `PairWitness.claim`.
+The PairWitness source and decoded proofs cover only `PairWitness.claim`.
 
 ## Reproduce the review
 
@@ -46,7 +46,7 @@ operation list and its 18 strict findings stay separate.
 | Operations | Recorded evidence | Missing roles |
 | --- | --- | ---: |
 | TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
-| TypedWitness.PairWitness.claim | Fixture identity, source functionality and successful source privacy | 5 |
+| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
 | TypedWitness.PairCallArguments.claim, TypedWitness.PairCaller.forward and ConstructorPreflight.inspect | Fixture identity for each entrypoint | 21 |
 | ConstructorPreflight.constructor | Schema, manifest, Impact plan and TypeScript binding hashes | 8 |
 
@@ -60,17 +60,28 @@ The [PairWitness source proofs](../../proofs/SDKPairWitnessVerification.lean)
 show a typed call succeeds exactly when the reply amount equals `expected`
 and the reply flag is true. Success returns `(expected, true)` and writes
 `expected` to `total`. The [policy](../../proofs/SDKPairWitnessPolicy.lean)
-allows the private request and reply to differ. Native soundness and
-completeness for this operation stay open.
+allows the private request and reply to differ.
+
+The [PairWitness decoded proofs](../../proofs/SDKPairWitnessOperation.lean)
+use the [checked relation and Impact plan](../../proofs/SDKPairWitnessBridge.lean).
+With the selected field modulus, typed private pairs and one prior UInt8 cell,
+acceptance in the decoded model implies source success. Both the plan input
+and the proposed write must equal `expected`. Each successful source call
+admits a matching execution in the model. The reviewer checks separate model
+and proof export hashes for each operation’s source and decoded roles.
 
 Both source privacy proofs compare successful calls with the same public
 input, starting ledger and context. They exclude failures and provider
-traffic. The two additional ScalarWitness proofs assume correspondence
-between decoded instructions and Midnight. Each report lists four open
-gates for policy review, processor agreement, host behavior and deployment.
-The 37 missing roles and eight open gates give 45 strict diagnostics.
+traffic. Applying the four decoded proofs to Midnight assumes a trusted
+Lean JSON reader and processor agreement with the decoded model. Each report
+lists four open gates for policy review, processor agreement, host behavior
+and deployment.
+
+The six operations have eight development proofs and five fixture identities.
+The 35 missing roles and eight open gates give 43 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare
-both policies and formats and exercise missing, repeated, crossed and altered
-inputs against disposable copies.
+both policies and formats. The tests cross model and proof hashes between
+operations and between source and decoded roles. They also swap soundness
+and completeness and reject booleans or floats in integer fields.

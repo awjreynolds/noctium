@@ -15,7 +15,14 @@ FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
 require = SDK["require"]
 OP = SCALAR["OP"]
 PAIR_OP = PAIR["OP"]
-ROLES = {OP: SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"], PAIR_OP: PAIR["ROLES"]}
+CHECKERS = {OP: SCALAR, PAIR_OP: PAIR}
+# The ScalarWitness checker measures its proof exports at replay time. Pin the
+# two exports from the reviewed report here, separately from the model pins.
+EXPORTS = {
+    OP: ("b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
+         "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef"),
+    PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
+}
 
 # Constructors have an embedded initialization schema, no standalone call circuit.
 CONSTRUCTOR_REPAIRS = {
@@ -54,34 +61,33 @@ def artifacts(source, op):
 def join_proofs(record, row):
     """Never infer proof coverage from a circuit shared by two declarations."""
     operation = row["operation"]
-    require(operation in ROLES and record["operation"] == operation and row["kind"] == "entrypoint"
+    require(operation in CHECKERS and record["operation"] == operation and row["kind"] == "entrypoint"
             and operation == row["declaration"] + ".claim"
             and type(row["index"]) is int and row["index"] == 0,
             "wrong SDK proof subject")
-    expected = ROLES[operation]
-    require(len(record["roles"]) == len(expected), f"{operation} incomplete proof inventory")
-    proofs = {}
-    for spec, role in zip(expected, record["roles"], strict=True):
-        provenance = role["provenance"]
-        if operation == PAIR_OP:
-            require(provenance["modelSha256"] == PAIR["MODEL"]
-                    and provenance["proofExportSha256"] == PAIR["PROOFS"],
-                    f"{operation} crossed {spec['role']} source export")
-        require(all(role.get(k) == v for k, v in spec.items()) and
-                provenance["operation"] == operation and provenance["profile"] == record["profile"] and
-                provenance["sourceSha256"].get(row["source"]) == row["sourceSha256"] and
-                provenance["relatedEvidenceSha256"]["sdk-registry.json"] == SDK["registry_pin"] and
-                provenance["artifactSha256"] == row["artifactSha256"],
-                f"{operation} crossed {spec['role']} evidence")
-        name = "source-policy" if role["role"] == "functional" else role["role"]
-        proofs[name] = role["proofDeclaration"]
-    return proofs
+    checker = CHECKERS[operation]
+    sources = checker["source_snapshot"]()
+    require(row["source"] == "tests/WitnessSource.lean" and sources[row["source"]] == row["sourceSha256"],
+            f"{operation} crossed SDK source")
+    expected = []
+    for prefix, proof_pin in zip(("", "NATIVE_"), EXPORTS[operation], strict=True):
+        provenance = {"sourceSha256": sources, "modelSha256": checker[prefix + "MODEL"],
+                      "proofExportSha256": proof_pin, "artifactSha256": row["artifactSha256"],
+                      "relatedEvidenceSha256": {"sdk-registry.json": SDK["registry_pin"]}}
+        expected.extend({**spec, "provenance": provenance} for spec in checker[prefix + "ROLES"])
+    # Validate the role schema, identity digest and complete provenance before
+    # crediting either direction of the decoded operation.
+    VERIFY["RENDER"]["validate"](record, expected)
+    require([r["role"] for r in record["roles"]] == [r["role"] for r in expected],
+            f"{operation} unexpected proof order")
+    return {("source-policy" if role["role"] == "functional" else role["role"]): role["proofDeclaration"]
+            for role in record["roles"]}
 
 
 def review(directory):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     registry = json.loads(raw)
-    require(ROLES.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
+    require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
     reports = {OP: VERIFY["verify"](OP, directory),
                PAIR_OP: VERIFY["verify"](PAIR_OP, directory / "pair-witness")}
     # Reuse only the reviewed role vocabulary and repairs. The Foundation

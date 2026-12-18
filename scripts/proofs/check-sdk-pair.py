@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the two PairWitness source roles to the checked SDK inventory."""
+"""Bind the PairWitness source and decoded roles to the checked SDK inventory."""
 import json
 from pathlib import Path
 import runpy
@@ -18,13 +18,23 @@ ROLES = [{"role": role, "proofDeclaration": PREFIX + role, "policyDeclaration": 
          for role in ("functional", "privacy")]
 
 
+NATIVE_MODEL = "de195f6f45e0cb24a7595df1fc31c3b343087e6ad90eed35ddc50db9ec2672ad"
+NATIVE_PROOFS = "dbbcb8e800064147be2eb2c56dec141c9866e2cb529605b396d55d03f5c32ffe"
+NATIVE_ROLES = [{"role": "native-" + role, "proofDeclaration": PREFIX + role,
+                 "obligationDeclaration": PREFIX + role.title(), "policyDeclaration": PREFIX + role.title(),
+                 "proposition": PREFIX + role.title()} for role in ("soundness", "completeness")]
+
+
 def source_snapshot():
     return {name: digest((SDK["ROOT"] / name).read_bytes()) for name in (
         "tests/WitnessSource.lean", "proofs/SDKPairWitnessPolicy.lean",
-        "proofs/SDKPairWitnessVerification.lean")}
+        "proofs/SDKPairWitnessVerification.lean", "proofs/SDKPairWitnessRelation.lean",
+        "proofs/SDKPairWitnessImpact.lean", "proofs/SDKPairWitnessBridge.lean",
+        "proofs/SDKPairWitnessOperation.lean")}
 
 
-def profile(data, inventory):
+def profile(data, inventory, native_roles, proof_pin):
+    require(proof_pin == NATIVE_PROOFS, "wrong PairWitness native proof export")
     require(digest(inventory) == SDK["registry_pin"], "wrong SDK inventory")
     registry = json.loads(inventory)
     source = next(row for row in registry["sources"] if row["source"] == "WitnessSource")
@@ -44,20 +54,28 @@ def profile(data, inventory):
     provenance = {"sourceSha256": sources, "modelSha256": MODEL,
                   "proofExportSha256": data["proofExportSha256"], "artifactSha256": artifacts,
                   "relatedEvidenceSha256": {"sdk-registry.json": digest(inventory)}}
-    records = data["roleRecords"]
+    native = {**provenance, "modelSha256": NATIVE_MODEL, "proofExportSha256": proof_pin}
+    expected = [{**role, "provenance": provenance} for role in ROLES]
+    expected.extend({**role, "provenance": native} for role in NATIVE_ROLES)
+    records = data["roleRecords"] + native_roles
+    assumptions = PROFILE["kernel_axiom_assumptions"](records)
+    assumptions.append({"kind": "model", "identity": NATIVE_MODEL, "status": "assumed",
+                        "description": "Trust the Lean JSON reader and correspondence of decoded instructions and operations to Midnight.",
+                        "usedBy": [role["proofDeclaration"] for role in NATIVE_ROLES]})
     gates = [
         ("source-functional", "A matching amount and true reply flag suffice and are necessary. The output is (expected, true) and total becomes expected.", None),
         ("source-privacy", "Successful source outputs and final ledger agree given equal public inputs, context and initial state.", None),
         ("fixture-identity", "The inventory pins PairWitness.claim separately from PairCallArguments.claim.", None),
         ("policy-review", "Development model pin only.", "Review the specification, admissible inputs and observer independently."),
-        ("processor", "Source obligations only.", "Prove decoded operation correspondence and processor agreement."),
+        ("decoded-operation", "Both directions for typed private pairs, UInt8 operands and a single prior cell in the matched call and Impact plan.", None),
+        ("processor", "Decoded Lean semantics only.", "Check the processor, synthesis and encoding against the model."),
         ("host", "Excludes failures, provider requests and replies, journals and timing.", "Check host behavior and recovery for the pair provider."),
         ("deployment", "No settlement evidence.", "Authenticate the deployed operation and receipt."),
     ]
     return PROFILE["build"](
         operation=OP, profile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": registry["targetSha256"]},
-        role_records=records, expected_roles=[{**role, "provenance": provenance} for role in ROLES],
-        provenance=provenance, assumptions=PROFILE["kernel_axiom_assumptions"](records),
+        role_records=records, expected_roles=expected,
+        provenance=provenance, assumptions=assumptions,
         gates=[{"name": name, "status": "missing" if repair else "checked",
                 "evidence": evidence, "repairAction": repair} for name, evidence, repair in gates])
 
@@ -67,7 +85,8 @@ def main(work, output):
     SCALAR["source_audit"](work, ROLES, POLICY, MODEL, "pair-", swapped=True)
     inventory = SDK["report"](work / "lean-registry.json", work / "first", work / "ctor")
     require(inventory == (work / "sdk-registry.json").read_bytes(), "inventory changed during replay")
-    report = profile(data, inventory)
+    native = SCALAR["replay_native"](work, NATIVE_MODEL, "scripts/proofs/AuditSDKPair.lean", "pair-")
+    report = profile(data, inventory, *native)
     require(source_snapshot() == json.loads((work / "pair-sources.json").read_bytes()),
             "PairWitness sources changed during replay")
     output.mkdir()

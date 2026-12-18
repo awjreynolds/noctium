@@ -55,6 +55,7 @@ def check_reports():
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
     diagnostics = []
+    proofs = []
     for row, (source, op) in zip(rows, expected, strict=True):
         assert all(row[key] == value for key, value in op.items())
         name = row["operation"]
@@ -80,27 +81,26 @@ def check_reports():
             key = role["role"]
             if key == "artifact-bytes" and op["kind"] == "entrypoint":
                 assert role["status"] == "fixture-identity"
-            elif ((name in reports and key in ("source-policy", "privacy"))
-                  or (name == SCALAR and key in ("native-soundness", "native-completeness"))):
+            elif name in reports and key in ("source-policy", "privacy", "native-soundness", "native-completeness"):
                 assert role["status"] == "development-proof"
                 proof = next(item for item in reports[name]["roles"]
                              if item["role"] == ("functional" if key == "source-policy" else key))
                 assert role["proofDeclaration"] == proof["proofDeclaration"]
                 assert proof["proposition"] in human.stdout
+                proofs.append(proof["proofDeclaration"])
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    assert len(diagnostics) == 37
+    assert len(proofs) == len(set(proofs)) == 8
+    assert len(diagnostics) == 35
     for operation, report in reports.items():
-        checked = {"source-functional", "source-privacy", "fixture-identity"}
-        if operation == SCALAR:
-            checked.add("decoded-operation")
+        checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
         missing = [gate for gate in report["gates"] if gate["status"] == "missing"]
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 45
+    assert len(diagnostics) == 43
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -132,7 +132,17 @@ def check_join(data):
         lambda r, op: op.update(declaration=rows[OTHER_PAIR]["declaration"]),
         lambda r, op: op.update(index=1),
         lambda r, op: op.update(index=False),
+        lambda r, op: op.update(index=0.0),
+        lambda r, op: r.update(schemaVersion=True),
+        lambda r, op: r["roles"][2].update(schemaVersion=True),
+        lambda r, op: r["roles"][3].update(schemaVersion=1.0),
+        lambda r, op: r["roles"][2].update(proposition="True"),
+        lambda r, op: r["roles"][3].update(proofDeclaration=r["roles"][2]["proofDeclaration"]),
+        lambda r, op: r["roles"][2].update(provenance=r["roles"][3]["provenance"]),
+        lambda r, op: r["roles"][2].update(provenance=r["roles"][0]["provenance"]),
         lambda r, op: op.update(kind="constructor"),
+        lambda r, op: op.update(source="proofs/SDKPairWitnessOperation.lean",
+                                sourceSha256=COVERAGE["PAIR"]["source_snapshot"]()["proofs/SDKPairWitnessOperation.lean"]),
         lambda r, op: r["roles"].pop(),
         lambda r, op: r["roles"].reverse(),
         lambda r, op: r["roles"][1]["provenance"].update(artifactSha256={}),
@@ -151,17 +161,26 @@ def check_join(data):
         raise AssertionError("accepted crossed SDK evidence")
 
     for report, other in ((data["evidence"], PAIR), (data["pairEvidence"], SCALAR)):
+        row = rows[report["operation"]]
         reject(report, rows[other])
+        swapped = copy.deepcopy(report)
+        swapped["roles"][2:] = swapped["roles"][2:][::-1]
+        reject(swapped, row)
+        # Cross both directions and both exports, keeping role identities intact.
+        other_report = data["evidence"] if other == SCALAR else data["pairEvidence"]
+        for index, role in enumerate(report["roles"]):
+            for donor in (other_report["roles"][index], report["roles"][(index + 2) % 4]):
+                for key in ("modelSha256", "proofExportSha256"):
+                    changed = copy.deepcopy(report)
+                    pin = donor["provenance"][key]
+                    assert pin != role["provenance"][key]
+                    changed["roles"][index]["provenance"][key] = pin
+                    reject(changed, row)
         for mutate in mutations:
             record, op = copy.deepcopy((report, rows[report["operation"]]))
             mutate(record, op)
             reject(record, op)
     reject(data["pairEvidence"], rows[OTHER_PAIR])
-    for index in (0, 1):
-        for key in ("modelSha256", "proofExportSha256"):
-            pair = copy.deepcopy(data["pairEvidence"])
-            pair["roles"][index]["provenance"][key] = data["evidence"]["roles"][index]["provenance"][key]
-            reject(pair, rows[PAIR])
 
 
 def check_replay_binding(data):
@@ -239,6 +258,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
     check_pin(directory, "proof-profile.json", lambda r: r["roles"][1].update(proposition="True"))
     check_pin(directory, "pair-witness/proof-profile.json", lambda r: r.update(operation=OTHER_PAIR))
     check_pin(directory, "pair-witness/proof-profile.json", lambda r: r["gates"].pop())
+    check_pin(directory, "pair-witness/proof-profile.json", lambda r: r["roles"][3].update(schemaVersion=True))
     for name in paths:
         for prefix, other in (("", "pair-witness"), ("pair-witness", "")):
             path = directory / prefix / name
@@ -250,5 +270,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
             crossed = run(directory, 2)
             assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, six scoped proofs and 45 strict findings. "
+print(f"SDK coverage checked six operations, eight scoped proofs and 43 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")
