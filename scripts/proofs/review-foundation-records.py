@@ -28,6 +28,7 @@ def review(values, policy):
         raise ValueError(f"{profile['name']} missing reviewed report pins for {missing}")
     if set(directories) != set(expected):
         raise ValueError(f"provide one record for each of {expected}, received {sorted(directories)}")
+    digest = hashlib.sha256(raw).hexdigest()
     records = []
     for op in profile["operations"]:
         name = op["operation"]
@@ -38,24 +39,57 @@ def review(values, policy):
         if report["profile"] != {k: target[k] for k in ("name", "sha256")}:
             raise ValueError(f"{name} target profile mismatch")
         roles = {role["role"]: role for role in report["roles"]}
+        if len(roles) != len(report["roles"]):
+            raise ValueError(f"{name} duplicated proof role")
         for kind in ("functional", "privacy"):
             role = roles.get(kind, {})
             if (role.get("proofDeclaration") != op[kind + "Proof"]
                     or role.get("policyDeclaration") != op["policy"]):
                 raise ValueError(f"{name} replay the registered {kind} proof and policy")
         gates = {g["name"]: g for g in report["gates"]}
-        if not set(SOURCE) <= gates.keys():
+        if len(gates) != len(report["gates"]) or not set(SOURCE) <= gates.keys():
             raise ValueError(f"{name} regenerate all source and artifact gates")
-        gaps = [gate for gate in gates.values() if gate["status"] != "checked"]
-        unmet = [gate["name"] for gate in gaps if policy == "strict-v1" or gate["name"] in SOURCE]
-        # Foundation also tracks requirements absent from individual reports.
-        if policy == "strict-v1":
-            unmet.extend("foundation/" + item["name"] for item in profile["openRequirements"])
-        records.append({"operation": name, "gates": report["gates"], "unmet": unmet,
+        # Only these three checked gates establish Foundation roles. In particular,
+        # BoundedScalars' generic relation and funded receipt reference do not
+        # discharge native preservation or deployed identity.
+        pin = RECORD["PINS"][name][0]
+        discharges = {}
+        for kind, role_name in (("functional", "source-policy"), ("privacy", "privacy")):
+            role = roles[kind]
+            provenance = role["provenance"]
+            if (provenance["operation"] != name
+                    or provenance["modelSha256"] != FOUNDATION["model_pin"](op)
+                    or provenance["proofExportSha256"] != FOUNDATION["PROOF_EXPORT_PINS"][name]
+                    or provenance["artifactSha256"] != FOUNDATION["ARTIFACT_PINS"][name]
+                    or any(provenance["sourceSha256"].get(path) != sha
+                           for path, sha in FOUNDATION["SOURCE_PINS"][name].items())):
+                raise ValueError(f"{name} {kind} provenance differs from the Foundation pins")
+            gate = "source-" + kind
+            if gates[gate]["status"] == "checked":
+                discharges[role_name] = {
+                    "kind": "retained-source-proof-role", "recordSha256": pin, "gate": gate,
+                    "proofDeclaration": role["proofDeclaration"], "proposition": role["proposition"],
+                    "roleIdentitySha256": provenance["roleIdentitySha256"],
+                }
+        if gates["artifact-identity"]["status"] == "checked":
+            discharges["artifact-bytes"] = {
+                "kind": "retained-operation-artifacts", "recordSha256": pin,
+                "gate": "artifact-identity", "nativeIdentitySha256": FOUNDATION["ARTIFACT_PINS"][name],
+            }
+        unmet_gates = [g["name"] for g in report["gates"] if g["status"] != "checked"
+                       and (policy == "strict-v1" or g["name"] in SOURCE)]
+        records.append({"operation": name, "gates": report["gates"], "unmetGates": unmet_gates,
+                        "assuranceRoles": FOUNDATION["assurance_rows"](profile, digest, name, discharges),
                         "proofs": [role["proofDeclaration"] for role in report["roles"]],
-                        "evidence": report, "recordSha256": RECORD["PINS"][name][0]})
+                        "evidence": report, "recordSha256": pin})
+    findings = FOUNDATION["strict_findings"]({"profileSha256": digest, "operations": records}) \
+        if policy == "strict-v1" else []
+    for record in records:
+        record["unmet"] = ([item["requirement"] for item in findings
+                            if item["operation"] == record["operation"]]
+                           if policy == "strict-v1" else record["unmetGates"])
     return {"policy": policy, "profile": profile["name"], "target": target,
-            "profileSha256": hashlib.sha256(raw).hexdigest(), "records": records,
+            "profileSha256": digest, "records": records, "findings": findings,
             "privacyObservation": profile["privacyObservation"],
             "admittedFragment": profile["admittedFragment"],
             "openRequirements": profile["openRequirements"], "excludedScope": profile["excludedScope"]}
@@ -78,10 +112,18 @@ def markdown(result):
     for record in result["records"]:
         lines.extend(["", RECORD["RENDER"]["render_markdown"](record["evidence"]).rstrip(), "",
                       f"Record SHA-256 `{record['recordSha256']}`.", ""])
-        if record["unmet"]:
-            lines.append("Unmet under this policy")
+        lines.append("Foundation assurance roles")
+        for row in record["assuranceRoles"]:
+            lines.append(f"- `{row['role']}` {row['status']}")
+            if "repairAction" in row:
+                lines.append(f"  Repair: {row['repairAction']}")
+        if record["unmetGates"]:
+            lines.append("Unmet operation gates")
+            lines.extend(f"- `{gate}`" for gate in record["unmetGates"])
+        if record["unmet"] and result["policy"] == "strict-v1":
+            lines.append("Unmet Foundation requirements")
             lines.extend(f"- `{gap}`" for gap in record["unmet"])
-        else:
+        if not record["unmet"] and not record["unmetGates"]:
             lines.append("The selected checks passed. Release approval is separate.")
     return "\n".join(lines)
 
@@ -97,14 +139,18 @@ def main():
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print(markdown(result) if args.format == "markdown" else json.dumps(result, indent=2))
-    for record in result["records"]:
-        repairs = {gate["name"]: gate["repairAction"] for gate in record["gates"]}
-        repairs.update({"foundation/" + item["name"]: item["requiredEvidence"]
-                        for item in result["openRequirements"]})
-        for gap in record["unmet"]:
-            print(f"{record['operation']} {result['target']['name']} {args.policy} "
-                  f"{gap}: {repairs[gap]}", file=sys.stderr)
-    return int(any(record["unmet"] for record in result["records"]))
+    for finding in result["findings"]:
+        print(finding["diagnostic"], file=sys.stderr)
+    # The operation check remains independently mandatory. Its repairs are
+    # attached to the unmodified report in both renderings.
+    missing = any(record["unmetGates"] for record in result["records"])
+    if missing and not result["findings"]:
+        for record in result["records"]:
+            for gate in record["gates"]:
+                if gate["name"] in record["unmetGates"]:
+                    print(f"{record['operation']} {result['target']['name']} {args.policy} "
+                          f"{gate['name']}: {gate['repairAction']}", file=sys.stderr)
+    return int(missing or bool(result["findings"]))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Local integration checks against fresh Foundation and optional SDK replay directories."""
 import argparse
+import copy
 import json
 from pathlib import Path
 import runpy
@@ -73,7 +74,7 @@ def exercise(operation, directory, other, scratch):
     print(f"{operation} passed, including {len(gaps)} missing gate diagnostics")
 
 
-def foundation(private, bounded):
+def foundation(private, bounded, fresh_strict_stderr):
     def run(policy, status, *records, output="json"):
         command = [sys.executable, "-B", str(CLI.with_name("review-foundation-records.py")),
                    "--policy", policy, "--format", output]
@@ -100,8 +101,14 @@ def foundation(private, bounded):
     else:
         raise AssertionError("accepted an unpinned required operation")
     for policy, code in [("source-v1", 0), ("strict-v1", 1)]:
-        result = json.loads(run(policy, code, claim, apply).stdout)
-        text = run(policy, code, claim, apply, output="markdown").stdout
+        json_review = run(policy, code, claim, apply)
+        result = json.loads(json_review.stdout)
+        markdown_review = run(policy, code, claim, apply, output="markdown")
+        text = markdown_review.stdout
+        if json_review.stderr != markdown_review.stderr:
+            raise AssertionError("strict diagnostics depend on rendering")
+        if policy == "source-v1" and (result["findings"] or json_review.stderr):
+            raise AssertionError("source policy reported a strict failure")
         if run(policy, code, apply, claim, output="markdown").stdout != text:
             raise AssertionError("Markdown depends on submission order")
         for entry in result["records"]:
@@ -123,15 +130,45 @@ def foundation(private, bounded):
     result = json.loads(strict.stdout)
     if [r["operation"] for r in result["records"]] != ["PrivateClaim.claim", "BoundedScalars.apply"]:
         raise AssertionError("incomplete registry")
+    profile = json.loads((ROOT / "profiles/foundation-source-v1.json").read_bytes())
+    roles = [spec["name"] for spec in profile["assuranceRoles"]]
+    discharges = {"source-policy", "privacy", "artifact-bytes"}
+    required = [(spec["name"], spec["repairAction"]) for spec in profile["assuranceRoles"]
+                if spec["name"] not in discharges]
+    required.extend(("foundation/" + spec["name"], spec["requiredEvidence"])
+                    for spec in profile["openRequirements"])
+    diagnostics = []
     for record in result["records"]:
-        expected = {g["name"] for g in record["gates"] if g["status"] == "missing"}
-        expected.update("foundation/" + item["name"] for item in result["openRequirements"])
-        if "foundation/source-elaboration" not in expected or set(record["unmet"]) != expected:
-            raise AssertionError(record)
-        for name in expected:
-            if not any(record["operation"] in line and f"strict-v1 {name}: " in line
-                       for line in strict.stderr.splitlines()):
-                raise AssertionError(name)
+        if [row["role"] for row in record["assuranceRoles"]] != roles:
+            raise AssertionError("wrong Foundation role order")
+        if {row["role"] for row in record["assuranceRoles"] if row["dischargeEvidence"]} != discharges:
+            raise AssertionError("unexpected offline discharge")
+        if record["unmetGates"] != [g["name"] for g in record["gates"] if g["status"] == "missing"]:
+            raise AssertionError("lost operation-specific gate")
+        if record["unmet"] != [name for name, _ in required]:
+            raise AssertionError("retained review omitted a Foundation requirement")
+        diagnostics.extend(f"strict-v1 {profile['name']} {profile['targetProfile']['name']} "
+                           f"{record['operation']} {name}: {repair}" for name, repair in required)
+    if (len(diagnostics) != 18 or strict.stderr.splitlines() != diagnostics
+            or [item["diagnostic"] for item in result["findings"]] != diagnostics):
+        raise AssertionError("retained strict diagnostics differ from the pinned policy")
+    strict_findings = review_cli["FOUNDATION"]["strict_findings"]
+    checked = {"profileSha256": result["profileSha256"], "operations": result["records"]}
+    for field in ("operation", "profile", "profileSha256"):
+        mutated = copy.deepcopy(checked)
+        mutated["operations"][0]["assuranceRoles"][0][field] = "crossed"
+        try:
+            strict_findings(mutated)
+        except ValueError as error:
+            if "crossed source-policy assurance identity" not in str(error):
+                raise
+        else:
+            raise AssertionError(f"retained Foundation accepted crossed {field}")
+    if fresh_strict_stderr is not None:
+        fresh = [line for line in fresh_strict_stderr.read_text().splitlines()
+                 if line.startswith("strict-v1 ")]
+        if fresh != diagnostics:
+            raise AssertionError("fresh and retained strict diagnostics differ")
     print("Foundation passed source-v1 and rejected incomplete coverage under strict-v1")
 
 
@@ -140,8 +177,10 @@ if __name__ == "__main__":
     parser.add_argument("--private", type=Path, required=True)
     parser.add_argument("--bounded", type=Path, required=True)
     parser.add_argument("--scalar", type=Path)
+    parser.add_argument("--fresh-strict-stderr", type=Path,
+                        help="compare all diagnostics to a fresh Foundation strict replay log")
     args = parser.parse_args()
-    foundation(args.private, args.bounded)
+    foundation(args.private, args.bounded, args.fresh_strict_stderr)
     with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as tmp:
         exercise("PrivateClaim.claim", args.private, args.bounded, Path(tmp))
         exercise("BoundedScalars.apply", args.bounded, args.private, Path(tmp))

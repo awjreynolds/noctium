@@ -482,53 +482,30 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
     source_file_pins = source_files(name)
     proof_roles = role_records
     role_by_name = {role["role"]: role for role in proof_roles}
-    assurance_roles = []
-    for specification in profile["assuranceRoles"]:
-        role_name = specification["name"]
-        row = {
-            "schemaVersion": 1,
-            "role": role_name,
-            "operation": name,
-            "profile": profile["name"],
-            "profileSha256": profile_digest,
-            "criterion": specification["criterion"],
+    discharges = {
+        "artifact-bytes": {
+            "kind": "pinned-operation-artifacts",
+            "registry": registry,
+            "operationArtifacts": checked_artifacts,
+            "nativeIdentitySha256": ARTIFACT_PINS[name],
+            "targetProfile": profile["targetProfile"],
         }
-        if role_name == "source-policy":
-            identity = role_by_name["functional"]
-            row.update(status="checked", dischargeEvidence={
-                "kind": "lean-source-proof-role",
-                "proofDeclaration": identity["proofDeclaration"],
-                "proposition": identity["proposition"],
-                "sourceSha256": source_file_pins,
-                "modelSha256": pin,
-                "proofExportSha256": proof_digest,
-                "kernelAxioms": identity["axioms"],
-            })
-        elif role_name == "privacy":
-            identity = role_by_name["privacy"]
-            row.update(status="checked-within-admitted-fragment", dischargeEvidence={
-                "kind": "lean-source-proof-role",
-                "proofDeclaration": identity["proofDeclaration"],
-                "proposition": identity["proposition"],
-                "sourceSha256": source_file_pins,
-                "modelSha256": pin,
-                "proofExportSha256": proof_digest,
-                "kernelAxioms": identity["axioms"],
-                "observer": {key: observation[key] for key in profile["privacyObservation"]},
-                "admittedScope": profile["admittedFragment"]["privacy"],
-            })
-        elif role_name == "artifact-bytes":
-            row.update(status="checked", dischargeEvidence={
-                "kind": "pinned-operation-artifacts",
-                "registry": registry,
-                "operationArtifacts": checked_artifacts,
-                "nativeIdentitySha256": ARTIFACT_PINS[name],
-                "targetProfile": profile["targetProfile"],
-            })
-        else:
-            row.update(status="open", dischargeEvidence=None,
-                       repairAction=specification["repairAction"])
-        assurance_roles.append(row)
+    }
+    for role, proof in (("source-policy", "functional"), ("privacy", "privacy")):
+        identity = role_by_name[proof]
+        discharges[role] = {
+            "kind": "lean-source-proof-role",
+            "proofDeclaration": identity["proofDeclaration"],
+            "proposition": identity["proposition"],
+            "sourceSha256": source_file_pins,
+            "modelSha256": pin,
+            "proofExportSha256": proof_digest,
+            "kernelAxioms": identity["axioms"],
+        }
+    discharges["privacy"].update(
+        observer={key: observation[key] for key in profile["privacyObservation"]},
+        admittedScope=profile["admittedFragment"]["privacy"],
+    )
 
     return {
         "operation": name,
@@ -561,7 +538,7 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
         "sourceReportSha256": hashlib.sha256(report_bytes).hexdigest(),
         "modelSha256": pin,
         "proofRoles": role_records,
-        "assuranceRoles": assurance_roles,
+        "assuranceRoles": assurance_rows(profile, profile_digest, name, discharges),
         "privacyObservation": {key: observation[key] for key in profile["privacyObservation"]},
         "operationArtifacts": checked_artifacts,
         "compiledContractVerified": False,
@@ -666,8 +643,32 @@ def operation_paths(values: list[str], label: str) -> dict[str, Path]:
     return paths
 
 
-def strict_gaps(evidence: dict[str, Any]) -> list[str]:
-    """Report each outstanding role and requirement against the reviewed inventory."""
+def assurance_rows(profile: dict[str, Any], profile_digest: str, operation: str,
+                   discharges: dict[str, Any]) -> list[dict[str, Any]]:
+    """Use one ordered inventory for fresh checks and pinned offline records."""
+    rows = []
+    for spec in profile["assuranceRoles"]:
+        role = spec["name"]
+        discharge = discharges.get(role)
+        row = {
+            "schemaVersion": 1,
+            "role": role,
+            "operation": operation,
+            "profile": profile["name"],
+            "profileSha256": profile_digest,
+            "criterion": spec["criterion"],
+            "dischargeEvidence": discharge,
+        }
+        if discharge:
+            row["status"] = "checked-within-admitted-fragment" if role == "privacy" else "checked"
+        else:
+            row.update(status="open", repairAction=spec["repairAction"])
+        rows.append(row)
+    return rows
+
+
+def strict_findings(evidence: dict[str, Any]) -> list[dict[str, str]]:
+    """Check both evidence sources under a single Foundation policy."""
     profile, raw, _ = profile_data()
     if evidence["profileSha256"] != hashlib.sha256(raw).hexdigest():
         raise ValueError("strict-v1: profile changed during review")
@@ -680,16 +681,28 @@ def strict_gaps(evidence: dict[str, Any]) -> list[str]:
     for operation in evidence["operations"]:
         name = operation["operation"]
         rows = operation["assuranceRoles"]
+
+        def missing(requirement: str, repair: str) -> None:
+            gaps.append({"operation": name, "requirement": requirement, "repairAction": repair,
+                         "diagnostic": f"{prefix} {name} {requirement}: {repair}"})
+
         if [row["role"] for row in rows] != [spec["name"] for spec in profile["assuranceRoles"]]:
             raise ValueError(f"{prefix} {name}: regenerate the complete ordered role inventory")
         for spec, row in zip(profile["assuranceRoles"], rows):
             role = spec["name"]
+            if (row.get("operation") != name or row.get("profileSha256") != evidence["profileSha256"]
+                    or row.get("profile") != profile["name"]):
+                raise ValueError(f"{prefix} {name}: crossed {role} assurance identity")
             accepted = "checked-within-admitted-fragment" if role == "privacy" else "checked"
             if row["status"] != accepted or not row.get("dischargeEvidence"):
-                gaps.append(f"{prefix} {name} {role}: {spec['repairAction']}")
+                missing(role, spec["repairAction"])
         for item in profile["openRequirements"]:
-            gaps.append(f"{prefix} {name} foundation/{item['name']}: {item['requiredEvidence']}")
+            missing("foundation/" + item["name"], item["requiredEvidence"])
     return gaps
+
+
+def strict_gaps(evidence: dict[str, Any]) -> list[str]:
+    return [finding["diagnostic"] for finding in strict_findings(evidence)]
 
 
 def main() -> int:

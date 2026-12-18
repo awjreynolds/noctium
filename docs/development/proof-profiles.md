@@ -140,13 +140,14 @@ Privacy covers the successful source executions specified in each report.
 Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
 
-Use `--policy strict-v1` to require all operation gates and discharge of every
-open Foundation requirement. Both operations currently fail. The
-`foundation/` entries identify broader obligations, including elaboration and
-independent review. Some overlap with individual gates. Each diagnostic names
-the affected operation and required evidence. A retained record alone cannot
-discharge an open Foundation requirement. Both policies exclude constructors,
-generic operations, generated operations and aliases.
+Use `--policy strict-v1` for a full review. The fresh and retained commands
+share one ordered list of Foundation roles and repairs. Each operation has
+five missing roles and four broader requirements. The JSON field
+`records[].unmet` lists those nine gaps per operation. The separate
+`records[].unmetGates` lists five open gates for PrivateClaim and four for
+BoundedScalars. Some cover the same obligations. Each open gate still blocks
+strict approval. This policy excludes constructors, generic operations,
+generated operations and aliases.
 
 The offline verifier also knows the separate mint profile. Its presence
 does not change the two required Foundation records. Submitting a third
@@ -165,6 +166,10 @@ To exercise both policies against the two freshly generated reports, run
 ```sh
 python3 -B tests/check-retained-proof-profiles.py --private "$private" --bounded "$bounded"
 ```
+
+Add `--fresh-strict-stderr PATH` to compare the ordered diagnostics and
+repairs against standard error from a fresh strict replay. The checker
+accepts surrounding build logs and requires all 18 diagnostics.
 
 ### Apply the policy during fresh compilation
 
