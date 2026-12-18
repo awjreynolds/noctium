@@ -216,7 +216,11 @@ the wallet handoff. The [adapter tests](../../sdk/typescript/test/wallet-cancell
 cover both services, unanswered prompts and late approvals on both hosts.
 Cancellation cannot undo work an external service has already started.
 Run `bash scripts/proofs/check-sdk-approval.sh` for the Lean controls and
-five Rust tests. These checks do not prove implementation equivalence.
+seven Rust tests. One test requests cancellation after finality, with the
+private compare-and-swap still pending. The native driver rejects cancellation
+and keeps the same request and payload. The original reply commits revision
+`r1` once. A duplicate reply fails and the finalized receipt stays unchanged.
+This test uses synthetic service replies and the real driver state machine.
 
 The client waits for each progress callback or an abort event. Use a
 dedicated signal or allow abort events to reach the SDK. An earlier

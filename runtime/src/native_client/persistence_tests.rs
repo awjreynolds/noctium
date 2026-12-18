@@ -60,6 +60,123 @@ mod persistence_tests {
         ));
     }
 
+    #[test]
+    fn rejected_cancel_keeps_the_outstanding_private_cas() {
+        let acknowledge = |driver: &mut Driver, phase, previous, revision| {
+            let request = driver.request().unwrap();
+            let reply = persist_ack(&request, phase, previous, revision);
+            driver
+                .complete(request.id, ServiceReply::Persisted(reply))
+                .unwrap();
+            driver.poll().unwrap();
+        };
+
+        let mut driver = begin_submission();
+        acknowledge(&mut driver, Phase::Prepared, None, 1);
+        acknowledge(&mut driver, Phase::Submitted, Some(1), 2);
+        let submitting = driver.request().unwrap();
+        assert!(matches!(submitting.data, RequestData::Submit(_)));
+        driver
+            .complete(
+                submitting.id,
+                ServiceReply::Submitted(Submission::Broadcast),
+            )
+            .unwrap();
+        driver.poll().unwrap();
+        acknowledge(&mut driver, Phase::Submitted, Some(2), 2);
+
+        driver.command(Command::Observe).unwrap();
+        driver.poll().unwrap();
+        let observing = driver.request().unwrap();
+        let RequestData::Observe(transaction) = &observing.data else {
+            panic!("expected finality observation");
+        };
+        let height = transaction.after_height() + 1;
+        let receipt = FinalizedReceipt {
+            chain: test_snapshot(driver.adapter.policy.clone()).chain,
+            block_hash: "2".repeat(64),
+            height,
+            finalized_hash: "3".repeat(64),
+            finalized_height: height + 1,
+            extrinsic_hash: "4".repeat(64),
+            extrinsic_index: 2,
+            transaction_id: transaction.transaction_id().into(),
+            intent_id: transaction.intent_id().into(),
+            contract_address: transaction.contract_address().into(),
+            event: transaction.event(),
+            contract_state: transaction.expected_state().to_vec(),
+            secondary_states: transaction.secondary_states().clone(),
+        };
+        driver
+            .complete(
+                observing.id,
+                ServiceReply::Observed(Observation::Finalized(receipt)),
+            )
+            .unwrap();
+        driver.poll().unwrap();
+        acknowledge(&mut driver, Phase::AwaitingCas, Some(2), 3);
+        let observed = driver.status();
+        assert_eq!(observed["phase"], "AwaitingCas");
+        assert_eq!(observed["durableAcknowledged"], true);
+        assert_eq!(
+            observed["receipt"]["transactionId"],
+            transaction.transaction_id()
+        );
+        assert_eq!(observed["receipt"]["height"], height.to_string());
+        assert!(observed.get("privateCommitted").is_none());
+
+        driver.command(Command::Commit).unwrap();
+        driver.poll().unwrap();
+        acknowledge(&mut driver, Phase::AwaitingCas, Some(3), 3);
+        let cas = driver.request().unwrap();
+        let RequestData::Cas(record) = &cas.data else {
+            panic!("expected outstanding private CAS");
+        };
+        assert_eq!(record.phase(), Phase::AwaitingCas);
+        assert!(record.cas_receipt().is_none());
+        let payload = cas.private_bytes().unwrap();
+        let pending_status = driver.status();
+        assert!(matches!(
+            driver.command(Command::Cancel),
+            Err(client::Error::State)
+        ));
+        driver.poll().unwrap();
+        let pending = driver.request().unwrap();
+        assert!(Arc::ptr_eq(&pending, &cas));
+        assert!(pending.private_bytes().unwrap() == payload);
+        assert_eq!(driver.status(), pending_status);
+        assert!(!driver.detachable());
+
+        let reply = CasReceipt {
+            identity: record.identity().clone(),
+            committed: true,
+            revision: "r1".into(),
+        };
+        driver
+            .complete(cas.id, ServiceReply::Cas(reply.clone()))
+            .unwrap();
+        driver.poll().unwrap();
+        let terminal = driver.request().unwrap();
+        assert_ne!(terminal.id, cas.id);
+        assert!(matches!(
+            driver.complete(cas.id, ServiceReply::Cas(reply)),
+            Err(client::Error::Identity)
+        ));
+        assert!(Arc::ptr_eq(&driver.request().unwrap(), &terminal));
+        acknowledge(&mut driver, Phase::Committed, Some(3), 4);
+
+        let committed = driver.status();
+        assert_eq!(committed["status"], "step_done");
+        assert_eq!(committed["phase"], "Committed");
+        assert_eq!(committed["durableAcknowledged"], true);
+        assert_eq!(committed["privateCommitted"], true);
+        assert_eq!(committed["privateAcknowledged"], true);
+        assert_eq!(committed["privateRevision"], "r1");
+        assert_eq!(committed["receipt"], observed["receipt"]);
+        assert!(driver.request().is_none());
+        assert!(driver.detachable());
+    }
+
     fn respond(driver: &mut Driver, fault: &str, phase: Phase, previous: Option<u64>) {
         assert!(!driver.detachable());
         let request = driver.request().expect("missing persist");
