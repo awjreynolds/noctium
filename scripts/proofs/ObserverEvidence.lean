@@ -1,4 +1,5 @@
 import proofs.ObserverPolicy
+import proofs.ConfidentialTokenMintNativeObservers
 import proofs.ConfidentialTokenMintChainPrivacy
 import proofs.SDKFinality
 import proofs.SDKReceiptIdentity
@@ -127,7 +128,16 @@ run_cmd do
     ("sdk.caller-oracle-input", [``SDKCallerObservers.oracle_input_iff]),
     ("sdk.caller-transcript", [
       ``SDKCallerObservers.claim_selector, ``SDKCallerObservers.transcript_iff,
-      ``SDKCallerObservers.native_iff, ``SDKCallerObservers.policy_transfer])]
+      ``SDKCallerObservers.native_iff, ``SDKCallerObservers.policy_transfer]),
+    ("mint.linked-native", [
+      ``ConfidentialTokenMintNativeObservers.linked_iff,
+      ``ConfidentialTokenMintNativeObservers.private_iff,
+      ``ConfidentialTokenMintNativeObservers.decoded_link_exact,
+      ``ConfidentialTokenMintNativeObservers.communication_exact,
+      ``ConfidentialTokenMintNativeObservers.selected_exact,
+      ``ConfidentialTokenMintNativeObservers.selected_two_run_iff,
+      ``ConfidentialTokenMintNativeObservers.committed_chain_iff,
+      ``ConfidentialTokenMintNativeObservers.refused_after_preview])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

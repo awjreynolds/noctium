@@ -26,7 +26,8 @@ fi
 check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
   proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
-  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement
+  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement \
+  proofs.ConfidentialTokenMintNativeObservers
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
@@ -207,4 +208,7 @@ if [[ $linked == 1 ]]; then
     "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
     "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.zkir" \
     "$scratch/cases"
+  isolated_lean -DElab.async=false -DwarningAsError=true --run \
+    scripts/proofs/ConfidentialTokenMintLinkedObservers.lean \
+    "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.zkir" "$scratch/cases"
 fi
