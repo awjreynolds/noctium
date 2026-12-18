@@ -41,6 +41,20 @@ def run(directory, code, policy="sdk-development-v1", output="json", inventory=N
     return result
 
 
+def check_supporting_trace(trace, checker, retained, markdown):
+    digest = COVERAGE["SDK"]["digest"]
+    assert trace["sourceSha256"] == digest((ROOT / trace["source"]).read_bytes())
+    retained = (ROOT / retained).read_bytes()
+    assert trace["reportSha256"] == digest(retained)
+    assert trace["evidence"] and trace["evidence"] == json.loads(retained)["evidence"]
+    assert trace["modelSha256"] == checker["MODEL"]
+    assert trace["proofExportSha256"] == checker["PROOFS"]
+    for key in ("sourceSha256", "reportSha256", "modelSha256", "proofExportSha256"):
+        assert trace[key] in markdown
+    for item in trace["evidence"]:
+        assert item["declaration"] in markdown and item["proposition"] in markdown
+
+
 def check_reports():
     development = run(DIRECTORY, 0)
     strict = run(DIRECTORY, 1, "sdk-strict-v1")
@@ -79,14 +93,11 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    trace, = data["supportingTraces"]
+    trace, pair_trace = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
-    assert trace["sourceSha256"] == COVERAGE["SDK"]["digest"]((ROOT / trace["source"]).read_bytes())
-    retained = (ROOT / "docs/development/sdk-initializer-inspection.json").read_bytes()
-    assert trace["reportSha256"] == COVERAGE["SDK"]["digest"](retained)
-    assert trace["evidence"] == json.loads(retained)["evidence"]
+    check_supporting_trace(trace, COVERAGE["TRACE"], "docs/development/sdk-initializer-inspection.json", human.stdout)
     assert len(trace["evidence"]) == 12
     assert [row["declaration"] for row in trace["evidence"][-7:]] == [
         "Noctium.SDKInitializerInspection.release_trace",
@@ -97,12 +108,30 @@ def check_reports():
         "Noctium.SDKInitializerInspection.history_release",
         "Noctium.SDKInitializerInspection.next_inspection",
     ]
-    assert trace["modelSha256"] == COVERAGE["TRACE"]["MODEL"]
-    assert trace["proofExportSha256"] == COVERAGE["TRACE"]["PROOFS"]
-    for key in ("sourceSha256", "reportSha256", "modelSha256", "proofExportSha256"):
-        assert trace[key] in human.stdout
-    for item in trace["evidence"]:
-        assert item["declaration"] in human.stdout and item["proposition"] in human.stdout
+    assert pair_trace.keys() == trace.keys() | {"frameSource", "frameSourceSha256", "supportSha256"}
+    assert pair_trace["operations"] == [PAIR, ARGUMENTS]
+    assert pair_trace["scope"] == "elaborated-pair-inputs"
+    assert [item["declaration"] for item in pair_trace["evidence"]] == [
+        "Noctium.SDKPairWitnessElaboration.run_iff",
+        "Noctium.SDKPairArgumentsElaboration.run_iff",
+        "Noctium.SDKPairArgumentsElaboration.rejection_iff",
+        "Noctium.SDKPairArgumentsFrame.project_encoded",
+        "Noctium.SDKPairArgumentsFrame.sibling_iff",
+        "Noctium.SDKPairArgumentsFrame.frame_iff",
+        "Noctium.SDKPairArgumentsFrame.crossed_header",
+        "Noctium.SDKPairArgumentsFrame.crossed_source",
+    ]
+    assert pair_trace["source"] == "proofs/SDKPairArgumentsElaboration.lean"
+    assert pair_trace["frameSource"] == "proofs/SDKPairArgumentsFrame.lean"
+    assert pair_trace["supportSha256"] == COVERAGE["PAIR_TRACE"]["SUPPORT"]
+    for path, digest in pair_trace["supportSha256"].items():
+        assert digest == COVERAGE["SDK"]["digest"]((ROOT / path).read_bytes())
+        assert path in human.stdout and digest in human.stdout
+    frame = (ROOT / pair_trace["frameSource"]).read_bytes()
+    assert pair_trace["frameSourceSha256"] == COVERAGE["SDK"]["digest"](frame)
+    assert pair_trace["frameSourceSha256"] in human.stdout
+    check_supporting_trace(pair_trace, COVERAGE["PAIR_TRACE"], "docs/development/sdk-pair-arguments-elaboration.json",
+                           human.stdout)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -114,6 +143,7 @@ def check_reports():
         assert human.stdout.count(f"## {name}\n") == 1
         section = human.stdout.split(f"## {name}\n")[1].split("\n#")[0]
         assert ("(#constructor-and-inspection-proof)" in section) == (name in (CONSTRUCTOR, INSPECT))
+        assert ("(#pair-argument-elaboration)" in section) == (name in (PAIR, ARGUMENTS))
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -145,6 +175,7 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
+    assert set(proofs).isdisjoint(item["declaration"] for item in pair_trace["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
@@ -355,32 +386,52 @@ def check_replay_binding(data):
 
 def check_trace_rejections(data):
     rows = {row["operation"]: row for row in data["operations"]}
-    def reject(index, root):
+    def reject(verify, index, root):
         try:
-            COVERAGE["initializer_trace"](index, root)
+            verify(index, root)
         except ValueError:
             return
-        raise AssertionError("accepted mismatched constructor trace")
+        raise AssertionError(f"{verify.__name__} accepted mismatched trace")
 
+    initializer = COVERAGE["initializer_trace"]
     for name in rows[CONSTRUCTOR]["artifactSha256"]:
         changed = copy.deepcopy(rows)
         changed[CONSTRUCTOR]["artifactSha256"][name] = "0" * 64
-        reject(changed, ROOT)
-    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
-        root = Path(work)
-        for name in ("SOURCE", "RETAINED"):
-            path = COVERAGE["TRACE"][name]
-            (root / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / path, root / path)
-        assert COVERAGE["initializer_trace"](rows, root) == data["supportingTraces"][0]
-        for name in ("SOURCE", "RETAINED"):
-            path = root / COVERAGE["TRACE"][name]
-            raw = path.read_bytes()
-            path.write_bytes(raw + b" ")
-            reject(rows, root)
-            path.unlink()
-            reject(rows, root)
-            path.write_bytes(raw)
+        reject(initializer, changed, ROOT)
+
+    pair_arguments = COVERAGE["pair_arguments_trace"]
+    pair, arguments = rows[PAIR], rows[ARGUMENTS]
+    for field in ("operation", "binding", "plan", "zkir"):
+        reject(pair_arguments, {**rows, PAIR: {**pair, field: arguments[field]}}, ROOT)
+    for field in ("source", "sourceSha256"):
+        reject(pair_arguments, {**rows, PAIR: {**pair, field: rows[INSPECT][field]}}, ROOT)
+    changed = copy.deepcopy(rows)
+    changed[PAIR]["artifactSha256"]["noctium.json"] = "0" * 64
+    reject(pair_arguments, changed, ROOT)
+    changed = {**rows, PAIR: {**pair, "circuit": rows[SCALAR]["circuit"]},
+               ARGUMENTS: {**arguments, "circuit": rows[SCALAR]["circuit"]}}
+    reject(pair_arguments, changed, ROOT)
+
+    checks = (
+        (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
+        (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+    )
+    for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
+        with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+            root = Path(work)
+            inputs = [checker[key] for key in files] + list(checker.get("SUPPORT", {}))
+            for path in inputs:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / path, root / path)
+            assert verify(rows, root) == trace
+            for name in inputs:
+                path = root / name
+                raw = path.read_bytes()
+                path.write_bytes(raw + b" ")
+                reject(verify, rows, root)
+                path.unlink()
+                reject(verify, rows, root)
+                path.write_bytes(raw)
 
 
 def check_inventory(inventory):

@@ -667,6 +667,30 @@ keeps one accepted reply fixed and checks all 512 typed request pairs.
 Exactly one header matches the selected request. Swapping (1, 0) and (0, 1)
 produces two valid raw headers for different requests.
 
+### Pair argument elaboration
+
+The [five-slot proof](../../proofs/SDKPairArgumentsElaboration.lean) starts
+with arbitrary Lean values in the declared order. Success requires a unique
+typed request and a valid reply. Both quoted entries write the same ledger.
+PairCallArguments additionally returns the expected UInt8 amount.
+[Executable controls](../../scripts/proofs/SDKPairArgumentsElaborationControls.lean)
+check four successful frames and twelve refusals across the two entries.
+
+For a matched plan and checked circuit, [frame_iff](../../proofs/SDKPairArgumentsFrame.lean)
+relates source success to the existence of an accepted decoded call whose
+public input, two header fields and two private replies reconstruct exactly
+those five slots. It checks the returned amount and successor state.
+The proof constructs a matching header. It does not authenticate an
+independently supplied header.
+
+In particular, `crossed_source` starts from any accepted decoded call with
+a byte-sized prior total. For any request amount, changing the request flag
+between false and true yields two different successful source frames with
+the same disclosure, return and ledger write. The reply flag must still be
+true. The caller must independently bind the intended request. The
+[retained statements](sdk-pair-arguments-elaboration.json) cover decoded
+scalar values and quoted entries, excluding byte parsing and frontend correctness.
+
 ### Linked caller and callee proofs
 
 The [Rust integration test](../../runtime/tests/witness_control.rs) assembles

@@ -109,8 +109,19 @@ two cells consumed by inspection. A mismatched seed or a second attempt
 on the spent state fails. The source history proofs cover denied prefixes,
 the first allowed call, arbitrary retries and the resulting ledger. A
 separate theorem checks the next decoded call from those cells.
-The trace leaves the 24 operation proofs and
-43 strict findings unchanged.
+A second trace links `PairWitness.claim` and `PairCallArguments.claim` to
+[eight checked propositions](sdk-pair-arguments-elaboration.json).
+The two rows share a source, manifest and quoted circuit. The reviewer
+checks each binding, Impact plan and ZKIR path against its own operation.
+The [source proof](../../proofs/SDKPairArgumentsElaboration.lean) recovers
+the five inputs in declaration order. The [decoded comparison](../../proofs/SDKPairArgumentsFrame.lean)
+checks which request fields came from the call header and which reply
+fields came from the private stream. Both rows link to the same Markdown
+section with the full statements and axiom lists.
+
+These traces leave the 24 operation proofs and 43 strict findings unchanged.
+They start from elaborated declarations. The frontend and authentication
+of a caller's intended request remain outside the comparison.
 
 ## Read the findings
 

@@ -100,6 +100,13 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
+  mkdir "$scratch/pair-elaboration"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairArgumentsElaboration.olean" \
+    proofs/SDKPairArgumentsElaboration.lean
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairArgumentsFrame.olean" \
+    proofs/SDKPairArgumentsFrame.lean > "$scratch/pair-elaboration/report.json"
+  python3 -B scripts/proofs/check-sdk-pair-elaboration.py "$scratch/pair-elaboration" "$exporter"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairArgumentsElaborationControls.lean
   export_sdk_roles SDKPairArguments pair-arguments-
   for driver in Verification Operation Reconstruction; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKPairArguments$driver.lean" "$scratch/first"

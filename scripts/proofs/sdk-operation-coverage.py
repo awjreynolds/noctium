@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
 TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
@@ -79,10 +80,8 @@ def artifacts(source, op):
     return selected
 
 
-def join_proofs(record, row):
-    """Never infer proof coverage from a circuit shared by two declarations."""
-    operation = row["operation"]
-    require(operation in CHECKERS and record["operation"] == operation, "wrong SDK proof subject")
+def check_subject(operation, row):
+    require(row["operation"] == operation, "crossed SDK operation")
     source = ("tests/ConstructorPreflight.lean" if operation in {INSPECT_OP, INIT_OP}
               else "tests/WitnessSource.lean")
     if operation == INIT_OP:
@@ -105,6 +104,15 @@ def join_proofs(record, row):
     sources = checker["source_snapshot"]()
     require(row["source"] == source and sources[row["source"]] == row["sourceSha256"],
             f"{operation} crossed SDK source")
+    return sources
+
+
+def join_proofs(record, row):
+    """Never infer proof coverage from a circuit shared by two declarations."""
+    operation = row["operation"]
+    require(operation in CHECKERS and record["operation"] == operation, "wrong SDK proof subject")
+    checker = CHECKERS[operation]
+    sources = check_subject(operation, row)
     expected = []
     for prefix, proof_pin in zip(("", "NATIVE_"), EXPORTS[operation], strict=True):
         provenance = {"sourceSha256": sources, "modelSha256": checker[prefix + "MODEL"],
@@ -144,6 +152,26 @@ def initializer_trace(index, root):
             "reportSha256": TRACE["REPORT"], "modelSha256": TRACE["MODEL"],
             "proofExportSha256": TRACE["PROOFS"],
             "evidence": evidence["evidence"]}
+
+
+def pair_arguments_trace(index, root):
+    """Link two distinct entries with the same quoted pair relation and source manifest."""
+    for operation in (PAIR_OP, ARGUMENT_OP):
+        check_subject(operation, index[operation])
+    pair, arguments = index[PAIR_OP], index[ARGUMENT_OP]
+    require(pair["artifactSha256"]["noctium.json"] == arguments["artifactSha256"]["noctium.json"],
+            "pair operations refer to different compiler outputs")
+    for field in ("SOURCE", "FRAME"):
+        VERIFY["checked"](root / PAIR_TRACE[field], PAIR_TRACE[field + "_SHA256"])
+    for path, digest in PAIR_TRACE["SUPPORT"].items():
+        VERIFY["checked"](root / path, digest)
+    evidence = json.loads(VERIFY["checked"](root / PAIR_TRACE["RETAINED"], PAIR_TRACE["REPORT"]))
+    return {"operations": [PAIR_OP, ARGUMENT_OP], "scope": "elaborated-pair-inputs",
+            "source": PAIR_TRACE["SOURCE"], "sourceSha256": PAIR_TRACE["SOURCE_SHA256"],
+            "supportSha256": PAIR_TRACE["SUPPORT"],
+            "frameSource": PAIR_TRACE["FRAME"], "frameSourceSha256": PAIR_TRACE["FRAME_SHA256"],
+            "reportSha256": PAIR_TRACE["REPORT"], "modelSha256": PAIR_TRACE["MODEL"],
+            "proofExportSha256": PAIR_TRACE["PROOFS"], "evidence": evidence["evidence"]}
 
 
 def review(directory, inventory=None):
@@ -193,7 +221,7 @@ def review(directory, inventory=None):
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
                         for op, report in reports.items()},
-            "supportingTraces": [initializer_trace(index, SDK["ROOT"])],
+            "supportingTraces": [initializer_trace(index, SDK["ROOT"]), pair_arguments_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -207,6 +235,12 @@ def gaps(result):
         for gate in report["gates"]:
             if gate["status"] == "missing":
                 yield report["operation"], "gate/" + gate["name"], gate["repairAction"]
+
+
+TRACE_TITLES = {
+    "decoded-operations": "Constructor and inspection proof",
+    "elaborated-pair-inputs": "Pair argument elaboration",
+}
 
 
 def markdown(result):
@@ -229,7 +263,8 @@ def markdown(result):
         lines.append("")
         for trace in result["supportingTraces"]:
             if row["operation"] in trace["operations"]:
-                lines.extend(["[Constructor and inspection proof](#constructor-and-inspection-proof)", ""])
+                title = TRACE_TITLES[trace["scope"]]
+                lines.extend([f"[{title}](#{title.lower().replace(' ', '-')})", ""])
         for role in row["roles"]:
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
@@ -239,9 +274,15 @@ def markdown(result):
         lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
                       VERIFY["RENDER"]["render_markdown"](report["evidence"])])
     for trace in result["supportingTraces"]:
-        lines.extend(["## Constructor and inspection proof", "",
+        if trace["scope"] == "elaborated-pair-inputs":
+            scope = "Quoted entries and decoded scalar inputs only. Caller authentication remains external."
+            frame = [f"`{trace['frameSource']}` SHA-256 `{trace['frameSourceSha256']}`."]
+            frame.extend(f"`{path}` SHA-256 `{digest}`." for path, digest in trace["supportSha256"].items())
+        else:
+            scope, frame = "Retained evidence for decoded operations only.", []
+        lines.extend(["## " + TRACE_TITLES[trace["scope"]], "",
                       " → ".join(trace["operations"]), "",
-                      "Retained evidence for decoded operations only. No release role is discharged.",
+                      scope + " No release role is discharged.", *frame,
                       f"`{trace['source']}` SHA-256 `{trace['sourceSha256']}`.",
                       f"Report SHA-256 `{trace['reportSha256']}`.",
                       f"Model SHA-256 `{trace['modelSha256']}`.",
