@@ -57,7 +57,17 @@ ALL_NATIVE_PIN = "b7c54f4a826c391dddfc2c1d164a63205953bc6d4bd8c833977095d01ff743
 
 
 LOSS_PIN = "08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773"
-SDK_RECEIPT_REPORTS = ("audit", "delayed", "progress", "bootstrap", "read-guard", "journal-rejection", "terminal-loss")
+
+
+def sdk_receipt_reports(directory):
+    reports = {}
+    for name in SDK["HEAD_REPORTS"]:
+        raw = SDK["head_report"](name)
+        pin = SDK["check_qualification"](directory, raw, name)
+        record = json.loads(raw)
+        if "publicReceipts" in record:
+            reports[name] = (raw, pin, record)
+    return reports
 
 
 def native_controls(sdk_raw, sdk_pin, *, base_only, drop_package_submit=False):
@@ -132,19 +142,15 @@ def main(directory):
     REQUIRE(coverage["registrySha256"] == edition["registrySha256"] and
             coverage["reports"][HISTORY["ENTRYPOINT"]]["sha256"] == edition["profileSha256"],
             "SDK registry or profile mismatch")
-    sdk_names = SDK_RECEIPT_REPORTS
-    sdk_reports = {}
-    for name in sdk_names:
-        raw = SDK["head_report"](name)
-        pin = SDK["check_qualification"](directory, raw, name)
-        sdk_reports[name] = (raw, pin, json.loads(raw))
+    sdk_reports = sdk_receipt_reports(directory)
 
     _, _, current = sdk_reports["audit"]
     operation = SDK["replay_rows"](current["finalizedHeads"])[0]["operationProfile"]
     args = (history, data, operation, edition, current)
     result = join(*args)
-    for name in sdk_names[1:]:
-        _, _, report = sdk_reports[name]
+    for name, (_, _, report) in sdk_reports.items():
+        if name == "audit":
+            continue
         reviewed_operation = SDK["replay_rows"](report["finalizedHeads"])[0]["operationProfile"]
         REQUIRE(reviewed_operation == operation and join(history, data, reviewed_operation, edition, report) == result,
                 f"different {name} operation, target or public state")
@@ -162,7 +168,7 @@ def main(directory):
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
-    expected_deployments = 4 * len(sdk_names) + 10  # Two native audit hosts and two four-host reports.
+    expected_deployments = 4 * len(sdk_reports) + 10  # Two native audit hosts and two four-host reports.
     REQUIRE(result["distinctAcrossRuns"] == {"deployments": expected_deployments, "receipts": 2 * expected_deployments},
             "missing K7 runs")
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")

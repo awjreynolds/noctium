@@ -1,0 +1,61 @@
+"""Check discovery and validation of the pinned K7 host receipt inventory."""
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import sys
+import unittest
+from unittest.mock import Mock, call, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SDK_TEST = ROOT / "sdk/typescript/test"
+with patch.object(sys, "path", [str(SDK_TEST), *sys.path]):
+    HOSTS = runpy.run_path(str(SDK_TEST / "check-k7-hosts.py"))
+SDK = HOSTS["SDK"]
+REPORT_DIR = Path("unused-for-inventory-tests")
+
+
+class SDKReceiptReportInventory(unittest.TestCase):
+    def test_discovers_newly_pinned_receipt_report_and_skips_validated_projection(self):
+        projection = SDK["head_report"]("approval")
+        receipts = SDK["head_report"]("audit")
+        reports = {"approval": projection, "new-receipt-audit": receipts}
+        pins = {name: hashlib.sha256(raw).hexdigest() for name, raw in reports.items()}
+        qualify = Mock(side_effect=lambda directory, raw, name: pins[name])
+        with patch.dict(SDK, HEAD_REPORTS=pins, head_report=reports.__getitem__, check_qualification=qualify):
+            discovered = HOSTS["sdk_receipt_reports"](REPORT_DIR)
+        self.assertEqual(discovered, {
+            "new-receipt-audit": (receipts, pins["new-receipt-audit"], json.loads(receipts)),
+        })
+        self.assertEqual(qualify.call_args_list, [
+            call(REPORT_DIR, projection, "approval"),
+            call(REPORT_DIR, receipts, "new-receipt-audit"),
+        ])
+
+    def test_requires_all_pinned_files_even_if_the_report_looks_like_a_projection(self):
+        raw = b'{"finalizedHeads": {}}'
+        with patch.dict(SDK, HEAD_REPORTS={"audit": SDK["HEAD_REPORTS"]["audit"]}):
+            for changed in (raw, b"invalid JSON"):
+                with self.subTest(changed=changed), patch.dict(SDK, head_report=lambda name: changed):
+                    with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                        HOSTS["sdk_receipt_reports"](REPORT_DIR)
+
+            missing = Mock(side_effect=FileNotFoundError("missing audit"))
+            with patch.dict(SDK, head_report=missing), self.assertRaises(FileNotFoundError):
+                HOSTS["sdk_receipt_reports"](REPORT_DIR)
+            missing.assert_called_once_with("audit")
+
+    def test_rejects_repinning_a_receipt_report_without_its_receipts(self):
+        report = json.loads(SDK["head_report"]("audit"))
+        del report["publicReceipts"]
+        raw = json.dumps(report).encode()
+        qualification_scope = SDK["check_qualification"].__globals__
+        pins = {"audit": hashlib.sha256(raw).hexdigest()}
+        with (patch.dict(SDK, HEAD_REPORTS=pins, head_report=lambda name: raw),
+              patch.dict(qualification_scope, HEAD_REPORTS=pins, check_live=lambda directory, rows: {})):
+            with self.assertRaisesRegex(KeyError, "publicReceipts"):
+                HOSTS["sdk_receipt_reports"](REPORT_DIR)
+
+
+if __name__ == "__main__":
+    unittest.main()
