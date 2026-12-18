@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """Noctium's scoped public PrivateClaim key/deployment identity controller.
 
-The caller supplies independent authority, specification and deployment pins.
+The caller supplies independent authority, specification, material and deployment pins.
 Key generation and public verification accept no private invocation configuration.
 """
 
 from __future__ import annotations
-import argparse, hashlib, json, os, re, shutil, stat, subprocess, tempfile
+import argparse
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -130,7 +137,7 @@ def source_audit(args, work: Path) -> tuple[dict, dict, dict]:
     (work / "verified-specification.json").write_bytes(specification_bytes)
     (work / "verified-native-toolchain.json").write_bytes(tool_bytes)
     with tempfile.TemporaryDirectory(
-        prefix="noctium-trusted-source-audit-", dir="/private/tmp"
+        prefix="noctium-trusted-source-audit-"
     ) as directory:
         trusted = Path(directory) / "authority"
         snapshot = trusted_authority_snapshot(
@@ -190,10 +197,76 @@ def source_audit(args, work: Path) -> tuple[dict, dict, dict]:
     return authority, spec, tool
 
 
+def validate_execution(value: dict, record: Path) -> None:
+    """Accept only the public Rust result, without arbitrary helper diagnostics."""
+
+    def hex_digest(x):
+        return type(x) is str and re.fullmatch("[0-9a-f]{64}", x)
+
+    assert set(value) == {"status", "address", "deploymentRecordSha256", "audit"}
+    assert value["status"] == "native-deployment-and-claim-qualified"
+    assert hex_digest(value["address"]) and hex_digest(value["deploymentRecordSha256"])
+    deployment = json.loads(
+        retained(record, value["deploymentRecordSha256"], 16 * 1024 * 1024)
+    )
+    assert deployment["address"] == value["address"]
+    audit = value["audit"]
+    fixed = {
+        "address": value["address"],
+        "status": "selected-private-claim-deployment-identity-qualified",
+        "guaranteeVersion": GUARANTEE,
+        "businessSpecificationReviewed": False,
+        "consensusLightClient": False,
+        "currentOperationRevisionMatched": True,
+        "nativeKeygenAndImplementationAssumptionsRequired": True,
+        "publicOnly": True,
+        "trustedNodeFinalityRequired": True,
+        "universalCompilerVerified": False,
+    }
+    assert set(audit) == set(fixed) | {
+        "currentFinalizedHash",
+        "currentFinalizedHeight",
+        "observations",
+    }
+    assert all(type(audit[k]) is type(v) and audit[k] == v for k, v in fixed.items())
+    assert hex_digest(audit["currentFinalizedHash"])
+    assert type(audit["currentFinalizedHeight"]) is int
+    digests = {"transactionId", "blockHash", "extrinsicHash", "contractStateSha256"}
+    height = 0
+    for event, observation in zip(
+        ("Deploy", "Call"), audit["observations"], strict=True
+    ):
+        assert set(observation) == digests | {"height", "event", "extrinsicIndex"}
+        assert observation["event"] == event
+        assert all(hex_digest(observation[k]) for k in digests)
+        assert (
+            type(observation["extrinsicIndex"]) is int
+            and observation["extrinsicIndex"] >= 0
+        )
+        assert (
+            type(observation["height"]) is int
+            and height < observation["height"] <= audit["currentFinalizedHeight"]
+        )
+        receipt = deployment["deployment" if event == "Deploy" else "call"]["receipt"]
+        assert receipt["contractAddress"] == value["address"]
+        for key in observation.keys() - {"contractStateSha256"}:
+            assert (
+                type(receipt[key]) is type(observation[key])
+                and receipt[key] == observation[key]
+            )
+        state = receipt["contractState"]
+        assert isinstance(state, list) and all(
+            type(byte) is int and 0 <= byte < 256 for byte in state
+        )
+        assert (
+            hashlib.sha256(bytes(state)).hexdigest()
+            == observation["contractStateSha256"]
+        )
+        height = observation["height"]
+
+
 def helper(args, request: dict, work: Path, name: str) -> dict:
-    with tempfile.TemporaryDirectory(
-        prefix="noctium-private-invocation-", dir="/private/tmp"
-    ) as directory:
+    with tempfile.TemporaryDirectory(prefix="noctium-private-invocation-") as directory:
         private = Path(directory)
         executable = private / "rust-helper"
         executable.write_bytes(
@@ -203,8 +276,17 @@ def helper(args, request: dict, work: Path, name: str) -> dict:
         request_file = private / "request.json"
         save(request_file, request)
         request_file.chmod(0o600)
-        result = run([str(executable), str(request_file)], work / (name + ".log"))
-    value = json.loads(result)
+        executing = request["mode"] == "execute"
+        log = (private if executing else work) / (name + ".log")
+        result = run([str(executable), str(request_file)], log)
+    if executing:
+        try:
+            value = json.loads(result)
+            validate_execution(value, Path(request["record"]))
+        except (AssertionError, KeyError, TypeError, ValueError, OSError):
+            raise ValueError("invalid_public_execution_result") from None
+    else:
+        value = json.loads(result)
     save(work / (name + ".json"), value)
     return value
 
@@ -245,9 +327,7 @@ def keygen(
     )
     env = os.environ.copy()
     env["MIDNIGHT_PP"] = str(cache)
-    with tempfile.TemporaryDirectory(
-        prefix="noctium-native-keygen-", dir="/private/tmp"
-    ) as temporary:
+    with tempfile.TemporaryDirectory(prefix="noctium-native-keygen-") as temporary:
         executable = Path(temporary) / "zkir"
         executable.write_bytes(
             retained(args.native_cli, expected_binary_sha256, 512 * 1024 * 1024)
@@ -285,6 +365,33 @@ def keygen(
     return record
 
 
+def prepare_material(
+    args, spec: dict, work: Path, output: Path, ledger_parameters: Path
+) -> dict:
+    """Assemble and independently qualify public material from audited inputs."""
+    save(
+        output / "native-abi.json",
+        {"abiVersion": 1, "profile": spec["policy"]["profile"]},
+    )
+    request = common_request(args, output / "native-bundle", work)
+    request.update(
+        mode="prepare",
+        auditedArtifacts=str(args.audit_bundle / "artifacts"),
+        auditedSource=str(args.audit_bundle / "source"),
+        proverKey=str(work / "keygen/claim.prover"),
+        verifierKey=str(work / "keygen/claim.verifier"),
+        ledgerParameters=str(ledger_parameters),
+        abi=str(output / "native-abi.json"),
+    )
+    material = helper(args, request, output, "material")
+    assert (
+        material["status"] == "public-native-material-qualified"
+        and material["privateInvocationInputsConsumed"] is False
+        and material["manifestSha256"] == material["materialIdentity"]["manifestSha256"]
+    ), "public_material_qualification_failed"
+    return material
+
+
 def build(args) -> dict:
     assert not args.output.exists(), "fresh_public_output_required"
     args.output.mkdir(parents=True)
@@ -293,7 +400,7 @@ def build(args) -> dict:
         "ledger_parameter_pin_mismatch"
     )
     artifact_dir = args.audit_bundle / "artifacts"
-    invocation = keygen(
+    keygen(
         args,
         artifact_dir,
         args.output,
@@ -301,21 +408,9 @@ def build(args) -> dict:
         tool,
         spec["nativeToolchainSha256"],
     )
-    save(
-        args.output / "native-abi.json",
-        {"abiVersion": 1, "profile": spec["policy"]["profile"]},
+    material = prepare_material(
+        args, spec, args.output, args.output, args.ledger_parameters
     )
-    request = common_request(args, args.output / "native-bundle", args.output)
-    request.update(
-        mode="prepare",
-        auditedArtifacts=str(artifact_dir),
-        auditedSource=str(args.audit_bundle / "source"),
-        proverKey=str(args.output / "keygen/claim.prover"),
-        verifierKey=str(args.output / "keygen/claim.verifier"),
-        ledgerParameters=str(args.ledger_parameters),
-        abi=str(args.output / "native-abi.json"),
-    )
-    material = helper(args, request, args.output, "material")
     manifest = {
         "schemaVersion": 1,
         "guaranteeVersion": GUARANTEE,
@@ -343,8 +438,9 @@ def build(args) -> dict:
 
 
 def check_package(args, work: Path) -> tuple[dict, dict]:
+    # Authenticate the outer material identity before starting any replay.
+    package = load(args.deployment_bundle / "manifest.json", args.material_sha256)
     authority, spec, tool = source_audit(args, work)
-    package = load(args.deployment_bundle / "manifest.json")
     assert (
         package["schemaVersion"] == 1
         and package["guaranteeVersion"] == GUARANTEE
@@ -355,6 +451,20 @@ def check_package(args, work: Path) -> tuple[dict, dict]:
         package["sourceCommit"] == authority["build"]["sourceCommit"]
         and package["sourceTree"] == authority["build"]["sourceTree"]
     ), "deployment_package_source_mismatch"
+    assert json.dumps(package.get("sourceAudit"), sort_keys=True) == json.dumps(
+        load(work / "source-audit.json"), sort_keys=True
+    ), "deployment_package_source_audit_mismatch"
+    # The reviewed outer pin authenticates the producer. The auditor supplies
+    # a separate local executable pin and need not reproduce the producer binary.
+    producer = package.get("producerRustHelperSha256")
+    assert (
+        isinstance(producer, str)
+        and re.fullmatch("[0-9a-f]{64}", producer)
+        and package.get("contractArtifactsRecompiledByDeploymentController") is False
+        and package.get("nativeKeysFreshlyGenerated") is True
+        and package.get("independentRustKeyRegenerationMatched") is True
+        and package.get("publicBuild") is True
+    ), "deployment_package_provenance_mismatch"
     invocation = load(
         args.deployment_bundle / "keygen-invocation.json",
         package["keygenInvocationSha256"],
@@ -367,7 +477,7 @@ def check_package(args, work: Path) -> tuple[dict, dict]:
         and invocation["privateInvocationInputsConsumed"] is False
     ), "keygen_invocation_binding_mismatch"
     # Re-execute the actual CLI from trusted inputs on every public audit.
-    regenerated = keygen(
+    keygen(
         args,
         args.audit_bundle / "artifacts",
         work,
@@ -375,21 +485,10 @@ def check_package(args, work: Path) -> tuple[dict, dict]:
         tool,
         spec["nativeToolchainSha256"],
     )
-    for key in [
-        "schemaVersion",
-        "operation",
-        "toolchainManifestSha256",
-        "tool",
-        "invocation",
-        "inputCallSha256",
-        "retainedInputCallSha256",
-        "srsSha256",
-        "srsFile",
-        "proverKeySha256",
-        "verifierKeySha256",
-        "privateInvocationInputsConsumed",
-    ]:
-        assert regenerated[key] == invocation[key], "independent_cli_keygen_mismatch"
+    # Bind the whole canonical invocation, including its exact fields and types.
+    assert sha(work / "keygen-invocation.json") == package["keygenInvocationSha256"], (
+        "independent_cli_keygen_mismatch"
+    )
     for suffix in ["prover", "verifier"]:
         actual = args.deployment_bundle / ("native-bundle/keys/entrypoint." + suffix)
         expected = work / ("keygen/claim." + suffix)
@@ -399,6 +498,26 @@ def check_package(args, work: Path) -> tuple[dict, dict]:
             and actual.stat().st_size == expected.stat().st_size
             and actual.read_bytes() == expected.read_bytes()
         ), "cli_bundle_key_bytes_mismatch"
+    # Rebuild without using the candidate ABI, manifest or keys as inputs.
+    # The subsequent Rust mode independently checks the supplied native bundle
+    # against this same manifest digest before contacting the node.
+    with tempfile.TemporaryDirectory(prefix="noctium-material-replay-") as directory:
+        fresh = Path(directory)
+        ledger = fresh / "ledger.params"
+        ledger.write_bytes(
+            retained(
+                args.deployment_bundle / "native-bundle/parameters/ledger.params",
+                spec["ledgerParametersSha256"],
+            )
+        )
+        material = prepare_material(args, spec, work, fresh, ledger)
+    assert package.get("nativeManifestSha256") == material["manifestSha256"], (
+        "reconstructed_native_manifest_mismatch"
+    )
+    # JSON comparison distinguishes integer 0/1 from boolean false/true.
+    assert json.dumps(package.get("materialIdentity"), sort_keys=True) == json.dumps(
+        material["materialIdentity"], sort_keys=True
+    ), "reconstructed_material_identity_mismatch"
     return package, spec
 
 
@@ -496,6 +615,7 @@ def main() -> int:
             p.add_argument("--ledger-parameters", type=Path, required=True)
         else:
             p.add_argument("--deployment-bundle", type=Path, required=True)
+            p.add_argument("--material-sha256", required=True)
             p.add_argument("--endpoint", required=True)
         if name == "execute":
             p.add_argument("--private-config", type=Path, required=True)

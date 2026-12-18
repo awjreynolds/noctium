@@ -128,6 +128,10 @@ jobs:
         run: |
           python3 tests/check-public-audit-assertions.py
           PYTHONDONTWRITEBYTECODE=1 python3 tests/test_private_claim_operation_coverage.py
+          python3 -B tests/test_private_claim_ledger_review.py
+          python3 -B tests/private-claim-deployment-controller.py
+          python3 -B tests/check-private-claim-current.py
+          python3 -B tests/check-private-claim-restored.py
           python3 scripts/proofs/check-private-claim-audit.py --report
       - name: Check module identity and re-export disclosure
         run: bash tests/modules/check.sh

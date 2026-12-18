@@ -1,0 +1,16 @@
+{
+  "archiveBytes": 295198720,
+  "archiveSha256": "4fdf1ab4ed6b8b5f2727ba61c7ed5451ddd545b8a338489fb519ab4d24854d51",
+  "auditSha256": "2f4c3241134817e4229ecbddb56f0844820f62aebfa9de28c57260d7bc676c87",
+  "compiledContractVerified": false,
+  "currentFinalizedHash": "6d14aefb4c371ea501c3036f827d386ba9257764ceab90a4c65b7b8f4c738d96",
+  "currentFinalizedHeight": 81,
+  "operation": "PrivateClaim.claim",
+  "previousAuditSha256": "fa3605e7be1d2dd2dcb177a3dd4678b35c42ad059c559b81ad00c9eea0559a73",
+  "reconstructedAuditSha256": "07c15d7b6826da7bf480e4865a28abd5ada86c44f052b7b6aa9e52d49adfe150",
+  "reconstructedFinalizedHash": "252c2630029b11f2074fded7216ab6aa5a1bbbbd9ec03e1dbe13b5e188358528",
+  "reconstructedFinalizedHeight": 102,
+  "recordKind": "private-claim-restored-development-audit",
+  "releaseApproved": false,
+  "schemaVersion": 1
+}
