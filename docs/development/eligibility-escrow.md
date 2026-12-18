@@ -155,6 +155,15 @@ leaves both ledgers unchanged. A committed pair satisfies the standalone
 conservation and replay rules. The standalone circuit witness uses separately
 checked artifacts. The two deployments have distinct proof obligations.
 
+The [committed comparison](../../proofs/EligibilityEscrowCommittedComparison.lean)
+takes two checked traces with a winning submission in each. Equal standalone
+outcomes require the same amount, beneficiary and registration tag. The two
+owner ledgers also expose the registry address. Comparing complete committed
+reports requires both binding fields and both communication digests to agree.
+In the bounded test oracle, changing the opening from 11 to 12 changes the
+registry digest from 51 to 52. Both ledgers and the payout still agree. These
+are modeled reports, separate from native proof and receipt bytes.
+
 The [sequence proof](../../proofs/EligibilityEscrowPairHistory.lean)
 extends the funded result to any finite list of submissions with no
 intervening writes. Each submission supplies a request and a child.

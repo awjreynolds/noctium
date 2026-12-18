@@ -27,7 +27,8 @@ bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
 lake build Noctium.Verification.NativeRelationJson
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
-    proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge; do
+    proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
+    proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
 done
 cat > "$scratch/PayoutAxioms.lean" <<'LEAN'
@@ -43,6 +44,7 @@ run_cmd do
         throwError "unapproved axiom {name} in {root}"
 LEAN
 lean --root="$scratch" "$scratch/PayoutAxioms.lean"
+lean -DwarningAsError=true --run scripts/proofs/EligibilityEscrowCommittedComparison.lean "$scratch/artifacts"
 if [[ ${1:-} == --with-proofs ]]; then
   # Reuse one proof run only for identical artifacts, including the manifest.
   lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
