@@ -800,6 +800,18 @@ order. Rust places each record unchanged in the private configuration's
 produce the expected state at each position. Missing and extra records fail. The [native proof workflow](../../.github/workflows/zkir321-proof-smoke.yml)
 runs this check. The standalone Rust replay builds its own inputs.
 
+The same command sends the generated records for seeds 0, 19 and 65535
+through the Rust initializer and inspection circuit checker. The
+[generated client test](../../sdk/typescript/test/generated/inspect-native.mjs)
+decodes the Rust return and reads both cells through the SDK recovery
+transport. The native Cell getter checks each snapshot against its
+state and plan hashes. A stale state hash fails for either cell. For
+each seed, the amount stays fixed and `spent` changes from false to true.
+The client rejects an amount reply in the Boolean slot and a return
+with leading zeroes. The recovery receipt metadata is synthetic. This
+check covers the wire format and excludes ledger finality. The separate
+K7 test proves and verifies the three successful inspections.
+
 For each seed, the test builds an independent two-cell array containing the seed and a
 zero spent flag. Both paths use the Ledger 9 tagged serializer with default
 contract metadata. At seed 19, changing either value or reversing the cells

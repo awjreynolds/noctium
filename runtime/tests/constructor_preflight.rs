@@ -304,6 +304,28 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn inspect_once(
+    plan: &Plan,
+    circuit: &IrSource,
+    initial: &onchain_runtime::state::ChargedState<Db>,
+) -> anyhow::Result<noctium_runtime::Execution> {
+    let inspect = |state, allow: bool| {
+        let execution = prepare(
+            plan,
+            &BTreeMap::from([("allowCall".into(), json!(allow))]),
+            state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )?;
+        assert_eq!(check(&execution, circuit)?, [None; 11]);
+        Ok::<_, anyhow::Error>(execution)
+    };
+    assert!(inspect(initial, false).is_err());
+    let execution = inspect(initial, true)?;
+    assert!(inspect(&execution.after.state, true).is_err());
+    Ok(execution)
+}
+
 // Each of the eleven unguarded Impact groups follows the two statement headers.
 // The constructor initializes host state. Only inspect has a native circuit.
 #[test]
@@ -388,19 +410,6 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     };
     assert!(initialize(65536).is_err());
     assert!(deployment_state(&plan, &BTreeMap::new()).is_err());
-    let inspect = |state: &ChargedState<Db>, allow: bool| {
-        let execution = prepare(
-            &plan,
-            &BTreeMap::from([("allowCall".into(), json!(allow))]),
-            state,
-            &ledger::structure::INITIAL_PARAMETERS,
-            ContractAddress::default(),
-        )?;
-        let active = check(&execution, &circuit)?;
-        assert_eq!(active, [None; 11]);
-        Ok::<_, anyhow::Error>(execution)
-    };
-
     // prepare uses a zero binding and opening in its offline diagnostic context.
     let statement = |allow: u64, amount: u64, spent: u64| {
         let commitment =
@@ -426,10 +435,8 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     for seed in [0u64, 19, 65535] {
         let initial = initialize(seed)?;
         check_cells(&initial, seed, 0);
-        assert!(inspect(&initial, false).is_err());
-        let execution = inspect(&initial, true)?;
+        let execution = inspect_once(&plan, &circuit, &initial)?;
         check_cells(&execution.after.state, seed, 1);
-        assert!(inspect(&execution.after.state, true).is_err());
         assert_eq!(
             serde_json::to_value(execution.returns_json())?,
             json!({"amountResult": seed.to_string()})
@@ -489,5 +496,57 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
             );
         }
     }
+    Ok(())
+}
+
+#[path = "common/cell_snapshot.rs"]
+mod cell_snapshot;
+
+#[test]
+#[ignore = "requires generated SDK frames and a fresh output path"]
+fn generated_inspection_reads_native_cells() -> anyhow::Result<()> {
+    use cell_snapshot::Snapshot;
+    use noctium_runtime::{artifacts::digest, native_ffi::INVALID_ARGUMENT};
+    use std::io::Write;
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let circuit = IrSource::load(fs::File::open(
+        dir.join("ConstructorPreflight.inspect.zkir"),
+    )?)?;
+    let corpus = fs::read_to_string(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
+    let frames: Vec<_> = corpus.lines().collect();
+    assert_eq!(frames.len(), 65536);
+    let mut results = Vec::new();
+    for seed in [0, 19, 65535] {
+        let raw = format!(r#"{{"inputs":{{}},"state":{}}}"#, frames[seed]);
+        let config = noctium_runtime::parse_private_config(raw.as_bytes())?;
+        let initial = deployment_state(&plan, &config.state)?;
+        let execution = inspect_once(&plan, &circuit, &initial)?;
+        let before = Snapshot::new(impact.clone(), initial);
+        let after = Snapshot::new(impact.clone(), execution.after.state.clone());
+        let cells = |snapshot: &Snapshot| {
+            json!({
+                "digest": digest(&snapshot.state),
+                "initialAmount": snapshot.read("initialAmount").unwrap(),
+                "spent": snapshot.read("spent").unwrap(),
+            })
+        };
+        for name in ["initialAmount", "spent"] {
+            assert_eq!(
+                after.get(name, &digest(&before.state)),
+                Err(INVALID_ARGUMENT)
+            );
+        }
+        results.push(json!({
+            "seed": seed,
+            "before": cells(&before),
+            "after": cells(&after),
+            "result": execution.returns_json(),
+        }));
+    }
+    let mut output = fs::File::create_new(env::var("NOCTIUM_INSPECTION_SDK_RESULTS")?)?;
+    output.write_all(&serde_json::to_vec(&results)?)?;
     Ok(())
 }

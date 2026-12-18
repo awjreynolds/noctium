@@ -120,12 +120,17 @@ JS
     cd "$root"
     export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor"
     export NOCTIUM_CONSTRUCTOR_SDK_FRAMES="$scratch/constructor.ndjson"
-    name=generated_constructor_initial_bytes_cover_uint16
+    export NOCTIUM_INSPECTION_SDK_RESULTS="$scratch/inspection.json"
+    names=(generated_constructor_initial_bytes_cover_uint16 generated_inspection_reads_native_cells)
     cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
       --no-default-features --features zkir-321 --test constructor_preflight \
-      -- --ignored --exact --color never --format pretty "$name" | tee "$scratch/constructor.log"
-    grep -Fxq "test $name ... ok" "$scratch/constructor.log"
+      -- --ignored --exact --color never --format pretty "${names[@]}" | tee "$scratch/constructor.log"
+    for name in "${names[@]}"; do
+      grep -Fxq "test $name ... ok" "$scratch/constructor.log"
+    done
   )
+  cp "$sdk/test/generated/inspect-native.mjs" dist/
+  node dist/inspect-native.mjs
 fi
 cp renamed/bindings/typescript/*.ts src/
 if check --module NodeNext --noEmit > stale.log; then
