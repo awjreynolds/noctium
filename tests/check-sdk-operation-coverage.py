@@ -16,6 +16,12 @@ if not __debug__:
     raise RuntimeError("Run coverage checks with Python assertions enabled")
 DIRECTORY = Path(sys.argv[1])
 SCALAR = COVERAGE["OP"]
+SDK_TEST = ROOT / "sdk/typescript/test"
+sys.path.insert(0, str(SDK_TEST))
+try:
+    REPLAY = runpy.run_path(str(SDK_TEST / "check-scalar-profile.py"))
+finally:
+    sys.path.pop(0)
 
 
 def run(directory, code, policy="sdk-development-v1", output="json"):
@@ -123,8 +129,63 @@ def check_join(data):
         raise AssertionError("accepted crossed SDK evidence")
 
 
+def check_replay_binding(data):
+    # Check the actual approved subject even when a caller keeps the old pin
+    # after substituting one role's proof, operation or artifact in memory.
+    review = REPLAY["reviewed_policy"]
+    report = data["evidence"]
+    approved = REPLAY["REVIEW"].read_bytes()
+    assert review(report) == REPLAY["sha"](approved)
+    stale = 0
+    paths = ("noctium.json", SCALAR + ".zkir", SCALAR + ".witness.json", SCALAR + ".witness.control.json")
+    for index in range(len(report["roles"])):
+        for key in ("proofExportSha256", "operation", *paths):
+            changed = copy.deepcopy(report)
+            provenance = changed["roles"][index]["provenance"]
+            if key == "operation":
+                provenance[key] = "TypedWitness.PairWitness.claim"
+            elif key == "proofExportSha256":
+                provenance[key] = "0" * 64
+            else:
+                assert key in provenance["artifactSha256"]
+                provenance["artifactSha256"][key] = "0" * 64
+            try:
+                review(changed)
+            except ValueError as error:
+                assert "does not cover" in str(error), error
+                stale += 1
+            else:
+                raise AssertionError(f"accepted stale {key} on {report['roles'][index]['role']}")
+
+    # Join the approved host projections to the freshly generated inventory.
+    # A shared circuit or matching manifest alone cannot select an entrypoint.
+    claim = next(row for row in data["operations"] if row["operation"] == SCALAR)
+    index = json.loads(approved)["entrypointIndex"]
+    assert type(index) is int and index == claim["index"]
+    files = claim["artifactSha256"]
+    expected = {
+        "operation": SCALAR, "declaration": claim["declaration"], "entrypointIndex": claim["index"],
+        "registrySha256": data["registrySha256"], "targetSha256": data["target"]["sha256"],
+        "sourceSha256": claim["sourceSha256"], "metadataSha256": files["noctium.json"],
+        "bindingSha256": files[claim["binding"]], "planSha256": files[claim["plan"]],
+        "excludedOperations": [row["operation"] for row in data["operations"]
+                               if row["source"] == claim["source"] and row["operation"] != SCALAR],
+    }
+    for name in ("RECORD", "RECOVERY"):
+        pin = REPLAY["REPLAY_PIN" if name == "RECORD" else "RECOVERY_PIN"]
+        rows = json.loads(COVERAGE["VERIFY"]["checked"](REPLAY[name], pin))
+        assert len(rows) == 2
+        for row in rows:
+            operation = row["operationProfile"]
+            assert REPLAY["sha"](json.dumps(operation, separators=(",", ":")).encode()) == REPLAY["OPERATION_SHA256"]
+            for key, value in expected.items():
+                assert type(operation[key]) is type(value) and operation[key] == value, (name, key)
+    return stale
+
+
 data = check_reports()
 check_join(data)
+stale = check_replay_binding(data)
 with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
     directory = Path(work)
     for path in ("sdk-registry.json", "proof-profile.json", "proof-profile.md"):
@@ -141,4 +202,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
     check_pin(directory, "proof-profile.json", lambda r: r["roles"][1].update(proposition="True"))
     (directory / "proof-profile.md").unlink()
     assert "proof-profile.md" in run(directory, 2).stderr
-print("SDK coverage checked six operations, four scoped proofs and 43 strict findings. Rejected 16 changes.")
+print(f"SDK coverage checked six operations, four scoped proofs and 43 strict findings. "
+      f"Rejected 16 changes and {stale} stale replay bindings.")
