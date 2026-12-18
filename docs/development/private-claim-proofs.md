@@ -2,7 +2,22 @@
 
 `proofs/PrivateClaim.lean` imports the actual `examples/PrivateClaim.lean` contract and proves properties of its executable Lean semantics. The proofs refer to the imported entrypoint. They do not substitute the policy-only `Claim.marked_isSpent` lemma for a contract execution theorem.
 
-Run the local checks from the repository:
+## Follow a claim through the source
+
+Start with the [authoring example](../../examples/NoctiumPrivateClaim.lean).
+The claimant supplies a private secret, two Merkle siblings and two direction
+bits. The circuit checks the public root and nullifier. The ledger checks the
+root and campaign, requires an unused nullifier and records the claim.
+The spent map is public.
+
+For a checked example, open [the contract](../../examples/PrivateClaim.lean)
+beside [its proof](../../proofs/PrivateClaim.lean). Find
+`absent spent[nullifier]` and the corresponding `effects_reject_recorded`
+clause. The replay removes this check from a temporary copy. The changed
+contract still compiles, but the proof must fail at that clause. The teaching
+copy carries no proof or deployment qualification.
+
+Run the source checks from the repository root.
 
 ```sh
 bash scripts/proofs/check-private-claim.sh
