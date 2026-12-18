@@ -239,7 +239,7 @@ class TerminalLossReport(unittest.TestCase):
 
 class CellReplyReport(unittest.TestCase):
     def test_reject_each_changed_build_input_before_profile_comparison(self):
-        for name in ("unique-config", "cell-reply"):
+        for name in ("unique-config", "cell-reply", "wallet-cancel"):
             current = report(name)
             for key in current["buildSha256"]:
                 changed = deepcopy(current)
@@ -252,7 +252,8 @@ class CellReplyReport(unittest.TestCase):
                     corpus.retained_receipt_fields(changed, expected=name)
 
     def test_reject_crossed_ledger_and_offline_records(self):
-        for name, other in (("cell-reply", "unique-config"), ("unique-config", "cell-reply")):
+        for name, other in (("cell-reply", "unique-config"), ("unique-config", "cell-reply"),
+                            ("wallet-cancel", "cell-reply"), ("cell-reply", "wallet-cancel")):
             current, prior = report(name), report(other)
             corpus.retained_receipt_fields(current, expected=name)
             with self.assertRaises(ValueError):
@@ -265,7 +266,9 @@ class CellReplyReport(unittest.TestCase):
                 check(build, raw, other)
             with self.assertRaisesRegex(ValueError, "different K7 comparison input"):
                 check(prior["buildSha256"], raw, name)
-            for key in ("archive", "installedFiles", "scalarDevelopmentEdition"):
+            for key in build.keys() & prior["buildSha256"].keys():
+                if build[key] == prior["buildSha256"][key]:
+                    continue
                 crossed = deepcopy(current)
                 crossed["buildSha256"][key] = prior["buildSha256"][key]
                 with self.subTest(name=name, key=key), self.assertRaises(ValueError):

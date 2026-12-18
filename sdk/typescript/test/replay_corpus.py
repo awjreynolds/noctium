@@ -178,6 +178,8 @@ TERMINAL_NODE_CROSSED_WORKERS = {
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 # Keep the new archive separate from the earlier run with identical worker scripts.
+WALLET_CANCEL_ARCHIVE = "b8f891af8cf8a01353afc593f405b3bd9c500be2541de1eee840c471755fc162"
+WALLET_CANCEL_BUILD = "b488637f8a364399c330a7a3c56a3d944b11c094367e5f61ba9d0c8a80a5d11e"
 CELL_REPLY_ARCHIVE = "dc5cb56db6d689ac828fc8439c10b58a008442abfa3b507353e4767413baf56b"
 CELL_REPLY_BUILD = "a8acc974f0923e657c6187c3f829280536f2cefd0559c7b17692815f0959b674"
 UNIQUE_CONFIG_ARCHIVE = "f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a"
@@ -192,18 +194,8 @@ UNIQUE_CONFIG_WORKERS = {
 def _configuration_fields(summary, *, edition, archive, build_pin):
     fields = _audit_fields(summary, bootstrap=True, edition=edition)
     build = summary["buildSha256"]
-    pins = {
-        "archive": archive,
-        "browserAdapter": "b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
-        "clientDescriptor": "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd",
-        "fixture": "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d",
-        "nodeContractRequest": "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36",
-        "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
-        "nativeRuntime": "1cff4fe143771274a8f3fffda46aa0940ad78274acb3abfadf5f39751372bec5",
-        "receiptAuditor": "a4b2d67428af4591cec2d28a8d1621a8919f3cc342704028d9893f8dca4ed9e5",
-        **UNIQUE_CONFIG_WORKERS,
-    }
-    require(all(build[name] == expected for name, expected in pins.items()))
+    require(build["archive"] == archive)
+    require(all(build[name] == expected for name, expected in UNIQUE_CONFIG_WORKERS.items()))
     # Include host executables and generated web bundles alongside the installed files.
     encoded = json.dumps(build, sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == build_pin)
@@ -310,6 +302,9 @@ RETAINED_SCENARIOS = {
     _retained_build(UNIQUE_CONFIG_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
         "unique-config", partial(_configuration_fields, edition="UNIQUE_CONFIG_",
                                  archive=UNIQUE_CONFIG_ARCHIVE, build_pin=UNIQUE_CONFIG_BUILD)),
+    _retained_build(WALLET_CANCEL_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "wallet-cancel", partial(_configuration_fields, edition="CELL_REPLY_",
+                                 archive=WALLET_CANCEL_ARCHIVE, build_pin=WALLET_CANCEL_BUILD)),
     _retained_build(CELL_REPLY_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
         "cell-reply", partial(_configuration_fields, edition="CELL_REPLY_",
                               archive=CELL_REPLY_ARCHIVE, build_pin=CELL_REPLY_BUILD)),

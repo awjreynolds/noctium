@@ -393,7 +393,8 @@ value and the private revision. The original requests still return the
 original receipts. Both stores also reject crossed terminal receipts.
 
 The Chrome runner checks the journal verdict before printing any fields.
-It requires three first-write retries, 17 revision refusals, two retained
+It requires one successful Submitted writer, three first-write retries,
+17 revision refusals, two retained
 receipts, six crossed-identity refusals, four competing retries, six
 competing cache refusals and 12 terminal refusals. Missing or extra fields,
 incorrect counts and non-integer counters fail qualification.
@@ -770,10 +771,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares eleven TypeScript reports, including the
+compares twelve TypeScript reports, including the
 [cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 54 distinct
-deployment addresses and 108 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 58 distinct
+deployment addresses and 116 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -888,3 +889,22 @@ take precedence and stop further access to the reply.
 The [offline Rust, Node and Chrome comparison](sdk-k7-cell-reply-2026-12-18.json)
 shares eight build inputs with this replay. Each proof has its own intent.
 The profile checker rejects a comparison from the previous archive.
+
+## Wallet cancellation and concurrent submission
+
+The [four-ledger replay](sdk-scalar-wallet-cancel-2026-12-18.json) at
+`3dacfe79` used archive SHA-256
+`b8f891af8cf8a01353afc593f405b3bd9c500be2541de1eee840c471755fc162`.
+Node and Chrome observed inclusion at height 8 and retained the receipt
+as the head advanced to 9. With a dropped submission acknowledgement,
+Node recovered at height 7 and Chrome at height 8. Each call committed
+its private writes once. The [offline comparison](sdk-k7-wallet-cancel-2026-12-18.json)
+binds the same eight build inputs to separate Rust, Node and Chrome proofs.
+
+Separate tests exercise the cancellation and submission races.
+The [wallet tests](../../sdk/typescript/test/wallet-cancellation.test.mjs)
+use controlled clients to interrupt approval, a pending browser provider,
+and reply serialization. The journal tests hold the first acknowledgement
+in Rust and race two IndexedDB connections in Chrome. Only one fresh writer
+advances to Submitted for the same record. These tests do not establish
+how often an external provider processes a request.
