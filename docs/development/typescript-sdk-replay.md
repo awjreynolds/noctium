@@ -378,3 +378,13 @@ The driver requires revision 1 for the first cancelled record. Driver tests
 exercise cancellation. The four live runs exercised normal and lost
 acknowledgements. Normal recovery advanced from 8 to 9 on Node and 9 to 10
 in Chrome. Both dropped calls entered block 8. Each call committed once.
+
+The [journal revision build](sdk-scalar-digest-2026-12-18.json) qualified archive
+`9bcf704c644c2894d27a7843f3a1f13fe19697432a65b82d6c3af01e99861c01`.
+The driver now checks the revision against the last persisted record digest.
+Identical bytes retain their revision. Changed bytes require the next revision.
+The 54 Lean and Rust schedules include a stale Submitted acknowledgement.
+On four fresh ledgers, normal recovery advanced from 7 to 8 on Node and
+8 to 9 in Chrome. The dropped calls entered blocks 7 and 8 respectively.
+Each host rejected stale private state twice and committed the original
+attempt once. This run used the same development tool versions as the retry run.

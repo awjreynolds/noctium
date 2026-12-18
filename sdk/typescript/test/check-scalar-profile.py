@@ -17,6 +17,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "digest": "df1a0766bab87e73fce5af05b20291409f54d5a66fcca2e74ffd75a744891525",
     "cancel": "f194957cac31f03175eab4a7507340def4cb01eabfe62d3d43b87b6ba879bbed",
     "retry": "a015b98ff782319b83c331bbc25b7aba5c1720450a36ab1ccec1bbc50d7bf835",
     "durable": "4dfb263286580b95bfa40e284b96bf5f426b92086daa340c93865eaee50087c1",
@@ -86,7 +87,7 @@ def check_qualification(directory, raw, name=None):
     expected = check_live(directory, rows)
     if name is not None:
         expected["finalizedHeads"] = summary["finalizedHeads"]
-    if name in {"retry", "cancel"}:
+    if name in {"retry", "cancel", "digest"}:
         expected["lostInitialPersistAcknowledgementRecoveredOnBothHosts"] = True
         for key, path in {
             "fixture": "sdk/typescript/test/proof/k7.mjs",
