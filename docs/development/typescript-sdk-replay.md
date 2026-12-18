@@ -701,10 +701,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares five TypeScript reports, including the
-[read-guard replay](sdk-scalar-read-guard-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 30 distinct
-deployment addresses and 60 distinct transaction IDs and extrinsic hashes.
+compares six TypeScript reports, including the
+[journal rejection replay](sdk-scalar-journal-rejection-2026-12-18.json), and three native
+reports for the same K7 operation. The checker verifies 34 distinct
+deployment addresses and 68 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
