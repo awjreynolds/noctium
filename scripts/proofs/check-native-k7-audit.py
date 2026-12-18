@@ -119,8 +119,9 @@ def sdk_pairs(record, auditor, profile, rows):
             fields = progress_fields(record, bootstrap="browserBootstrap" in record["buildSha256"])
     else:
         fields = retained_fields(record, delayed="sdkSupplementSha256" in record)
-    require(record["buildSha256"]["receiptAuditor"] == auditor and
-            record["buildSha256"]["binding"] == rows[0]["operationProfile"]["bindingSha256"])
+    build = record["buildSha256"]
+    require(build["receiptAuditor"] == auditor)
+    SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"])
     for row, mode in zip(rows, ("normal", "dropped"), strict=True):
         for host in ("node", "browser"):
             row[host + "FinalizedHeight"] = record["finalizedHeads"][mode][host][0]

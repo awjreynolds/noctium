@@ -252,6 +252,16 @@ class RetainedNativeK7(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review(raw, pin, base_only=not base)
 
+    def test_sdk_application_and_recovery_sources_cannot_be_crossed(self):
+        for field, other in (("application", "recovery"), ("recovery", "application")):
+            sdk = json.loads(SDK)
+            build = sdk["buildSha256"]
+            self.assertNotEqual(build[field], build[other])
+            build[field] = build[other]
+            raw, pin = fixture(sdk)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^invalid retained K7 audit$"):
+                review(BASE, BASE_PIN, sdk_raw=raw, sdk_pin=pin, base_only=True)
+
     def test_pins_are_mandatory_even_for_valid_replacements(self):
         raw, pin = fixture(self.data)
         reordered = deepcopy(self.data)

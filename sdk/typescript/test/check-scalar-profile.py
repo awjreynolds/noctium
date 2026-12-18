@@ -89,6 +89,13 @@ def head_report(name):
     return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-18.json").read_bytes()
 
 
+def check_qualification_inputs(build, binding_sha256):
+    require(build["binding"] == binding_sha256 and
+            build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
+            build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
+            "changed qualification inputs")
+
+
 def check_qualification(directory, raw, name=None):
     pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS.get(name)
     require(sha(raw) == pin, "unreviewed SDK qualification")
@@ -151,10 +158,7 @@ def check_qualification(directory, raw, name=None):
                 build["browserAdapter"] == "24f8169b2a610f2945678f3c7a0610a7054ad0933b653d077fa40faf90e6cd62" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed approval replay inputs")
-    require(build["binding"] == rows[0]["operationProfile"]["bindingSha256"] and
-            build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
-            build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
-            "changed qualification inputs")
+    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
     expected.update(buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True)
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "wrong SDK qualification")
