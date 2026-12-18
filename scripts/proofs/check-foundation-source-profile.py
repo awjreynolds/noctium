@@ -228,19 +228,6 @@ def expected_roles(operation: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-def normalized_statement(role: str, policy: str) -> str:
-    """Presentation check only. Kernel replay checks the declaration and type."""
-    subject = f"{policy}.subject"
-    if role == "functional":
-        return f"Noctium.Verification.Correctness {subject}"
-    left, right = f"({subject}.execute left)", f"({subject}.execute right)"
-    return (f"∀ (left right : Noctium.Verification.Invocation), "
-            f"{subject}.admissible left → {subject}.admissible right → "
-            f"{subject}.publicEquivalent left right → {policy}.privacy.releases.agrees left right → "
-            f"{policy}.privacy.scope.covers {left} {right} → "
-            f"@Eq Noctium.Verification.Outcome {left} {right}")
-
-
 def validate_role_records(operation: str, report: dict[str, Any],
                           expected: list[dict[str, str]]) -> list[dict[str, Any]]:
     records = report.get("roleRecords")
@@ -264,7 +251,7 @@ def validate_role_records(operation: str, report: dict[str, Any],
             raise fail(operation, f"{role}_role_identity_mismatch")
         normalized_proposition = record.get("policyNormalizedProposition")
         if (not isinstance(normalized_proposition, str)
-                or " ".join(normalized_proposition.split()) != normalized_statement(role, identity["policy"])):
+                or " ".join(normalized_proposition.split()) != PRIVATE_CHECKER["normalized_statement"](role, identity["policy"])):
             raise fail(operation, f"{role}_normalized_policy_mismatch")
         axioms = record.get("axioms")
         # All four reviewed roles use exactly these dependencies. A subset
@@ -281,46 +268,15 @@ def validate_role_records(operation: str, report: dict[str, Any],
     return normalized
 
 
-def validate_private_registration(operation: dict[str, Any], report: dict[str, Any]) -> None:
+def validate_registration(operation: dict[str, Any], report: dict[str, Any]) -> None:
     name = operation["operation"]
     if report.get("selectedOperations") != [name]:
         raise fail(name, "selected_operation_mismatch")
-    coverage = report.get("sourceProofCoverage")
-    if not isinstance(coverage, list) or len(coverage) != 1 or not isinstance(coverage[0], dict):
-        raise fail(name, "source_registration_report_missing_or_duplicated")
-    contract = coverage[0]
-    if (type(contract.get("schemaVersion")) is not int or contract.get("schemaVersion") != 1
-            or contract.get("kind") != "source-proof-coverage"
-            or contract.get("contract") != operation["contract"]
-            or contract.get("status") != "covered"
-            or contract.get("sourceProofsRechecked") is not True):
-        raise fail(name, "source_registration_report_mismatch")
-    rows = contract.get("entrypoints")
-    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
-        raise fail(name, "source_entrypoint_registration_missing_or_duplicated")
-    row = rows[0]
-    if (type(row.get("index")) is not int or row.get("index") != 0
-            or row.get("entrypoint") != operation["entrypoint"]
-            or row.get("status") != "covered" or row.get("policyPairing") != "matched"):
-        raise fail(name, "source_entrypoint_registration_mismatch")
-    roles = row.get("roles")
-    if not isinstance(roles, list) or len(roles) != 2:
-        raise fail(name, "source_role_registration_missing_or_duplicated")
-    records = {item.get("role"): item for item in roles if isinstance(item, dict)}
-    if len(records) != 2 or set(records) != {"functional", "privacy"}:
-        raise fail(name, "source_role_registration_identity_mismatch")
-    for identity in expected_roles(operation):
-        role = identity["role"]
-        registration = records[role]
-        registrations = registration.get("registrations")
-        if (registration.get("status") != "covered"
-                or type(registration.get("duplicateRegistrationCount")) is not int
-                or registration.get("duplicateRegistrationCount") != 0
-                or not isinstance(registrations, list) or len(registrations) != 1
-                or not isinstance(registrations[0], dict)
-                or registrations[0].get("policy") != identity["policy"]
-                or registrations[0].get("proof") != identity["proof"]):
-            raise fail(name, f"{role}_source_registration_mismatch")
+    operations = [(operation["contract"], 0, operation["entrypoint"])]
+    try:
+        PRIVATE_CHECKER["validate_selected_registration"](operation, operations, report.get("sourceProofCoverage"))
+    except ValueError as error:
+        raise fail(name, str(error)) from error
 
 
 def selected_registry(operation: dict[str, Any], artifacts: Path) -> dict[str, Any]:
@@ -330,28 +286,9 @@ def selected_registry(operation: dict[str, Any], artifacts: Path) -> dict[str, A
     constructor. An additional alias or generated entry still needs its own
     profile row, even when it calls the already covered circuit.
     """
-    name = operation["operation"]
     manifest, contents = strict_object(artifacts / "noctium.json", "registry_manifest")
-    inventory = ARTIFACT_CHECKER["named_inventory"]
-    contracts = inventory(manifest.get("contracts"), "name", "contract")
-    if set(contracts) != {operation["contract"]}:
-        raise ValueError(f"contract_registry_mismatch:{sorted(contracts)}")
-    contract = contracts[operation["contract"]]
-    if "constructor" in contract:
-        raise ValueError("unenrolled_constructor")
-    if any(manifest.get(key, []) != [] for key in ("circuits", "hostWitnessPlans", "hostControlPlans")):
-        raise ValueError("unenrolled_operation_inventory")
-    entries = inventory(contract.get("entrypoints"), "name", "entrypoint")
-    if set(entries) != {operation["entrypoint"]}:
-        raise ValueError(f"entrypoint_registry_mismatch:{sorted(entries)}")
-    entry = entries[operation["entrypoint"]]
-    if entry.get("circuit") != operation["circuit"]:
-        raise ValueError("selected_circuit_identity_mismatch")
-    files = inventory(manifest.get("artifacts"), "file", "artifact")
-    if (set(files) != {name + ".zkir", name + ".impact.json"}
-            or any(item.get("role") != "ledger" for item in files.values())):
-        raise ValueError(f"ledger_inventory_mismatch:{sorted(files)}")
-    return {"kind": "entrypoint", "index": 0, "contract": contract["name"],
+    entry = PRIVATE_CHECKER["selected_ledger_entry"](operation, manifest)
+    return {"kind": "entrypoint", "index": 0, "contract": operation["contract"],
             "entrypoint": entry["name"], "circuit": entry["circuit"],
             "manifestSha256": hashlib.sha256(contents).hexdigest()}
 
@@ -425,7 +362,6 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
                 or report.get("sourceFunctionalChecked") is not True
                 or report.get("sourcePrivacyChecked") is not True):
             raise fail(name, "source_proof_report_incomplete")
-        validate_private_registration(operation, report)
         observation = report.get("specification")
         if not isinstance(observation, dict):
             raise fail(name, "privacy_observation_missing")
@@ -445,6 +381,7 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
         if not isinstance(observation, dict):
             raise fail(name, "privacy_observation_missing")
 
+    validate_registration(operation, report)
     for key, expected in profile["privacyObservation"].items():
         if observation.get(key) != expected:
             raise fail(name, f"privacy_observation_mismatch:{key}")

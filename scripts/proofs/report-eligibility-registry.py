@@ -32,11 +32,9 @@ FILES = ("examples/EligibilityEscrowComposition.lean", "proofs/EligibilityEscrow
 
 
 def check_registration(work: Path) -> dict:
-    prefix = SOURCE["SOURCE_COVERAGE_PREFIX"]
-    reports = [ARTIFACT["strict_json"](line.split(prefix, 1)[1].encode(), "coverage")
-               for line in (work / "coverage.log").read_text().splitlines() if prefix in line]
+    reports = SOURCE["coverage_rows"]((work / "coverage.log").read_text())
     selected = SOURCE["validate_source_coverage"]([("EligibilityRegistry", 0, "authorize")], reports)
-    GATE["validate_private_registration"](SELECTED, {"selectedOperations": selected, "sourceProofCoverage": reports})
+    GATE["validate_registration"](SELECTED, {"selectedOperations": selected, "sourceProofCoverage": reports})
     require(reports[0]["invalidRegistrations"] == [] and reports[0]["nativeVerification"] is False
             and reports[0]["deployedVerification"] is False, "invalid_registry_coverage")
     return reports[0]

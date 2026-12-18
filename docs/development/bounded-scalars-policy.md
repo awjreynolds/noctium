@@ -98,6 +98,23 @@ the models stays external. These roles cover only this operation and profile.
 | BoundedScalars.apply.zkir | 42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364 |
 | BoundedScalars.apply.impact.json | e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c |
 
+## Sorted inputs and the prior cell
+
+The [ABI proofs](../../proofs/BoundedScalarsABI.lean) start after Rust
+has parsed the input map and read the prior cell. In sorted order the
+three keys are `expected`, `left` and `right`. Each value must be a
+canonical decimal string. The upper bounds are 510, 255 and 255.
+The prior cell must fit the range 0 through 510. Under the existing
+artifact certificate, the Lean checker accepts exactly the frames with
+a satisfying decoded assignment.
+
+[The Rust test](../../runtime/tests/bounded_scalars_abi.rs) consumes
+27 [Lean cases](../../scripts/proofs/BoundedScalarsABI.lean) in the
+bounded scalar replay. Four succeed. Three fail the circuit check, 19
+have malformed inputs and one has an invalid prior cell. This comparison
+leaves raw JSON parsing, duplicate keys before map construction and the
+production host implementation outside the kernel proof.
+
 ## Reproduce
 
 Run the [focused replay](../../tests/scalars/replay-bounded-scalars.sh) from the
@@ -226,14 +243,19 @@ versioned `foundation-source-v1` profile. The offline checker takes repeated
 exact match for each profile operation and rejects duplicate inputs, missing
 entrypoints, extra constructors, role swaps, forbidden axioms, changed observer
 scope, and unreviewed artifact bytes. JSON and text views use the same validated
-evidence. The current pinned profile covers PrivateClaim.claim and
-BoundedScalars.apply. The current pinned profile contains these two operations. A new operation
-needs a checker adapter and reviewed source, proof and artifact pins in a newly
-pinned profile revision. Report authorship, native
-preservation and deployed identity require separate evidence. This remains an
-offline review command. The strict CI policy from #95 stays open under the
-repository rule against expanding the GitHub CI pipeline.
-Run `python3 -B tests/test_foundation_source_profile.py` for mutation checks.
+evidence. The pinned profile covers PrivateClaim.claim and BoundedScalars.apply.
+Both source reports include `selectedOperations` and `sourceProofCoverage`.
+The BoundedScalars audit imports the proof module, asks Lean for the registered
+proofs and checks the functional and privacy declarations against the single
+entrypoint in the compiler manifest. Adding an operation requires a checker
+adapter and reviewed source, proof and artifact pins in a new profile revision.
+Report authorship, native preservation and deployed identity need separate evidence.
+
+The [manual Foundation workflow](../../.github/workflows/foundation-source-evidence.yml)
+runs the registration checks before replaying the source and strict policies.
+Run `python3 -B tests/test_bounded_scalars_registration.py` for the BoundedScalars
+registration controls and `python3 -B tests/test_foundation_source_profile.py`
+for the shared profile controls.
 
 On audited
 main `50a8401061a53c1dfcb5091e6ffbf0f0d8524404`, the export from the existing

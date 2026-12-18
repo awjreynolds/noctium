@@ -91,22 +91,29 @@ class FoundationSourceProfileTests(unittest.TestCase):
                 artifacts, ROOT / self.profile["targetProfile"]["path"],
                 self.profile["targetProfile"]["sha256"], operation["contract"], operation["entrypoint"]),
         }
+        report["sourceProofCoverage"] = [{
+            "schemaVersion": 1, "kind": "source-proof-coverage", "contract": operation["contract"],
+            "status": "covered", "sourceProofsRechecked": True,
+            "binding": {"policyContract": "kernel-definitional-equality",
+                        "entrypointIndex": "policy.subject.entrypoint.val",
+                        "rolePairing": "kernel-definitional-equality-of-full-AuditPolicy"},
+            "invalidRegistrations": [], "nativeVerification": False, "deployedVerification": False,
+            "entrypoints": [{"entrypoint": operation["entrypoint"], "index": 0,
+                             "status": "covered", "policyPairing": "matched",
+                             "missingRoles": [], "ambiguousRoles": [], "mismatchedPolicyPairs": [],
+                             "compatiblePolicyPairs": [{"functionalPolicy": operation["policy"],
+                                                        "privacyPolicy": operation["policy"]}],
+                             "roles": [{"role": identity["role"], "status": "covered",
+                                        "duplicateRegistrationCount": 0,
+                                        "registrations": [{"policy": identity["policy"],
+                                                           "proof": identity["proof"]}]}
+                                       for identity in roles]}],
+        }]
+        report["selectedOperations"] = [operation["operation"]]
         if operation["operation"] == "PrivateClaim.claim":
             report.update(schemaVersion=1, externalModelPinChecked=True,
                           sourceFunctionalChecked=True, sourcePrivacyChecked=True)
             report["specification"] = dict(self.profile["privacyObservation"])
-            report["sourceProofCoverage"] = [{
-                "schemaVersion": 1, "kind": "source-proof-coverage", "contract": operation["contract"],
-                "status": "covered", "sourceProofsRechecked": True,
-                "entrypoints": [{"entrypoint": operation["entrypoint"], "index": 0,
-                                 "status": "covered", "policyPairing": "matched",
-                                 "roles": [{"role": identity["role"], "status": "covered",
-                                            "duplicateRegistrationCount": 0,
-                                            "registrations": [{"policy": identity["policy"],
-                                                               "proof": identity["proof"]}]}
-                                           for identity in roles]}],
-            }]
-            report["selectedOperations"] = [operation["operation"]]
         else:
             report["scope"] = operation["operation"]
             report["operationSubjectCheckedByKernel"] = True
@@ -294,6 +301,31 @@ class FoundationSourceProfileTests(unittest.TestCase):
         files = [identity["manifest"], *identity["artifacts"]]
         self.assertEqual(PROFILE.ARTIFACT_PINS["BoundedScalars.apply"],
                          {item["file"]: item["sha256"] for item in files})
+
+    def test_rejects_contradictory_registration(self):
+        reports, artifacts = self.inputs()
+        for operation, path in reports.items():
+            original = json.loads(path.read_bytes())
+            for name, mutate in (
+                ("binding", lambda c, r: c.update(binding={})),
+                ("invalid", lambda c, r: c.update(invalidRegistrations=[{"error": "forbidden_axiom"}])),
+                ("native", lambda c, r: c.update(nativeVerification=True)),
+                ("deployed", lambda c, r: c.update(deployedVerification=True)),
+                ("missing", lambda c, r: r.update(missingRoles=["functional"])),
+                ("ambiguous", lambda c, r: r.update(ambiguousRoles=["privacy"])),
+                ("role order", lambda c, r: r["roles"].reverse()),
+                ("crossed pair", lambda c, r: r["compatiblePolicyPairs"][0].update(privacyPolicy="Other.policy")),
+                ("wrong proof", lambda c, r: r["roles"][1]["registrations"][0].update(proof="Other.privacy")),
+            ):
+                with self.subTest(operation=operation, name=name):
+                    changed = copy.deepcopy(original)
+                    coverage = changed["sourceProofCoverage"][0]
+                    mutate(coverage, coverage["entrypoints"][0])
+                    path.write_bytes(encoded(changed))
+                    with self.assertRaisesRegex(ValueError, f"{operation}: foundation-source-v1: .*source_"):
+                        PROFILE.run_profile(reports, artifacts)
+
+            path.write_bytes(encoded(original))
 
     def test_rejects_incomplete_registry_before_artifact_join(self):
         reports, artifacts = self.inputs()

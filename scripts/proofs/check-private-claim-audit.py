@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 NS = "Noctium.PrivateClaimVerification"
 MODULE = "proofs.PrivateClaimVerification"
 OPERATION = "PrivateClaim.claim"
+SELECTED = {"operation": OPERATION, "contract": "PrivateClaim", "entrypoint": "claim", "circuit": "claimRelation",
+            "policy": f"{NS}.policy", "functionalProof": f"{NS}.functional", "privacyProof": f"{NS}.privacy"}
 TARGET = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
 MODEL_PIN = ROOT / "proofs/PrivateClaimVerification.model.sha256"
@@ -26,7 +28,45 @@ OPERATION_ROOTS = ["Noctium.Contract.name", "Noctium.Entrypoint.name"]
 SOURCE_COVERAGE_PREFIX = "NOCTIUM_SOURCE_PROOF_COVERAGE "
 FUNCTIONAL_OBLIGATION = "Noctium.Verification.FunctionalObligation"
 PRIVACY_OBLIGATION = "Noctium.Verification.PrivacyObligation"
+COVERAGE_BINDING = {
+    "entrypointIndex": "policy.subject.entrypoint.val",
+    "policyContract": "kernel-definitional-equality",
+    "rolePairing": "kernel-definitional-equality-of-full-AuditPolicy",
+}
+ARTIFACT_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-source-operation-artifacts.py"))
+STRICT_JSON = ARTIFACT_CHECKER["strict_json"]
 PROFILE_V1 = runpy.run_path(str(ROOT / "scripts/proofs/proof-profile-v1.py"))
+
+
+def nonblank_name(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def selected_ledger_entry(operation: dict, manifest: dict) -> dict:
+    """Foundation profiles admit one ledger entry and no other operations."""
+    if not isinstance(manifest, dict):
+        raise ValueError("invalid_compiler_contract_metadata")
+    name = operation["operation"]
+    inventory = ARTIFACT_CHECKER["named_inventory"]
+    contracts = inventory(manifest.get("contracts"), "name", "contract")
+    if set(contracts) != {operation["contract"]}:
+        raise ValueError(f"contract_registry_mismatch:{sorted(contracts)}")
+    contract = contracts[operation["contract"]]
+    if "constructor" in contract:
+        raise ValueError("unenrolled_constructor")
+    if any(manifest.get(key, []) != [] for key in ("circuits", "hostWitnessPlans", "hostControlPlans")):
+        raise ValueError("unenrolled_operation_inventory")
+    entries = inventory(contract.get("entrypoints"), "name", "entrypoint")
+    if set(entries) != {operation["entrypoint"]}:
+        raise ValueError(f"entrypoint_registry_mismatch:{sorted(entries)}")
+    entry = entries[operation["entrypoint"]]
+    if entry.get("circuit") != operation["circuit"]:
+        raise ValueError("selected_circuit_identity_mismatch")
+    files = inventory(manifest.get("artifacts"), "file", "artifact")
+    if (set(files) != {name + ".zkir", name + ".impact.json"}
+            or any(item.get("role") != "ledger" for item in files.values())):
+        raise ValueError(f"ledger_inventory_mismatch:{sorted(files)}")
+    return entry
 
 
 def expected_source_operations(metadata: dict) -> list[tuple[str, int, str]]:
@@ -35,18 +75,19 @@ def expected_source_operations(metadata: dict) -> list[tuple[str, int, str]]:
     operations = []
     contracts = set()
     for contract in metadata["contracts"]:
-        if not isinstance(contract, dict) or not isinstance(contract.get("name"), str):
+        if not isinstance(contract, dict) or not nonblank_name(contract.get("name")):
             raise ValueError("invalid_compiler_contract_metadata")
         contract_name = contract["name"]
         if contract_name in contracts:
             raise ValueError(f"duplicate_compiler_contract: {contract_name}")
         contracts.add(contract_name)
         entrypoints = contract.get("entrypoints")
-        if not isinstance(entrypoints, list):
+        # An empty contract would disappear when flattening this inventory.
+        if not isinstance(entrypoints, list) or not entrypoints:
             raise ValueError(f"invalid_compiler_entrypoints: {contract_name}")
         names = set()
         for index, entrypoint in enumerate(entrypoints):
-            if not isinstance(entrypoint, dict) or not isinstance(entrypoint.get("name"), str):
+            if not isinstance(entrypoint, dict) or not nonblank_name(entrypoint.get("name")):
                 raise ValueError(f"invalid_compiler_entrypoint: {contract_name}")
             name = entrypoint["name"]
             if name in names:
@@ -59,12 +100,17 @@ def expected_source_operations(metadata: dict) -> list[tuple[str, int, str]]:
 
 
 def validate_source_coverage(operations: list[tuple[str, int, str]], reports: list[dict]) -> list[str]:
+    if not operations or not isinstance(reports, list):
+        raise ValueError("invalid_source_proof_coverage_report")
     expected: dict[str, list[tuple[int, str]]] = {}
     for contract, index, entrypoint in operations:
+        if (not nonblank_name(contract) or not nonblank_name(entrypoint)
+                or type(index) is not int or index < 0):
+            raise ValueError("invalid_source_operation_identity")
         expected.setdefault(contract, []).append((index, entrypoint))
     report_by_contract = {}
     for report in reports:
-        if not isinstance(report, dict) or not isinstance(report.get("contract"), str):
+        if not isinstance(report, dict) or not nonblank_name(report.get("contract")):
             raise ValueError("invalid_source_proof_coverage_report")
         contract = report["contract"]
         if contract in report_by_contract:
@@ -77,9 +123,13 @@ def validate_source_coverage(operations: list[tuple[str, int, str]], reports: li
 
     for contract, entries in expected.items():
         report = report_by_contract[contract]
-        if (report.get("schemaVersion") != 1 or report.get("kind") != "source-proof-coverage"
-                or report.get("status") != "covered"
-                or report.get("sourceProofsRechecked") is not True):
+        if (set(report) != {"schemaVersion", "kind", "contract", "status", "entrypoints", "invalidRegistrations",
+                            "binding", "sourceProofsRechecked", "nativeVerification", "deployedVerification"}
+                or type(report["schemaVersion"]) is not int or report["schemaVersion"] != 1
+                or report["kind"] != "source-proof-coverage" or report["status"] != "covered"
+                or report["sourceProofsRechecked"] is not True or report["invalidRegistrations"] != []
+                or report["binding"] != COVERAGE_BINDING or report["nativeVerification"] is not False
+                or report["deployedVerification"] is not False):
             raise ValueError(f"invalid_source_proof_coverage_report: {contract}")
         rows = report.get("entrypoints")
         if not isinstance(rows, list):
@@ -87,7 +137,7 @@ def validate_source_coverage(operations: list[tuple[str, int, str]], reports: li
         row_names = []
         rows_by_name = {}
         for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get("entrypoint"), str):
+            if not isinstance(row, dict) or not nonblank_name(row.get("entrypoint")):
                 raise ValueError(f"invalid_source_proof_coverage_row: {contract}")
             name = row["entrypoint"]
             if name in rows_by_name:
@@ -99,32 +149,75 @@ def validate_source_coverage(operations: list[tuple[str, int, str]], reports: li
         extra = sorted(set(row_names) - set(expected_names))
         if missing or extra:
             raise ValueError(f"source_proof_coverage_scope_mismatch: {contract}: missing={missing}, extra={extra}")
+        # Definitionally equal contract aliases can share proof declarations.
+        proofs: set[str] = set()
         for index, name in entries:
             row = rows_by_name[name]
-            if row.get("index") != index:
+            if type(row.get("index")) is not int or row["index"] != index:
                 raise ValueError(f"source_proof_coverage_index_mismatch: {contract}.{name}")
-            if row.get("status") != "covered" or row.get("policyPairing") != "matched":
+            if (set(row) != {"index", "entrypoint", "status", "roles", "policyPairing", "compatiblePolicyPairs",
+                             "mismatchedPolicyPairs", "missingRoles", "ambiguousRoles"}
+                    or row["status"] != "covered" or row["policyPairing"] != "matched"
+                    or row["mismatchedPolicyPairs"] != [] or row["missingRoles"] != [] or row["ambiguousRoles"] != []):
                 raise ValueError(f"source_proof_coverage_incomplete: {contract}.{name}")
-            roles = row.get("roles")
-            if not isinstance(roles, list) or any(not isinstance(role, dict) for role in roles):
-                raise ValueError(f"invalid_source_proof_coverage_roles: {contract}.{name}")
-            role_names = [role.get("role") for role in roles]
-            if any(not isinstance(role_name, str) for role_name in role_names):
-                raise ValueError(f"invalid_source_proof_coverage_roles: {contract}.{name}")
-            for role in ("functional", "privacy"):
-                if role_names.count(role) == 0:
-                    raise ValueError(f"missing_source_proof_role: {contract}.{name}.{role}")
-                if role_names.count(role) > 1:
-                    raise ValueError(f"duplicate_source_proof_role: {contract}.{name}.{role}")
-            if set(role_names) != {"functional", "privacy"}:
-                raise ValueError(f"unexpected_source_proof_role: {contract}.{name}")
-            for role in roles:
-                role_name = role["role"]
-                registrations = role.get("registrations")
-                if (role.get("status") != "covered" or role.get("duplicateRegistrationCount") != 0
-                        or not isinstance(registrations, list) or len(registrations) != 1):
-                    raise ValueError(f"source_proof_role_not_unique_and_covered: {contract}.{name}.{role_name}")
+            validate_entrypoint_roles(row, f"{contract}.{name}", proofs)
     return [f"{contract}.{entrypoint}" for contract, _, entrypoint in operations]
+
+
+def validate_entrypoint_roles(row: dict, operation: str, proofs: set[str]) -> None:
+    roles = row["roles"]
+    if not isinstance(roles, list) or any(not isinstance(role, dict) for role in roles):
+        raise ValueError(f"invalid_source_proof_coverage_roles: {operation}")
+    names = [role.get("role") for role in roles]
+    for name in ("functional", "privacy"):
+        if name not in names:
+            raise ValueError(f"missing_source_proof_role: {operation}.{name}")
+        if names.count(name) > 1:
+            raise ValueError(f"duplicate_source_proof_role: {operation}.{name}")
+    if len(names) != 2:
+        raise ValueError(f"unexpected_source_proof_role: {operation}")
+    if names != ["functional", "privacy"]:
+        raise ValueError(f"source_proof_role_order_mismatch: {operation}")
+    pair = {}
+    for role in roles:
+        name = role["role"]
+        registrations = role.get("registrations")
+        if (set(role) != {"role", "status", "duplicateRegistrationCount", "registrations"}
+                or role["status"] != "covered" or type(role["duplicateRegistrationCount"]) is not int
+                or role["duplicateRegistrationCount"] != 0
+                or not isinstance(registrations, list) or len(registrations) != 1):
+            raise ValueError(f"source_proof_role_not_unique_and_covered: {operation}.{name}")
+        registration = registrations[0]
+        if (not isinstance(registration, dict) or set(registration) != {"policy", "proof"}
+                or any(not nonblank_name(value) for value in registration.values())):
+            raise ValueError(f"invalid_source_registration: {operation}.{name}")
+        if registration["proof"] in proofs:
+            raise ValueError(f"reused_source_proof: {operation}.{name}")
+        proofs.add(registration["proof"])
+        pair[name + "Policy"] = registration["policy"]
+    # Lean compares the full policies by definitional equality. Their declaration
+    # names need not coincide, but both must appear in the reported pair.
+    if row["compatiblePolicyPairs"] != [pair]:
+        raise ValueError(f"source_policy_pair_mismatch: {operation}")
+
+
+def coverage_rows(output: str) -> list[dict]:
+    return [STRICT_JSON(line[len(SOURCE_COVERAGE_PREFIX):].encode(), "coverage")
+            for line in output.splitlines() if line.startswith(SOURCE_COVERAGE_PREFIX)]
+
+
+def validate_selected_registration(operation: dict, operations: list[tuple[str, int, str]],
+                                   reports: list[dict]) -> list[str]:
+    """Bind a single-entry profile to its reviewed declarations before rendering."""
+    selected = validate_source_coverage(operations, reports)
+    if (operations != [(operation["contract"], 0, operation["entrypoint"])]
+            or selected != [operation["operation"]]):
+        raise ValueError("selected_operation_mismatch")
+    for role in reports[0]["entrypoints"][0]["roles"]:
+        name = role["role"]
+        if role["registrations"] != [{"policy": operation["policy"], "proof": operation[name + "Proof"]}]:
+            raise ValueError(f"{name}_source_registration_mismatch")
+    return selected
 
 
 def run(args: list[str], env: dict[str, str] | None = None, stdin: str | None = None) -> str:
@@ -142,19 +235,33 @@ def direct_axioms(report: str, proof: str) -> list[str]:
     return [item.strip() for item in match.group(1).split(",") if item.strip()]
 
 
+def normalized_statement(role: str, policy: str) -> str:
+    """Presentation check only. Kernel replay checks the declaration and type."""
+    subject = f"{policy}.subject"
+    if role == "functional":
+        return f"Noctium.Verification.Correctness {subject}"
+    left, right = f"({subject}.execute left)", f"({subject}.execute right)"
+    return (f"∀ (left right : Noctium.Verification.Invocation), "
+            f"{subject}.admissible left → {subject}.admissible right → "
+            f"{subject}.publicEquivalent left right → {policy}.privacy.releases.agrees left right → "
+            f"{policy}.privacy.scope.covers {left} {right} → "
+            f"@Eq Noctium.Verification.Outcome {left} {right}")
+
+
 def validate_role_records(result: dict, report: str, roles: list[tuple[str, str, str]]) -> None:
     records = result.get("roleRecords")
     if not isinstance(records, list) or len(records) != len(roles):
         raise AssertionError(f"wrong source proof role record count: {result}")
     aggregate = set()
     for record, (role, obligation, proof) in zip(records, roles, strict=True):
-        if (record.get("schemaVersion") != 1 or record.get("role") != role
+        if (not isinstance(record, dict) or type(record.get("schemaVersion")) is not int
+                or record["schemaVersion"] != 1 or record.get("role") != role
                 or record.get("obligationDeclaration") != obligation
                 or record.get("policyDeclaration") != f"{NS}.policy"
                 or record.get("proofDeclaration") != proof
                 or record.get("proposition") != f"{obligation} {NS}.policy"
                 or not isinstance(record.get("policyNormalizedProposition"), str)
-                or f"{NS}.policy" not in record["policyNormalizedProposition"]):
+                or " ".join(record["policyNormalizedProposition"].split()) != normalized_statement(role, f"{NS}.policy")):
             raise AssertionError(f"invalid {role} role record: {record}")
         actual = record.get("axioms")
         expected = direct_axioms(report, proof)
@@ -334,7 +441,8 @@ def main() -> int:
             profile_sha256 = hashlib.sha256(profile_bytes).hexdigest()
             if profile_sha256 != TARGET_PROFILE_SHA256:
                 parser.exit(1, f"{OPERATION}: target profile pin mismatch\n")
-            metadata = json.loads((compiler_output / "noctium.json").read_text())
+            metadata = STRICT_JSON((compiler_output / "noctium.json").read_bytes(), "noctium.json")
+            selected_ledger_entry(SELECTED, metadata)
             operations = expected_source_operations(metadata)
             contract_names = list(dict.fromkeys(contract for contract, _, _ in operations))
             coverage_source = ("import proofs.PrivateClaimVerification\n"
@@ -344,10 +452,8 @@ def main() -> int:
                                        for contract in contract_names))
             coverage_output = build("proofs/PrivateClaimSourceCoverageReport.lean", coverage_source)
             try:
-                source_coverage = [json.loads(line.split(SOURCE_COVERAGE_PREFIX, 1)[1])
-                                   for line in coverage_output.splitlines()
-                                   if SOURCE_COVERAGE_PREFIX in line]
-                selected_operations = validate_source_coverage(operations, source_coverage)
+                source_coverage = coverage_rows(coverage_output)
+                selected_operations = validate_selected_registration(SELECTED, operations, source_coverage)
             except ValueError as error:
                 parser.exit(1, f"{OPERATION}: {error}\n")
             contract, entrypoint = OPERATION.split(".", 1)

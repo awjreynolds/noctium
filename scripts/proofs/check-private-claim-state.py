@@ -79,6 +79,52 @@ end {namespace}
 '''
 
 
+def join_impact_emissions(ledger_plan: bytes, ledger_call: bytes,
+                          combined_plan: bytes, combined_call: bytes) -> tuple[dict, dict]:
+    """Join the checked ledger-only artifacts to the fresh combined certificate inputs."""
+    if ledger_call != combined_call:
+        raise ValueError("PrivateClaim call bytes differ between emissions")
+    ledger = strict_json_bytes(ledger_plan)
+    combined = strict_json_bytes(combined_plan)
+    call = strict_json_bytes(combined_call)
+    if not isinstance(call, dict):
+        raise ValueError("expected PrivateClaim call object")
+    for plan in (ledger, combined):
+        if not isinstance(plan, dict) or not isinstance(plan.get("circuit"), dict):
+            raise ValueError("expected PrivateClaim circuit metadata")
+    if "file" in ledger["circuit"] or combined["circuit"].get("file") != "claimRelation.zkir":
+        raise ValueError("unexpected PrivateClaim standalone circuit file")
+    projected = {**combined, "circuit": dict(combined["circuit"])}
+    del projected["circuit"]["file"]
+    # Direct Python equality would equate false with 0 and true with 1.
+    if json.dumps(projected, sort_keys=True) != json.dumps(ledger, sort_keys=True):
+        raise ValueError("PrivateClaim plan differs beyond the standalone circuit file")
+    return combined, call
+
+
+def check_impact_lowering(imports: Path, environment: dict[str, str],
+                          ledger: Path) -> tuple[dict, bytes, bytes]:
+    """Check the ledger-only compiler path separately from the combined certificate."""
+    source = "proofs/PrivateClaimImpactLowering.lean"
+    flags = ["lean", "-D", "Elab.async=false", "-D", "warningAsError=true"]
+    run_with_imports(imports, [*flags, "-o", str(imports / Path(source).with_suffix(".olean")),
+                               source], environment)
+    run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
+         "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+         "--emit", "ledger", "--output", str(ledger)])
+    checked = run_with_imports(imports, [*flags, "--run", "scripts/proofs/PrivateClaimImpactLowering.lean",
+                                         str(ledger)], environment)
+    artifacts = {path.name: path.read_bytes() for path in sorted(ledger.iterdir())}
+    return {
+        "ledgerSha256": {name: hashlib.sha256(data).hexdigest() for name, data in artifacts.items()},
+        "check": checked.stdout.strip(),
+        "exactImpactPlanAndBoundariesProved": True,
+        "strictPlanDecodeSuccessRequired": True,
+        "zkirEmissionSuccessRequired": True,
+        "separateKernelReplay": False,
+    }, artifacts["PrivateClaim.claim.impact.json"], artifacts["PrivateClaim.claim.zkir"]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / ".noctium/audits/private-claim-state")
@@ -102,12 +148,15 @@ def main() -> int:
                                                str(imports / Path(source).with_suffix(".olean")), source], environment)
             if source.endswith("PrivateClaimNativeState.lean"):
                 (output / "direct-axioms.txt").write_text(built.stdout)
+        impact, ledger_plan, ledger_call = check_impact_lowering(imports, environment, scratch / "ledger")
         emitted = output / "emitted"
         run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
              "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--output", str(emitted)])
         plan_bytes = (emitted / "PrivateClaim.claim.impact.json").read_bytes()
         call_bytes = (emitted / "PrivateClaim.claim.zkir").read_bytes()
-        plan, call = strict_json_bytes(plan_bytes), strict_json_bytes(call_bytes)
+        plan, call = join_impact_emissions(ledger_plan, ledger_call, plan_bytes, call_bytes)
+        impact["combinedCallBytesMatch"] = True
+        impact["combinedPlanMatchesWithoutStandaloneFile"] = True
         assert len(plan["operations"]) == 21 and len(call["instructions"]) == 55
         source_dir = scratch / "source"
         (source_dir / "proofs").mkdir(parents=True)
@@ -173,6 +222,7 @@ def main() -> int:
                           str(emitted / "PrivateClaim.claim.impact.json"), str(emitted / "PrivateClaim.claim.zkir")])
             (output / "native-checker.json").write_text(native.stdout)
         summary = {"status": "passed", "scope": "actual claim native state/public transcript preservation and decoded plan/call JSON trees",
+                   "impactLowering": impact,
                    "sourceSha256": hashlib.sha256((ROOT / "examples/PrivateClaim.lean").read_bytes()).hexdigest(),
                    "planSha256": hashlib.sha256(plan_bytes).hexdigest(), "callSha256": hashlib.sha256(call_bytes).hexdigest(),
                    "proofExportSha256": hashlib.sha256(exported.read_bytes()).hexdigest(), "axioms": axioms,

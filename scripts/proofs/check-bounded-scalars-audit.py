@@ -19,17 +19,26 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
+PRIVATE_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-audit.py"))
 PROOF_SOURCE = "proofs/BoundedScalarsVerification.lean"
 PROOF_MODULE = "proofs.BoundedScalarsVerification"
 POLICY = "Noctium.BoundedScalarsVerification.policy"
 FUNCTIONAL_PROOF = "Noctium.BoundedScalarsVerification.functional"
 PRIVACY_PROOF = "Noctium.BoundedScalarsVerification.privacy"
 OPERATION = "BoundedScalars.apply"
+SELECTED = {"operation": OPERATION, "contract": "BoundedScalars", "entrypoint": "apply", "circuit": "boundedRelation",
+            "policy": POLICY, "functionalProof": FUNCTIONAL_PROOF, "privacyProof": PRIVACY_PROOF}
+TARGET_CHECK = f'''import {PROOF_MODULE}
+example : Noctium.BoundedScalarsVerification.subject.contract.name = "BoundedScalars" := by rfl
+example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by rfl
+#noctium_source_proof_coverage BoundedScalars
+'''
 TARGET_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
 REVIEWED_MODEL_REVISION = "7614a6a4951f70145b9c5ca6e1980616ceecfaae"
@@ -42,6 +51,17 @@ MODEL_ROOTS = [
     "Classical.choice",
     "Quot.sound",
 ]
+
+
+def source_registration(manifest: bytes, output: str) -> dict:
+    """Join the compiler's complete entrypoint inventory to the imported Lean registry."""
+    strict = PRIVATE_CHECKER["STRICT_JSON"]
+    metadata = strict(manifest, "noctium.json")
+    PRIVATE_CHECKER["selected_ledger_entry"](SELECTED, metadata)
+    operations = PRIVATE_CHECKER["expected_source_operations"](metadata)
+    reports = PRIVATE_CHECKER["coverage_rows"](output)
+    selected = PRIVATE_CHECKER["validate_selected_registration"](SELECTED, operations, reports)
+    return {"selectedOperations": selected, "sourceProofCoverage": reports}
 
 
 def run(args: list[str], environment: dict[str, str] | None = None) -> str:
@@ -128,13 +148,10 @@ def main() -> int:
             environment)
         target_source = scratch / "source" / "BoundedScalarsTarget.lean"
         target_source.parent.mkdir(parents=True)
-        target_source.write_text(f'''import {PROOF_MODULE}
-example : Noctium.BoundedScalarsVerification.subject.contract.name = "BoundedScalars" := by rfl
-example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by rfl
-''')
-        run([*audit_tool, "lean", "-D", "Elab.async=false", "--root",
-             str(target_source.parent), "-o", str(imports / "BoundedScalarsTarget.olean"),
-             str(target_source)], environment)
+        target_source.write_text(TARGET_CHECK)
+        coverage_output = run([*audit_tool, "lean", "-D", "Elab.async=false", "--root",
+                               str(target_source.parent), "-o", str(imports / "BoundedScalarsTarget.olean"),
+                               str(target_source)], environment)
 
         functional = FUNCTIONAL_PROOF
         privacy = PRIVACY_PROOF
@@ -181,6 +198,11 @@ example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by 
         run(["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile",
              "examples/BoundedScalars.lean", "--target", TARGET_PROFILE, "--emit", "ledger",
              "--output", str(artifacts)])
+        manifest = (artifacts / "noctium.json").read_bytes()
+        try:
+            registration = source_registration(manifest, coverage_output)
+        except ValueError as error:
+            parser.error(f"{OPERATION}: {error}")
         contract, entrypoint = OPERATION.split(".")
         association = json.loads(run([
             "python3", "scripts/proofs/check-source-operation-artifacts.py",
@@ -188,7 +210,10 @@ example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by 
             "--profile-sha256", TARGET_PROFILE_SHA256,
             "--contract", contract, "--entrypoint", entrypoint,
         ]))
+        if association["manifest"]["sha256"] != hashlib.sha256(manifest).hexdigest():
+            parser.error(f"{OPERATION}: manifest_changed_during_binding")
         report = {
+            **registration,
             "status": "passed",
             "reviewedModelRevision": REVIEWED_MODEL_REVISION,
             "externalModelRoots": MODEL_ROOTS,
