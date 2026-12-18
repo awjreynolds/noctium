@@ -1,6 +1,7 @@
 import { k7 } from "../../typescript/test/proof/k7.mjs"
 import assert from "node:assert/strict"
-import { cp, mkdtemp, rm, appendFile } from "node:fs/promises"
+import { cp, mkdtemp, rm, appendFile, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { once } from "node:events"
 import { resolve, join } from "node:path"
@@ -122,8 +123,13 @@ try {
   assert.ok(ticks > 0)
   assert.ok(verified.publicIntent.length > 0)
   assert.equal(verified.result, undefined)
-  console.log({ticks, calls, publicBytes: verified.publicIntent.length,
-    staleReplyRejected: true, pendingCancellation: true})
+  const verdict = {calls, publicBytes: verified.publicIntent.length,
+    staleReplyRejected: true, pendingCancellation: true}
+  if (process.argv[3] === "--capture-public-intent") {
+    await writeFile("node.intent", verified.publicIntent, {flag: "wx", mode: 0o600})
+    const publicIntentSha256 = createHash("sha256").update(verified.publicIntent).digest("hex")
+    console.log(JSON.stringify({...verdict, passed: true, publicIntentSha256}))
+  } else console.log({ticks, ...verdict})
 } finally {
   clearInterval(timer)
   await adapter.close()

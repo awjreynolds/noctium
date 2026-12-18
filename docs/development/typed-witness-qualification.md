@@ -242,3 +242,37 @@ bash scripts/check-lean.sh
 The native qualification used Lean 4.35.0, Rust 1.100.0, pinned profile-specific ZKIR sources and tools, fresh keys, and the isolated development localnet. Follow the linked native workflow to recreate those prerequisites. Ledger receipts depend on a running isolated chain and a funded development identity.
 
 Source stage statements currently support scalar private writes. The Scalar fixture has localnet proof and deployment evidence. Pair has fresh keys, authenticated bundles and checker coverage, without a ledger deployment claim. Unit and empty nominal results have source and runtime checks. These results do not establish general Helpers-to-circuit preservation, a verified Rust or FFI implementation, full ZKIR support, frontend preservation, complete privacy, or completion of project goals G1–G6. Private writes rely on truthful host persistence and are not circuit-proved state transitions. Committed-state reads also rely on the host storage service. The localnet receipts do not qualify public networks.
+
+## Packed TypeScript and Rust offline K7 statements
+
+On macOS, build the compiler and install the locked TypeScript tools as
+in the [SDK replay](typescript-sdk-replay.md). Supply the packed archive,
+the debug runtime built with `localnet,zkir-321`, their independently recorded
+SHA-256 digests and the public K7 directory. Use a Chrome executable path.
+
+```sh
+python3 -B scripts/proofs/replay-typescript-rust-k7.py \
+  "$ARCHIVE" "$ARCHIVE_SHA256" "$NOCTIUM_RUNTIME" "$RUNTIME_SHA256" \
+  "$NOCTIUM_REPLAY_FIXTURE/web" --chrome "$CHROME"
+```
+
+The [runner](../../scripts/proofs/replay-typescript-rust-k7.py) compiles
+one pinned generated binding and application for Node and Chrome. Each
+host rejects a stale reply, cancels a pending callback and returns a
+fresh public proof through a private temporary directory. The browser
+uses a single-use loopback upload outside the served directory. Ordinary
+proof tests skip capture.
+
+Rust decodes and reserializes each intent, verifies all three proofs and
+compares the entrypoint and both transcripts. Each host matches 20 of
+22 public fields with Rust. The two randomized header fields differ
+between all three runs. Replacing either field or both with the Rust
+values must invalidate the proof. The report includes only digests,
+counts and outcomes. This offline comparison covers no ledger submission
+or recovery.
+
+The run on 18 December 2026 used archive
+`7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951`
+and runtime
+`ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3`.
+Both hosts passed five callbacks and all three header controls each.

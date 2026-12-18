@@ -100,8 +100,19 @@ async function run() {
     check(trace.join() === "witness,entered,returned", "late reply advanced cancelled proof")
     check(events.slice(-2).join(",") === "proving,verified", "proof events")
     check(verified.publicIntent.length > 0 && verified.result === undefined, "invalid result")
-    return {passed: true, calls, publicBytes: verified.publicIntent.length,
+    const verdict = {passed: true, calls, publicBytes: verified.publicIntent.length,
       staleReplyRejected: true, pendingCancellation: true}
+    const capture = /^#public-intent=([0-9a-f]{32})$/.exec(location.hash)
+    if (capture) {
+      const response = await fetch("./public-intent/" + capture[1], {
+        method: "POST", body: verified.publicIntent, mode: "same-origin", redirect: "error"
+      })
+      check(response.status === 204, "public intent handoff failed")
+      const digest = await crypto.subtle.digest("SHA-256", verified.publicIntent)
+      verdict.publicIntentSha256 = Array.from(new Uint8Array(digest),
+        byte => byte.toString(16).padStart(2, "0")).join("")
+    }
+    return verdict
   } finally { await adapter.close() }
 }
 const result = await run().catch(error => ({passed: false, error: error.code ?? error.message}))

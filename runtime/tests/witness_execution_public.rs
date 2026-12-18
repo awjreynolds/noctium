@@ -545,6 +545,103 @@ fn compare_scalar_statements(host: &[Fr], rust: &[Fr], rejects: impl Fn(&[Fr]) -
     assert!(rejects(rust), "accepted both crossed header fields");
 }
 
+// The generated TypeScript API returns a public intent and a void result.
+// Never substitute a host-supplied source result for the independent Rust run.
+#[test]
+#[ignore = "requires fresh Node and Chrome public intents, authenticated scalar bundle and K7 SRS"]
+fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
+    let (bundle, parameters) = fixture();
+    let plan: Json = serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
+    let mut rng = OsRng;
+    let target = WitnessTarget::from_state_config(
+        &bundle,
+        br#"{"state":{"total":"0"}}"#,
+        &parameters,
+        TTL,
+        &mut rng,
+    )
+    .unwrap();
+    let attempt = "a".repeat(64);
+    let (inputs, context) = source_inputs_and_context(&plan, "14", &attempt);
+    let mut rust =
+        WitnessExecution::from_target(&bundle, target, inputs, context, &parameters, TTL).unwrap();
+    assert_eq!(rust.entrypoint(), "claim");
+    let (result, callbacks) = complete_source(&mut rust, &attempt).unwrap();
+    assert_eq!(result, json!("14"));
+    let mut prepared = rust.prepare_proof(&bundle, TTL, &mut rng).unwrap();
+    let proved = block_on(prepared.prove(
+        &proof::LocalProver::new(OsRng),
+        &parameters,
+        1_048_576,
+        future::pending(),
+    ))
+    .unwrap();
+    let rust_bytes = proved.public_serialized().unwrap();
+    let parameter_bytes = std::fs::read(required_env("NOCTIUM_WITNESS_PUBLIC_PARAMETERS")).unwrap();
+    let digest = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
+    assert_eq!(digest(&parameter_bytes), parameters.sha256());
+    let params = ParamsVerifier::read(parameter_bytes.as_slice()).unwrap();
+    let verifier: VerifierKey =
+        tagged_deserialize(bundle.file(Role::VerifierKey).unwrap()).unwrap();
+    verifier.init().unwrap();
+    let verify = |bytes: &[u8]| {
+        let intent: proof::PublicProvedNativeIntent = tagged_deserialize(bytes).unwrap();
+        let mut canonical = Vec::new();
+        tagged_serialize(&intent, &mut canonical).unwrap();
+        assert!(canonical == bytes);
+        assert_eq!(intent.actions.len(), 1);
+        let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
+            panic!("expected one public CALL");
+        };
+        let ProofVersioned::V3(native_proof) = &call.proof else {
+            panic!("expected a native V3 proof");
+        };
+        let statement = call.public_inputs(intent.binding_commitment).unwrap();
+        verifier
+            .verify(&params, native_proof, statement.iter().copied())
+            .unwrap();
+        (call.clone(), statement)
+    };
+    let (reference, statement) = verify(&rust_bytes);
+    let mut digests = BTreeSet::from([digest(&rust_bytes)]);
+    let mut previous_headers = None;
+    let mut reports = json!({});
+    for host in ["node", "chrome"] {
+        let path =
+            Path::new(&required_env("NOCTIUM_TYPESCRIPT_PROOFS")).join(format!("{host}.intent"));
+        let bytes = std::fs::read(path).unwrap();
+        let sha256 = digest(&bytes);
+        assert!(digests.insert(sha256.clone()), "reused public intent");
+        let (call, fields) = verify(&bytes);
+        assert_eq!(call.entry_point, reference.entry_point);
+        assert_eq!(call.guaranteed_transcript, reference.guaranteed_transcript);
+        assert_eq!(call.fallible_transcript, reference.fallible_transcript);
+        let ProofVersioned::V3(native_proof) = &call.proof else {
+            unreachable!();
+        };
+        compare_scalar_statements(&fields, &statement, |changed| {
+            verifier
+                .verify(&params, native_proof, changed.iter().copied())
+                .is_err()
+        });
+        if let Some((binding, communication)) = previous_headers {
+            assert!(fields[0] != binding && fields[1] != communication);
+        }
+        previous_headers = Some((fields[0], fields[1]));
+        reports[host] = json!({
+            "publicIntentSha256": sha256,
+            "publicStatementFields": fields.len(),
+            "matchingTranscriptFields": fields.len() - 2,
+            "individuallyCrossedHeadersRejected": 2,
+            "crossedStatementRejected": true,
+        });
+    }
+    println!(
+        "{}",
+        json!({"hosts": reports, "rustIntentSha256": digest(&rust_bytes), "callbacks": callbacks})
+    );
+}
+
 #[test]
 #[ignore = "requires the packaged C++ smoke, authenticated scalar bundle and pinned K7 SRS"]
 fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
