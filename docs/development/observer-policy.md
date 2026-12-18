@@ -15,6 +15,7 @@ mkdir -p build/experiments
 NOCTIUM_PROOF_JOBS=3 bash scripts/proofs/replay-observer-policy.sh >build/experiments/observers.json
 jq -r '.evidence[] | [.channel, .declaration] | @tsv' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "pair.peer-preview")' build/experiments/observers.json
+jq '.evidence[] | select(.channel == "sdk.receipt-identity" or .channel == "sdk.scalar-handoff")' build/experiments/observers.json
 ```
 
 The [driver](../../scripts/proofs/replay-observer-policy.sh) builds the
@@ -25,8 +26,8 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each declaration. A changed report fails the SHA-256 check before
-the driver writes JSON to stdout.
+list for each of 85 declarations across 17 channels. The driver checks the
+report SHA-256 before writing JSON to stdout.
 
 The report pin covers the printed propositions, channel assignments and
 axioms. Definitions referenced by name still require source review. This
@@ -57,14 +58,25 @@ channel imply no secrecy for the others.
 | journal.execution-retry | A repeated success in the prepared phase preserves the frozen journal and emits no effect. A new digest fails. | [Prepared retry](../../proofs/JournalLifecycle.lean) |
 | sdk.precommit | A store receives a fresh write only for a correlated, durable observation and an accepted request with a fresh attempt and current revision. Lost write acknowledgements leave a cached receipt. | [Authorization and retries](../../proofs/SDKFinality.lean) |
 | sdk.commit-reply | The caller sees uncertainty after a missing or inconsistent commit receipt, even when the native host already reported a private commit. A recovery reply for a different target grants no read. | [Commit and recovery](../../proofs/SDKFinality.lean) |
+| sdk.receipt-identity | The native host supplies the inclusion and the finalized head. Both must match from observation through commit. The application receives only the target and inclusion snapshot. Recovery under a later head permits reads if the target, inclusion height, block hash and state digest still match. | [Receipt identity](../../proofs/SDKReceiptIdentity.lean) |
+| sdk.scalar-handoff | A completed ScalarWitness invocation freezes one decimal `cache/last` write. The store rejects pending or failed invocations, changed writes and unauthorized attempts. A fresh authorized attempt against a stale revision records a conflict. | [Frozen batch and retries](../../proofs/SDKScalarFinality.lean) |
 
 For two committed calls, the chain views agree exactly when the preview,
 ordered caller and token states, and membership releases agree. The token
 states determine the public supply change and recovered amount. This
-criterion compares the membership results directly. Equal membership does
-not imply equal recipients. Two refusals expose the same decision. A
+criterion compares the membership results directly. Equal presence bits
+alone do not identify a recipient. The full [membership release](../../proofs/ConfidentialTokenMintRelease.lean)
+includes the recipient address. Two refusals expose the same decision. A
 commit and a refusal always differ. The model assumes authenticated raw
 states and makes no ciphertext secrecy claim.
+
+The receipt model starts after the host has decoded canonical heights and
+digests. Rust authenticates the transaction, contract state and inclusion
+under the finalized head. The handoff model assumes the host binds the
+typed journal, namespace and revision to the authenticated attempt. For
+the emitted control plan and the separate decoded receipt controls, run
+the [ScalarWitness replay](../../scripts/proofs/replay-sdk-scalar.sh) with
+a new report directory. These observer rows grant no release approval.
 
 ## Compare the journal with Rust
 

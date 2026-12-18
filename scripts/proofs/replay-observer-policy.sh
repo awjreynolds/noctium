@@ -12,11 +12,12 @@ source scripts/proofs/mint-source-closure.sh --proof-only \
   proofs.PrivateClaimNativePrivacy proofs.ConfidentialTokenMintNativeRelease \
   proofs.ConfidentialTokenMintChainPrivacy proofs.ConfidentialTokenMintPairRollback
 lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
-  Noctium.Backend.Zkir
+  Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification
 mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
 for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
-    proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery proofs/SDKFinality; do
+    proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery proofs/SDKFinality \
+    proofs/SDKReceiptIdentity tests/WitnessSource proofs/SDKScalar{Policy,Relation,Impact,Bridge,Control,Finality}; do
   isolated_lean -o "$scratch/oleans/$module.olean" "$module.lean"
 done
 isolated_lean -DwarningAsError=true -o "$scratch/oleans/proofs/ObserverPolicy.olean" proofs/ObserverPolicy.lean
@@ -30,7 +31,7 @@ import sys
 
 data = Path(sys.argv[1]).read_bytes()
 actual = hashlib.sha256(data).hexdigest()
-if actual != "cfe8ae1f68e07227195d8825956ccda7afd9d875aaf630e9f26662bb164f0f22":
+if actual != "46e456d4ef84185bc0f679f7cc1a530a4d36d98ec6f9fa0e1b9016c68bc782f4":
     raise SystemExit(f"Observer report changed ({actual}). Review channels, propositions and axioms.")
 sys.stdout.buffer.write(data)
 PYTHON

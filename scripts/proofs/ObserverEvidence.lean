@@ -1,6 +1,8 @@
 import proofs.ObserverPolicy
 import proofs.ConfidentialTokenMintChainPrivacy
 import proofs.SDKFinality
+import proofs.SDKReceiptIdentity
+import proofs.SDKScalarFinality
 import Lean
 
 open Lean Noctium OpenZeppelinPort
@@ -75,7 +77,17 @@ run_cmd do
       ``SDKFinality.finality_mismatch_reports_invalid_after_private_commit,
       ``SDKFinality.missing_commit_receipt_reports_invalid_after_private_commit,
       ``SDKFinality.crossed_recovery_is_refused]),
-    ("mint.membership-guard", [``ConfidentialTokenMintRelease.crossed_guard_rejected])]
+    ("mint.membership-guard", [``ConfidentialTokenMintRelease.crossed_guard_rejected]),
+    ("sdk.receipt-identity", [
+      ``SDKReceiptIdentity.accepted_iff, ``SDKReceiptIdentity.changed_head_invalid,
+      ``SDKReceiptIdentity.published_iff, ``SDKReceiptIdentity.published_identity,
+      ``SDKReceiptIdentity.pinned_recovery_iff, ``SDKReceiptIdentity.recovery_iff,
+      ``SDKReceiptIdentity.changed_snapshot_refused]),
+    ("sdk.scalar-handoff", [
+      ``SDKScalarFinality.frozen_iff, ``SDKScalarFinality.waiting_refused,
+      ``SDKScalarFinality.failure_refused, ``SDKScalarFinality.changed_batch_refused,
+      ``SDKScalarFinality.unauthorized_refused, ``SDKScalarFinality.applied_iff,
+      ``SDKScalarFinality.stale_base_conflict, ``SDKScalarFinality.native_commit_once])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do
