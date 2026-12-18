@@ -60,20 +60,24 @@ mod persistence_tests {
         ));
     }
 
-    #[test]
-    fn rejected_cancel_keeps_the_outstanding_private_cas() {
-        let acknowledge = |driver: &mut Driver, phase, previous, revision| {
-            let request = driver.request().unwrap();
-            let reply = persist_ack(&request, phase, previous, revision);
-            driver
-                .complete(request.id, ServiceReply::Persisted(reply))
-                .unwrap();
-            driver.poll().unwrap();
-        };
+    fn acknowledge_persist(
+        driver: &mut Driver,
+        phase: Phase,
+        previous: Option<u64>,
+        revision: u64,
+    ) {
+        let request = driver.request().unwrap();
+        let reply = persist_ack(&request, phase, previous, revision);
+        driver
+            .complete(request.id, ServiceReply::Persisted(reply))
+            .unwrap();
+        driver.poll().unwrap();
+    }
 
+    fn begin_private_cas() -> (Driver, Json) {
         let mut driver = begin_submission();
-        acknowledge(&mut driver, Phase::Prepared, None, 1);
-        acknowledge(&mut driver, Phase::Submitted, Some(1), 2);
+        acknowledge_persist(&mut driver, Phase::Prepared, None, 1);
+        acknowledge_persist(&mut driver, Phase::Submitted, Some(1), 2);
         let submitting = driver.request().unwrap();
         assert!(matches!(submitting.data, RequestData::Submit(_)));
         driver
@@ -83,7 +87,7 @@ mod persistence_tests {
             )
             .unwrap();
         driver.poll().unwrap();
-        acknowledge(&mut driver, Phase::Submitted, Some(2), 2);
+        acknowledge_persist(&mut driver, Phase::Submitted, Some(2), 2);
 
         driver.command(Command::Observe).unwrap();
         driver.poll().unwrap();
@@ -114,7 +118,7 @@ mod persistence_tests {
             )
             .unwrap();
         driver.poll().unwrap();
-        acknowledge(&mut driver, Phase::AwaitingCas, Some(2), 3);
+        acknowledge_persist(&mut driver, Phase::AwaitingCas, Some(2), 3);
         let observed = driver.status();
         assert_eq!(observed["phase"], "AwaitingCas");
         assert_eq!(observed["durableAcknowledged"], true);
@@ -127,7 +131,13 @@ mod persistence_tests {
 
         driver.command(Command::Commit).unwrap();
         driver.poll().unwrap();
-        acknowledge(&mut driver, Phase::AwaitingCas, Some(3), 3);
+        acknowledge_persist(&mut driver, Phase::AwaitingCas, Some(3), 3);
+        (driver, observed)
+    }
+
+    #[test]
+    fn rejected_cancel_keeps_the_outstanding_private_cas() {
+        let (mut driver, observed) = begin_private_cas();
         let cas = driver.request().unwrap();
         let RequestData::Cas(record) = &cas.data else {
             panic!("expected outstanding private CAS");
@@ -163,7 +173,7 @@ mod persistence_tests {
             Err(client::Error::Identity)
         ));
         assert!(Arc::ptr_eq(&driver.request().unwrap(), &terminal));
-        acknowledge(&mut driver, Phase::Committed, Some(3), 4);
+        acknowledge_persist(&mut driver, Phase::Committed, Some(3), 4);
 
         let committed = driver.status();
         assert_eq!(committed["status"], "step_done");
@@ -172,6 +182,66 @@ mod persistence_tests {
         assert_eq!(committed["privateCommitted"], true);
         assert_eq!(committed["privateAcknowledged"], true);
         assert_eq!(committed["privateRevision"], "r1");
+        assert_eq!(committed["receipt"], observed["receipt"]);
+        assert!(driver.request().is_none());
+        assert!(driver.detachable());
+    }
+
+    #[test]
+    fn crossed_digest_reply_refuses_terminal_cas_and_retries_frozen_record() {
+        let (mut driver, observed) = begin_private_cas();
+        let first = driver.request().unwrap();
+        let RequestData::Cas(record) = &first.data else {
+            panic!("expected outstanding private CAS");
+        };
+        let original = first.private_bytes().unwrap();
+        let receipt = CasReceipt {
+            identity: record.identity().clone(),
+            revision: "r1".into(),
+            committed: true,
+        };
+        let mut crossed = receipt.clone();
+        // Keep the mailbox correlation and every other receipt field valid.
+        crossed.identity.journal_digest = if receipt.identity.journal_digest == "0".repeat(64) {
+            "1".repeat(64)
+        } else {
+            "0".repeat(64)
+        };
+        driver
+            .complete(first.id, ServiceReply::Cas(crossed))
+            .unwrap();
+        driver.poll().unwrap();
+
+        let refused = driver.status();
+        assert_eq!(refused["status"], "step_error");
+        assert_eq!(refused["error"], client::Error::Identity.to_string());
+        assert_eq!(refused["phase"], "AwaitingCas");
+        assert_eq!(refused["durableAcknowledged"], false);
+        assert_eq!(refused["receipt"], observed["receipt"]);
+        assert!(refused.get("privateCommitted").is_none());
+        assert!(refused.get("privateAcknowledged").is_none());
+        assert!(driver.request().is_none());
+        assert!(!driver.detachable());
+
+        driver.command(Command::Commit).unwrap();
+        driver.poll().unwrap();
+        acknowledge_persist(&mut driver, Phase::AwaitingCas, Some(3), 3);
+        let retry = driver.request().unwrap();
+        assert!(matches!(retry.data, RequestData::Cas(_)));
+        assert_ne!(retry.id, first.id);
+        assert!(retry.private_bytes().unwrap() == original);
+        driver
+            .complete(retry.id, ServiceReply::Cas(receipt))
+            .unwrap();
+        driver.poll().unwrap();
+        acknowledge_persist(&mut driver, Phase::Committed, Some(3), 4);
+
+        let committed = driver.status();
+        assert_eq!(committed["status"], "step_done");
+        assert_eq!(committed["phase"], "Committed");
+        assert_eq!(committed["privateRevision"], "r1");
+        assert_eq!(committed["privateAcknowledged"], true);
+        assert_eq!(committed["durableAcknowledged"], true);
         assert_eq!(committed["receipt"], observed["receipt"]);
         assert!(driver.request().is_none());
         assert!(driver.detachable());

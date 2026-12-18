@@ -22,6 +22,7 @@ tests=(
   changed_funded_intent_never_reaches_signing
   persistence_tests::failed_reload_preserves_receipt_bytes_but_refuses_current_state
   persistence_tests::rejected_cancel_keeps_the_outstanding_private_cas
+  persistence_tests::crossed_digest_reply_refuses_terminal_cas_and_retries_frozen_record
 )
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features zkir-321 -- --exact --color never --format pretty \
