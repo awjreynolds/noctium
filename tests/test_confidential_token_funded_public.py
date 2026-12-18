@@ -599,6 +599,10 @@ class FundedPublicAdapterTest(unittest.TestCase):
             ("caller source emission", "error: unknown module prefix " + secret, "", " (module search path)"),
             ("token source emission", "", "noctium: error: " + secret, " (Noctium compiler diagnostic)"),
             ("caller source emission", secret, secret, " (unclassified compiler failure)"),
+            ("funded mint native assurance", secret, "settled mint caller claim " + secret, " (caller claim)"),
+            ("funded mint native assurance", "settled mint negative " + secret,
+             "settled mint membership differs", " (settlement negative control)"),
+            ("funded mint native assurance", secret, secret, " (unclassified native failure)"),
             ("funded mint test", secret, "error: " + secret, ""),
         ]:
             with self.subTest(stage=stage, suffix=suffix), mock.patch("subprocess.Popen") as start:

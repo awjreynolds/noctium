@@ -151,6 +151,30 @@ def emission_failure_category(stdout: str, stderr: str) -> str:
     return "unclassified compiler failure"
 
 
+def native_failure_category(stdout: str, stderr: str) -> str:
+    """Keep native diagnostics private, including assertion values and paths."""
+    for marker, category in (
+        ("settled mint negative", "settlement negative control"),
+        ("unexpected settled mint statement width", "statement width"),
+        ("settled mint caller claim", "caller claim"),
+        ("settled mint membership differs", "membership projection"),
+        ("entering token map declaration", "map declaration"),
+        ("entering token map", "map layout"),
+        ("entering token state layout", "state layout"),
+        ("entering mint state differs", "registration snapshot"),
+        ("settled mint link differs", "sealed offer"),
+        ("mint membership child", "membership child"),
+        ("recipient membership child", "finalized membership"),
+        ("could not compile", "native compilation"),
+        ("timed out", "native timeout"),
+        ("panicked at", "native panic"),
+        ("test result: FAILED", "native test"),
+    ):
+        if marker in stderr or marker in stdout:
+            return category
+    return "unclassified native failure"
+
+
 def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
         label: str) -> subprocess.CompletedProcess[str]:
     try:
@@ -178,6 +202,8 @@ def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
         message = f"{label} failed with exit code {process.returncode}"
         if label in {"caller source emission", "token source emission"}:
             message += f" ({emission_failure_category(stdout, stderr)})"
+        elif label == "funded mint native assurance":
+            message += f" ({native_failure_category(stdout, stderr)})"
         raise ReplayError(message)
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
