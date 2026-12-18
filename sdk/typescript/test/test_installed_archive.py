@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from installed.archive import CHUNK, FILES, WASM, validate_archive_pins, verify_archive
 
@@ -130,6 +131,24 @@ class InstalledArchive(unittest.TestCase):
         name = "web/noctium_witness_bg.wasm"
         with altered(self.package / name), altered(self.work / name):
             self.refuse()
+
+    def test_served_browser_adapter_requires_a_separate_replay_pin(self):
+        from replay_corpus import verify_replay_browser_adapter
+
+        name = "web/transaction.mjs"
+        served = self.work / name
+        served.write_bytes(b"// Synthetic served bundle")
+        approved = hashlib.sha256(served.read_bytes()).hexdigest()
+        installed = verify_archive(self.work, self.archive)
+        self.assertNotEqual(installed[name], approved)
+        with patch("replay_corpus.REPLAY_BROWSER_ADAPTER", approved):
+            self.assertEqual(verify_replay_browser_adapter(served), approved)
+            with altered(served):
+                self.assertEqual(verify_archive(self.work, self.archive), installed)
+                with self.assertRaisesRegex(ValueError, "^unexpected SDK replay browser adapter$"):
+                    verify_replay_browser_adapter(served)
+            with self.assertRaisesRegex(ValueError, "^unexpected SDK replay browser adapter$"):
+                verify_replay_browser_adapter(self.package / name)
 
     def test_missing_extra_and_linked_entries(self):
         for path in [self.package / "node/index.mjs", self.work / "web/noctium_witness.js"]:

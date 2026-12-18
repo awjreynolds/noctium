@@ -10,7 +10,9 @@ from installed.archive import verify_archive
 from replay_evidence import evidence, shared_graph
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import BOOTSTRAP, PROTOCOLS, audit_fields, verify_replay_workers
+from replay_corpus import (
+    BOOTSTRAP, PROTOCOLS, audit_fields, verify_replay_browser_adapter, verify_replay_workers,
+)
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
@@ -52,7 +54,6 @@ def build_identity():
         "browserWorker": work / "web/witness-smoke.js",
         "browserBootstrap": work / "web/witness-smoke.html",
         "browserController": root / "sdk/web/tests/run-localnet.py",
-        "browserAdapter": work / "web/transaction.mjs",
         "browserJournal": work / "web/browser-localnet.js",
         "clientDescriptor": work / "web/client.json",
         "proofParameters": work / "web/srs",
@@ -73,8 +74,8 @@ def build_identity():
         with file.open("rb") as stream:
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     verify_replay_workers(pins)
+    pins["browserAdapter"] = verify_replay_browser_adapter(work / "web/transaction.mjs")
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
-            or pins["browserAdapter"] != "b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f"
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
             or pins["proofParameters"] != "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"):
         raise ValueError("changed K7 client or proving inputs")
