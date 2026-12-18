@@ -217,3 +217,162 @@ fn bounded_scalars_abi_matches_lean_projection() {
     }
     assert_eq!((passed, rejected, malformed, bad_state), (4, 3, 19, 1));
 }
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum RawOutcome {
+    Parse,
+    State,
+    Prepare,
+    Circuit,
+    Accepted,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCase {
+    raw: String,
+    outcome: RawOutcome,
+    prior: Option<u64>,
+    fields: Option<Fields>,
+}
+
+#[test]
+#[ignore = "requires fresh BoundedScalars.apply artifacts and Lean raw ABI vectors"]
+fn bounded_scalars_raw_abi_matches_lean_projection() {
+    let dir = PathBuf::from(env::var_os("NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR").unwrap());
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(dir.join("BoundedScalars.apply.impact.json")).unwrap())
+            .unwrap();
+    assert!(noctium_runtime::profile::validate_plan(
+        plan.target.as_deref(),
+        plan.target_profile.as_ref(),
+    ));
+    let circuit = IrSource::load(
+        fs::read(dir.join("BoundedScalars.apply.zkir"))
+            .unwrap()
+            .as_slice(),
+    )
+    .unwrap();
+    let raw_path =
+        env::var_os("NOCTIUM_BOUNDED_SCALARS_RAW_ABI").expect("missing Lean raw ABI fixture path");
+    let raw_cases = fs::read(raw_path).expect("read Lean raw ABI fixture");
+    let cases: Vec<RawCase> = serde_json::from_slice(&raw_cases)
+        .ok()
+        .expect("invalid Lean raw ABI fixture");
+    let mut counts = [0; 5];
+    let mut accepted_zero = false;
+    let mut accepted_maximum = false;
+    let mut accepted_reordered_escape = false;
+
+    for (index, case) in cases.into_iter().enumerate() {
+        let outcome = case.outcome;
+        let projected = matches!(outcome, RawOutcome::Circuit | RawOutcome::Accepted);
+        assert_eq!(
+            case.fields.is_some(),
+            projected,
+            "ABI fields at case {index}"
+        );
+        assert_eq!(
+            case.prior.is_some(),
+            !matches!(outcome, RawOutcome::Parse | RawOutcome::State),
+            "ABI prior at case {index}"
+        );
+        counts[outcome as usize] += 1;
+
+        let config = parse_private_config(case.raw.as_bytes()).ok();
+        assert_eq!(
+            config.is_none(),
+            outcome == RawOutcome::Parse,
+            "configuration parse stage at case {index}"
+        );
+        let Some(config) = config else { continue };
+
+        let state = create_state(&plan, &config.state).ok();
+        assert_eq!(
+            state.is_none(),
+            outcome == RawOutcome::State,
+            "state initialization stage at case {index}"
+        );
+        let Some(state) = state else { continue };
+        let prior = case.prior.expect("checked prior presence");
+        assert_total(&state, prior);
+
+        let execution = prepare(
+            &plan,
+            &config.inputs,
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .ok();
+        assert_eq!(
+            execution.is_some(),
+            projected,
+            "call preparation stage at case {index}"
+        );
+        assert_total(&state, prior);
+        let Some(execution) = execution else { continue };
+        let fields = case.fields.expect("checked projection field presence");
+        assert_eq!(fields.popeq[1], prior, "transcript prior at case {index}");
+        assert!(
+            execution.preimage.public_transcript_outputs == fields.popeq.map(Fr::from),
+            "public transcript at case {index}"
+        );
+        assert!(
+            execution.preimage.private_transcript == fields.tape.map(Fr::from),
+            "private tape at case {index}"
+        );
+        assert!(
+            execution.returns().is_empty() && execution.returns_json().is_empty(),
+            "public return at case {index}"
+        );
+
+        let checked = check(&execution, &circuit);
+        assert_eq!(
+            checked.is_ok(),
+            outcome == RawOutcome::Accepted,
+            "native circuit check at case {index}"
+        );
+        assert_total(&state, prior);
+        if outcome == RawOutcome::Circuit {
+            assert!(
+                checked.as_ref().is_err_and(|error| {
+                    error.to_string() == "native circuit assertion or preimage check failed"
+                }),
+                "unexpected circuit refusal at case {index}"
+            );
+        }
+        if let Ok(schedule) = checked {
+            assert_eq!(schedule, vec![None; 8], "call schedule at case {index}");
+            assert_total(&execution.after.state, fields.popeq[0]);
+            accepted_zero |= fields.popeq == [0, 0] && fields.tape == [0, 0];
+            accepted_maximum |= fields.popeq == [510, 0] && fields.tape == [255, 255];
+
+            let reordered_keys = [
+                r#""state""#,
+                r#""\u0074otal""#,
+                r#""inputs""#,
+                r#""right""#,
+                r#""\u006ceft""#,
+                r#""expected""#,
+            ];
+            let reordered_escape = reordered_keys
+                .into_iter()
+                .try_fold(case.raw.as_str(), |rest, key| {
+                    rest.split_once(key).map(|(_, tail)| tail)
+                })
+                .is_some();
+            accepted_reordered_escape |=
+                fields.popeq == [3, 0] && fields.tape == [1, 2] && reordered_escape;
+        }
+    }
+
+    assert_eq!(counts, [6, 2, 3, 2, 3], "raw ABI stage coverage");
+    assert!(accepted_zero, "missing accepted zero-sum case");
+    assert!(accepted_maximum, "missing accepted maximum-sum case");
+    assert!(
+        accepted_reordered_escape,
+        "missing accepted reordered escaped configuration"
+    );
+}

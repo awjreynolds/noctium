@@ -118,11 +118,34 @@ a satisfying decoded assignment.
 [The Rust test](../../runtime/tests/bounded_scalars_abi.rs) consumes
 27 [Lean cases](../../scripts/proofs/BoundedScalarsABI.lean) in the
 bounded scalar replay. Four succeed. Three fail the circuit check, 19
-have malformed inputs and one has an invalid prior cell. A separate Rust check exercises the production parser before map construction.
+have malformed inputs and one has an invalid prior cell. A separate Rust check exercises the
+production parser before map construction.
 Distinct names work in any order. The parser rejects repeated names in
 `inputs` and `state`, including equivalent JSON escapes and identical values.
-Private configuration errors report only the line and column. The kernel
-proof starts after parsing and excludes the production host implementation.
+Private configuration errors report only the line and column.
+
+### From raw configuration bytes to a source call
+
+The [raw ABI proof](../../proofs/BoundedScalarsRawABI.lean) starts with
+the exact bytes of a synthetic configuration. Lean's ASCII JSON parser
+checks decoded member names before building a map. The envelope must
+contain exactly `inputs` and `state`. With the artifact certificate,
+`checkRaw_iff` equates acceptance with a successful source call on the
+decoded bounded arguments and initial total. `checkRaw_native_iff`
+connects the same decision to a satisfying assignment in the decoded circuit.
+
+The [driver](../../scripts/proofs/BoundedScalarsRawABI.lean) preserves
+the raw text inside each test vector. Rust passes those bytes directly to
+`parse_private_config`. Six cases fail parsing, two fail state creation,
+three fail preparation and two reach the circuit and fail there. Three
+succeed, including a reordered input with escaped names and the sum 510.
+For prepared calls the replay compares both ordered streams, then checks
+the successor of each successful call.
+
+The proof covers Lean's fixture grammar and a synthetic initial cell.
+The Rust comparison covers these 16 cases. Rust also accepts optional
+`negativeCases`, which the fixture grammar excludes. No claim extends to
+arbitrary Serde inputs or authenticated ledger reads.
 
 ## Reproduce
 

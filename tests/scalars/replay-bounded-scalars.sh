@@ -50,6 +50,8 @@ lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScala
   proofs/BoundedScalarsReconstruction.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsABI.olean" \
   proofs/BoundedScalarsABI.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsRawABI.olean" \
+  proofs/BoundedScalarsRawABI.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedSoundness.olean" \
   proofs/BoundedScalarsObservedSoundness.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedHistory.olean" \
@@ -60,6 +62,8 @@ lean -D Elab.async=false -D warningAsError=true --run \
   scripts/proofs/BoundedScalarsReconstruction.lean "$generated"
 lean -D Elab.async=false -D warningAsError=true --run \
   scripts/proofs/BoundedScalarsABI.lean "$generated" "$scratch/abi.json"
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsRawABI.lean "$scratch/raw-abi.json"
 lean --run tests/scalars/BoundedScalarsIdentity.lean "$generated"
 
 # The report driver checks these exports against independent, reviewed pins.
@@ -91,6 +95,7 @@ if actual != expected:
 PY
 
 NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" NOCTIUM_BOUNDED_SCALARS_ABI="$scratch/abi.json" \
+  NOCTIUM_BOUNDED_SCALARS_RAW_ABI="$scratch/raw-abi.json" \
   NOCTIUM_BOUNDED_SCALARS_HISTORY="$scratch/history.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
     --no-default-features --features zkir-321 --test bounded_scalars_replay --test bounded_scalars_abi \
@@ -98,6 +103,7 @@ NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" NOCTIUM_BOUNDED_SCALARS_ABI="$sc
 
 for name in \
   bounded_scalars_private_config_rejects_duplicate_fields \
+  bounded_scalars_raw_abi_matches_lean_projection \
   bounded_scalars_abi_matches_lean_projection \
   bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected \
   zero_sum_replay_then_positive_write_and_state_rejection_match_native_321
