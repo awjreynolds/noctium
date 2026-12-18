@@ -192,6 +192,16 @@ two mismatched targets. The model assumes fresh tokens and one settlement
 per callback. It excludes timing, provider errors and host storage. Rust
 checks plan and snapshot digests when reading each cell.
 
+The [read model](../../proofs/SDKRecoveryRead.lean) tracks which recovery
+authorized a read. Starting another recovery revokes the earlier read even
+if the state digest later matches. The [Node tests](../../sdk/typescript/test/recovery-read-epoch.test.mjs)
+also exercise method and value getters, abort signals, queued callbacks and
+nested values in generated codecs. The transport checks authorization before
+each cell request. The generated client checks again after awaiting the
+transport and after decoding. A revoked read returns `unavailable_capability`.
+An interrupted read with an aborted signal returns `cancelled` when no newer
+recovery has superseded the read.
+
 Both hosts replay a pair of synthetic callbacks using the real finalized
 receipt after a successful read. The newer callback changes the contract
 address. The original reply arrives last. The caller must see

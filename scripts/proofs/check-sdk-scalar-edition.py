@@ -20,8 +20,10 @@ ART = SDK["ART"]
 OP = COVERAGE["OP"]
 require, digest = SDK["require"], SDK["digest"]
 checked = COVERAGE["VERIFY"]["checked"]
-RECORD = ROOT / "docs/development/sdk-scalar-edition-v1.json"
-RECORD_PIN = "9a23a916626263cc6a7f0921bd38973571ecc6be3544560c6b67fca3cb5b1438"
+PREVIOUS_RECORD = ROOT / "docs/development/sdk-scalar-edition-v1.json"
+PREVIOUS_RECORD_PIN = "9a23a916626263cc6a7f0921bd38973571ecc6be3544560c6b67fca3cb5b1438"
+RECORD = ROOT / "docs/development/sdk-scalar-edition-read-guard.json"
+RECORD_PIN = "7decac2df27397caf4eecb4467fcd36faccc2d25d1fea5c8c91eed560dc00a60"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its

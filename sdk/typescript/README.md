@@ -200,3 +200,10 @@ A rejected provider promise preserves the provider error. Retry the same attempt
 submitting again. The first validated receipt pins the contract address,
 height, block hash and state digest for subsequent recoveries. A changed
 receipt returns `invalid_reply` and leaves reads disabled.
+
+A new recovery also revokes a read already in progress. If a cell provider
+starts recovery, the read stops with `unavailable_capability` before
+requesting another cell or returning the state. Retry the read after the
+latest recovery succeeds. Aborting the read returns `cancelled`. Both
+operations track the signal supplied at entry, even if the caller later
+replaces the signal on the options object.

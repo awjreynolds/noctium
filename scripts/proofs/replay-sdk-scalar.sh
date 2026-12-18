@@ -42,16 +42,18 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
   for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarRecording SDKScalarReplay \
-    SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarABI \
-    SDKJournal SDKRecovery SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKCompetingAttempts \
+    SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarStatementJoin SDKScalarABI \
+    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKCompetingAttempts \
     SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKRecoveryRead.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaboration.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRecording.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReplay.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRefusal.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaborationJoin.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControlElaboration.lean "$scratch/first"
   cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
     runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json
@@ -66,6 +68,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptStart.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReconstruction.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatement.lean "${statement_args[@]}"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatementJoin.lean "${statement_args[@]}"
   exporter=$(lake env which leanexport)
   export_sdk_roles() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification"

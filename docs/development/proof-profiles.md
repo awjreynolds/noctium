@@ -771,7 +771,9 @@ every exchange of records between hosts with overlapping block ranges.
 
 ### ScalarWitness development edition
 
-The [reviewed edition](sdk-scalar-edition-v1.json) links the six emitted
+The [read guard edition](sdk-scalar-edition-read-guard.json) differs from the
+[earlier edition](sdk-scalar-edition-v1.json) only in the source digest of
+`sdk/typescript/src/binding.ts`. Each record links the six emitted
 files, 27 source digests, four development proof roles, nine ABI declarations
 and five statement declarations to one K7 comparison. The
 [offline checker](../../scripts/proofs/check-sdk-scalar-edition.py) compares
@@ -848,6 +850,17 @@ the first source stage for diagnosis. Neither authorizes a durable write.
 A tampered tape derived from a successful recording needs a separate
 success and source-match check even when all inputs are present.
 
+Six [elaboration proofs](../../proofs/SDKScalarElaborationJoin.lean) compare
+the recorder with the quoted entrypoint under the same static checks and
+pure provider. Six [statement proofs](../../proofs/SDKScalarStatementJoin.lean)
+bind the six private tape fields to successful replay. With fixed operands
+14 and 19, all 256 byte seeds pass the public transcript check. Only seed 7
+matches the recorded private tape for the selected sample. The driver
+compares three derived tapes and the 22-field statement against the pinned
+Rust fixture. The 101 supplementary proofs and 46 boundary proofs describe
+development evidence. The earlier browser bootstrap run used 89 supplementary
+proofs.
+
 Five [delayed acceptance theorems](../../proofs/SDKDelayedAcceptance.lean)
 separate stale revisions from illegal phase changes. A delayed acceptance
 write against a newer uncertain record fails before private commit.
@@ -863,6 +876,13 @@ outside this comparison.
 Separate TypeScript tests cover rejected promises. After dispatch the
 original rejection propagates even if the caller cancels or starts a
 new request. Cancellation before dispatch avoids the provider call.
+
+The separate [read proof](../../proofs/SDKRecoveryRead.lean) checks
+revocation before dispatch, while handling a provider result and during
+decoding. The [driver](../../scripts/proofs/SDKRecoveryRead.lean) includes
+a modeled recovery which finishes with the same digest. The model leaves
+JavaScript scheduling, getter behavior and cancellation to the
+[TypeScript regressions](../../sdk/typescript/test/recovery-read-epoch.test.mjs).
 
 Ten [join proofs](../../proofs/SDKPairNativeJoin.lean) relate the decoded
 PairCaller and PairCallArguments calls. Under a constant test hash, one

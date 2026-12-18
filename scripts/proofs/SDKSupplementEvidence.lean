@@ -11,6 +11,8 @@ import proofs.SDKDelayedAcceptance
 import proofs.SDKRecoveryCallbacks
 import proofs.SDKPairNativeJoin
 import proofs.SDKPendingProgress
+import proofs.SDKScalarElaborationJoin
+import proofs.SDKScalarStatementJoin
 import Lean
 
 open Lean Noctium
@@ -84,7 +86,15 @@ run_cmd do
       ``SDKPendingProgress.no_delivery, ``SDKPendingProgress.after_cleanup,
       ``SDKPendingProgress.awaiting_cleanup, ``SDKPendingProgress.released_once,
       ``SDKPendingProgress.prepared_effect, ``SDKPendingProgress.accepted_effect,
-      ``SDKPendingProgress.committed_effect])]
+      ``SDKPendingProgress.committed_effect]),
+    ("sdk.scalar-elaboration-join", [
+      ``SDKScalarElaborationJoin.frame_exact, ``SDKScalarElaborationJoin.recorder_iff,
+      ``SDKScalarElaborationJoin.completed, ``SDKScalarElaborationJoin.cache_refused,
+      ``SDKScalarElaborationJoin.lookup_refused, ``SDKScalarElaborationJoin.evaluate_iff]),
+    ("sdk.scalar-statement-join", [
+      ``SDKScalarStatementJoin.tape_exact, ``SDKScalarStatementJoin.tape_iff,
+      ``SDKScalarStatementJoin.transcript_ok, ``SDKScalarStatementJoin.linked_iff,
+      ``SDKScalarStatementJoin.decoded_iff, ``SDKScalarStatementJoin.seed_scope])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in groups do

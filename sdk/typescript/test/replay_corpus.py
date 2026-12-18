@@ -58,8 +58,9 @@ def audit_fields(summary, *, bootstrap=False):
     require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
     require(all(build[k] == files[name] for k, name in PACKED.items()))
+    edition = "" if build["archive"] == READ_ARCHIVE else "PREVIOUS_"
     require(build["proofParameters"] == FINALITY["SRS"] and
-            build["scalarDevelopmentEdition"] == EDITION["RECORD_PIN"] == digest(EDITION["RECORD"].read_bytes()) and
+            build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
             build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
     return dict(publicReceipts=receipts, startHeads=starts, toolVersions=versions, protocolVersions=protocols)
 
@@ -90,10 +91,27 @@ def retained_fields(summary, *, delayed=False):
 
 def progress_fields(summary, *, bootstrap=False):
     """Pin the independently rebuilt package, bundled adapter and interruption probes."""
+    return _progress(summary, bootstrap, "b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61",
+                     "b7c20cd1e3ee4e4f00cdad22590fd3d1e1480de5002b4387e0da3857665cd970",
+                     "dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81" if bootstrap else
+                     "91ddd2aabeb05b1db9d1210aafad406e7c3d5e6b5ef262761957f8f09e4f0e03")
+
+
+READ_ARCHIVE = "e11222f8fed18765ac6ebad5377b46077773c46de22702670aa8b90ce46d46f6"
+
+
+def read_guard_fields(summary):
+    """The read revocation build used a new binding and 101 supplemental statements."""
+    return _progress(summary, True, READ_ARCHIVE,
+                     "03e5a7d8bcac8e76a3b5d72a401c8dfd9b88c220b9088ee542825ea7c2b3a0b7",
+                     "40591428155791e95c5b1ca2d1d3f8d92712fafb6d243c24edf95dacbadeb95a")
+
+
+def _progress(summary, bootstrap, archive, inventory, supplement):
     fields = audit_fields(summary, bootstrap=bootstrap)
     build = summary["buildSha256"]
     pins = {
-        "archive": "b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61",
+        "archive": archive,
         "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
         "browserAdapter": "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7",
         "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
@@ -103,9 +121,7 @@ def progress_fields(summary, *, bootstrap=False):
     }
     require(all(build[name] == value for name, value in pins.items()))
     encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
-    require(digest(encoded) == "b7c20cd1e3ee4e4f00cdad22590fd3d1e1480de5002b4387e0da3857665cd970")
-    supplement = ("dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81" if bootstrap else
-                  "91ddd2aabeb05b1db9d1210aafad406e7c3d5e6b5ef262761957f8f09e4f0e03")
+    require(digest(encoded) == inventory)
     require(summary.get("sdkSupplementSha256") == supplement)
     fields["sdkSupplementSha256"] = supplement
     for flag in ("preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",

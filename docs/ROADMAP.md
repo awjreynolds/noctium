@@ -58,7 +58,7 @@ The [four-ledger audit](development/typescript-sdk-replay.md#independent-receipt
 The [SDK inventory](development/sdk-operation-coverage.md) lists six operations. [ConstructorPreflight.inspect](development/proof-profiles.md#constructorpreflightinspect-development-profile), ScalarWitness.claim, [PairWitness.claim](development/proof-profiles.md#pairwitnessclaim-development-profile) and [PairCallArguments.claim](development/proof-profiles.md#paircallargumentsclaim-development-profile) each have four development proofs. PairCallArguments requires the caller to authenticate the ordered argument header. [Two further reports](development/proof-profiles.md#caller-and-initializer-obligations) cover claim inspection and parsed constructor inputs. The six reports record 24 development proofs, 19 missing roles and 24 open gates. A K8 caller proof and a K7 callee proof verified for one assembled intent. The [independent specification review](development/sdk-scalar-policy-review.json) covers successful source calls. The provider sees the seed twice and a failure reveals callback validity. The [journal model](development/typed-witnesses.md#sdk-store-retries) covers commit and conflict retries under an explicit observer. The [pre-broadcast driver](../proofs/SDKPersistenceDriver.lean) matched Rust on 54 schedules, including stale revisions and cancelled attempts. [Transaction assurance](https://github.com/awjreynolds/noctium/issues/2673) still depends on the wider private-state work in [#98](https://github.com/awjreynolds/noctium/issues/98). [Qualification](https://github.com/awjreynolds/noctium/issues/2675) also requires an approved operation profile under [#95](https://github.com/awjreynolds/noctium/issues/95).
 
 The [SDK theorem reports](development/proof-profiles.md#elaboration-reconstruction-and-caller-outcomes)
-give exact statements for 46 boundary proofs and 89 supplementary proofs.
+give exact statements for 46 boundary proofs and 101 supplementary proofs.
 The scalar replay constructs a report for every pair of input bytes under
 explicit compiler checks. The [clean build](development/sdk-clean-build.md)
 reproduced all 27 SDK outputs and four scalar proof roles on one host.
@@ -77,6 +77,11 @@ on an API 35 ARM64 emulator after acknowledged submissions. The comparison
 with four Node and Chrome deployments checked 16 receipts and the same
 two public states for ScalarWitness.claim. A [second run](development/native-k7-audit.md#losing-the-call-submission-reply-on-all-four-hosts)
 checked lost submission acknowledgements on all four native hosts.
+
+[PrivateClaim K9](development/private-claim-hosts.md) also passed offline
+proof generation and SDK verification in Rust, C++, Swift and Android.
+Each host used a fresh local deployment. The Rust state replay separately
+checked the audited address. Fresh SDK finality is still open.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.
