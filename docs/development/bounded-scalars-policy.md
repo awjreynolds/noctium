@@ -124,6 +124,13 @@ production host implementation outside the kernel proof.
 
 ## Reproduce
 
+The [source history proof](../../proofs/BoundedScalarsSourceHistory.lean)
+covers every finite sequence of in-range calls. From zero, successful
+writes consist of zero or more zeros followed by at most one positive
+total. From any positive total through 510, every call fails and the
+state stays unchanged. The proof uses the source evaluator. Native
+execution has separate coverage below.
+
 Run the [focused replay](../../tests/scalars/replay-bounded-scalars.sh) from the
 repository root with Lean 4.35.0 and Rust 1.100.0.
 
