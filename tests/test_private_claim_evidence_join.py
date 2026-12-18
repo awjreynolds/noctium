@@ -88,6 +88,21 @@ class EvidenceJoinTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.compare(receipts=report)
 
+    def test_rejects_identity_reuse_across_hosts_and_events(self):
+        for field in ("transactionId", "extrinsicHash", "intentId"):
+            with self.subTest(field=field):
+                report = deepcopy(self.receipts)
+                swift = report["hosts"]["swift"]["receipts"]
+                android = report["hosts"]["android"]["receipts"]
+                android["call"][field] = swift["deployment"][field]
+                # Both pairs are individually valid with freshly measured report pins.
+                for host, row in report["hosts"].items():
+                    single = report | {"hosts": {host: row}}
+                    reviewed = self.compare(receipts=single, receipt_mode=host, binary_pins=row["binaries"])
+                    self.assertEqual(reviewed["checkedReceipts"], 2)
+                with self.assertRaises(ValueError):
+                    self.compare(receipts=report)
+
     def test_rejects_nonoverlap_and_crossed_evidence_scope(self):
         receipts = deepcopy(self.receipts)
         del receipts["hosts"]["swift"]
