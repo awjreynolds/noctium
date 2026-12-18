@@ -48,13 +48,26 @@ jobs:
       - name: Check the pinned development ledger before compiling
         shell: bash
         run: |
+          # The pinned development genesis belongs to the arm64 node variant.
+          # Keep Chrome, the relay, and the SDK native to the Ubuntu runner.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          if ! grep -q '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64; then
+            sudo systemctl restart systemd-binfmt
+          fi
+          grep -q '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64
           python3 -B - <<'PY'
           import runpy
           import subprocess
 
           pins = runpy.run_path("scripts/proofs/replay-bounded-scalars-finality.py")
-          for name in ("NODE_IMAGE", "RELAY_IMAGE"):
-              subprocess.run(["docker", "pull", pins[name]], check=True)
+          image = pins["NODE_IMAGE"]
+          subprocess.run(["docker", "pull", "--platform=linux/arm64", image], check=True)
+          arch = subprocess.check_output(
+              ["docker", "image", "inspect", "--format", "{{.Architecture}}", image], text=True)
+          if arch.strip() != "arm64":
+              raise SystemExit("Expected the arm64 variant of the pinned development node")
+          subprocess.run(["docker", "pull", pins["RELAY_IMAGE"]], check=True)
           with pins["disposable_node"]("noctium-sdk-probe-", separate_relay_bridge=True):
               print("Pinned Ledger 9 development genesis verified")
           PY

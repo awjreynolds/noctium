@@ -46,7 +46,10 @@ reports still identify the exact archive used by each run.
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
-Ubuntu 24.04. A disposable probe checks the pinned genesis through the
+Ubuntu 24.04. The amd64 node variant returned a different genesis on the
+hosted runner. The workflow selects the arm64 variant of the same pinned
+image index under QEMU. Chrome, the relay and the SDK run natively.
+A disposable probe checks the pinned genesis through the
 same relay as the four SDK runs, then removes its own containers and
 networks. Empty replies and transport errors retry at one-second intervals
 for up to 60 attempts. A different block hash fails immediately.
