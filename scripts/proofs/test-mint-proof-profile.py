@@ -72,7 +72,29 @@ def main():
             exercise(module, "forbidden_axiom: forbidden",
                      replacement=(proof, "axiom forbidden : True\ntheorem intermediate : True := forbidden\n"
                                   f"theorem {proof} : True := intermediate"))
-        print("Mint model, role, missing anchor and proof, weakened statement and forbidden axiom controls passed")
+        # Keep the other role exports fixed. Each substitute is a valid theorem
+        # at the expected callee name, with one required effect removed.
+        processor = CHECK["ROLES"]["processor"][0]
+        credit_proof = CHECK["ROLES"]["credit"][0]
+        supply = "oldSupply + amount - oldSupply = amount"
+        credit = "oldCredit + amount - oldCredit = amount"
+        processor_body = f"∀ oldSupply oldCredit amount : Nat, {supply} ∧ {credit}"
+        callee_model = export(
+            "CalleeEffects",
+            "".join(f"def {anchor} : Prop := {processor_body if anchor == 'MintAudit.processor' else 'True'}\n"
+                    for anchor in ANCHORS),
+            ANCHORS + CHECK["AXIOMS"],
+        )
+        exercise("MissingCredit", "missing_proof: " + credit_proof,
+                 roots=[proof for proof in PROOFS if proof != credit_proof])
+        exercise("BothEffects", replacement=(processor, f"theorem {processor} : {processor_body} := by simp"),
+                 statements=callee_model)
+        for module, weaker in (("SupplyOnly", f"∀ oldSupply _ amount : Nat, {supply}"),
+                               ("CreditOnly", f"∀ _ oldCredit amount : Nat, {credit}")):
+            exercise(module, "wrong_statement: " + processor,
+                     replacement=(processor, f"theorem {processor} : {weaker} := by simp"),
+                     statements=callee_model)
+        print("Mint model, role, weakened callee effects and forbidden axiom controls passed")
 
 
 if __name__ == "__main__":
