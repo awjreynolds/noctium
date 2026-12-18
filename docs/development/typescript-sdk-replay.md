@@ -381,6 +381,24 @@ all three retry theorems in a fresh kernel under `sdk.retry-outcome`.
 The 46-root boundary report retains its original digest and four competition
 roots.
 
+The [submission race](../../proofs/SDKSubmissionRace.lean) covers fresh
+clients holding the same initial revision for the same transaction. The
+journal serializes the requests. The first client advances the revision
+and reaches the chain only if its acknowledgement succeeds. A lost
+acknowledgement leaves the new revision in place. All later clients in
+this group fail before the chain request. Explicit recovery with a newly
+loaded token falls outside this result.
+
+The [five propositions](sdk-submission-race.json) cover the journal rule
+and the driver trace. Two driver traces agree exactly when the initial
+retry flags agree in order and the winning acknowledgement has the same
+success outcome. The observer excludes identifiers, payloads, timing and
+diagnostic details. The boundary replay checks the proof dependencies
+in a fresh kernel and runs [98 three-client schedules](../../scripts/proofs/SDKSubmissionRace.lean).
+The proof assumes valid phase transitions, available revision capacity
+and exact byte identity. The host tests check selected implementations
+separately.
+
 Run `bash sdk/typescript/test/journal.sh PATH_TO_TARBALL` with Chrome set
 as above. The Rust test opens the filesystem journal after two simultaneous
 writes. The browser test uses two IndexedDB connections. Both replay four

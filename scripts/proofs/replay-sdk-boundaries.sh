@@ -21,7 +21,7 @@ trap 'rm -rf "$scratch"' EXIT
   flags=(-DElab.async=false -DwarningAsError=true)
   for module in tests/WitnessSource proofs/SDK{Journal,Recovery,Finality,ReceiptIdentity,ApprovalIdentity,DeploymentReceipt} \
       proofs/SDKScalar{Policy,Source,Verification,Relation,Impact,Bridge,Operation,Reconstruction,Statement,Control,Finality} \
-      proofs/SDK{Persistence,CommitRecovery,CompetingAttempts,RetryObserver,ScalarABI,ReceiptStart}; do
+      proofs/SDK{Persistence,PersistenceDriver,SubmissionRace,CommitRecovery,CompetingAttempts,RetryObserver,ScalarABI,ReceiptStart}; do
     lean "${flags[@]}" -o "$scratch/imports/$module.olean" "$module.lean"
   done
   lean --run Main.lean compile tests/WitnessSource.lean \
@@ -38,6 +38,10 @@ trap 'rm -rf "$scratch"' EXIT
   mkdir "$scratch/retry"
   lean "${flags[@]}" -o "$scratch/imports/SDKRetryEvidence.olean" \
     scripts/proofs/SDKRetryEvidence.lean > "$scratch/retry/report.json"
+  lean "${flags[@]}" --run scripts/proofs/SDKSubmissionRace.lean
+  mkdir "$scratch/submission"
+  lean "${flags[@]}" -o "$scratch/imports/SDKSubmissionEvidence.olean" \
+    scripts/proofs/SDKSubmissionEvidence.lean > "$scratch/submission/report.json"
   python3 -B scripts/proofs/check-sdk-boundaries.py "$scratch" "$exporter"
 } >&2
 cat "$scratch/report.json"
