@@ -500,9 +500,40 @@ The [pair](../../proofs/ConfidentialTokenMintPair.lean) evaluates the caller and
 
 [Joint credit](../../proofs/ConfidentialTokenMintJointCredit.lean) links one increment to a committed pair and proves the supply and recipient credit increase by the caller’s amount under the mint premises. The same callee run yields the decoded ledger projection. [Examples](../../proofs/ConfidentialTokenMintPairExamples.lean) advance the counter from 7 to 8 and reach the supply cap. They reject altered amounts and recipients even under collisions in the toy hash, a changed route, reversed calls, replay, overflow and substituted review data.
 
+### Independent operation guarantees
+
+[Certified pairs](../../proofs/ConfidentialTokenMintCertifiedPair.lean) require
+one successful-call refinement per reviewed endpoint and artifact authority.
+The caller supplies one counter increment. The callee supplies both the supply
+increase and recipient credit under the mint premises. An interpreter omitting
+any of these effects fails the corresponding fixture obligation. A refinement
+alone gives no progress guarantee. The positive example checks a payable pair.
+
+[Identity controls](../../proofs/ConfidentialTokenMintCertifiedPairIdentityControls.lean)
+keep the request and claim fixed. The fixture dispatcher rejects changed
+callee bytes after staging the caller. Reviewed admission rejects a substituted
+verifier key. These checks rely on the fixture dispatcher and authenticated
+host inputs. They establish no connection to a live deployed verifier.
+
+[Witness controls](../../proofs/ConfidentialTokenMintCertifiedPairWitnessControls.lean)
+use the same caller claim with two private mint seeds. Both settle with
+different encrypted outputs. A zero scalar refuses after caller staging
+and preserves both ledgers and the intent list. The coordinator checks
+shared private arguments separately. This example establishes no privacy
+guarantee for witness exchange.
+
+The [reviewed commit](../../proofs/ConfidentialTokenMintDeploymentBoundary.lean)
+checks both presented authorities against the supplied installed identities.
+The replay compiles both contracts afresh, reproduces the selected caller
+lowering and checks the mint layout. [Seven controls](../../scripts/proofs/MintReviewBytes.lean)
+change source or build identity, either installed authority, caller bytes, operation
+role or target. The fixture supplies the authority records. Authenticating
+those records and relating the interpreters to native execution remain
+external obligations.
+
 ### Serial mint histories
 
-Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of all 12 public results. This replay uses no wallet or network settlement.
+Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of the certified pair and 12 history results. This replay uses no wallet or network settlement.
 
 The [history proof](../../proofs/ConfidentialTokenMintPairHistory.lean) follows a finite list of attempts on one deployment. Each accepted identifier appears once. A later attempt with the same identifier fails even after intervening calls or changes to the arguments. Refusals leave both states unchanged. The accepted count fits UInt64 and the resulting supply fits UInt128. The examples exercise reordered calls, repeated recipients, duplicate IDs and retries at the limit.
 
