@@ -376,9 +376,18 @@ roots.
 Run `bash sdk/typescript/test/journal.sh PATH_TO_TARBALL` with Chrome set
 as above. The Rust test opens the filesystem journal after two simultaneous
 writes. The browser test uses two IndexedDB connections. Both replay four
-cached requests and reject crossed terminal receipts. They use controlled
-observations to exercise storage. The live ledger tests below separately
-exercise recovery with competing private state.
+cached requests in opposite orders. Before each reverse-order retry, they
+keep the attempt ID fixed and change the transaction ID, journal digest
+or base revision separately. Each store rejects all six mismatches. Rust
+compares the persisted file bytes after every refusal. The browser checks
+the pending record through the other connection, both receipts, the winning
+value and the private revision. The original requests still return the
+original receipts. Both stores also reject crossed terminal receipts.
+
+These synthetic tests check cached identity. A cache hit alone does not
+authorize a changed write batch. The retry proof requires the caller to
+revalidate the entry and writes before issuing the request. The live ledger
+tests below separately exercise recovery with competing private state.
 
 ## Tested inputs
 

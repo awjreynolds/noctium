@@ -88,19 +88,41 @@ mod competing_attempts {
         };
         check_state(&open());
         block_on(async {
+            let crossed_ids = |i: usize| {
+                let other = &ids[1 - i];
+                let mut wrong_tx = ids[i].clone();
+                wrong_tx.transaction_id = other.transaction_id.clone();
+                let mut wrong_digest = ids[i].clone();
+                wrong_digest.journal_digest = other.journal_digest.clone();
+                let mut wrong_base = ids[i].clone();
+                wrong_base.base_revision = "r1".into();
+                [wrong_tx, wrong_digest, wrong_base]
+            };
             // Match the IndexedDB replay before either terminal record exists.
             for (id, before) in ids.iter().zip(&snapshots) {
                 let after = open().load(&id.attempt_id).await.unwrap();
                 assert_eq!(after.revision, before.revision);
                 assert!(after.private_bytes == before.private_bytes);
             }
-            for i in [0, 1, 1, 0] {
+            for (index, i) in [0, 1, 1, 0].into_iter().enumerate() {
                 let store = open();
                 let stored = store.load(&ids[i].attempt_id).await.unwrap();
                 assert_eq!(stored.revision, snapshots[i].revision);
                 assert!(stored.private_bytes == snapshots[i].private_bytes);
                 let record: RecoveryRecord = serde_json::from_slice(&stored.private_bytes).unwrap();
                 assert_eq!(record.phase(), Phase::AwaitingCas);
+                // Between the two valid retry orders, keep the cache key
+                // fixed and change one other identity field at a time.
+                if index >= 2 {
+                    let mut changed: RecoveryRecord =
+                        serde_json::from_slice(&stored.private_bytes).unwrap();
+                    for identity in crossed_ids(i) {
+                        changed.identity = identity;
+                        assert!(store.compare_exchange(&changed).await.is_err());
+                        let current = Zeroizing::new(fs::read(root.join("state.json")).unwrap());
+                        assert!(current.as_slice() == bytes.as_slice());
+                    }
+                }
                 let replay = store.compare_exchange(&record).await.unwrap();
                 assert!(replay.identity == ids[i]);
                 assert_eq!(replay.revision, receipts[i].revision);
@@ -114,13 +136,7 @@ mod competing_attempts {
                     (DurablePhase::Conflicted, DurablePhase::Committed)
                 };
                 let store = open();
-                let other = &ids[1 - i];
-                let mut wrong_tx = ids[i].clone();
-                wrong_tx.transaction_id = other.transaction_id.clone();
-                let mut wrong_digest = ids[i].clone();
-                wrong_digest.journal_digest = other.journal_digest.clone();
-                let mut wrong_base = ids[i].clone();
-                wrong_base.base_revision = "r1".into();
+                let [wrong_tx, wrong_digest, wrong_base] = crossed_ids(i);
                 let mut wrong_revision = receipts[i].clone();
                 wrong_revision.revision = "r2".into();
                 // Vary the record identity separately from the cached receipt and phase.

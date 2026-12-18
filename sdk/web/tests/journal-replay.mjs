@@ -63,12 +63,28 @@ async function replay() {
         }
       }
       await checkStore()
+      const crossedIds = i => {
+        const other = records[1 - i].identity
+        return [{transactionId: other.transactionId}, {journalDigest: other.journalDigest},
+          {baseRevision: "r1"}].map(change => ({...records[i].identity, ...change}))
+      }
       let retries = 0
       for (const i of [0, 1, 1, 0]) {
         const stored = await writers[i].read(attemptKey(i))
         const bytes = encode(records[i])
         check(stored.phase === "Accepted" && stored.revision === 4n &&
           stored.bytes.length === bytes.length && stored.bytes.every((byte, j) => byte === bytes[j]))
+        if (retries >= 2) {
+          for (const [offset, identity] of crossedIds(i).entries()) {
+            const requestId = String(10 + 3 * i + offset)
+            await rejected(() => writers[i].reply({...cas, requestId}, encode({...records[i], identity})),
+              "Crossed private-state receipt")
+            const current = await writers[1 - i].read(attemptKey(i))
+            check(current.revision === stored.revision && current.phase === "Accepted" &&
+              current.bytes.length === bytes.length && current.bytes.every((byte, j) => byte === bytes[j]))
+            await checkStore()
+          }
+        }
         const reply = await writers[i].reply({...cas, requestId: String(4 + retries)}, stored.bytes)
         check(same(reply, {kind: "cas", ...saved[i]}))
         await checkStore()
@@ -79,15 +95,12 @@ async function replay() {
         const phase = i === winner ? "Committed" : "Conflicted"
         const opposite = i === winner ? "Conflicted" : "Committed"
         const {identity} = records[i]
-        const other = records[1 - i].identity
         const persist = changes => writers[i].reply({...cas, operation: "journal.persist.v1",
           expectedRevision: "4", immutableDigest: identity.journalDigest},
           encode({...records[i], phase, cas: saved[i], ...changes}))
         // Keep the original request token and vary one field in the private record.
         for (const changed of [{cas: saved[1 - i]}, {phase: opposite}, {cas: {...saved[i], revision: "r2"}},
-          {identity: {...identity, transactionId: other.transactionId}},
-          {identity: {...identity, journalDigest: other.journalDigest}},
-          {identity: {...identity, baseRevision: "r1"}}]) {
+          ...crossedIds(i).map(identity => ({identity}))]) {
           await rejected(() => persist(changed), "Unknown private-state receipt")
           const pending = await writers[1 - i].read(attemptKey(i))
           check(pending.phase === "Accepted" && pending.revision === 4n)
