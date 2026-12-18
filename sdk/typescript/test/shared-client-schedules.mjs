@@ -1,5 +1,6 @@
 // Exercise the exact bundled client with the two replay transport schedules.
 import assert from "node:assert/strict"
+import {createRequire} from "node:module"
 import {resolve} from "node:path"
 import {pathToFileURL} from "node:url"
 
@@ -124,3 +125,65 @@ for (const prepareBeforeDeploy of [true, false]) {
   }
 }
 console.log("Shared app propagates wallet and proof refusals under both schedules")
+
+// Model the native statuses at the SDK boundary. The stale observation fails
+// before private commit, and the retry observes the original inclusion at a later head.
+const sdkEntry = createRequire(new URL("../package.json", web)).resolve("@noctium/sdk")
+const {transact} = await import(new URL("transaction.js", pathToFileURL(sdkEntry)))
+const profile = "midnight-ledger-9-zkir-3.2.1"
+const event = "Call"
+const commands = []
+const cellReads = []
+let rejectsStaleRevision = false
+let head = {finalizedHeight: "8", finalizedHash: receipt.finalizedHash}
+const source = {
+  attemptId, transactionId, contractAddress, planSha256,
+  async recover(id) {
+    assert.equal(id, transactionId)
+    return transact({
+      attemptId, contractAddress, event, profile,
+      async checkpoint() { assert.fail("recovery checkpointed a second submission") },
+      async wait() { assert.fail("unexpected recovery poll") },
+      async step(command) {
+        commands.push(command)
+        const identity = {abiVersion: 1, attemptId, transactionId, contractAddress, event, profile}
+        const status = {...identity, status: "step_done", durableAcknowledged: true}
+        const nativeReceipt = {transactionId, contractAddress, event,
+          height: String(receipt.finalizedHeight), blockHash: receipt.finalizedHash,
+          contractStateSha256: receipt.contractStateSha256, ...head}
+        if (command === "restore") return {...status, phase: "Uncertain"}
+        if (command === "observe" && rejectsStaleRevision)
+          return {...identity, status: "step_error", phase: "AwaitingCas",
+            error: "noctium_client_Persistence", durableAcknowledged: false}
+        if (command === "observe") return {...status, phase: "AwaitingCas", receipt: nativeReceipt}
+        assert.equal(command, "commit")
+        return {...status, phase: "Committed", privateCommitted: true,
+          privateAcknowledged: true, receipt: nativeReceipt}
+      }
+    }, id)
+  },
+  readCell(request) {
+    cellReads.push(request)
+    return {abiVersion: 1, kind: "cell", value: "14"}
+  }
+}
+
+const included = await recoverClaim(source)
+assert.deepEqual(included, receipt)
+assert.deepEqual(commands, ["restore", "observe", "commit"])
+assert.equal(cellReads.length, 1)
+
+rejectsStaleRevision = true
+head = {finalizedHeight: "9", finalizedHash: "b".repeat(64)}
+await assert.rejects(recoverClaim(source), {code: "uncertain", attemptId})
+assert.deepEqual(commands.slice(3), ["restore", "observe"])
+assert.equal(cellReads.length, 1)
+
+rejectsStaleRevision = false
+head = {finalizedHeight: "10", finalizedHash: "c".repeat(64)}
+assert.deepEqual(await recoverClaim(source), included)
+assert.deepEqual(commands.slice(5), ["restore", "observe", "commit"])
+const expectedCell = {abiVersion: 1, name: "total", keys: [], planSha256,
+  stateSha256: receipt.contractStateSha256}
+assert.deepEqual(cellReads, [expectedCell, expectedCell])
+console.log("Shared recovery retains inclusion after a stale revision and later finalized head")
