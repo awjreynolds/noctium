@@ -1,10 +1,24 @@
+import proofs.EligibilityEscrowLinkedFunctional
+import proofs.EligibilityEscrowLinkedPrivacy
 import proofs.EligibilityEscrowCommittedComparison
 
 open Lean Noctium Noctium.Verification Noctium.EligibilityEscrowCommittedComparison
 
 run_cmd do
   for root in [``standalone_eq_iff, ``owner_ledgers_eq_iff, ``committed_observations_eq_iff,
-      ``changed_opening_separates_child_commitments, ``changed_opening_separates_committed_reports] do
+      ``changed_opening_separates_child_commitments, ``changed_opening_separates_committed_reports,
+      ``EligibilityEscrowLinkedFunctional.functional,
+      ``EligibilityEscrowLinkedFunctional.progress,
+      ``EligibilityEscrowLinkedFunctional.preservation,
+      ``EligibilityEscrowLinkedFunctional.refusal,
+      ``EligibilityEscrowLinkedFunctional.replay_refused,
+      ``EligibilityEscrowLinkedFunctional.funded_witness,
+      ``EligibilityEscrowLinkedFunctional.changed_child_control,
+      ``EligibilityEscrowLinkedFunctional.standalone_progress_impossible,
+      ``EligibilityEscrowLinkedPrivacy.successful_observation,
+      ``EligibilityEscrowLinkedPrivacy.successful_two_run_iff,
+      ``EligibilityEscrowLinkedPrivacy.refused,
+      ``EligibilityEscrowLinkedPrivacy.distinct_witnesses_same_observation] do
     let axioms ← Lean.collectAxioms root
     for name in axioms do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
@@ -156,6 +170,9 @@ def main (arguments : List String) : IO Unit := do
         ⟨registryPlan, registryCall, vaultPlan, vaultCall, registryChecked, vaultChecked⟩
       have _ := changed_opening_separates_child_commitments artifacts
       have _ := changed_opening_separates_committed_reports artifacts
+      have _ := EligibilityEscrowLinkedFunctional.functional artifacts
+      have _ := EligibilityEscrowLinkedFunctional.funded_witness artifacts
+      have _ := EligibilityEscrowLinkedFunctional.changed_child_control artifacts
       IO.ofExcept (replayDecoded artifacts)
       IO.println "Decoded escrow operands: openings 11 and 12 change the linked digest from 51 to 52 with the same payout"
     else

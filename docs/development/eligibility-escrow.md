@@ -155,6 +155,22 @@ leaves both ledgers unchanged. A committed pair satisfies the standalone
 conservation and replay rules. The standalone circuit witness uses separately
 checked artifacts. The two deployments have distinct proof obligations.
 
+The linked vault needs a child call. The ordinary evaluator refuses
+`EscrowVault.release` in isolation. The standalone source registrations
+belong to `EligibilityEscrow.release`, a different contract.
+
+The [linked functional proof](../../proofs/EligibilityEscrowLinkedFunctional.lean)
+starts with a positive UInt64 balance and an agreement between the source
+and modeled hash operations. A matching eligible child pays the full balance
+once. The 42-unit example also checks a changed child commitment. Refusal
+preserves both ledgers. No retry from the paid state succeeds.
+
+The [linked privacy proof](../../proofs/EligibilityEscrowLinkedPrivacy.lean)
+compares two successes from one starting state. Their evaluated claims and
+owner ledgers agree exactly when the supplied child commitments agree. The
+observer publishes nothing on refusal. The proof assumes this publication
+rule and leaves host authentication and atomic settlement to the host.
+
 The [committed comparison](../../proofs/EligibilityEscrowCommittedComparison.lean)
 takes two checked traces with a winning submission in each. Equal standalone
 outcomes require the same amount, beneficiary and registration tag. The two

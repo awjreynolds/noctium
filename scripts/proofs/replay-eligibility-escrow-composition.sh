@@ -28,6 +28,7 @@ lake build Noctium.Verification.NativeRelationJson
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
+    proofs/EligibilityEscrowLinkedFunctional proofs/EligibilityEscrowLinkedPrivacy \
     proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
 done
