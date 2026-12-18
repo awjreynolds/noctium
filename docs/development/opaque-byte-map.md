@@ -174,9 +174,31 @@ recovers the new bytes and the same field projection in both models.
 The theorem is conditional on those bindings. The two native fixtures
 exercise the actual encoding and compressor for the named payloads.
 
-Run `scripts/proofs/replay-opaque-byte-witness.sh` for the Lean and artifact
-checks. Set `NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR` to a local directory containing
-the official `bls_midnight_2p6` to include the four offline proofs.
+For the #1602 acceptance run, set `NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR`
+to a directory containing the official `bls_midnight_2p6`. Run from the
+repository root with Python 3.11 or later and the pinned Lean and Rust tools.
+
+```sh
+bash scripts/proofs/replay-opaque-byte-witness.sh --require-native
+```
+
+The [four policy statements](../../proofs/OpaqueByteWitnessPolicy.lean)
+cover authorized publication, equal release in two runs, the decoded
+transcripts and the ordinary Cell write/read relation. An independent
+export with Lean 4.35.0 and lean4export 3.1.0 produced model SHA-256
+`4f083d4e9c2a4519d4569435a02001ddfdb9c125df3c01eee69f889807efc7b0`.
+The model contains none of the four candidate theorem roots.
+
+The [kernel audit](../../scripts/proofs/AuditOpaqueByteWitness.lean)
+replays declaration data in an empty environment. Each theorem must match
+its own statement and differ from the other three. The report includes
+the propositions, axiom dependencies, both export hashes and compiler
+artifact pins. The separate Rust check requires the exact K6 test to run.
+Without the flag and parameter directory the command skips native proving.
+
+To inspect a new model, use `--export-model NEW_FILE`. This mode produces
+only a candidate model. Review the definitions and dependency closure
+before changing the trusted digest.
 
 The requested `[0, 255, 0]` success in [#1602](https://github.com/awjreynolds/noctium/issues/1602)
 now uses the canonical atom `[0, 255, 0, 1]`. The source publish and read proofs,
