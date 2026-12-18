@@ -673,18 +673,26 @@ storage and digests bound to record bytes. It excludes reload and chain
 authentication.
 
 The [terminal schedules](../../scripts/proofs/SDKTerminalPersistenceDriver.lean)
-start after private state commits at r1. Rust compares four retry schedules
+start after private state commits at r1. Rust compares five retry schedules
 with Lean using a directory journal. Failure before the terminal write leaves
 attempt revision 3. Retry writes revision 4. Losing the acknowledgement
 after the write leaves revision 4, which retry retains. Rust also rejects
 a wrong digest and a stale revision on the current acknowledgement. Both
 leave revision 4 in storage and block detachment until retry succeeds.
-All four paths preserve the original chain receipt and private revision.
+The first four paths preserve the original chain receipt and private revision.
 The comparison checks receipt visibility separately from access to the
 current state. Rust exposes the observed receipt through `status()` even
 after failure. The call to `current_state_context()` fails until the retry
 succeeds. The three paths with a first write also reject a late reply
 during retry. No path issues another service request after success.
+
+The fifth schedule accepts a valid journal acknowledgement at revision 4.
+A test runtime restored from the same attempt has a different pending
+compare-and-swap request ID. Rust rejects the mismatch. The observed receipt
+stays visible and access to current state stays blocked. Restoring the
+original runtime and retrying retains journal revision 4 and private
+revision r1, then releases the state. The test injects the runtime mismatch
+directly. The Lean proof models the runtime acknowledgement as a Boolean.
 
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)

@@ -134,4 +134,19 @@ theorem terminal_retry (t : Terminal) (accepted : Entry) (fault : Fault)
     Fault.response, detachable, publish, wrote, retained, bounded, different,
     oldBytes, digest]
 
+/-- Retry after the terminal journal acknowledgement was accepted but the
+runtime acknowledgement was refused. The current revision anchors the retry. -/
+def retryRuntime (t : Terminal) (s : State) (id : Nat) (runtimeAck : Bool) : Decision × State :=
+  let (stored, decision) := service t (issue s id)
+  (decision, complete t stored id (reply t decision) runtimeAck)
+
+theorem retry_runtime_retains (t : Terminal) (revision : Nat) (bounded : revision ≤ maxRevision)
+    (id : Nat) (runtimeAck : Bool) :
+    let terminal : Entry := ⟨revision, t.bytes⟩
+    let retry := retryRuntime t ⟨terminal, terminal, none, false, some t.receipt⟩ id runtimeAck
+    retry.1 = .retained revision ∧
+      retry.2 = ⟨terminal, terminal, none, runtimeAck, some t.receipt⟩ ∧
+      publish t retry.2 = (if runtimeAck then some t.receipt else none) := by
+  simp [retryRuntime, service, issue, persist, complete, reply, publish, detachable, bounded]
+
 end Noctium.SDKTerminalPersistence

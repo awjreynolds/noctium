@@ -312,7 +312,9 @@ mod persistence_tests {
         let terminal_bytes = terminal.private_bytes().unwrap();
         let lost_reply = write_first.then(|| persist(&terminal));
         let (reply, error) = match scenario {
-            "before-write" | "after-write" => (ServiceReply::Failure, client::Error::Persistence),
+            "before-write" | "after-write" | "crossed-runtime-id" => {
+                (ServiceReply::Failure, client::Error::Persistence)
+            }
             "wrong-digest" => {
                 let different = if ack.record_sha256.starts_with('0') { "1" } else { "0" };
                 ack.record_sha256.replace_range(..1, different);
@@ -358,6 +360,23 @@ mod persistence_tests {
         };
         assert!(&stored.private_bytes == expected_bytes);
 
+        let original_runtime = if scenario == "crossed-runtime-id" {
+            // Preserve the valid staged journal, but cross the runtime's pending CAS
+            // ID. The driver still receives an exact terminal journal acknowledgement.
+            let (_, mut crossed) = crate::client::tests::prepared_native_state_driver_fixture();
+            let state = driver.state.as_mut().unwrap();
+            state
+                .attempt
+                .as_ref()
+                .unwrap()
+                .restore_runtime(&mut crossed)
+                .unwrap();
+            crossed.begin_cas(2).unwrap();
+            Some(state.runtime.replace(crossed).unwrap())
+        } else {
+            None
+        };
+
         driver.command(Command::Commit).unwrap();
         driver.poll().unwrap();
         let retry = driver.request().unwrap();
@@ -393,11 +412,47 @@ mod persistence_tests {
         assert_eq!(after.revision, revision);
         assert!(after.private_bytes == terminal_bytes);
         assert_eq!(store.revision("test").unwrap(), "r1");
-        let resumed_release = driver.current_state_context().is_ok();
-        format!(
-            "{}\t{failed_status}\t{kind}\t{revision}\t{}",
-            stored.revision,
+        let row = if let Some(runtime) = original_runtime {
+            assert_eq!(resumed["error"], client::Error::Identity.to_string());
+            let refused = match driver.current_state_context() {
+                Ok(_) => true,
+                Err(client::Error::State) => false,
+                Err(_) => panic!("unexpected current-state admission error"),
+            };
+            let refused_row = row_status(&driver, &resumed, refused);
+            driver.state.as_mut().unwrap().runtime = Some(runtime);
+            driver.command(Command::Commit).unwrap();
+            driver.poll().unwrap();
+            let runtime_retry = driver.request().unwrap();
+            assert_ne!(runtime_retry.id, retry.id);
+            let _ = persist_ack(&runtime_retry, Phase::Committed, Some(revision), revision);
+            assert!(runtime_retry.private_bytes().unwrap() == terminal_bytes);
+            let accepted = persist(&runtime_retry);
+            assert_eq!(accepted.revision, revision);
+            driver
+                .complete(runtime_retry.id, ServiceReply::Persisted(accepted))
+                .unwrap();
+            driver.poll().unwrap();
+            assert!(driver.request().is_none());
+            let recovered = driver.status();
+            assert_eq!(recovered["receipt"], observed["receipt"]);
+            assert_eq!(recovered["privateRevision"], "r1");
+            assert_eq!(store.revision("test").unwrap(), "r1");
+            let final_record = load();
+            assert_eq!(final_record.revision, revision);
+            assert!(final_record.private_bytes == terminal_bytes);
+            let released = driver.current_state_context().is_ok();
+            format!(
+                "{refused_row}\tretained\t{revision}\t{}",
+                row_status(&driver, &recovered, released)
+            )
+        } else {
+            let resumed_release = driver.current_state_context().is_ok();
             row_status(&driver, &resumed, resumed_release)
+        };
+        format!(
+            "{}\t{failed_status}\t{kind}\t{revision}\t{row}",
+            stored.revision
         )
     }
 
@@ -430,9 +485,18 @@ mod persistence_tests {
             .create(&directory)
             .unwrap();
         let scratch = Scratch(directory);
-        for label in ["before-write", "after-write", "wrong-digest", "stale-revision"] {
+        for label in [
+            "before-write",
+            "after-write",
+            "wrong-digest",
+            "stale-revision",
+            "crossed-runtime-id",
+        ] {
             let (scenario, expected) = rows.next().unwrap().split_once('\t').unwrap();
-            assert!(scenario == label, "unexpected terminal schedule for {label}");
+            assert!(
+                scenario == label,
+                "unexpected terminal schedule for {label}"
+            );
             let store =
                 DirectoryJournal::new(&scratch.0.join(label), Duration::from_secs(1)).unwrap();
             assert!(

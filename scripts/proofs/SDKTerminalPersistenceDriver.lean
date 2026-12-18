@@ -11,18 +11,26 @@ private def terminalStatus (terminal : Terminal) (state : State) : List String :
     toString state.runtimeAcknowledged, toString done, toString done,
     toString state.observedReceipt.isSome, toString (publish terminal state).isSome]
 
-private def terminalSchedule (scenario : String) (fault : Fault) : Except String (List String) := do
+private def retryFields (decision : Decision) : Except String (List String) := do
+  match decision with
+  | .retained revision => pure ["retained", toString revision]
+  | .written entry => pure ["written", toString entry.revision]
+  | .refused => throw "identical terminal retry was refused"
+
+private def terminalSchedule (scenario : String) (fault : Fault)
+    (runtimeAck : Bool := true) : Except String (List String) := do
   let terminal : Terminal := ⟨1, [4], 7⟩
-  let trace := run terminal ⟨3, [3]⟩ fault 1 2 true
-  let (kind, revision) ← match trace.decision with
-    | .retained revision => pure ("retained", revision)
-    | .written entry => pure ("written", entry.revision)
-    | .refused => throw "identical terminal retry was refused"
-  return [scenario, toString trace.failed.stored.revision] ++ terminalStatus terminal trace.failed ++
-    [kind, toString revision] ++ terminalStatus terminal trace.done
+  let trace := run terminal ⟨3, [3]⟩ fault 1 2 runtimeAck
+  let row := [scenario, toString trace.failed.stored.revision] ++ terminalStatus terminal trace.failed ++
+    (← retryFields trace.decision) ++ terminalStatus terminal trace.done
+  if runtimeAck then return row
+  let (decision, done) := retryRuntime terminal trace.done 3 true
+  return row ++ (← retryFields decision) ++ terminalStatus terminal done
 
 def main : IO Unit := do
   for (scenario, fault) in [("before-write", Fault.beforeWrite), ("after-write", Fault.afterWrite),
       ("wrong-digest", Fault.wrongDigest), ("stale-revision", Fault.staleRevision)] do
     let row ← IO.ofExcept (terminalSchedule scenario fault)
     IO.println (String.intercalate "\t" row)
+  let row ← IO.ofExcept (terminalSchedule "crossed-runtime-id" .afterWrite false)
+  IO.println (String.intercalate "\t" row)
