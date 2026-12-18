@@ -4,6 +4,7 @@ import proofs.SDKFinality
 import proofs.SDKReceiptIdentity
 import proofs.SDKScalarFinality
 import proofs.SDKPersistence
+import proofs.SDKPersistenceObserver
 import Lean
 
 open Lean Noctium OpenZeppelinPort
@@ -94,7 +95,12 @@ run_cmd do
       ``SDKPersistence.retry_iff, ``SDKPersistence.first_retry, ``SDKPersistence.zero_refused,
       ``SDKPersistence.stale_changed_refused, ``SDKPersistence.advance_iff,
       ``SDKPersistence.lost_ack_retry, ``SDKPersistence.written_in_range,
-      ``SDKPersistence.exhausted_refused])]
+      ``SDKPersistence.exhausted_refused]),
+    ("sdk.persistence-driver", [
+      ``SDKPersistence.Driver.handoff_iff, ``SDKPersistence.Driver.cancellation_iff,
+      ``SDKPersistence.Driver.cancellation_retry_iff, ``SDKPersistence.Driver.automatic_iff,
+      ``SDKPersistence.Driver.store_sequence, ``SDKPersistence.Driver.two_run_iff,
+      ``SDKPersistence.Driver.retry_visible, ``SDKPersistence.Driver.submitted_faults])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

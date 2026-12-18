@@ -17,6 +17,7 @@ jq -r '.evidence[] | [.channel, .declaration] | @tsv' build/experiments/observer
 jq '.evidence[] | select(.channel == "pair.peer-preview")' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "sdk.receipt-identity" or .channel == "sdk.scalar-handoff")' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "sdk.attempt-journal")' build/experiments/observers.json
+jq '.evidence[] | select(.channel == "sdk.persistence-driver")' build/experiments/observers.json
 ```
 
 The [driver](../../scripts/proofs/replay-observer-policy.sh) builds the
@@ -27,8 +28,9 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 95 declarations across 18 channels. The driver checks the
-report SHA-256 before writing JSON to stdout.
+list for each of 103 declarations across 19 channels. The driver checks
+separate SHA-256 digests for the report and the 54 journal schedules
+before writing JSON to stdout.
 
 The report pin covers the printed propositions, channel assignments and
 axioms. Definitions referenced by name still require source review. This
@@ -62,6 +64,7 @@ channel imply no secrecy for the others.
 | sdk.receipt-identity | The native host supplies the inclusion and the finalized head. Both must match from observation through commit. The application receives only the target and inclusion snapshot. Recovery under a later head permits reads if the target, inclusion height, block hash and state digest still match. | [Receipt identity](../../proofs/SDKReceiptIdentity.lean) |
 | sdk.scalar-handoff | A completed ScalarWitness invocation freezes one decimal `cache/last` write. The store rejects pending or failed invocations, changed writes and unauthorized attempts. A fresh authorized attempt against a stale revision records a conflict. | [Frozen batch and retries](../../proofs/SDKScalarFinality.lean) |
 | sdk.attempt-journal | The local journal sees the attempt record bytes and expected revision. It refuses a request, retains the revision for an identical retry or writes a new revision. | [Attempt persistence](../../proofs/SDKPersistence.lean) |
+| sdk.persistence-driver | The local driver observer sees the retry kind and stopping status through the first broadcast request or terminal response. A successful handoff still reveals an automatic retry. | [Submission and cancellation](../../proofs/SDKPersistenceDriver.lean) and [two-run comparison](../../proofs/SDKPersistenceObserver.lean) |
 
 For two committed calls, the chain views agree exactly when the preview,
 ordered caller and token states, and membership releases agree. The token
@@ -93,6 +96,24 @@ phase, immutable body, capacity and any required private receipt checks,
 including on retry. The [persistence controls](../../scripts/proofs/SDKPersistence.lean)
 exercise changed bytes, stale revisions and exhaustion. The model supplies
 no proof of equivalence between Lean and either host store.
+
+For a fresh attempt, the driver model starts at the first journal write
+after signing. Equal traces reveal the same action, retry kind and success
+decisions for the stages reached. An explicit failure reply to the first
+Prepared journal write triggers one automatic retry. A pending request or
+lost network response never triggers this retry. After a refused cancellation
+write, the model assumes a second explicit cancellation command.
+A stale revision and a wrong digest on the Submitted write produce the same
+error before broadcast. This observer excludes diagnostic text, timing,
+private bytes and later chain outcomes.
+
+The [Lean schedules](../../scripts/proofs/SDKPersistenceDriver.lean) include
+input fault labels so the [Rust test](../../runtime/src/native_client/persistence_tests.rs)
+knows which replies to supply. The observer sees only the retry and result
+columns. The separate [journal check](../../sdk/typescript/test/journal.sh)
+compares status, phase, durable acknowledgement and detachability with the
+native driver. It checks fresh request IDs on retries and refuses late
+acknowledgements. A pending broadcast request supplies no network result.
 
 ## Compare the journal with Rust
 
