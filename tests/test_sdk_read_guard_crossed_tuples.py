@@ -11,7 +11,7 @@ import unittest
 ROOT = next(parent for parent in Path(__file__).resolve().parents
             if (parent / "sdk/typescript/test/replay_corpus.py").is_file())
 sys.path.insert(0, str(ROOT / "sdk/typescript/test"))
-from replay_corpus import audit_fields, progress_fields, read_guard_fields
+from replay_corpus import EDITION, audit_fields, progress_fields, read_guard_fields
 
 
 DOCS = ROOT / "docs/development"
@@ -78,12 +78,24 @@ class ReadGuardCrossedTuples(unittest.TestCase):
         with self.assertRaises(ValueError):
             progress_fields(dict(self.historical, sdkSupplementSha256=READ_SUPPLEMENT_PIN), bootstrap=True)
 
+    def test_retained_read_guard_rejects_the_current_edition_pin(self):
+        original = self.read_guard["buildSha256"]["scalarDevelopmentEdition"]
+        self.assertEqual(original, EDITION["READ_GUARD_RECORD_PIN"])
+        self.assertNotEqual(original, EDITION["RECORD_PIN"])
+        current = deepcopy(self.read_guard)
+        current["buildSha256"]["scalarDevelopmentEdition"] = EDITION["RECORD_PIN"]
+        audit_fields(current, bootstrap=True, current_edition=True)
+        with self.assertRaises(ValueError):
+            read_guard_fields(current)
+        with self.assertRaises(ValueError):
+            audit_fields(current, bootstrap=True, read_guard_edition=True)
+
     def test_crossed_compiled_binding_fails_even_with_read_guard_archive(self):
         self.read_guard["buildSha256"]["installedFiles"]["typescript/dist/binding.js"] = (
             self.historical["buildSha256"]["installedFiles"]["typescript/dist/binding.js"]
         )
         with self.assertRaises(ValueError):
-            audit_fields(self.read_guard, bootstrap=True, current_edition=True)
+            audit_fields(self.read_guard, bootstrap=True, read_guard_edition=True)
         with self.assertRaises(ValueError):
             read_guard_fields(self.read_guard)
 

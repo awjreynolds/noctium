@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
     SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
-    from replay_corpus import audit_fields, progress_fields, verify_replay_workers
+    from replay_corpus import EDITION, audit_fields, progress_fields, verify_replay_workers
 
 PINS = {
     "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
@@ -60,13 +60,18 @@ class BrowserBootstrap(unittest.TestCase):
         build["archive"] = "7" * 64
         with self.assertRaises(ValueError):
             audit_fields(current, bootstrap=True, current_edition=True)
-        build["scalarDevelopmentEdition"] = sha256(
-            (ROOT / "docs/development/sdk-scalar-edition-read-guard.json").read_bytes()
-        ).hexdigest()
+        build["scalarDevelopmentEdition"] = EDITION["RECORD_PIN"]
         with self.assertRaises(ValueError):
             audit_fields(current, bootstrap=True, current_edition=True)
         build["installedFiles"]["typescript/dist/binding.js"] = "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6"
         audit_fields(current, bootstrap=True, current_edition=True)
+        read_guard = deepcopy(current)
+        read_guard["buildSha256"]["scalarDevelopmentEdition"] = EDITION["READ_GUARD_RECORD_PIN"]
+        audit_fields(read_guard, bootstrap=True, read_guard_edition=True)
+        with self.assertRaises(ValueError):
+            audit_fields(read_guard, bootstrap=True, current_edition=True)
+        with self.assertRaises(ValueError):
+            audit_fields(current, bootstrap=True, current_edition=True, read_guard_edition=True)
         for choice in (False, 1, "true", None):
             with self.subTest(choice=choice), self.assertRaises(ValueError):
                 audit_fields(current, bootstrap=True, current_edition=choice)

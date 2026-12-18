@@ -80,7 +80,7 @@ def verify_replay_browser_adapter(path):
     return pin
 
 
-def audit_fields(summary, *, bootstrap=False, current_edition=False):
+def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_edition=False):
     heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
@@ -88,7 +88,8 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False):
     require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
     build = dict(summary["buildSha256"])
     files = validate_archive_pins(build.pop("installedFiles"))
-    require(type(bootstrap) is bool and type(current_edition) is bool)
+    require(all(type(flag) is bool for flag in (bootstrap, current_edition, read_guard_edition))
+            and not (current_edition and read_guard_edition))
     if bootstrap:
         for field, expected in BOOTSTRAP.items():
             require(build.pop(field, None) == expected)
@@ -96,10 +97,14 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False):
     require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
     require(all(build[k] == files[name] for k, name in PACKED.items()))
-    if current_edition:
+    if current_edition or read_guard_edition:
         # Native binaries vary by host. The reviewed TypeScript output is common.
         require(files["typescript/dist/binding.js"] == "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6")
-    edition = "" if current_edition else "PREVIOUS_"
+    edition = ""
+    if read_guard_edition:
+        edition = "READ_GUARD_"
+    elif not current_edition:
+        edition = "PREVIOUS_"
     require(build["proofParameters"] == FINALITY["SRS"] and
             build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
             build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
@@ -167,7 +172,7 @@ def read_guard_fields(summary):
     """The read revocation build used a new binding and 110 supplemental statements."""
     return _progress(summary, True, READ_ARCHIVE,
                      "03e5a7d8bcac8e76a3b5d72a401c8dfd9b88c220b9088ee542825ea7c2b3a0b7",
-                     READ_GUARD_SUPPLEMENT, current_edition=True)
+                     READ_GUARD_SUPPLEMENT, read_guard_edition=True)
 
 
 def journal_rejection_fields(summary):
@@ -200,15 +205,15 @@ def _journal_recovery_fields(summary, workers):
     return _progress(
         summary, True, JOURNAL_REJECTION_ARCHIVE,
         "b99d57c02788234b2bcfddf95abf5f39202d60e73527a4dc295f5f7ec4695d84",
-        READ_GUARD_SUPPLEMENT, current_edition=True,
+        READ_GUARD_SUPPLEMENT, read_guard_edition=True,
         browser_adapter="b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
         workers=workers,
     )
 
 
-def _progress(summary, bootstrap, archive, inventory, supplement, *, current_edition=False,
+def _progress(summary, bootstrap, archive, inventory, supplement, *, read_guard_edition=False,
               browser_adapter=PROGRESS_BROWSER_ADAPTER, workers=PROGRESS_WORKERS):
-    fields = audit_fields(summary, bootstrap=bootstrap, current_edition=current_edition)
+    fields = audit_fields(summary, bootstrap=bootstrap, read_guard_edition=read_guard_edition)
     build = summary["buildSha256"]
     pins = {
         "archive": archive,

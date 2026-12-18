@@ -65,8 +65,10 @@ class JournalRejectionReport(unittest.TestCase):
         self.read_guard = report("read-guard")
         self.journal = report("journal-rejection")
 
-    def test_projection_preserves_current_corpus_scope(self):
-        projection = corpus.audit_fields(self.journal, bootstrap=True, current_edition=True)
+    def test_projection_preserves_read_guard_edition_scope(self):
+        projection = corpus.audit_fields(self.journal, bootstrap=True, read_guard_edition=True)
+        with self.assertRaises(ValueError):
+            corpus.audit_fields(self.journal, bootstrap=True, current_edition=True)
         self.assertEqual(
             corpus.journal_rejection_fields(self.journal),
             dict(projection, sdkSupplementSha256=self.journal["sdkSupplementSha256"],

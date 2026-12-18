@@ -823,6 +823,13 @@ every exchange of records between hosts with overlapping block ranges.
 
 ### ScalarWitness development edition
 
+Fresh qualification uses the [unique configuration edition](sdk-scalar-edition-unique-config.json).
+Only the digest of `runtime/src/lib.rs` changed from the read guard edition.
+The runtime now rejects duplicate input and state names during private
+configuration parsing. The five retained read guard, journal and terminal
+reports still require their original edition. The checker rejects exchanges
+between current and historical pins.
+
 The [read guard edition](sdk-scalar-edition-read-guard.json) differs from the
 [earlier edition](sdk-scalar-edition-v1.json) only in the source digest of
 `sdk/typescript/src/binding.ts`. Each record links the six emitted
