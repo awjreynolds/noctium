@@ -920,6 +920,15 @@ commit or broadcast followed. The digest substitution still runs in
 Chrome and the Rust tests. Node computes its digest inside the addon.
 The public record pins the workers. Private journal contents stay local.
 
+The live summary takes its approval, progress, stale revision and recovery
+flags from the matching scenario on both hosts. The terminal acknowledgement
+has no separate wire field. Its evidence comes from the dropped scenario
+completing on the specific Node and Chrome workers reviewed above. A change
+to either worker requires a separate review of those assertions before
+the summary accepts the terminal claim. Node also reports the five ordered
+provider calls, altered circuit rejection, contract address and K7 parameter
+digest. The harness checks these fields before starting Chrome.
+
 ## Replay with the updated runtime source
 
 The [four-run record](sdk-scalar-unique-config-2026-12-18.json) uses the

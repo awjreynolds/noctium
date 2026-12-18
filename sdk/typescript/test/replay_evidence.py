@@ -80,8 +80,14 @@ def check_live_host(raw, name, host, drop, pins, validate):
     try:
         pair = validate(host["finality"])
         if name == "node":
+            rejection = host["alteredArtifactRejected"]
             valid = (host["fixture"]["addonSha256"] == pins["nodeAddon"]
-                     and host["fixture"]["runtimeSha256"] == pins["nativeRuntime"])
+                     and host["fixture"]["runtimeSha256"] == pins["nativeRuntime"]
+                     and host["fixture"]["srsSha256"] == pins["proofParameters"]
+                     and host["contractAddress"] == pair["deployment"]["contractAddress"]
+                     and host["providerCalls"] == ["cache", "cache", "lookup", "cache", "lookup"]
+                     and type(rejection["status"]) is int
+                     and rejection == {"status": 1, "message": "artifact_mismatch"})
             for label, key in (("deployment", "deploymentReceipt"), ("call", "callReceipt")):
                 valid &= all(type(host[key][k]) is type(v) and host[key][k] == v
                              for k, v in pair[label].items())

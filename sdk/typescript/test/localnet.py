@@ -7,10 +7,10 @@ import runpy
 import sys
 
 from replay_build import build_identity
-from replay_evidence import check_live_host, evidence
+from replay_evidence import check_live_host
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import PROTOCOLS, audit_fields
+from replay_corpus import PROTOCOLS, audit_fields, live_scenario, verify_terminal_workers
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
@@ -36,9 +36,11 @@ protocols = json.loads((work / "protocols.json").read_bytes())
 if protocols != PROTOCOLS or any(type(v) is not int for v in protocols.values()):
     raise ValueError("unexpected installed SDK protocol versions")
 pins = build_identity(work, target)
+verify_terminal_workers(pins)
 supplement = supplement_identity()
 operation = (work / "operation.json").read_bytes()
 results = []
+controls = {}
 heads = {}
 receipts = {}
 starts = {}
@@ -74,7 +76,9 @@ for drop in (False, True):
     scenario = "dropped" if drop else "normal"
     starts[scenario] = {"node": node_start, "browser": browser_start}
     receipts[scenario] = {"node": node_pair, "browser": browser_pair}
-    results.append(evidence(operation, node, browser, drop))
+    result, claims = live_scenario(operation, node, browser, drop, pins)
+    results.append(result)
+    controls.update(claims)
     # Retain only the public heights validated by evidence().
     heads["dropped" if drop else "normal"] = {
         "node": [node["callReceipt"]["height"], node["acknowledgedHead"],
@@ -90,13 +94,7 @@ if (versions != capture_versions() or pins != build_identity(work, target) or su
         or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]):
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
-               sdkSupplementSha256=supplement, crossedApprovalsRefusedOnBothHosts=True,
-               preparedCancellationDurableOnBothHosts=True,
-               preparedProgressInterruptedOnBothHosts=True, committedProgressInterruptedOnBothHosts=True,
-               lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
-               lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
-               lostTerminalPersistAcknowledgementRecoveredOnBothHosts=True,
-               staleJournalRevisionRejectedOnBothHosts=True, stalePrivateRevisionRejectedOnBothHosts=True)
+               sdkSupplementSha256=supplement, **controls)
 audit_fields(summary, bootstrap=True, current_edition=True)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
