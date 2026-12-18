@@ -25,13 +25,16 @@ trap 'rm -rf "$scratch"' EXIT
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
   for module in examples/BoundedScalars proofs/BoundedScalars{Verification,Identity,Operation,Reconstruction,ABI} \
-    examples/PrivateClaim proofs/PrivateClaim{,Verification,Lowering,NativeState,ImpactLowering}; do
+    examples/PrivateClaim proofs/PrivateClaim{,Verification,History,Lowering,NativeState,ImpactLowering}; do
     # The pinned native-state dependency predates Lean's current simp linter.
     flags=(-DElab.async=false)
     if [[ "$module" != proofs/PrivateClaimNativeState ]]; then
       flags+=(-DwarningAsError=true)
     fi
     lean "${flags[@]}" -o "$scratch/imports/$module.olean" "$module.lean"
+    if [[ "$module" == proofs/PrivateClaimHistory ]]; then
+      lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/PrivateClaimHistory.lean
+    fi
   done
   lean -DElab.async=false -DwarningAsError=true \
     -o "$scratch/imports/FoundationSupplementEvidence.olean" \

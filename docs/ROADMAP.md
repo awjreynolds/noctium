@@ -79,8 +79,9 @@ two public states for ScalarWitness.claim.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.
-A separate [13-statement report](development/foundation-supplement.json)
-covers the exact claim Impact plan and the bounded scalar input map.
+A separate [17-statement report](development/foundation-supplement.json)
+covers the claim Impact plan, replay after other claims and the bounded
+scalar input map.
 Strict mode still lists nine unmet requirements for each operation.
 
 ## Outstanding evidence

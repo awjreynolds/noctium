@@ -1,5 +1,6 @@
 import proofs.BoundedScalarsABI
 import proofs.PrivateClaimImpactLowering
+import proofs.PrivateClaimHistory
 import Lean
 
 open Lean Noctium
@@ -12,7 +13,8 @@ set_option pp.maxSteps 1000000
 
 /- These roots supplement the Foundation profiles. The ABI theorems start
 with a parsed input map and an observed cell. The Impact theorems cover
-the selected entry and lowering mode. No profile gate changes here. -/
+the selected entry and lowering mode. The history roots cover the source
+entrypoint in a fixed context. No profile gate changes here. -/
 run_cmd do
   let groups : List (String × List Name) := [
     ("foundation.bounded-scalars-abi", [
@@ -22,7 +24,10 @@ run_cmd do
     ("foundation.private-claim-impact-lowering", [
       ``PrivateClaimImpactLowering.plan_and_boundaries, ``PrivateClaimImpactLowering.plan_lowered,
       ``PrivateClaimImpactLowering.checked, ``PrivateClaimImpactLowering.operations,
-      ``PrivateClaimImpactLowering.decoded, ``PrivateClaimImpactLowering.emitted])]
+      ``PrivateClaimImpactLowering.decoded, ``PrivateClaimImpactLowering.emitted]),
+    ("foundation.private-claim-history", [
+      ``PrivateClaimHistory.result, ``PrivateClaimHistory.preserves, ``PrivateClaimHistory.replay,
+      ``PrivateClaimHistory.nonempty_history])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in groups do

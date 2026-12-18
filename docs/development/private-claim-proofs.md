@@ -139,3 +139,20 @@ The report records the source proof checks. Native preservation, artifact identi
 
 Pass `--proof-export PATH` to check a candidate proof export. The checker exits with an error naming `PrivateClaim.claim` and the missing `privacy` role when the candidate lacks that proof. A rejected run writes the diagnostic to stderr and exits with a nonzero status. Pass `--output-dir PATH` to retain exports and checker artifacts for debugging. Report mode removes generated exports when no output directory is supplied.
 Review changes to the exported model before updating `proofs/PrivateClaimVerification.model.sha256`.
+
+## Replay after intervening claims
+
+[PrivateClaimHistory](../../proofs/PrivateClaimHistory.lean) tracks a
+finite sequence of successful canonical claims under one evaluation
+context. Every occupied nullifier retains its value. After a successful
+claim, another witness for the same nullifier fails even after other
+users claim. A concrete history includes three successes and a retry
+with a different sibling and direction.
+
+The source checks the circuit first, then the root and campaign, then
+key presence. An existing key blocks insertion even when its stored bit
+is false. This last control deliberately lies outside the usual invariant.
+The [driver](../../scripts/proofs/PrivateClaimHistory.lean) checks a
+successful state change and 21 ordered failures. This result concerns
+the source entrypoint. Host rollback and transaction finality require
+separate evidence.
