@@ -52,7 +52,10 @@ lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScala
   proofs/BoundedScalarsABI.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedSoundness.olean" \
   proofs/BoundedScalarsObservedSoundness.lean
-lean -D Elab.async=false -D warningAsError=true proofs/BoundedScalarsObservedHistory.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedHistory.olean" \
+  proofs/BoundedScalarsObservedHistory.lean
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsHistoryReplay.lean "$generated" "$scratch/history.json"
 lean -D Elab.async=false -D warningAsError=true --run \
   scripts/proofs/BoundedScalarsReconstruction.lean "$generated"
 lean -D Elab.async=false -D warningAsError=true --run \
@@ -88,6 +91,7 @@ if actual != expected:
 PY
 
 NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" NOCTIUM_BOUNDED_SCALARS_ABI="$scratch/abi.json" \
+  NOCTIUM_BOUNDED_SCALARS_HISTORY="$scratch/history.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
     --no-default-features --features zkir-321 --test bounded_scalars_replay --test bounded_scalars_abi \
     -- --ignored --show-output --color never --format pretty | tee "$scratch/native.log"
@@ -102,3 +106,5 @@ do
     exit 1
   }
 done
+
+grep -Fxq 'BoundedScalars native processor matched 6 Lean history steps.' "$scratch/native.log"

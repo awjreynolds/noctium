@@ -130,6 +130,8 @@ specification after removing source locations. The comparison covers
 input order and visibility, types, constraints, guards, storage effects
 and the empty public return list. For all in-range inputs and prior
 totals, the evaluator agrees with direct addition and the zero guard.
+Three controls swap input visibility, compare the prior total with one
+and add a public return. Each change breaks declaration equality.
 This check trusts the parser and frontend and excludes diagnostic text.
 
 The [source history proof](../../proofs/BoundedScalarsSourceHistory.lean)
@@ -146,6 +148,13 @@ machine successor. Refusal requires the frame check to fail against the
 actual cell. A counterexample shows why a stale read alone fails to
 establish refusal. The plan prepared for cell 1 fails against cell 0,
 but the same source inputs succeed at 0 and write 3.
+
+The [native replay](../../tests/scalars/replay-bounded-scalars.sh) compares
+six [Lean steps](../../scripts/proofs/BoundedScalarsHistoryReplay.lean)
+with Rust. Both start at zero. A wrong sum fails between two zero writes.
+Writing three then prevents both a zero retry and another positive write.
+Rust checks the prior cell, decision and decoded successor at every step.
+This comparison exercises one history on the emitted artifacts.
 
 The [Foundation replay](../../scripts/proofs/replay-foundation-source-profile.sh)
 passes the fresh ledger emission to the [history checker](../../scripts/proofs/check-bounded-observed-history.py).

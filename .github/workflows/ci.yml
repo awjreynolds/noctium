@@ -962,6 +962,8 @@ jobs:
           lake env lean tests/scalars/BoundedScalarsOpcodeProfile.lean
           lake env lean tests/SourceProofCoverage.lean
           bash tests/private-claim-source-coverage.sh
+      - name: Compare the six Lean and native BoundedScalars steps
+        run: bash tests/scalars/replay-bounded-scalars.sh
       - name: Prepare the Cargo dependency cache
         id: native-cache-prepare
         if: >-

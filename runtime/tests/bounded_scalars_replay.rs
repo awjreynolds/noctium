@@ -4,6 +4,7 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -48,6 +49,82 @@ fn total(state: &ChargedState<Db>, expected: u64) {
     assert_eq!(**value, field_value(Fr::from(expected)));
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModeledStep {
+    expected: u64,
+    left: u64,
+    right: u64,
+    prior: u64,
+    accepted: bool,
+    next: u64,
+}
+
+fn decoded_total(state: &ChargedState<Db>) -> u64 {
+    let StateValue::Array(cells) = state.get_ref() else {
+        panic!("expected contract state array")
+    };
+    assert_eq!(cells.len(), 1);
+    let StateValue::Cell(value) = cells.get(0).unwrap() else {
+        panic!("expected total Cell")
+    };
+    (0..=510)
+        .find(|amount| **value == field_value(Fr::from(*amount)))
+        .expect("expected a canonical BoundedScalars total")
+}
+
+fn compare_modeled_history(plan: &Plan, circuit: &IrSource, path: PathBuf) {
+    let rows: Vec<ModeledStep> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert!(!rows.is_empty(), "expected a nonempty Lean history");
+    let mut state = create_state(plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(
+            decoded_total(&state),
+            row.prior,
+            "history step {index} prior"
+        );
+        let before = state.clone();
+        let execution = prepare(
+            plan,
+            &inputs(row.expected, row.left, row.right),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .expect("canonical history frame must reach the native checker");
+        assert_eq!(
+            state, before,
+            "history step {index} changed the entering state"
+        );
+        assert!(execution.returns().is_empty() && execution.returns_json().is_empty());
+
+        let checked = check(&execution, circuit);
+        assert_eq!(
+            checked.is_ok(),
+            row.accepted,
+            "history step {index} decision"
+        );
+        match checked {
+            Ok(activity) => {
+                assert_eq!(activity, vec![None; 8], "history step {index} activity");
+                state = execution.after.state;
+            }
+            Err(error) => {
+                assert_eq!(
+                    error.to_string(),
+                    "native circuit assertion or preimage check failed",
+                    "history step {index} refusal",
+                );
+            }
+        }
+        assert_eq!(decoded_total(&state), row.next, "history step {index} next");
+    }
+    println!(
+        "BoundedScalars native processor matched {} Lean history steps.",
+        rows.len()
+    );
+}
+
 fn checked_call(
     plan: &Plan,
     circuit: &IrSource,
@@ -80,6 +157,9 @@ fn checked_call(
 #[ignore = "requires freshly emitted BoundedScalars.apply Impact and ZKIR in NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR"]
 fn zero_sum_replay_then_positive_write_and_state_rejection_match_native_321() {
     let (plan, circuit) = fixture();
+    if let Some(history) = std::env::var_os("NOCTIUM_BOUNDED_SCALARS_HISTORY") {
+        compare_modeled_history(&plan, &circuit, history.into());
+    }
     let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
     total(&initial, 0);
 

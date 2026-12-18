@@ -72,4 +72,55 @@ theorem decision (expected prior : Fin 511) (left right : Fin 256) :
 #print axioms exact_declaration
 #print axioms decision
 
+section MutationControls
+
+private def mutateEntry (edit : Entrypoint → Entrypoint) : Contract :=
+  { BoundedScalars with entrypoints := BoundedScalars.entrypoints.map edit }
+
+private def swapVisibility : Contract :=
+  mutateEntry fun operation => { operation with circuit := { operation.circuit with
+    inputs := operation.circuit.inputs.map fun input =>
+      if input.name == "expected" then { input with visibility := .«private» }
+      else if input.name == "left" then { input with visibility := .«public» }
+      else input } }
+
+private def changedGuard : Contract :=
+  let requirement : Effect := .require ((Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eq (.native 1))
+  mutateEntry fun operation => { operation with effects := operation.effects.set 1 requirement }
+
+private def addedReturn : Contract :=
+  mutateEntry fun operation => { operation with returns := [⟨"observed", .uint 510, .ref "result", {}⟩] }
+
+private def guardAtZero (contract : Contract) : Option _root_.Bool := do
+  let operation ← contract.entrypoints[0]?
+  let .require check ← operation.effects[1]? | none
+  (check.eval context [("old", .uint 510 0)]).toOption
+
+/-- The mutations edit the imported declaration before normalization. Each
+projection witnesses a semantic or ABI difference after location erasure. -/
+theorem rejects_swapped_visibility : eraseLocations swapVisibility ≠ reviewed := by
+  intro accepted
+  have same := congrArg (fun c : Contract =>
+    c.entrypoints.flatMap fun operation => operation.circuit.inputs.map fun input => (input.name, input.visibility)) accepted
+  change [("expected", Visibility.«private»), ("left", Visibility.«public»), ("right", Visibility.«private»)] =
+    [("expected", Visibility.«public»), ("left", Visibility.«private»), ("right", Visibility.«private»)] at same
+  contradiction
+
+theorem rejects_changed_total_guard : eraseLocations changedGuard ≠ reviewed := by
+  intro accepted
+  have same := congrArg guardAtZero accepted
+  have before : guardAtZero (eraseLocations changedGuard) = some Bool.false := by with_unfolding_all rfl
+  have after : guardAtZero reviewed = some Bool.true := by with_unfolding_all rfl
+  rw [before, after] at same
+  contradiction
+
+theorem rejects_added_return : eraseLocations addedReturn ≠ reviewed := by
+  intro accepted
+  have same := congrArg (fun c : Contract =>
+    c.entrypoints.flatMap fun operation => operation.returns.map fun result => result.name) accepted
+  change ["observed"] = [] at same
+  contradiction
+
+end MutationControls
+
 end Noctium.BoundedScalarsElaboration
