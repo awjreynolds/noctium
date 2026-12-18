@@ -371,6 +371,20 @@ releases agree. Comparing committed chain views also requires equality of
 the two ordered state pairs. A refusal suppresses the committed event
 even when the peer projection contains a preview.
 
+The [processor activity proof](../../proofs/ConfidentialTokenMintActivityPrivacy.lean)
+shows the 75 skip slots reveal exactly the entering memo and epoch
+presence bits on accepted processor traces. The selected linked view
+already includes both bits. Publishing the schedule on a refused
+settlement would distinguish traces with different bits even though
+the chain view reports refusal for both.
+
+The [source token proof](../../proofs/ConfidentialTokenMintChainTokenEffects.lean)
+requires the field modulus and a valid starting UInt128 supply. On a
+successful pair, both source states preserve the shielded claims and
+shielded and unshielded mint records. The transaction-local unshielded
+inputs, outputs and spend claims end empty. Wallet funding, payer
+identity and DUST fees lie outside this source model.
+
 The narrower `reviewedClaim` projection releases the reviewed token address,
 mint selector and checked commitment only after both the link and settlement
 succeed. The host supplies the settlement decision for the same attempt.

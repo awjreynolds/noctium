@@ -17,6 +17,9 @@ lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCas
   Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
+for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects; do
+  isolated_lean -DElab.async=false -DwarningAsError=true "proofs/$module.lean"
+done
 for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
     proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery proofs/SDKFinality \
     proofs/SDKReceiptIdentity proofs/SDKPersistence{,Driver,Observer} tests/WitnessSource \
