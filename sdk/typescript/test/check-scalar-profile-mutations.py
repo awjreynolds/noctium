@@ -83,6 +83,29 @@ class Profile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
             checker["check_qualification"](directory, raw, "audit")
 
+    def test_delayed_replay_scope(self):
+        from replay_corpus import retained_fields
+        old = json.loads(checker["head_report"]("audit"))
+        for field in ("sdkSupplementSha256", "staleJournalRevisionRejectedOnBothHosts"):
+            with self.subTest(unearned=field), self.assertRaises(ValueError):
+                retained_fields({**old, field: True})
+        with self.assertRaises(ValueError):
+            retained_fields(old, delayed=True)
+        new = json.loads(checker["head_report"]("delayed"))
+        retained_fields(new, delayed=True)
+        with self.assertRaises(ValueError):
+            retained_fields(new)
+        for label in ("nodeWorker", "browserWorker"):
+            changed = deepcopy(new)
+            changed["buildSha256"][label] = old["buildSha256"][label]
+            with self.subTest(worker=label), self.assertRaises(ValueError):
+                retained_fields(changed, delayed=True)
+        for result in (False, 1, "true", None):
+            with self.subTest(result=result), self.assertRaises(ValueError):
+                retained_fields(dict(new, staleJournalRevisionRejectedOnBothHosts=result), delayed=True)
+        with self.assertRaises(ValueError):
+            retained_fields(dict(new, sdkSupplementSha256=new["buildSha256"]["sdkBoundaryReport"]), delayed=True)
+
     def test_retained_heads(self):
         verify = checker["check_qualification"]
         for name, pin in checker["HEAD_REPORTS"].items():

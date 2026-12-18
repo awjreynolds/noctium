@@ -61,7 +61,7 @@ async function loadDeployment(journal, record) {
 function lostAcknowledgements(options) {
   const {journal, attemptId} = options
   const key = "attempt/" + attemptId
-  let first, transactionId, initialRequests = 0, broadcasts = 0, retried = false
+  let first, transactionId, submitted, initialRequests = 0, broadcasts = 0, retried = false
   const attempt = browserAttempt({...options, dropSubmitAcknowledgement: true,
     async checkpoint(record) {
       await options.checkpoint(record)
@@ -99,6 +99,9 @@ function lostAcknowledgements(options) {
           stored?.phase === "Submitted" && stored.revision === 2n &&
           !await journal.read("cas/" + attemptId) && !await journal.read("state/noctium"),
           "broadcast before durable retry or repeated broadcast")
+        // Retain the genuine IndexedDB load response only in this private test journal.
+        submitted = await journal.reply({operation: "journal.load.v1"}, new TextEncoder().encode(attemptId))
+        check(submitted.kind === "loaded" && submitted.revision === "2", "wrong predecessor")
       }
       return options.provider(operation, ...args)
     }
@@ -112,7 +115,7 @@ function lostAcknowledgements(options) {
         check(retried && initialRequests === 2 && broadcasts === 1 &&
           stored?.phase === "Uncertain" && stored.revision === 3n &&
           !await journal.read("cas/" + attemptId), "wrong durable uncertainty")
-        await journal.saveTransaction("initialRetry", {attemptId, transactionId})
+        await journal.saveTransaction("initialRetry", {attemptId, transactionId, submitted})
       }
     }
   }
@@ -339,6 +342,72 @@ async function observeOnly(operation, ...args) {
 
 const casOperation = "private_state.compare_exchange.v1"
 
+async function reload(client, journal) {
+  check(!client.detachable(), "failed command detached before reload")
+  const load = decode(client.command("reload"))
+  check(load.operation === "journal.load.v1", "unexpected interrupted reload")
+  const key = client.privateRequest()
+  try {
+    const wire = encode(await journal.reply(load, key))
+    try { client.complete(load.requestId, wire) } finally { wire.fill(0) }
+  } finally { key.fill(0) }
+  return decode(client.poll())
+}
+
+// The recovery client loaded Submitted@2 before the writer persisted Uncertain@3.
+// Both phases allow Accepted. Only the stale revision should prevent persistence.
+async function delayedPersist(descriptor, context, copy, recovery, transactionId, submitted) {
+  const {attemptId} = recovery
+  const key = "attempt/" + attemptId
+  const before = await copy.read(key)
+  const privateBefore = await copy.read("state/noctium")
+  const client = BrowserClient.recover(descriptor, context)
+  let loaded = false, rejected = false
+  try {
+    check(before?.phase === "Uncertain" && before.revision === 3n && submitted?.kind === "loaded" &&
+      submitted.revision === "2" && !await copy.read("cas/" + attemptId), "wrong delayed snapshots")
+    const attempt = browserAttempt({...recovery, client, journal: {async reply(request, bytes) {
+      if (request.operation === "journal.load.v1") {
+        check(!loaded && new TextDecoder().decode(bytes) === attemptId, "crossed delayed load")
+        loaded = true
+        return submitted
+      }
+      check(loaded && !rejected && request.operation === "journal.persist.v1" &&
+        request.expectedRevision === "2" && request.immutableDigest === before.body &&
+        decode(bytes).phase === "Accepted", "wrong delayed persist")
+      try { await copy.reply(request, bytes) }
+      catch (error) {
+        check(error.message === "Stale journal revision", "wrong persist refusal")
+        rejected = true
+        return {kind: "failure"}
+      }
+      throw Error("delayed journal write accepted")
+    }}})
+    await attempt.recover(transactionId).then(() => check(false, "stale journal commit"), error =>
+      check(error.code === "uncertain" && error.attemptId === attemptId, "wrong delayed uncertainty"))
+    const status = decode(client.status())
+    check(rejected && status.status === "step_error" && status.error === "noctium_client_Persistence" &&
+      status.phase === "AwaitingCas" && status.attemptId === attemptId && status.transactionId === transactionId &&
+      status.durableAcknowledged === false && !status.receipt && status.privateCommitted === undefined,
+      "stale write advanced recovery")
+    const restored = await reload(client, copy)
+    const after = await copy.read(key)
+    try {
+      check(restored.status === "step_done" && restored.phase === "Uncertain" &&
+        restored.attemptId === attemptId && restored.transactionId === transactionId &&
+        restored.durableAcknowledged === true && client.detachable() &&
+        after?.revision === before.revision && after.digest === before.digest &&
+        after.phase === before.phase && after.body === before.body && hex(after.bytes) === hex(before.bytes) &&
+        !copy.casCounts.created && !copy.casCounts.cached && !await copy.read("cas/" + attemptId) &&
+        JSON.stringify((await copy.read("state/noctium")).values) === JSON.stringify(privateBefore.values) &&
+        (await copy.read("state/noctium")).revision === privateBefore.revision, "stale write changed journal")
+    } finally { after?.bytes.fill(0) }
+  } finally {
+    before?.bytes.fill(0)
+    client.free()
+  }
+}
+
 // Let IndexedDB finish both writes, then lose only the response to the WASM client.
 async function losePrivateCommit(descriptor, context, journal, recovery, transactionId) {
   const {attemptId, contractAddress} = recovery
@@ -386,15 +455,7 @@ async function losePrivateCommit(descriptor, context, journal, recovery, transac
       finalizedHeight: BigInt(receipt.height), finalizedHash: receipt.blockHash})
     // A failed command is not detachable. Reload only the durable acceptance
     // before closing this client. A fresh client must finish the commit.
-    check(!client.detachable(), "failed commit detached before reload")
-    const load = decode(client.command("reload"))
-    check(load.operation === "journal.load.v1", "unexpected interrupted reload")
-    const key = client.privateRequest()
-    try {
-      const wire = encode(await journal.reply(load, key))
-      try { client.complete(load.requestId, wire) } finally { wire.fill(0) }
-    } finally { key.fill(0) }
-    const reloaded = decode(client.poll())
+    const reloaded = await reload(client, journal)
     check(reloaded.status === "step_done" && reloaded.phase === "AwaitingCas" &&
       reloaded.attemptId === attemptId && reloaded.transactionId === transactionId &&
       reloaded.durableAcknowledged === true && reloaded.privateCommitted === undefined &&
@@ -440,17 +501,24 @@ async function resume(descriptor, journal, dropAck) {
       throw Error("finalized head did not advance")
     }}
   let client, applied, deployment
-  let stalePrivateRevisionRejected = false
+  let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false
   try {
     deployment = await loadDeployment(journal, record)
     if (dropAck) {
       failure = "browser_conflict_failed"
       await journal.checkStalePrivateRevision(attemptId, async copy => {
+        if (!staleJournalRevisionRejected) {
+          await delayedPersist(descriptor, context, copy, recovery, transactionId, retryMarker.submitted)
+          staleJournalRevisionRejected = true
+        }
         const stale = BrowserClient.recover(descriptor, context)
         try {
           const attempt = browserAttempt({...recovery, client: stale, journal: copy})
           await attempt.recover(transactionId).then(() => check(false, "stale private commit"), error =>
             check(error.code === "conflicted" && error.attemptId === attemptId, "wrong private conflict"))
+          const terminal = await copy.read("attempt/" + attemptId)
+          terminal?.bytes.fill(0)
+          check(terminal?.revision === 5n && terminal.phase === "Conflicted", "wrong terminal revision")
         } finally { stale.free() }
       })
       stalePrivateRevisionRejected = true
@@ -510,7 +578,7 @@ async function resume(descriptor, journal, dropAck) {
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,
-      stalePrivateRevisionRejected, lostInitialPersistAcknowledgementRecovered,
+      stalePrivateRevisionRejected, staleJournalRevisionRejected, lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: cached, dropAck}
   } finally { client.free() }
 }

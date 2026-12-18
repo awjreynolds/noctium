@@ -52,7 +52,8 @@ class Projection(unittest.TestCase):
         self.node = {
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
-            "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
+            "stalePrivateRevisionRejected": False, "staleJournalRevisionRejected": False,
+            "lostInitialPersistAcknowledgementRecovered": False,
             "fixture": {"manifestSha256": op["manifestSha256"]}, "profile": PROFILE,
             "finalizedStateSha256": STATE, "lostSubmissionAcknowledgementRecovered": False,
             "privateCommitted": True, "recoveredInFreshProcess": True,
@@ -63,7 +64,8 @@ class Projection(unittest.TestCase):
         self.browser = {
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
-            "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
+            "stalePrivateRevisionRejected": False, "staleJournalRevisionRejected": False,
+            "lostInitialPersistAcknowledgementRecovered": False,
             "manifestSha256": op["manifestSha256"], "planSha256": op["planSha256"],
             "passed": True, "workerRestarted": True, "dropAck": False, "staleRejected": False,
             "recovered": True, "privateCommits": 1, "digest": STATE,
@@ -129,11 +131,20 @@ class Projection(unittest.TestCase):
                         self.project()
                 host[key] = True
 
+    def test_normal_run_does_not_claim_a_delayed_write(self):
+        for host in (self.node, self.browser):
+            for bad in (True, 0, "false", None):
+                host["staleJournalRevisionRejected"] = bad
+                with self.assertRaises(ValueError):
+                    self.project()
+            host["staleJournalRevisionRejected"] = False
+
     def test_stale_revision_on_both_hosts(self):
         for host in (self.node, self.browser):
             del host["crossedApprovalsRefused"], host["preparedCancellationDurable"]
             host["lostInitialPersistAcknowledgementRecovered"] = True
             host["lostPrivateCommitAcknowledgementRecovered"] = True
+            host["staleJournalRevisionRejected"] = True
         self.node.update(acknowledgedHead=None, lostSubmissionAcknowledgementRecovered=True, stalePrivateRevisionRejected=True)
         self.browser.update(acknowledgedHead=None, dropAck=True, staleRejected=True, stalePrivateRevisionRejected=True)
         evidence(raw, self.node, self.browser, True)
@@ -143,6 +154,14 @@ class Projection(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evidence(raw, self.node, self.browser, True)
             host["stalePrivateRevisionRejected"] = True
+            del host["staleJournalRevisionRejected"]
+            with self.assertRaises(ValueError):
+                evidence(raw, self.node, self.browser, True)
+            for bad in (False, 1, "true", None):
+                host["staleJournalRevisionRejected"] = bad
+                with self.assertRaises(ValueError):
+                    evidence(raw, self.node, self.browser, True)
+            host["staleJournalRevisionRejected"] = True
             for bad in (False, 1, "true", None):
                 host["lostInitialPersistAcknowledgementRecovered"] = bad
                 with self.assertRaises(ValueError):

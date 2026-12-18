@@ -51,6 +51,8 @@ def evidence(raw, node, browser, drop):
             and browser["lostPrivateCommitAcknowledgementRecovered"] is drop
             and node["stalePrivateRevisionRejected"] is drop
             and browser["stalePrivateRevisionRejected"] is drop
+            and node["staleJournalRevisionRejected"] is drop
+            and browser["staleJournalRevisionRejected"] is drop
             and browser["dropAck"] is drop
             and type(browser["privateCommits"]) is int and browser["privateCommits"] == 1
         )

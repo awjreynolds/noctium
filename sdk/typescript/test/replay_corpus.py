@@ -54,16 +54,25 @@ def audit_fields(summary):
     return dict(publicReceipts=receipts, startHeads=starts, toolVersions=versions, protocolVersions=protocols)
 
 
-def retained_fields(summary):
+def retained_fields(summary, *, delayed=False):
     """Archive-specific checks supplement the digest of the complete reviewed record."""
     fields = audit_fields(summary)
     build = summary["buildSha256"]
     require(build["receiptAuditor"] == "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a")
     require(build["archive"] == "7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951")
     require(build["browserAdapter"] == "18b87993b412f2c61c4d7d18b91f1ef31e617e861c4eecd8c41962b6fc2d2b4f")
-    require(build["nodeWorker"] == "32b983384f0b8bdf998c1343692e25ecd545eaad4dee90876e25a519aa928247")
     require(build["nodeContractRequest"] == "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36")
-    require(build["browserWorker"] == "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9")
+    if delayed:
+        require(build["nodeWorker"] == "3fcb133824b952b6892c577a372387552dfc025b94fb63c49b2f5235bbe99bbd")
+        require(build["browserWorker"] == "8582128bf9606c45afd8f963980f1600e84547ee5a5f256be22e98c52e963767")
+        supplement = "26c228792b82233b6cb79d7b4ca5fd8e3eda749a78a5f738c7fc1f85d2428a40"
+        require(summary.get("sdkSupplementSha256") == supplement)
+        require(summary.get("staleJournalRevisionRejectedOnBothHosts") is True)
+        fields.update(sdkSupplementSha256=supplement, staleJournalRevisionRejectedOnBothHosts=True)
+    else:
+        require("sdkSupplementSha256" not in summary and "staleJournalRevisionRejectedOnBothHosts" not in summary)
+        require(build["nodeWorker"] == "32b983384f0b8bdf998c1343692e25ecd545eaad4dee90876e25a519aa928247")
+        require(build["browserWorker"] == "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9")
     encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == "ab24c51d660d94fc0572ee5513b7eec316dace13bb90c7be417b49b217ea03af")
     return fields

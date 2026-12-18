@@ -24,6 +24,15 @@ edition = runpy.run_path(str(root / "scripts/proofs/check-sdk-scalar-edition.py"
 boundary = work / "sdk-boundaries.json"
 
 
+def supplement_identity():
+    checker = runpy.run_path(str(root / "scripts/proofs/check-sdk-supplement.py"))
+    path = work / "scalar-profile/sdk-supplement.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != checker["REPORT"] or path.read_bytes() != (root / "docs/development/sdk-supplement.json").read_bytes():
+        raise ValueError("unexpected SDK supplement")
+    return digest
+
+
 def build_identity():
     package = work / "node_modules/@noctium/sdk"
     files = {
@@ -75,6 +84,7 @@ protocols = json.loads((work / "protocols.json").read_bytes())
 if protocols != PROTOCOLS or any(type(v) is not int for v in protocols.values()):
     raise ValueError("unexpected installed SDK protocol versions")
 pins = build_identity()
+supplement = supplement_identity()
 operation = (work / "operation.json").read_bytes()
 results = []
 heads = {}
@@ -130,14 +140,15 @@ for drop in (False, True):
 # Recheck the proof and source pins after the last host finishes.
 checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
 summary = checker["check_live"](work / "scalar-profile", results)
-if versions != capture_versions() or pins != build_identity() or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]:
+if (versions != capture_versions() or pins != build_identity() or supplement != supplement_identity()
+        or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]):
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
-               crossedApprovalsRefusedOnBothHosts=True,
+               sdkSupplementSha256=supplement, crossedApprovalsRefusedOnBothHosts=True,
                preparedCancellationDurableOnBothHosts=True,
                lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
-               stalePrivateRevisionRejectedOnBothHosts=True)
+               staleJournalRevisionRejectedOnBothHosts=True, stalePrivateRevisionRejectedOnBothHosts=True)
 audit_fields(summary)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)

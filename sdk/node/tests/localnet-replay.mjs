@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -346,6 +346,10 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
       resolveWithDroppedSubmitAcknowledgement(pending, localnet) {
         assert.ok(++broadcasts === 1 && persists === 3);
         inspect('Submitted', 2);
+        // Retain the real predecessor on a private copy for a delayed recovery.
+        const copy = join(scratch, 'delayed-journal');
+        mkdirSync(copy, {mode: 0o700});
+        copyFileSync(path, join(copy, 'state.json'), constants.COPYFILE_EXCL);
         return client.resolveWithDroppedSubmitAcknowledgement(pending, localnet);
       },
     },
@@ -355,6 +359,58 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
       return true;
     },
   };
+}
+
+// Replay the two real snapshots on a disposable directory. Both Submitted and
+// Uncertain admit acceptance, so a phase guard alone cannot reject this write.
+async function delayedPersist(client, localnet, scratch, current, identity, contractAddress) {
+  const {attemptId, transactionId} = identity;
+  const path = join(scratch, 'delayed-journal', 'state.json');
+  const snapshot = () => {
+    const bytes = readFileSync(path);
+    try { return digest(bytes); } finally { zero(bytes); }
+  };
+  let loaded = false, expected;
+  const delayed = {
+    advance: () => client.advance(),
+    command(name) {
+      assert.equal(name, 'observe');
+      return client.command(name);
+    },
+    resolve(pending, host, options) {
+      const {operation} = readJson(pending);
+      if (operation === 'journal.load.v1') {
+        assert.ok(!loaded);
+        const next = client.resolve(pending, host, options);
+        const status = readJson(next);
+        assert.ok(status.status === 'step_done' && status.phase === 'Submitted' &&
+          status.transactionId === transactionId && status.durableAcknowledged === true);
+        loaded = true;
+        return next;
+      }
+      assert.ok(loaded && !expected);
+      if (operation === 'journal.persist.v1') {
+        // Advance only the copy to the real Uncertain@3. Rust still expects 2.
+        copyFileSync(current, path);
+        expected = snapshot();
+      } else assert.equal(operation, 'chain.observe.v1');
+      return client.resolve(pending, host, options);
+    },
+  };
+  const attempt = developmentAttempt(delayed, localnet, attemptId, contractAddress, 'Call', scratch,
+    {approve: async () => false});
+  await assert.rejects(attempt.recover(transactionId), {code: 'uncertain', attemptId});
+  const failed = readJson(client.advance());
+  assert.ok(expected && snapshot() === expected && failed.status === 'step_error' &&
+    failed.error === 'noctium_client_Persistence' && failed.phase === 'AwaitingCas' &&
+    failed.attemptId === attemptId && failed.transactionId === transactionId &&
+    failed.durableAcknowledged === false && !failed.receipt && !('privateCommitted' in failed));
+  const pending = client.command('reload');
+  assert.equal(readJson(pending).operation, 'journal.load.v1');
+  const restored = readJson(client.resolve(pending, localnet));
+  assert.ok(restored.status === 'step_done' && restored.phase === 'Uncertain' &&
+    restored.attemptId === attemptId && restored.transactionId === transactionId &&
+    restored.durableAcknowledged === true && snapshot() === expected);
 }
 
 function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, transactionId}) {
@@ -505,14 +561,28 @@ async function runRecovery(scratch) {
   let client;
   let chain;
   let commitLoss;
+  let staleJournalRevisionRejected = false;
   let stalePrivateRevisionRejected = false;
   try {
     if (process.env.NOCTIUM_ACK_MODE === 'lost') {
       failure = 'node_conflict_failed';
+      const current = join(localnetConfig.journalDirectory, 'state.json');
+      const state = readJson(await readFile(current));
+      const original = state.attempts[identity.attemptId];
+      assert.ok(original.phase === 'Uncertain' && original.revision === 3 && !state.receipts[identity.attemptId]);
+      const delayed = Localnet.open(jsonBytes({...localnetConfig, journalDirectory: join(scratch, 'delayed-journal')}),
+        Buffer.from(seed));
+      let earlier;
+      try {
+        earlier = Client.recover(descriptorBytes, Buffer.from(recoveryContext));
+        await delayedPersist(earlier, delayed, scratch, current, identity, publicInfo.contractAddress);
+        staleJournalRevisionRejected = true;
+      } finally {
+        try { earlier?.close(); } finally { delayed.close(); }
+      }
       // Model another writer on a copy. Leave the real recovery journal untouched.
       const journalDirectory = join(scratch, 'stale-journal');
       await mkdir(journalDirectory, { mode: 0o700 });
-      const state = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
       const ns = state.namespaces[publicInfo.namespace];
       assert.equal(ns.revision, 1);
       ns.revision++;
@@ -538,6 +608,7 @@ async function runRecovery(scratch) {
       assert.equal(cached?.committed, false);
       assert.equal(cached.revision, 'r2');
       assert.equal(conflict.attempts[identity.attemptId].phase, 'Conflicted');
+      assert.equal(conflict.attempts[identity.attemptId].revision, 5);
       assert.equal(Object.keys(conflict.receipts).length, Object.keys(state.receipts).length + 1);
       assert.ok(isDeepStrictEqual(conflict.namespaces[publicInfo.namespace], ns),
         'conflict changed private state');
@@ -629,7 +700,7 @@ async function runRecovery(scratch) {
     assert.ok(retriedPrivateValue.value === '14', 'private retry mismatch');
     return {
       recoveredInFreshProcess: true,
-      stalePrivateRevisionRejected,
+      stalePrivateRevisionRejected, staleJournalRevisionRejected,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
@@ -902,6 +973,7 @@ async function runQualification() {
     target = null;
     assert.equal(recovered.recoveredInFreshProcess, true);
     assert.equal(recovered.stalePrivateRevisionRejected, dropAck);
+    assert.equal(recovered.staleJournalRevisionRejected, dropAck);
     assert.equal(recovered.lostPrivateCommitAcknowledgementRecovered, dropAck);
     if (!dropAck) {
       assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
@@ -935,6 +1007,7 @@ async function runQualification() {
       lostPrivateCommitAcknowledgementRecovered: recovered.lostPrivateCommitAcknowledgementRecovered,
       recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       stalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
+      staleJournalRevisionRejected: recovered.staleJournalRevisionRejected,
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,

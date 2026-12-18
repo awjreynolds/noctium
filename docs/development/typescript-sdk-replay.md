@@ -545,3 +545,19 @@ historical hosts. The shared Chrome run supplies the circuit digest missing
 from the older Chrome receipt. Swift and Android used different bundle
 manifests. Their historical results give no current physical-device or
 release assurance.
+
+## Delayed acceptance
+
+The [delayed replay](sdk-scalar-delayed-2026-12-18.json) used four new
+nodes and the same 24-file archive as the receipt audit. Normal Node and
+Chrome calls finalized at heights 8 and 9. Their recovery reads reached
+9 and 10. With the acknowledgement dropped, the calls finalized at 8
+and 9 respectively. Each host rejected a delayed Accepted revision 2
+against Uncertain revision 3 before attempting a journal write. Both
+phases allow recovery, so the revision check matters here.
+
+Each worker also tried twice to commit against a stale private revision
+in a copy of the journal. The original recovered with one private commit
+per call. The public record pins the 65 supplementary proofs used during
+this run separately from the 46 boundary proofs. The Rust auditor checked
+eight public receipts. Private commit counts come from worker observations.

@@ -66,6 +66,9 @@ The [paired compiler runs](development/sdk-rewrite-measurements.md) preserved
 five SDK circuits. A separate K7 control saved 12 rows without a measured
 proof speedup.
 
+Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
+after losing an acknowledgement. Each host recovered one private commit.
+
 ## Outstanding evidence
 
 - The [four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduced the finalized states. The original receipt in [#791](https://github.com/awjreynolds/noctium/issues/791) cannot be replayed because its signed transaction, bound prediction and matching node archive are unavailable; #791 is closed for that historical observation. The [replacement replay](development/native-client.md#fresh-funded-receipt-replay-for-2665) for [#2665](https://github.com/awjreynolds/noctium/issues/2665) restored the block database and Midnight ledger storage to a second node. All four sealed transactions, charged states, ordered Zswap outputs and the final root matched. The original node supplies historical proof and signature checks.
