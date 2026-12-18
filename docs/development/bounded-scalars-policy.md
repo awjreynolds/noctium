@@ -124,6 +124,14 @@ production host implementation outside the kernel proof.
 
 ## Reproduce
 
+The [declaration check](../../proofs/BoundedScalarsElaboration.lean)
+compares the complete elaborated contract with a separately written
+specification after removing source locations. The comparison covers
+input order and visibility, types, constraints, guards, storage effects
+and the empty public return list. For all in-range inputs and prior
+totals, the evaluator agrees with direct addition and the zero guard.
+This check trusts the parser and frontend and excludes diagnostic text.
+
 The [source history proof](../../proofs/BoundedScalarsSourceHistory.lean)
 covers every finite sequence of in-range calls. From zero, successful
 writes consist of zero or more zeros followed by at most one positive

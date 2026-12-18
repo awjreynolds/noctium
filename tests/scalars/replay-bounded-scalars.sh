@@ -22,6 +22,7 @@ lean -D Elab.async=false -o "$imports/examples/BoundedScalars.olean" examples/Bo
 lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsVerification.olean" \
   proofs/BoundedScalarsVerification.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsSourceHistory.olean" proofs/BoundedScalarsSourceHistory.lean
+lean -D Elab.async=false -D warningAsError=true proofs/BoundedScalarsElaboration.lean
 lean tests/scalars/BoundedScalarsPolicy.lean
 
 # The independent sequence observer imports BoundedScalars without the examples prefix.
