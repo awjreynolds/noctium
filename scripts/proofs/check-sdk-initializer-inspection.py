@@ -6,10 +6,10 @@ import sys
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
 MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKInitializerInspection.lean"
-SOURCE_SHA256 = "2685cd40ec845ac27815e0c264ce4ca3c4ef8fc2ac55602524e775b17e6fc03a"
+SOURCE_SHA256 = "679ccb9459899c829baeb0e1df9adb00cf4019a3d0de9492ec4d3cf06392fbef"
 RETAINED = "docs/development/sdk-initializer-inspection.json"
-REPORT = "934ed3b15632fdbd5bf02411a8fa63eba3de217e73c1506232a727d40e124831"
-PROOFS = "f89d537bac6b2d874cd6f1041fc494dad359fddfda7b954b50b9c3140b84bfef"
+REPORT = "deb4a1b2b2f231984269fdc39235395b9f0055435feb44a0199b6c785034253a"
+PROOFS = "92c8775e7751328641fba154291409e13ed714eaa13aa21834fa57c3334b4209"
 
 
 def replay(directory, exporter):

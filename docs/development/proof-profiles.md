@@ -786,7 +786,22 @@ observations and successor states, even with different hash functions.
 This observer excludes deployment, refusal reasons, host logs and timing.
 The constructor already discloses the seed in public state.
 
-The scalar replay checks [seven exact propositions](sdk-initializer-inspection.json)
+The source history model runs each Boolean request as a separate
+transaction. A failed call keeps the previous ledger. Any number of denied
+calls can precede the first permitted call, which returns the amount and
+sets spent. Every later call fails. A denied call fails the circuit check
+even after the amount has been spent. An allowed retry fails the state
+guard. For the same request sequence, two seeds give identical ordered
+replies, including exact error strings, precisely when the seeds agree
+or no call was permitted. This caller view excludes the public ledger.
+
+The final ledger keeps the original amount. Its spent flag records whether
+any request was permitted. Starting a fresh decoded inspection from those
+cells succeeds exactly when the next request is allowed and the flag is
+false. This statement assumes a fresh transcript per attempt. It does not
+model persistence of failed native executions or network settlement.
+
+The scalar replay checks [twelve exact propositions](sdk-initializer-inspection.json)
 and their transitive axioms in a fresh Lean kernel. They supplement the
 separate operation reports without changing any release decision.
 
