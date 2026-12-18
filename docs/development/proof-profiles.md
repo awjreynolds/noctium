@@ -174,6 +174,16 @@ Rust replay checks those scalar cases against the runtime.
 The export pins bind the exact statements, proof dependencies and allowed
 axioms. This separate replay leaves the source and strict policies unchanged.
 
+The [source syntax replay](../../scripts/proofs/replay-foundation-syntax.sh)
+parses both fixture files without running their Noctium commands. It compares
+the ordered inputs, expressions, state fields and effects with two
+[handwritten programs](../../scripts/proofs/FoundationSourceSyntax.lean).
+Six changes exercise reordered declarations, unsupported forms and
+trailing commands. The [typed comparison](../../proofs/FoundationSourceBridge.lean)
+interprets these two programs and proves equality with the imported typed
+contracts after erasing source locations. The comparison trusts Lean’s parser
+and covers only these fixtures. It supplies no general frontend guarantee.
+
 The manual Foundation workflow runs both policies on freshly generated
 inputs. A fresh kernel replays the [four PrivateClaim declarations](private-claim-elaboration.json)
 and [five BoundedScalars declarations](bounded-scalars-elaboration.json).
