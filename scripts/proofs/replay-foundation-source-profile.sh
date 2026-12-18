@@ -5,11 +5,13 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 export PYTHONDONTWRITEBYTECODE=1
 
-if [[ $# -gt 1 || ( ${1-source-v1} != source-v1 && ${1-source-v1} != strict-v1 ) ]]; then
-  echo "usage: $0 [source-v1|strict-v1]" >&2
+if [[ ( ${1-source-v1} != source-v1 && ${1-source-v1} != strict-v1 ) ||
+      ( $# -gt 1 && ( $# -ne 3 || $2 != --bounded-completeness-output || -z $3 ) ) ]]; then
+  echo "usage: $0 [source-v1|strict-v1] [--bounded-completeness-output FILE]" >&2
   exit 1
 fi
 readonly review_policy=${1-source-v1}
+readonly completeness_output=${3-}
 profile=profiles/foundation-source-v1.json
 python3 scripts/proofs/check-foundation-source-profile.py --validate-profile
 profile_data="$(python3 - "$profile" <<'PY'
@@ -86,10 +88,19 @@ done < <(printf '%s\n' "$profile_data" | sed -n '3,$p')
 # Both policies must render the same fresh evidence. Keep the strict result
 # through offline verification, including when strict review blocks release.
 check=(python3 scripts/proofs/check-foundation-source-profile.py "${profile_args[@]}" --format text)
-"${check[@]}" --policy source-v1 --json-output "$scratch/source.json" | tee "$scratch/source.txt"
-strict_status=0
-"${check[@]}" --policy strict-v1 --json-output "$scratch/strict.json" \
-  > "$scratch/strict.txt" 2> "$scratch/strict.stderr" || strict_status=$?
+if [[ -n "$completeness_output" ]]; then
+  "${check[@]}" --policy source-v1 --json-output "$scratch/source.json" \
+    --bounded-completeness-output "$scratch/source-completeness.json" | tee "$scratch/source.txt"
+  strict_status=0
+  "${check[@]}" --policy strict-v1 --json-output "$scratch/strict.json" \
+    --bounded-completeness-output "$scratch/strict-completeness.json" \
+    > "$scratch/strict.txt" 2> "$scratch/strict.stderr" || strict_status=$?
+else
+  "${check[@]}" --policy source-v1 --json-output "$scratch/source.json" | tee "$scratch/source.txt"
+  strict_status=0
+  "${check[@]}" --policy strict-v1 --json-output "$scratch/strict.json" \
+    > "$scratch/strict.txt" 2> "$scratch/strict.stderr" || strict_status=$?
+fi
 if [[ $review_policy == strict-v1 || $strict_status != 1 ]]; then
   cat "$scratch/strict.stderr" >&2
 fi
@@ -129,8 +140,24 @@ for extension, render in (("json", "render_json"), ("md", "render_markdown")):
     (directory / f"proof-profile.{extension}").write_text(report["PROFILE_V1"][render](profile))
 PY
 
-python3 tests/check-retained-proof-profiles.py --private "$scratch/private" \
-  --bounded "$scratch/bounded" --fresh-strict-stderr "$scratch/strict.stderr"
+if [[ -n "$completeness_output" ]]; then
+  cmp "$scratch/source-completeness.json" "$scratch/strict-completeness.json"
+  python3 tests/check-retained-proof-profiles.py --private "$scratch/private" \
+    --bounded "$scratch/bounded" --fresh-strict-stderr "$scratch/strict.stderr" \
+    --bounded-completeness-record "$scratch/strict-completeness.json"
+  # Preserve the candidate for separate provenance review. Its digest receives
+  # no approval from this replay.
+  python3 - "$scratch/strict-completeness.json" "$completeness_output" <<'PY_COPY'
+import shutil
+import sys
+
+with open(sys.argv[1], "rb") as source, open(sys.argv[2], "xb") as output:
+    shutil.copyfileobj(source, output)
+PY_COPY
+else
+  python3 tests/check-retained-proof-profiles.py --private "$scratch/private" \
+    --bounded "$scratch/bounded" --fresh-strict-stderr "$scratch/strict.stderr"
+fi
 if [[ $review_policy == strict-v1 ]]; then
   exit "$strict_status"
 fi

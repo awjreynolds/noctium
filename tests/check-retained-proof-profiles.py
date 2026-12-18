@@ -1,6 +1,7 @@
 """Check retained Foundation reports, SDK reports or both without rebuilding."""
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -74,12 +75,16 @@ def exercise(operation, directory, other, scratch):
     print(f"{operation} passed, including {len(gaps)} missing gate diagnostics")
 
 
-def foundation(private, bounded, fresh_strict_stderr):
-    def run(policy, status, *records, output="json"):
+def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
+    def run(policy, status, *records, output="json", include_completeness=True):
         command = [sys.executable, "-B", str(CLI.with_name("review-foundation-records.py")),
                    "--policy", policy, "--format", output]
         for record in records:
             command.extend(["--record", record])
+        if include_completeness and completeness_record is not None:
+            digest = hashlib.sha256(completeness_record.read_bytes()).hexdigest()
+            command.extend(["--bounded-completeness-record", str(completeness_record),
+                            "--bounded-completeness-sha256", digest])
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode != status:
             raise AssertionError((records, result.returncode, result.stderr))
@@ -132,13 +137,19 @@ def foundation(private, bounded, fresh_strict_stderr):
         raise AssertionError("incomplete registry")
     profile = json.loads((ROOT / "profiles/foundation-source-v1.json").read_bytes())
     roles = [spec["name"] for spec in profile["assuranceRoles"]]
-    discharges = {"source-policy", "privacy", "artifact-bytes"}
-    required = [(spec["name"], spec["repairAction"]) for spec in profile["assuranceRoles"]
-                if spec["name"] not in discharges]
-    required.extend(("foundation/" + spec["name"], spec["requiredEvidence"])
-                    for spec in profile["openRequirements"])
     diagnostics = []
     for record in result["records"]:
+        discharges = {"source-policy", "privacy", "artifact-bytes"}
+        if completeness_record is not None and record["operation"] == "BoundedScalars.apply":
+            role = next(row for row in record["assuranceRoles"] if row["role"] == "native-completeness")
+            expected = json.loads(completeness_record.read_bytes())
+            if (role["status"] != "open" or role["dischargeEvidence"] is not None
+                    or role.get("supplementaryEvidence") != [expected]):
+                raise AssertionError("supporting evidence must stay attached to the open completeness role")
+        required = [(spec["name"], spec["repairAction"]) for spec in profile["assuranceRoles"]
+                    if spec["name"] not in discharges]
+        required.extend(("foundation/" + spec["name"], spec["requiredEvidence"])
+                        for spec in profile["openRequirements"])
         if [row["role"] for row in record["assuranceRoles"]] != roles:
             raise AssertionError("wrong Foundation role order")
         if {row["role"] for row in record["assuranceRoles"] if row["dischargeEvidence"]} != discharges:
@@ -152,6 +163,14 @@ def foundation(private, bounded, fresh_strict_stderr):
     if (len(diagnostics) != 18 or strict.stderr.splitlines() != diagnostics
             or [item["diagnostic"] for item in result["findings"]] != diagnostics):
         raise AssertionError("retained strict diagnostics differ from the pinned policy")
+    if completeness_record is not None:
+        baseline = run("strict-v1", 1, claim, apply, include_completeness=False)
+        without_supplement = copy.deepcopy(result)
+        bounded_record = without_supplement["records"][1]
+        row = next(row for row in bounded_record["assuranceRoles"] if row["role"] == "native-completeness")
+        del row["supplementaryEvidence"]
+        if without_supplement != json.loads(baseline.stdout) or strict.stderr != baseline.stderr:
+            raise AssertionError("supplementary completeness changed the strict verdict")
     strict_findings = review_cli["FOUNDATION"]["strict_findings"]
     checked = {"profileSha256": result["profileSha256"], "operations": result["records"]}
     for field in ("operation", "profile", "profileSha256"):
@@ -169,6 +188,32 @@ def foundation(private, bounded, fresh_strict_stderr):
                  if line.startswith("strict-v1 ")]
         if fresh != diagnostics:
             raise AssertionError("fresh and retained strict diagnostics differ")
+    if completeness_record is not None:
+        completeness = runpy.run_path(str(CLI.with_name("foundation-bounded-completeness.py")))
+        raw = completeness_record.read_bytes()
+        pin = hashlib.sha256(raw).hexdigest()
+        record = json.loads(raw)
+        identity = record["identity"]
+        with tempfile.TemporaryDirectory(prefix="bounded-completeness-test-") as directory:
+            for label, mutation in (
+                ("crossed source", lambda row: row["identity"].update(sourcePolicy="PrivateClaim.claim")),
+                ("substituted proof", lambda row: row.update(proofDeclaration=row["statementDeclaration"])),
+                ("weakened proposition", lambda row: row.update(proposition="True")),
+                ("forbidden axiom", lambda row: row["kernelAxioms"].append("sorryAx")),
+                ("alternate artifact", lambda row: row["identity"]["artifactSha256"].update(
+                    {"BoundedScalars.apply.zkir": "0" * 64})),
+            ):
+                changed = copy.deepcopy(record)
+                mutation(changed)
+                path = Path(directory) / "changed-completeness.json"
+                raw_changed = completeness["encode"](changed)
+                path.write_bytes(raw_changed)
+                for candidate_pin in (pin, hashlib.sha256(raw_changed).hexdigest()):
+                    try:
+                        completeness["retained"](VERIFY["checked"](path, candidate_pin), identity)
+                    except ValueError:
+                        continue
+                    raise AssertionError(f"retained completeness accepted {label}")
     print("Foundation passed source-v1 and rejected incomplete coverage under strict-v1")
 
 
@@ -226,9 +271,12 @@ if __name__ == "__main__":
     parser.add_argument("--sdk-only", action="store_true", help="check SDK profiles without Foundation reports")
     parser.add_argument("--fresh-strict-stderr", type=Path,
                         help="compare all diagnostics to a fresh Foundation strict replay log")
+    parser.add_argument("--bounded-completeness-record", type=Path,
+                        help="exercise the optional retained completeness evidence in both policies")
     args = parser.parse_args()
     if args.sdk_only:
-        if not args.scalar or args.private or args.bounded or args.fresh_strict_stderr:
+        if (not args.scalar or args.private or args.bounded or args.fresh_strict_stderr
+                or args.bounded_completeness_record):
             parser.error("--sdk-only requires --scalar and excludes Foundation arguments")
     elif not args.private or not args.bounded:
         parser.error("provide --private and --bounded, or use --sdk-only with --scalar")
@@ -236,7 +284,7 @@ if __name__ == "__main__":
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         if not args.sdk_only:
-            foundation(args.private, args.bounded, args.fresh_strict_stderr)
+            foundation(args.private, args.bounded, args.fresh_strict_stderr, args.bounded_completeness_record)
             exercise("PrivateClaim.claim", args.private, args.bounded, Path(tmp))
             exercise("BoundedScalars.apply", args.bounded, args.private, Path(tmp))
         if args.scalar:

@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import sys
 from typing import Any
 
@@ -483,7 +484,8 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
     }
 
 
-def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dict[str, Any]:
+def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path],
+                completeness_output: Path | None = None) -> dict[str, Any]:
     profile, profile_bytes, target = profile_data()
     operation_names = [item["operation"] for item in profile["operations"]]
     for label, paths in (("reports", reports), ("artifact_dirs", artifact_dirs)):
@@ -496,6 +498,17 @@ def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dic
         operations.append(validate_report(operation, report, report_bytes,
                                           artifact_dirs[name], target, profile,
                                           hashlib.sha256(profile_bytes).hexdigest()))
+    if completeness_output is not None:
+        completeness = runpy.run_path(str(Path(__file__).with_name("foundation-bounded-completeness.py")))
+        name = completeness["OPERATION"]
+        operation = next(row for row in operations if row["operation"] == name)
+        identity = completeness["provenance"](
+            hashlib.sha256(profile_bytes).hexdigest(), target, operation["modelSha256"],
+            operation["proofExportSha256"], operation["sourceFiles"], ARTIFACT_PINS[name])
+        record = completeness["replay"](identity, artifact_dirs[name])
+        completeness["attach"](operation["assuranceRoles"], record)
+        with completeness_output.open("xb") as handle:
+            handle.write(completeness["encode"](record))
     requirements = [
         {"operation": operation["operation"], "name": requirement["name"], "status": "open",
          "requiredEvidence": requirement["requiredEvidence"],
@@ -543,6 +556,11 @@ def render_text(evidence: dict[str, Any]) -> str:
             lines.append(f"  Release role {role['role']}: {role['status']} ({role['criterion']})")
             if "repairAction" in role:
                 lines.append(f"    Repair: {role['repairAction']}")
+            for item in role.get("supplementaryEvidence", []):
+                lines.append(f"    Supporting theorem {item['proofDeclaration']} proves {item['proposition']}")
+                lines.append(f"    Axioms: {', '.join(item['kernelAxioms'])}")
+                lines.append(f"    Scope: {item['executionScope']}")
+                lines.append(f"    Open criterion: {item['unmetCriterion']}")
         for assumption in operation["assumptions"]:
             proofs = ", ".join(assumption["usedBy"])
             lines.append(f"  {assumption['kind']} [{assumption['status']}]: {assumption['origin']} "
@@ -655,22 +673,27 @@ def main() -> int:
     parser.add_argument("--format", choices=["text", "json"], default="text")
     parser.add_argument("--json-output", type=Path,
                         help="also write JSON for the same validated evidence printed to stdout")
+    parser.add_argument("--bounded-completeness-output", type=Path,
+                        help="replay and write the optional decoded BoundedScalars completeness evidence")
     args = parser.parse_args()
     try:
         if args.validate_profile:
-            if args.policy or args.report or args.artifacts or args.json_output:
+            if args.policy or args.report or args.artifacts or args.json_output or args.bounded_completeness_output:
                 raise ValueError("profile validation cannot replace an evidence review")
             profile_data()
             return 0
         if not args.report or not args.artifacts:
             raise ValueError("reports_and_artifacts_required_unless_validating_profile")
+        if (args.bounded_completeness_output is not None and args.json_output is not None
+                and args.bounded_completeness_output.resolve() == args.json_output.resolve()):
+            raise ValueError("the completeness evidence requires its own output file")
         reports = operation_paths(args.report, "reports")
         artifact_dirs = operation_paths(args.artifacts, "artifact_dirs")
-        evidence = run_profile(reports, artifact_dirs)
+        evidence = run_profile(reports, artifact_dirs, args.bounded_completeness_output)
         gaps = strict_gaps(evidence) if args.policy == "strict-v1" else []
         if args.json_output is not None:
             args.json_output.write_text(render_json(evidence), encoding="utf-8")
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         return 2 if args.policy else 1
     if args.format == "json":

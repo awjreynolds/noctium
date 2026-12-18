@@ -13,7 +13,9 @@ RECORD = runpy.run_path(str(HERE / "verify-proof-profile.py"))
 SOURCE = ("source-functional", "source-privacy", "artifact-identity")
 
 
-def review(values, policy):
+def review(values, policy, completeness_record=None, completeness_pin=None):
+    if (completeness_record is None) != (completeness_pin is None):
+        raise ValueError("the optional BoundedScalars record requires a separate reviewed digest")
     if policy not in ("source-v1", "strict-v1"):
         raise ValueError(f"unknown Foundation review policy {policy}")
     profile, raw, target = FOUNDATION["profile_data"]()
@@ -76,10 +78,21 @@ def review(values, policy):
                 "kind": "retained-operation-artifacts", "recordSha256": pin,
                 "gate": "artifact-identity", "nativeIdentitySha256": FOUNDATION["ARTIFACT_PINS"][name],
             }
+        assurance = FOUNDATION["assurance_rows"](profile, digest, name, discharges)
+        if completeness_record is not None and name == "BoundedScalars.apply":
+            completeness = runpy.run_path(str(HERE / "foundation-bounded-completeness.py"))
+            if not set(SOURCE) <= {gate for gate, row in gates.items() if row["status"] == "checked"}:
+                raise ValueError(f"{name} optional completeness requires checked source and artifact gates")
+            identity = completeness["provenance"](
+                digest, target, FOUNDATION["model_pin"](op), FOUNDATION["PROOF_EXPORT_PINS"][name],
+                FOUNDATION["SOURCE_PINS"][name], FOUNDATION["ARTIFACT_PINS"][name])
+            raw_completeness = RECORD["checked"](completeness_record, completeness_pin)
+            evidence = completeness["retained"](raw_completeness, identity)
+            completeness["attach"](assurance, evidence)
         unmet_gates = [g["name"] for g in report["gates"] if g["status"] != "checked"
                        and (policy == "strict-v1" or g["name"] in SOURCE)]
         records.append({"operation": name, "gates": report["gates"], "unmetGates": unmet_gates,
-                        "assuranceRoles": FOUNDATION["assurance_rows"](profile, digest, name, discharges),
+                        "assuranceRoles": assurance,
                         "proofs": [role["proofDeclaration"] for role in report["roles"]],
                         "evidence": report, "recordSha256": pin})
     findings = FOUNDATION["strict_findings"]({"profileSha256": digest, "operations": records}) \
@@ -117,6 +130,12 @@ def markdown(result):
             lines.append(f"- `{row['role']}` {row['status']}")
             if "repairAction" in row:
                 lines.append(f"  Repair: {row['repairAction']}")
+            for item in row.get("supplementaryEvidence", []):
+                lines.extend([f"  Supporting theorem `{item['proofDeclaration']}`",
+                              "", "  ```lean", f"  {item['proposition']}", "  ```", "",
+                              f"  Axioms {', '.join(item['kernelAxioms'])}.",
+                              f"  Scope {item['executionScope']}.",
+                              f"  {item['unmetCriterion']}"])
         if record["unmetGates"]:
             lines.append("Unmet operation gates")
             lines.extend(f"- `{gate}`" for gate in record["unmetGates"])
@@ -133,10 +152,14 @@ def main():
     parser.add_argument("--policy", required=True, choices=("source-v1", "strict-v1"))
     parser.add_argument("--record", required=True, action="append", metavar="OPERATION=DIR")
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    parser.add_argument("--bounded-completeness-record", type=Path)
+    parser.add_argument("--bounded-completeness-sha256",
+                        help="independently reviewed digest of the optional completeness record")
     args = parser.parse_args()
     try:
-        result = review(args.record, args.policy)
-    except (ValueError, OSError) as error:
+        result = review(args.record, args.policy, args.bounded_completeness_record,
+                        args.bounded_completeness_sha256)
+    except (KeyError, TypeError, ValueError, OSError) as error:
         parser.error(str(error))
     print(markdown(result) if args.format == "markdown" else json.dumps(result, indent=2))
     for finding in result["findings"]:

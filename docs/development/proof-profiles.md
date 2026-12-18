@@ -127,6 +127,9 @@ does not run Lean, rebuild artifacts, inspect a live ledger or approve release.
 
 ### Check both Foundation operations together
 
+The [optional BoundedScalars completeness replay](bounded-scalars-completeness.md)
+checks the decoded execution model. All 18 strict requirements stay open.
+
 Using the same directories, run the local policy check from the repository root.
 
 ```sh
