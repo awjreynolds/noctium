@@ -663,10 +663,26 @@ statements. Both normal calls finalized at height 9 and recovered at head
 10. With the acknowledgement dropped, Node recovered at height 8 and
 Chrome at height 9. Each call committed private state once.
 
+## Revoked reads
+
+The [read-guard replay](sdk-scalar-read-guard-2026-12-18.json) used four fresh
+development ledgers. The 24-file package changed the README and compiled
+binding from the bootstrap run. Before importing the SDK, the runner compared
+the installed binding with a fresh build of the reviewed source. The replay
+also checked both host workers and pinned 110 supplementary statements.
+Five transport traces cover read revocation and the successful case.
+
+Both normal calls entered block 8. Each receipt recorded finalized head 9.
+After a dropped acknowledgement, the Node call entered block 8 and the
+Chrome call entered block 9. Each call committed private state once.
+The Rust auditor checked the eight public receipts. The commit count comes
+from the host journals.
+
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares four TypeScript reports and three native reports for the same
-K7 operation. The checker verifies 26 distinct deployment addresses and
-52 distinct transaction IDs and extrinsic hashes across all seven reports.
+compares five TypeScript reports, including the
+[read-guard replay](sdk-scalar-read-guard-2026-12-18.json), and three native
+reports for the same K7 operation. The checker verifies 30 distinct
+deployment addresses and 60 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.

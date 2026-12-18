@@ -155,17 +155,24 @@ def main(directory):
     bootstrap_operation = SDK["replay_rows"](bootstrap["finalizedHeads"])[0]["operationProfile"]
     REQUIRE(bootstrap_operation == operation and join(history, data, bootstrap_operation, edition, bootstrap) == result,
             "different bootstrap operation, target or public state")
+    read_guard_raw = SDK["head_report"]("read-guard")
+    SDK["check_qualification"](directory, read_guard_raw, "read-guard")
+    read_guard = json.loads(read_guard_raw)
+    read_guard_operation = SDK["replay_rows"](read_guard["finalizedHeads"])[0]["operationProfile"]
+    REQUIRE(read_guard_operation == operation and
+            join(history, data, read_guard_operation, edition, read_guard) == result,
+            "different read-guard operation, target or public state")
     result.update(native_controls(raw, sdk_pin, base_only=True))
     result["lostSubmit"] = native_controls(progress_raw, progress_pin, base_only=False, drop_package_submit=True)
     result["allNative"] = native_controls(delayed_raw, delayed_pin, base_only=False)
-    pairs = [pair for record in (current, delayed, progress, bootstrap)
+    pairs = [pair for record in (current, delayed, progress, bootstrap, read_guard)
              for hosts in record["publicReceipts"].values() for pair in hosts.values()]
     for name, pin in (("audit", NATIVE_PIN), ("all", ALL_NATIVE_PIN), ("loss", LOSS_PIN)):
         report = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
-    REQUIRE(result["distinctAcrossRuns"] == {"deployments": 26, "receipts": 52}, "missing K7 runs")
+    REQUIRE(result["distinctAcrossRuns"] == {"deployments": 30, "receipts": 60}, "missing K7 runs")
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")
                for name in history["hosts"]]
     changes += [(1, "rust", key) for key in ("impactSha256", "parametersSha256", "witnessControlSha256")]
