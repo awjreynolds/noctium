@@ -2,6 +2,11 @@
 # Prerequisites: lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Claim Noctium.Verification
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case "$#" in
+  0) cli=(lean --run NoctiumMain.lean) ;;
+  1) cli=("$1") ;;
+  *) echo "usage: bash tests/proof-workbench.sh [noctium-executable]" >&2; exit 2 ;;
+esac
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/proof-workbench.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -14,7 +19,7 @@ for file in examples/PrivateClaim proofs/PrivateClaim proofs/PrivateClaimVerific
   lean -o "$work/$file.olean" "$file.lean"
 done
 
-proof() { lean --run NoctiumMain.lean proof "$@"; }
+proof() { "${cli[@]}" proof "$@"; }
 reject() {
   local reason=$1
   shift

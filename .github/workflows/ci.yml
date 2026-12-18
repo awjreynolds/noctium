@@ -133,6 +133,10 @@ jobs:
           python3 -B tests/check-private-claim-current.py
           python3 -B tests/check-private-claim-restored.py
           python3 scripts/proofs/check-private-claim-audit.py --report
+      - name: Check proof scaffolding and diagnostics through the compiled CLI
+        run: |
+          lake build Noctium.Verification
+          bash tests/proof-workbench.sh .lake/build/bin/noctium
       - name: Check module identity and re-export disclosure
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
