@@ -158,18 +158,21 @@ def test(env,name):
     return result
 
 @contextmanager
-def disposable_node(prefix="noctium-bounded-"):
+def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=None):
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
     name = prefix + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
     node = relay = None
     try:
-        node = docker("run","--pull","never","--rm","-d","--network",name,
+        node = docker("create","--pull","never","--network",name,
             "--name",name,"--cap-drop","ALL","--security-opt","no-new-privileges",
             "--cpus=2","--memory=3g","--pids-limit=512","--env","CFG_PRESET=dev",
             NODE_IMAGE,"--dev","--force-authoring","--base-path","/tmp/noctium-dev",
             "--no-telemetry","--reserved-only","--state-pruning","archive",
             "--blocks-pruning","archive","--rpc-external","--rpc-cors","all")
+        if before_start:
+            before_start(node)
+        docker("start", node)
         forward = ("const net=require('net');net.createServer(s=>{const t=net.connect(9944,'"
                    +name+"');s.pipe(t);t.pipe(s);s.on('error',()=>t.destroy());"
                    "t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');")
@@ -188,10 +191,17 @@ def disposable_node(prefix="noctium-bounded-"):
             raise RuntimeError("disposable node unavailable")
         time.sleep(20)
         yield URL
+        if after_stop:
+            docker("stop", "--time", "25", node)
+            after_stop(node)
     finally:
         active=sys.exc_info()[1]
         try:
-            cleanup(relay,node,network)
+            try:
+                cleanup(relay,node,network)
+            finally:
+                if node:
+                    docker("rm", node)
         except Exception as error:
             if active is None:
                 raise

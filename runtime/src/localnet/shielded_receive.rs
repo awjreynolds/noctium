@@ -579,6 +579,8 @@ impl DevelopmentFunding<'_> {
 mod tests {
     mod replay_identity;
     mod replay_journal;
+    #[cfg(unix)]
+    mod restored_node;
 
     use super::*;
     use crate::{
