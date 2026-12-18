@@ -1,4 +1,4 @@
-"""Local integration checks against fresh Foundation and optional SDK replay directories."""
+"""Check retained Foundation reports, SDK reports or both without rebuilding."""
 import argparse
 import copy
 import json
@@ -172,19 +172,42 @@ def foundation(private, bounded, fresh_strict_stderr):
     print("Foundation passed source-v1 and rejected incomplete coverage under strict-v1")
 
 
+def sdk(directory, scratch):
+    scalar = "TypedWitness.ScalarWitness.claim"
+    pair = "TypedWitness.PairWitness.claim"
+    pair_dir = directory / "pair-witness"
+    exercise(scalar, directory, pair_dir, scratch)
+    exercise(pair, pair_dir, directory, scratch)
+    check(scalar, directory, 0, "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")
+    check(pair, pair_dir, 0, "--require-gate", "fixture-identity")
+    # Sharing a registry with ScalarWitness gives PairWitness no native proof.
+    rejected = check(pair, pair_dir, 2, "--require-gate", "decoded-operation")
+    if "unknown gates ['decoded-operation']" not in rejected.stderr:
+        raise AssertionError("expected PairWitness to refuse the unsupported decoded-operation gate")
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--private", type=Path, required=True)
-    parser.add_argument("--bounded", type=Path, required=True)
-    parser.add_argument("--scalar", type=Path)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--private", type=Path)
+    parser.add_argument("--bounded", type=Path)
+    parser.add_argument("--scalar", type=Path, help="SDK replay directory including pair-witness/")
+    parser.add_argument("--sdk-only", action="store_true", help="check both SDK profiles without Foundation reports")
     parser.add_argument("--fresh-strict-stderr", type=Path,
                         help="compare all diagnostics to a fresh Foundation strict replay log")
     args = parser.parse_args()
-    foundation(args.private, args.bounded, args.fresh_strict_stderr)
-    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as tmp:
-        exercise("PrivateClaim.claim", args.private, args.bounded, Path(tmp))
-        exercise("BoundedScalars.apply", args.bounded, args.private, Path(tmp))
+    if args.sdk_only:
+        if not args.scalar or args.private or args.bounded or args.fresh_strict_stderr:
+            parser.error("--sdk-only requires --scalar and excludes Foundation arguments")
+    elif not args.private or not args.bounded:
+        parser.error("provide --private and --bounded, or use --sdk-only with --scalar")
+    scratch = ROOT / "build/experiments"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        if not args.sdk_only:
+            foundation(args.private, args.bounded, args.fresh_strict_stderr)
+            exercise("PrivateClaim.claim", args.private, args.bounded, Path(tmp))
+            exercise("BoundedScalars.apply", args.bounded, args.private, Path(tmp))
         if args.scalar:
-            exercise("TypedWitness.ScalarWitness.claim", args.scalar, args.private, Path(tmp))
-            check("TypedWitness.ScalarWitness.claim", args.scalar, 0,
-                  "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")
+            sdk(args.scalar, Path(tmp))
+            if args.private:
+                check("TypedWitness.ScalarWitness.claim", args.private, 2, "--check-record")

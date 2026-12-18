@@ -13,6 +13,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/sdk-scalar.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 unset LEAN_PATH LEAN_SRC_PATH
 python3 -B scripts/proofs/check-sdk-scalar.py --snapshot "$scratch/sources.json"
+python3 -B scripts/proofs/check-sdk-pair.py --snapshot "$scratch/pair-sources.json"
 lake build noctium Noctium.Frontend Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -44,9 +45,21 @@ bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
     propext Classical.choice Quot.sound > "$scratch/native-model.ndjson"
   "$exporter" proofs.SDKScalarOperation -- "$policy.soundness" "$policy.completeness" \
     > "$scratch/native-proofs.ndjson"
+  for module in SDKPairWitnessPolicy SDKPairWitnessVerification; do
+    lean -D Elab.async=false -D warningAsError=true \
+      -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
+  done
+  pair=Noctium.SDKPairWitnessVerification
+  "$exporter" proofs.SDKPairWitnessPolicy -- Noctium.Verification.FunctionalObligation \
+    Noctium.Verification.PrivacyObligation "$pair.policy" Noctium.Contract.name Noctium.Entrypoint.name \
+    propext Classical.choice Quot.sound > "$scratch/pair-model.ndjson"
+  "$exporter" proofs.SDKPairWitnessVerification -- "$pair.functional" "$pair.privacy" \
+    > "$scratch/pair-proofs.ndjson"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessVerification.lean "$scratch/first"
 )
 python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$1"
 python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 cp "$scratch/sdk-registry.json" "$1/sdk-registry.json"
+python3 -B scripts/proofs/check-sdk-pair.py "$scratch" "$1/pair-witness"
 python3 -B tests/check-sdk-operation-coverage.py "$1"

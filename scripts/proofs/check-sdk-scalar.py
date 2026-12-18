@@ -51,22 +51,26 @@ def native_audit(work):
     return json.loads(result.stdout), proof_pin
 
 
-def audit(work, swapped=False):
-    functional, privacy = ROLES[::-1] if swapped else ROLES
+def source_audit(work, roles, policy, model, prefix, swapped=False):
+    functional, privacy = roles[::-1] if swapped else roles
     result = subprocess.run([
         sys.executable, "-B", str(HERE / "audit-source-proof.py"),
-        "--model-export", str(work / "model.ndjson"), "--trusted-model-sha256", MODEL,
-        "--proof-export", str(work / "proofs.ndjson"), "--policy", POLICY,
+        "--model-export", str(work / f"{prefix}model.ndjson"), "--trusted-model-sha256", model,
+        "--proof-export", str(work / f"{prefix}proofs.ndjson"), "--policy", policy,
         "--functional-proof", functional["proofDeclaration"],
         "--privacy-proof", privacy["proofDeclaration"],
     ], cwd=ROOT, stdout=subprocess.PIPE, check=False)
     data = json.loads(result.stdout)
     if swapped:
         require(result.returncode != 0 and "wrong_obligation" in data.get("error", ""),
-                "swapped ScalarWitness proof roles did not fail at obligation checking")
+                "swapped SDK source proof roles did not fail at obligation checking")
     else:
-        require(result.returncode == 0, f"ScalarWitness kernel replay failed: {data.get('error')}")
+        require(result.returncode == 0, f"SDK source kernel replay failed: {data.get('error')}")
     return data
+
+
+def audit(work, swapped=False):
+    return source_audit(work, ROLES, POLICY, MODEL, "", swapped)
 
 
 def profile(data, inventory, native_roles, proof_pin):

@@ -7,12 +7,15 @@ import runpy
 import sys
 
 HERE = Path(__file__).resolve().parent
-SCALAR = runpy.run_path(str(HERE / "check-sdk-scalar.py"))
+PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
+SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
 VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
 FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
 require = SDK["require"]
 OP = SCALAR["OP"]
+PAIR_OP = PAIR["OP"]
+ROLES = {OP: SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"], PAIR_OP: PAIR["ROLES"]}
 
 # Constructors have an embedded initialization schema, no standalone call circuit.
 CONSTRUCTOR_REPAIRS = {
@@ -48,21 +51,28 @@ def artifacts(source, op):
     return selected
 
 
-def join_scalar(record, row):
+def join_proofs(record, row):
     """Never infer proof coverage from a circuit shared by two declarations."""
-    require(record["operation"] == row["operation"] == OP and row["kind"] == "entrypoint",
+    operation = row["operation"]
+    require(operation in ROLES and record["operation"] == operation and row["kind"] == "entrypoint"
+            and operation == row["declaration"] + ".claim"
+            and type(row["index"]) is int and row["index"] == 0,
             "wrong SDK proof subject")
-    expected = SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"]
-    require(len(record["roles"]) == len(expected), f"{OP} incomplete proof inventory")
+    expected = ROLES[operation]
+    require(len(record["roles"]) == len(expected), f"{operation} incomplete proof inventory")
     proofs = {}
     for spec, role in zip(expected, record["roles"], strict=True):
         provenance = role["provenance"]
+        if operation == PAIR_OP:
+            require(provenance["modelSha256"] == PAIR["MODEL"]
+                    and provenance["proofExportSha256"] == PAIR["PROOFS"],
+                    f"{operation} crossed {spec['role']} source export")
         require(all(role.get(k) == v for k, v in spec.items()) and
-                provenance["operation"] == OP and provenance["profile"] == record["profile"] and
+                provenance["operation"] == operation and provenance["profile"] == record["profile"] and
                 provenance["sourceSha256"].get(row["source"]) == row["sourceSha256"] and
                 provenance["relatedEvidenceSha256"]["sdk-registry.json"] == SDK["registry_pin"] and
                 provenance["artifactSha256"] == row["artifactSha256"],
-                f"{OP} crossed {spec['role']} evidence")
+                f"{operation} crossed {spec['role']} evidence")
         name = "source-policy" if role["role"] == "functional" else role["role"]
         proofs[name] = role["proofDeclaration"]
     return proofs
@@ -71,11 +81,14 @@ def join_scalar(record, row):
 def review(directory):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     registry = json.loads(raw)
-    scalar = VERIFY["verify"](OP, directory)
+    require(ROLES.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
+    reports = {OP: VERIFY["verify"](OP, directory),
+               PAIR_OP: VERIFY["verify"](PAIR_OP, directory / "pair-witness")}
     # Reuse only the reviewed role vocabulary and repairs. The Foundation
     # operation set, observer and discharges do not apply to SDK fixtures.
     vocabulary, _, target = FOUNDATION["profile_data"]()
-    require(scalar["profile"] == {k: target[k] for k in ("name", "sha256")} and
+    require(all(report["profile"] == {k: target[k] for k in ("name", "sha256")}
+                for report in reports.values()) and
             target["sha256"] == registry["targetSha256"] == SDK["target_pin"],
             "SDK target mismatch")
     rows = []
@@ -85,7 +98,8 @@ def review(directory):
         for op in source["operations"]:
             row = {**op, "source": path, "sourceSha256": source["sourceSha256"],
                    "artifactSha256": artifacts(source, op), "roles": []}
-            proofs = join_scalar(scalar, row) if op["operation"] == OP else {}
+            report = reports.get(op["operation"])
+            proofs = join_proofs(report, row) if report is not None else {}
             for spec in vocabulary["assuranceRoles"]:
                 name = spec["name"]
                 role = {"role": name}
@@ -99,11 +113,13 @@ def review(directory):
                 row["roles"].append(role)
             rows.append(row)
     index = SDK["inventory"](rows, "operation", "SDK coverage")
-    require(OP in index, "missing ScalarWitness operation")
+    require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
     return {"schema": "noctium-sdk-coverage", "schemaVersion": 1, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
-            "recordSha256": VERIFY["PINS"][OP][0], "evidence": scalar, "operations": rows}
+            "recordSha256": VERIFY["PINS"][OP][0], "evidence": reports[OP],
+            "pairRecordSha256": VERIFY["PINS"][PAIR_OP][0], "pairEvidence": reports[PAIR_OP],
+            "operations": rows}
 
 
 def gaps(result):
@@ -111,9 +127,10 @@ def gaps(result):
         for item in row["roles"]:
             if item["status"] == "missing":
                 yield row["operation"], item["role"], item["repairAction"]
-    for gate in result["evidence"]["gates"]:
-        if gate["status"] == "missing":
-            yield result["evidence"]["operation"], "gate/" + gate["name"], gate["repairAction"]
+    for report in (result["evidence"], result["pairEvidence"]):
+        for gate in report["gates"]:
+            if gate["status"] == "missing":
+                yield report["operation"], "gate/" + gate["name"], gate["repairAction"]
 
 
 def markdown(result):
@@ -138,14 +155,15 @@ def markdown(result):
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
         lines.append("")
-    lines.extend([f"Proof record SHA-256 `{result['recordSha256']}`.", "",
-                  VERIFY["RENDER"]["render_markdown"](result["evidence"])])
+    for pin, field in (("recordSha256", "evidence"), ("pairRecordSha256", "pairEvidence")):
+        lines.extend([f"Proof record SHA-256 `{result[pin]}`.", "",
+                      VERIFY["RENDER"]["render_markdown"](result[field])])
     return "\n".join(lines)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("directory", type=Path, help="SDK registry and both ScalarWitness report files")
+    parser.add_argument("directory", type=Path, help="SDK registry, ScalarWitness report and pair-witness/ report")
     parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args()

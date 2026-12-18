@@ -16,6 +16,8 @@ if not __debug__:
     raise RuntimeError("Run coverage checks with Python assertions enabled")
 DIRECTORY = Path(sys.argv[1])
 SCALAR = COVERAGE["OP"]
+PAIR = "TypedWitness.PairWitness.claim"
+OTHER_PAIR = "TypedWitness.PairCallArguments.claim"
 SDK_TEST = ROOT / "sdk/typescript/test"
 sys.path.insert(0, str(SDK_TEST))
 try:
@@ -41,6 +43,13 @@ def check_reports():
     assert run(DIRECTORY, 0, output="markdown").stdout == human.stdout
     data = json.loads(development.stdout)
     assert data["releaseApproved"] is False
+    reports = {SCALAR: data["evidence"], PAIR: data["pairEvidence"]}
+    for operation, prefix, pin in ((SCALAR, "", "recordSha256"), (PAIR, "pair-witness", "pairRecordSha256")):
+        report = reports[operation]
+        assert report["operation"] == operation
+        assert report == json.loads((DIRECTORY / prefix / "proof-profile.json").read_bytes())
+        assert data[pin] == COVERAGE["VERIFY"]["PINS"][operation][0] and data[pin] in human.stdout
+        assert (DIRECTORY / prefix / "proof-profile.md").read_text() in human.stdout
     rows = data["operations"]
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
@@ -71,19 +80,27 @@ def check_reports():
             key = role["role"]
             if key == "artifact-bytes" and op["kind"] == "entrypoint":
                 assert role["status"] == "fixture-identity"
-            elif name == SCALAR and key in ("source-policy", "privacy", "native-soundness", "native-completeness"):
+            elif ((name in reports and key in ("source-policy", "privacy"))
+                  or (name == SCALAR and key in ("native-soundness", "native-completeness"))):
                 assert role["status"] == "development-proof"
-                proof = next(item for item in data["evidence"]["roles"]
+                proof = next(item for item in reports[name]["roles"]
                              if item["role"] == ("functional" if key == "source-policy" else key))
                 assert role["proofDeclaration"] == proof["proofDeclaration"]
                 assert proof["proposition"] in human.stdout
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    for gate in data["evidence"]["gates"]:
-        if gate["status"] == "missing":
-            diagnostics.append((SCALAR, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 43
+    assert len(diagnostics) == 37
+    for operation, report in reports.items():
+        checked = {"source-functional", "source-privacy", "fixture-identity"}
+        if operation == SCALAR:
+            checked.add("decoded-operation")
+        assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
+        missing = [gate for gate in report["gates"] if gate["status"] == "missing"]
+        assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
+        for gate in missing:
+            diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
+    assert len(diagnostics) == 45
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -108,25 +125,43 @@ def check_pin(directory, filename, mutate):
 
 def check_join(data):
     # Exercise the actual join separately from the outer file pins.
-    scalar = data["operations"][0]
+    rows = {row["operation"]: row for row in data["operations"]}
+    assert rows[PAIR]["circuit"] == rows[OTHER_PAIR]["circuit"]
     mutations = [
-        lambda r, op: op.update(operation="TypedWitness.PairWitness.claim"),
+        lambda r, op: op.update(operation=OTHER_PAIR),
+        lambda r, op: op.update(declaration=rows[OTHER_PAIR]["declaration"]),
+        lambda r, op: op.update(index=1),
+        lambda r, op: op.update(index=False),
         lambda r, op: op.update(kind="constructor"),
         lambda r, op: r["roles"].pop(),
         lambda r, op: r["roles"].reverse(),
         lambda r, op: r["roles"][1]["provenance"].update(artifactSha256={}),
-        lambda r, op: r["roles"][2]["provenance"].update(operation="TypedWitness.PairCaller.forward"),
-        lambda r, op: r["roles"][3]["provenance"].update(sourceSha256={}),
-        lambda r, op: r["roles"][3]["provenance"]["relatedEvidenceSha256"].update({"sdk-registry.json": "0" * 64}),
+        lambda r, op: r["roles"][-2]["provenance"].update(operation="TypedWitness.PairCaller.forward"),
+        lambda r, op: r["roles"][-1]["provenance"].update(sourceSha256={}),
+        lambda r, op: r["roles"][-1]["provenance"]["relatedEvidenceSha256"].update({"sdk-registry.json": "0" * 64}),
+        lambda r, op: r["roles"][0]["provenance"].update(artifactSha256=rows[OTHER_PAIR]["artifactSha256"]),
+        lambda r, op: r["roles"][1].update(proofDeclaration="Wrong.privacy"),
     ]
-    for mutate in mutations:
-        record, op = copy.deepcopy((data["evidence"], scalar))
-        mutate(record, op)
+
+    def reject(record, row):
         try:
-            COVERAGE["join_scalar"](record, op)
+            COVERAGE["join_proofs"](record, row)
         except ValueError:
-            continue
+            return
         raise AssertionError("accepted crossed SDK evidence")
+
+    for report, other in ((data["evidence"], PAIR), (data["pairEvidence"], SCALAR)):
+        reject(report, rows[other])
+        for mutate in mutations:
+            record, op = copy.deepcopy((report, rows[report["operation"]]))
+            mutate(record, op)
+            reject(record, op)
+    reject(data["pairEvidence"], rows[OTHER_PAIR])
+    for index in (0, 1):
+        for key in ("modelSha256", "proofExportSha256"):
+            pair = copy.deepcopy(data["pairEvidence"])
+            pair["roles"][index]["provenance"][key] = data["evidence"]["roles"][index]["provenance"][key]
+            reject(pair, rows[PAIR])
 
 
 def check_replay_binding(data):
@@ -188,7 +223,9 @@ check_join(data)
 stale = check_replay_binding(data)
 with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
     directory = Path(work)
-    for path in ("sdk-registry.json", "proof-profile.json", "proof-profile.md"):
+    (directory / "pair-witness").mkdir()
+    paths = ("proof-profile.json", "proof-profile.md")
+    for path in ("sdk-registry.json", *paths, *("pair-witness/" + name for name in paths)):
         shutil.copyfile(DIRECTORY / path, directory / path)
     for change in (
         lambda r: r["sources"][0]["operations"].pop(),
@@ -200,7 +237,18 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
     ):
         check_pin(directory, "sdk-registry.json", change)
     check_pin(directory, "proof-profile.json", lambda r: r["roles"][1].update(proposition="True"))
-    (directory / "proof-profile.md").unlink()
-    assert "proof-profile.md" in run(directory, 2).stderr
-print(f"SDK coverage checked six operations, four scoped proofs and 43 strict findings. "
-      f"Rejected 16 changes and {stale} stale replay bindings.")
+    check_pin(directory, "pair-witness/proof-profile.json", lambda r: r.update(operation=OTHER_PAIR))
+    check_pin(directory, "pair-witness/proof-profile.json", lambda r: r["gates"].pop())
+    for name in paths:
+        for prefix, other in (("", "pair-witness"), ("pair-witness", "")):
+            path = directory / prefix / name
+            path.unlink()
+            for policy in ("sdk-development-v1", "sdk-strict-v1"):
+                missing = run(directory, 2, policy)
+                assert not missing.stdout and str(path) in missing.stderr
+            shutil.copyfile(DIRECTORY / other / name, path)
+            crossed = run(directory, 2)
+            assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
+            shutil.copyfile(DIRECTORY / prefix / name, path)
+print(f"SDK coverage checked six operations, six scoped proofs and 45 strict findings. "
+      f"Rejected crossed or missing reports and {stale} stale replay bindings.")

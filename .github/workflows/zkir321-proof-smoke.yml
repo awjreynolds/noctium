@@ -59,6 +59,7 @@ jobs:
           scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-evidence.XXXXXX")
           trap 'rm -rf "$scratch"' EXIT
           bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
+          python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
           python3 -B sdk/typescript/test/check-replay-evidence.py --retained
       - name: Verify a source-generated guarded-read proof
         run: |
