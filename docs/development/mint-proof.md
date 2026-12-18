@@ -531,6 +531,19 @@ role or target. The fixture supplies the authority records. Authenticating
 those records and relating the interpreters to native execution remain
 external obligations.
 
+The [candidate report](mint-certified-evidence.json) records the exact
+propositions and axiom sets for source correspondence, joint credit and
+reviewed credit. The replay exports their full dependency closure and
+checks the pinned bytes in a fresh Lean kernel. Four tests change the
+selected roles, declarations, field premise or axiom list before export.
+
+The same command compares the fresh caller and mint Impact plans, ZKIR
+relations and target with the [pinned funded report](funded-mint-receipts.json).
+The historical compiler revisions identify the recorded builds. Matching
+bytes do not authenticate the present compiler or its inputs. The
+[manual workflow](../../.github/workflows/foundation-source-evidence.yml)
+runs these checks without a wallet or ledger.
+
 ### Serial mint histories
 
 Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of the certified pair and 12 history results. This replay uses no wallet or network settlement.

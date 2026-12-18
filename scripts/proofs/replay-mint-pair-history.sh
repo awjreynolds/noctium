@@ -61,6 +61,22 @@ run_cmd do
 EOF
 isolated_lean "$scratch/Axioms.lean"
 
+# Expose the producer modules only to the exporter. The checker imports its
+# trusted Lake dependencies and reconstructs all candidate declarations from data.
+lake build Noctium.Verification.GenericStateExportAudit
+isolated_lean -DwarningAsError=true -o "$scratch/oleans/MintCertifiedPairEvidence.olean" \
+  scripts/proofs/MintCertifiedPairEvidence.lean > "$scratch/report.json"
+cat > "$scratch/export-mint" <<'EXPORT'
+#!/usr/bin/env bash
+set -euo pipefail
+export LEAN_PATH="$MINT_OLEANS:$LEAN_PATH"
+exec "$MINT_EXPORTER" "$@"
+EXPORT
+chmod 700 "$scratch/export-mint"
+MINT_EXPORTER="$(lake env which leanexport)" MINT_OLEANS="$scratch/oleans" LEAN_PATH="$base_lean_path" \
+  python3 -B scripts/proofs/check-mint-certified-evidence.py "$scratch" "$scratch/export-mint"
+python3 -B tests/test_mint_certified_evidence.py "$scratch/report.json"
+
 target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 export LEAN_PATH="$scratch/oleans:$base_lean_path"
 token="$scratch/oleans/examples/openzeppelin/ConfidentialToken.olean"
@@ -73,4 +89,16 @@ done
 caller="$scratch/ConfidentialTokenComposition/OpenZeppelinPort.TokenMinter.claimMint"
 mint="$scratch/ConfidentialToken/OpenZeppelinPort.ConfidentialToken.mint"
 isolated_lean -DwarningAsError=true --run scripts/proofs/MintReviewBytes.lean "$target" \
+  "$caller.impact.json" "$caller.zkir" "$mint.impact.json" "$mint.zkir"
+
+# Compare emitted bytes with the two operation rows of the pinned funded run.
+historical_mint_report=docs/development/funded-mint-receipts.json
+historical_mint_pin=$(python3 -B - <<'PY'
+import runpy
+
+print(runpy.run_path("scripts/proofs/check-funded-mint-report.py")["REPORT_PIN"])
+PY
+)
+isolated_lean -DwarningAsError=true --run scripts/proofs/MintReviewBytes.lean \
+  --historical "$historical_mint_report" "$historical_mint_pin" "$target" \
   "$caller.impact.json" "$caller.zkir" "$mint.impact.json" "$mint.zkir"
