@@ -32,9 +32,10 @@ finally:
     sys.path.pop(0)
 
 
-def run(directory, code, policy="sdk-development-v1", output="json"):
+def run(directory, code, policy="sdk-development-v1", output="json", inventory=None):
     result = subprocess.run([sys.executable, "-B", str(CLI), str(directory), "--policy", policy,
-                             "--format", output], capture_output=True, text=True)
+                             "--format", output] + ([] if inventory is None else ["--inventory", str(inventory)]),
+                            capture_output=True, text=True)
     if result.returncode != code:
         raise AssertionError((policy, output, result.returncode, result.stderr))
     return result
@@ -327,6 +328,37 @@ def check_replay_binding(data):
     return stale
 
 
+def check_inventory(inventory):
+    ordinary = run(DIRECTORY, 0)
+    matched = run(DIRECTORY, 0, inventory=inventory)
+    assert ordinary.stdout == matched.stdout and not matched.stderr
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+        candidate = Path(work)
+        for name in ("first", "ctor"):
+            shutil.copytree(inventory / name, candidate / name)
+        shutil.copyfile(inventory / "lean-registry.json", candidate / "lean-registry.json")
+        # A valid sidecar must not conceal later changes to the compiled files.
+        shutil.copyfile(DIRECTORY / "sdk-registry.json", candidate / "sdk-registry.json")
+        assert run(DIRECTORY, 0, inventory=candidate).stdout == ordinary.stdout
+        for filename in (
+            "ctor/ConstructorPreflight.inspect.impact.json",
+            "ctor/bindings/typescript/ConstructorPreflight.inspect.ts",
+            "first/TypedWitness.ScalarWitness.claim.zkir",
+            "first/noctium.json",
+            "lean-registry.json",
+        ):
+            path = candidate / filename
+            original = path.read_bytes()
+            path.write_bytes(b"{}" if filename == "lean-registry.json" else original + b" ")
+            rejected = run(DIRECTORY, 2, inventory=candidate)
+            assert not rejected.stdout and "Traceback" not in rejected.stderr
+            path.write_bytes(original)
+        (candidate / "ctor/ConstructorPreflight.inspect.impact.json").unlink()
+        assert not run(DIRECTORY, 2, "sdk-strict-v1", inventory=candidate).stdout
+
+
+if len(sys.argv) == 3:
+    check_inventory(Path(sys.argv[2]))
 data = check_reports()
 check_join(data)
 stale = check_replay_binding(data)

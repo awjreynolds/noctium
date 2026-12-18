@@ -129,8 +129,13 @@ def join_proofs(record, row):
             for role in record["roles"]}
 
 
-def review(directory):
+def review(directory, inventory=None):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
+    if inventory is not None:
+        # Re-read both manifests and their files. Never accept a second copy of
+        # sdk-registry.json as evidence for the bytes still on disk.
+        actual = SDK["report"](inventory / "lean-registry.json", inventory / "first", inventory / "ctor")
+        require(actual == raw, "compiler output differs from the reviewed SDK registry")
     registry = json.loads(raw)
     require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
     require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
@@ -218,12 +223,14 @@ def markdown(result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("directory", type=Path, help="SDK registry and reports at the root, pair-witness/ and pair-arguments/")
+    parser.add_argument("--inventory", type=Path,
+                        help="recheck lean-registry.json and compiler outputs first/ and ctor/ against the report")
     parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args()
     try:
-        result = review(args.directory)
-    except (OSError, ValueError) as error:
+        result = review(args.directory, args.inventory)
+    except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]
     sys.stdout.write(render(result))

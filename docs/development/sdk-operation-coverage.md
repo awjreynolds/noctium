@@ -41,6 +41,27 @@ python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-devel
 python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-strict-v1
 ```
 
+To compare the report with compiler outputs on disk, add `--inventory`.
+The directory must contain `lean-registry.json`, the WitnessSource output
+in `first/` and the ConstructorPreflight output in `ctor/`. For example,
+from a checkout with the compiled CLI and Lean dependencies available:
+
+```sh
+inventory=$(mktemp -d "$PWD/build/experiments/sdk-inventory.XXXXXX")
+.lake/build/bin/noctium compile tests/WitnessSource.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --emit control --bindings typescript --output "$inventory/first"
+bash scripts/proofs/check-sdk-inventory.sh "$inventory" "$inventory/first"
+python3 -B scripts/proofs/sdk-operation-coverage.py "$report" \
+  --inventory "$inventory" --policy sdk-development-v1
+```
+
+The reviewer reconstructs the inventory from the declarations, both
+manifests and their files. A mismatch stops the review before any report
+is printed. The full scalar replay runs this check again after the proof
+and runtime checks, before copying the report to its destination. The
+check does not grant deployment or release approval.
+
 Both policies reject invalid inputs with exit 2. The reviewer checks the
 pinned inventory, all twelve report files, local Lean sources, target profile
 and each proof's operation and artifact identities. Only the fresh replay

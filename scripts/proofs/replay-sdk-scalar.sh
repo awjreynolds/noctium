@@ -186,14 +186,17 @@ mv "$scratch/initializer-report" "$scratch/scalar-report/initializer"
 mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
 mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mv "$scratch/inspect-report" "$scratch/scalar-report/constructor-inspect"
+cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
+# Check the same compiler files again after all proofs and runtime tests, before publication.
+python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" \
+  --inventory "$scratch" --policy sdk-development-v1 > /dev/null
 mkdir "$1"
 cp -R "$scratch/scalar-report/." "$1/"
 python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
-cp "$scratch/sdk-registry.json" "$1/sdk-registry.json"
 cmp "$scratch/supplement/report.json" docs/development/sdk-supplement.json
 cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
-python3 -B tests/check-sdk-operation-coverage.py "$1"
+python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
 if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" && -n "${NOCTIUM_SCALAR_STATEMENT_FIXTURE:-}" ]]; then
   python3 -B tests/check-sdk-scalar-edition.py "$1" "$scratch/first" \
     "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCALAR_STATEMENT_FIXTURE"
