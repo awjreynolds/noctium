@@ -2339,7 +2339,8 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
         );
     }
     if let Some(srs) = caller_srs {
-        prove_pair_caller(&intent, &caller_circuit, srs, &altered)?;
+        let plan = serde_json::from_slice(&read("TypedWitness.PairCaller.forward.impact.json"))?;
+        prove_pair_caller(&intent, &caller_circuit, &plan, srs, &altered)?;
     }
     Ok(())
 }
@@ -2348,18 +2349,20 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
 fn prove_pair_caller(
     intent: &noctium_runtime::assembly::NativeIntent,
     circuit: &noctium_runtime::zkir::IrSource,
+    plan: &noctium_runtime::Plan,
     srs: &[u8],
     altered_commitments: &[transient_crypto::curve::Fr],
 ) -> anyhow::Result<()> {
     use base_crypto::fab::AlignedValue;
     use futures::executor::block_on;
-    use ledger::structure::ProofPreimageVersioned;
-    use noctium_runtime::{artifacts::digest, proof::TrustedParameters};
+    use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned};
+    use noctium_runtime::{artifacts::digest, create_state, prepare, proof::TrustedParameters};
     use onchain_runtime::{communication_commitment, state::EntryPointBuf};
     use rand::rngs::OsRng;
     use serialize::tagged_serialize;
     use transient_crypto::{
         curve::Fr,
+        hash::transient_hash,
         proofs::{ParamsVerifier, Zkir},
     };
 
@@ -2406,6 +2409,78 @@ fn prove_pair_caller(
     assert_eq!(preimage.binding_input, statement[0]);
     assert_eq!(preimage.public_transcript_inputs, statement[2..]);
     assert_eq!(preimage.public_transcript_outputs, [route_hi, route_lo]);
+    assert_eq!(entry_hi, f(138));
+    assert_eq!(transient_hash(&preimage.private_transcript), linked);
+
+    // The assembled address repeats a byte. Prepare an asymmetric route to
+    // distinguish both limb order and byte order in the production read.
+    let route: [u8; 32] = std::array::from_fn(|i| i as u8);
+    let state = create_state(
+        plan,
+        &BTreeMap::from([("route".into(), json!({"kind":"bytes","values":route}))]),
+    )?;
+    let alternate = prepare(
+        plan,
+        &BTreeMap::from([
+            ("opening".into(), json!("101")),
+            ("requestAmount".into(), json!("7")),
+            ("requestOkay".into(), json!(true)),
+            ("expected".into(), json!("14")),
+        ]),
+        &state,
+        &INITIAL_PARAMETERS,
+        caller.address,
+    )?;
+    let mut tape = statement[2..].to_vec();
+    let route_fields = limbs(route);
+    tape[8..10].copy_from_slice(&route_fields);
+    tape[23..25].copy_from_slice(&route_fields);
+    assert_eq!(alternate.preimage.public_transcript_outputs, route_fields);
+    assert_eq!(alternate.preimage.public_transcript_inputs, tape);
+    assert_eq!(alternate.preimage.check(circuit)?, [None; 12]);
+
+    // Keep the read, the claim and both proposed route fields consistent.
+    // Only the caller's 8- and 248-bit constraints distinguish these cases.
+    let mut limit = [0u8; 32];
+    limit[31] = 1;
+    let limit = Fr::from_le_bytes(&limit).unwrap();
+    for (hi, lo, valid) in [
+        (f(255), limit - f(1), true),
+        (f(256), route_lo, false),
+        (route_hi, limit, false),
+    ] {
+        let mut changed = preimage.clone();
+        changed.public_transcript_outputs.copy_from_slice(&[hi, lo]);
+        for offset in [8, 23] {
+            changed.public_transcript_inputs[offset..offset + 2].copy_from_slice(&[hi, lo]);
+        }
+        assert_eq!(changed.check(circuit).is_ok(), valid);
+    }
+    // Recompute the linked digest to distinguish a range error from a
+    // mismatch with the original public claim. No new callee is assembled.
+    for (slot, value, valid) in [
+        (1, 255, true),
+        (1, 256, false),
+        (2, 0, true),
+        (2, 2, false),
+        (3, 255, true),
+        (3, 256, false),
+    ] {
+        let mut changed = preimage.clone();
+        changed.private_transcript[slot] = f(value);
+        changed.public_transcript_inputs[27] = transient_hash(&changed.private_transcript);
+        assert_eq!(changed.check(circuit).is_ok(), valid);
+    }
+    for lane in 0..4 {
+        let mut changed = preimage.clone();
+        match lane {
+            0 => changed.inputs.push(f(0)),
+            1 => changed.private_transcript.push(f(0)),
+            2 => changed.public_transcript_outputs.push(f(0)),
+            _ => changed.public_transcript_inputs.push(f(0)),
+        }
+        assert!(changed.check(circuit).is_err());
+    }
     for (slot, value) in [(0, 102), (1, 6), (2, 0), (3, 13)] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = f(value);
@@ -2438,8 +2513,9 @@ fn prove_pair_caller(
     vk.verify(&verifier_params, &proof, statement.into_iter())?;
     // The same altered headers, return and opening rejected by the callee
     // must also invalidate the caller's claimed call.
-    for (slot, value) in [(0, f(1)), (1, linked), (10, f(0)), (25, f(0)), (28, f(0))]
+    for (slot, value) in [(0, f(1)), (1, linked)]
         .into_iter()
+        .chain([10, 11, 25, 26, 27, 28].map(|slot| (slot, f(0))))
         .chain(altered_commitments.iter().map(|&value| (29, value)))
     {
         let mut changed = statement;

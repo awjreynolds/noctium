@@ -745,3 +745,38 @@ reads a canonical finalized block on the same ledger before the worker
 starts. The deployment must follow this block. The live audit reads the
 starting hash again after the call. An offline check alone cannot distinguish
 every exchange of records between hosts with overlapping block ranges.
+
+### ScalarWitness development edition
+
+The [reviewed edition](sdk-scalar-edition-v1.json) links the six emitted
+files, 27 source digests, four development proof roles, nine ABI declarations
+and five statement declarations to one K7 comparison. The
+[offline checker](../../scripts/proofs/check-sdk-scalar-edition.py) compares
+existing inputs to the reviewed bytes. The enclosing replay generates
+fresh kernel exports and the comparison file.
+
+Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the absolute path of the K7 SRS
+and `NOCTIUM_PAIR_CALLER_PROOF_SRS` to the K8 SRS for the caller proof.
+Use a new output directory.
+
+```sh
+export NOCTIUM_SDK_BOUNDARY_REPORT="$PWD/build/experiments/sdk-boundaries.json"
+bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
+bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-profile
+```
+
+The edition check runs when both the K7 comparison and the boundary
+report are available. The TypeScript qualification supplies both. The
+source-only replay omits this comparison. Neither path discharges the
+ABI witness role or establishes a deployed identity.
+
+### PairCaller route reconstruction
+
+The [inverse](../../proofs/SDKPairCallerReconstruction.lean) recovers the
+32-byte route and typed invocation from both complete tapes. The high limb
+holds one byte and the low limb holds 31. Reconstruction does not assume
+hash injectivity. Source inspection separately assumes agreement with the
+hash oracle on the recovered input. No routing or remote execution follows
+from this result. The K8 test checks a nonuniform route before proving the
+original assembled pair. Width and Boolean controls recompute the digest
+so a stale commitment cannot explain rejection.

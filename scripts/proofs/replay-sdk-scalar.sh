@@ -18,28 +18,40 @@ python3 -B scripts/proofs/check-sdk-pair-arguments.py --snapshot "$scratch/pair-
 python3 -B scripts/proofs/check-sdk-constructor-inspect.py --snapshot "$scratch/constructor-inspect-sources.json"
 python3 -B scripts/proofs/check-sdk-dedicated.py --caller --snapshot "$scratch/caller-sources.json"
 python3 -B scripts/proofs/check-sdk-dedicated.py --initializer --snapshot "$scratch/initializer-sources.json"
-lake build noctium Noctium.Verification.SourceEffects Noctium.Frontend Noctium.Witness.Semantics Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
+lake build noctium Noctium.Verification.ImpactDecimal Noctium.Verification.ImpactCallStatement Noctium.Verification.ImpactStatementScalar \
+  Noctium.Verification.SourceEffects Noctium.Frontend Noctium.Witness.Semantics Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/first"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
+unset NOCTIUM_SCALAR_STATEMENT_FIXTURE
+statement_args=("$scratch/first")
+if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
+  export NOCTIUM_SCALAR_STATEMENT_FIXTURE="$scratch/scalar-statement.json"
+  statement_args+=(--fixture "$NOCTIUM_SCALAR_STATEMENT_FIXTURE")
+fi
 bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
 (
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarObserver SDKScalarControl \
-    SDKJournal SDKRecovery SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKReceiptIdentity; do
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarABI \
+    SDKJournal SDKRecovery SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
   cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
     runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarABI.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarFinality.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCommitRecovery.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCompetingAttempts.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptIdentity.lean
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDeploymentReceipt.lean
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptStart.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReconstruction.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatement.lean "${statement_args[@]}"
   exporter=$(lake env which leanexport)
   export_sdk_roles() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification"
@@ -102,11 +114,11 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     "$exporter" "proofs.${stem}Operation" -- "$policy.soundness" "$policy.completeness" \
       > "$scratch/${prefix}native-proofs.ndjson"
   }
-  export_dedicated SDKPairCaller caller- Policy Verification Relation Impact Bridge Operation
+  export_dedicated SDKPairCaller caller- Policy Verification Relation Impact Bridge Operation Reconstruction
   export_dedicated SDKInitializer initializer- Policy Verification Relation Bridge Operation
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/proofs/SDKCallerObservers.olean" proofs/SDKCallerObservers.lean
-  for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers; do
+  for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers SDKPairCallerReconstruction; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
   done
   for driver in SDKInitializerVerification SDKInitializerOperation; do
@@ -146,3 +158,7 @@ python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 cp "$scratch/sdk-registry.json" "$1/sdk-registry.json"
 python3 -B tests/check-sdk-operation-coverage.py "$1"
+if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" && -n "${NOCTIUM_SCALAR_STATEMENT_FIXTURE:-}" ]]; then
+  python3 -B tests/check-sdk-scalar-edition.py "$1" "$scratch/first" \
+    "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCALAR_STATEMENT_FIXTURE"
+fi
