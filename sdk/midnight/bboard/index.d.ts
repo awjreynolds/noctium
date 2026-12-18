@@ -25,6 +25,7 @@ export declare class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     publicKey(context: CircuitContext<PS>, sk: Uint8Array, sequence: Uint8Array): CircuitResults<PS, Uint8Array>
   }
   readonly impureCircuits: ImpureCircuits<PS>
+  /** Throws on access. The archived Ledger 8 app cannot prove Ledger 9 circuits. */
   readonly provableCircuits: ImpureCircuits<PS>
   initialState(context: ConstructorContext<PS>): ConstructorResult<PS>
 }
