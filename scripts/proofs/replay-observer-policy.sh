@@ -37,6 +37,7 @@ isolated_lean -DwarningAsError=true -o "$scratch/oleans/proofs/ObserverPolicy.ol
 isolated_lean -DwarningAsError=true -o "$scratch/oleans/ObserverEvidence.olean" scripts/proofs/ObserverEvidence.lean > "$scratch/report.json"
 export LEAN_PATH
 LEAN_PATH="$scratch/oleans:$base_lean_path"
+python3 -B tests/test_observer_policy.py "$scratch/oleans" "$scratch/report.json"
 python3 -B scripts/proofs/check-observer-export.py "$scratch" "$(lake env which leanexport)"
 } >&2
 cat "$scratch/report.json"

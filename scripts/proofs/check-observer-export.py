@@ -18,21 +18,29 @@ def check(path, expected):
         raise ValueError(f"Changed observer input {path.name} ({actual}). Review before updating the pin.")
 
 
-def replay(directory, exporter):
-    report, schedules = directory / "report.json", directory / "driver.tsv"
-    check(schedules, SCHEDULES)
-    check(report, REPORT)
+def audit_report(directory, exporter, *, module, stem, report_pin, model_pin, proofs_pin):
+    """Authenticate the entire root list before exporting and replaying its dependency closure."""
+    report = directory / "report.json"
+    check(report, report_pin)
     roots = [row["declaration"] for row in json.loads(report.read_bytes())["evidence"]]
-    model, proofs = directory / "observer-model.ndjson", directory / "observer-proofs.ndjson"
+    model, proofs = directory / f"{stem}-model.ndjson", directory / f"{stem}-proofs.ndjson"
     axioms = ["propext", "Classical.choice", "Quot.sound"]
-    for path, names, pin in [(model, axioms, MODEL), (proofs, roots + axioms, PROOFS)]:
+    for path, names, pin in [(model, axioms, model_pin), (proofs, roots + axioms, proofs_pin)]:
         with path.open("xb") as stream:
-            subprocess.run([exporter, "ObserverEvidence", "--", *names], stdout=stream, check=True)
+            subprocess.run([exporter, module, "--", *names], stdout=stream, check=True)
         check(path, pin)
     subprocess.run(["lean", "--run", "scripts/proofs/AuditObserverExport.lean", report, model, proofs],
                    check=True)
-    for path, pin in [(model, MODEL), (proofs, PROOFS), (schedules, SCHEDULES), (report, REPORT)]:
+    for path, pin in [(model, model_pin), (proofs, proofs_pin), (report, report_pin)]:
         check(path, pin)
+
+
+def replay(directory, exporter):
+    schedules = directory / "driver.tsv"
+    check(schedules, SCHEDULES)
+    audit_report(directory, exporter, module="ObserverEvidence", stem="observer",
+                 report_pin=REPORT, model_pin=MODEL, proofs_pin=PROOFS)
+    check(schedules, SCHEDULES)
 
 
 if __name__ == "__main__":
