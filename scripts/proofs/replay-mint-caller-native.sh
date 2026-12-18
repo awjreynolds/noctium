@@ -28,6 +28,7 @@ source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposi
   proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
   proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement \
   proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintFreshSupply
+isolated_lean -DElab.async=false -DwarningAsError=true proofs/ConfidentialTokenMintFailureFrame.lean
 isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/ConfidentialTokenMintSuccessor.lean
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean

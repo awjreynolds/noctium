@@ -21,6 +21,15 @@ The source uses the native field modulus, a canonical UInt128 supply, a recipien
 
 For mint_recipient_credit, assume the registered key encodes the recipient secret, the old pending ciphertext decrypts to an amount covered by the entering supply, and the successful curve oracles obey the [group model](../../proofs/ConfidentialTokenMintDecryption.lean). The new pending ciphertext decrypts to the encoding of the old amount plus the supply increase. The decoded amount is unique within UInt128. This gives no discrete logarithm algorithm. The [integer witness](../../proofs/ConfidentialTokenMintWitness.lean) runs a concrete example from 21 to 22 with supply reaching the UInt128 limit. The toy oracles demonstrate consistent premises only.
 
+[Two refusal proofs](../../proofs/ConfidentialTokenMintFailureFrame.lean)
+track the modeled caller and token ledgers. A supply overflow discards the
+staged count, pending balance, memo and epoch changes. In a second history,
+two offers each succeed alone at supply 16. The winner raises supply to 17.
+Refreshing only the competing offer’s supply check leaves a stale pending
+ciphertext. The guard rejects the offer and preserves the winner’s entire
+snapshot. The example changes the modeled supply check only. A new proof
+or a Rust rollback needs separate evidence.
+
 [History](../../proofs/ConfidentialTokenMintHistory.lean) assumes existing map roots with optional list and counter entries. Missing children default independently to an empty list and zero. The mint prepends the three circuit memo outputs and advances the counter by one. Old memo payloads receive no validation. [Examples](../../proofs/ConfidentialTokenMintHistoryExamples.lean) include a retained malformed payload, stale epoch and counter overflow. The [supply observer](../../proofs/ConfidentialTokenMintObserver.lean) recovers the amount by subtraction given two consecutive supply readings around one successful mint. This benchmark has no mint authority check.
 
 ## Native result
