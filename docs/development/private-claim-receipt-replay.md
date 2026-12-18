@@ -32,6 +32,14 @@ digest-checked files, including the pinned synthetic claim. The four funding
 files stay in their separate cache. The checker excludes journals, wallet
 data and node storage.
 
+To compare preflight output byte for byte, run the [reconstruction check](../../tests/check-private-claim-reconstruction.py).
+The test uses temporary copies and checks rejection of a different deployment
+address, network ID or profile.
+
+```sh
+python3 -B tests/check-private-claim-reconstruction.py "$claim_raw" "$claim_raw/params"
+```
+
 ## Disposable development run
 
 Use Xcode on Apple silicon for Swift, and the [Android SDK, NDK, Kotlin, JDK, and AVD configuration](../../scripts/proofs/native_k7_android.py) for Android. Build with Rust 1.100.0 and the checkout's existing offline dependencies. The runner uses the local Docker socket and the [pinned node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py) already present on the host. Keep loopback port 39944 free. The Android run also needs ports 5580, 5581, 5749, and 5751.
