@@ -24,11 +24,12 @@ mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
-lake build Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
+lake build Noctium.Verification.AtomicPair Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
     proofs/EligibilityEscrowLinkedFunctional proofs/EligibilityEscrowLinkedPrivacy \
+    proofs/EligibilityEscrowAtomicPair proofs/EligibilityEscrowAtomicPairExamples \
     proofs/EligibilityEscrowLinkedAdequacy proofs/EligibilityEscrowLinkedRefusal \
     proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"

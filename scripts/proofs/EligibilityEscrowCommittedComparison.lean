@@ -1,3 +1,4 @@
+import proofs.EligibilityEscrowAtomicPairExamples
 import proofs.EligibilityEscrowLinkedAdequacy
 import proofs.EligibilityEscrowLinkedRefusal
 import proofs.EligibilityEscrowLinkedFunctional
@@ -9,6 +10,14 @@ open Lean Noctium Noctium.Verification Noctium.EligibilityEscrowCommittedCompari
 run_cmd do
   for root in [``standalone_eq_iff, ``owner_ledgers_eq_iff, ``committed_observations_eq_iff,
       ``changed_opening_separates_child_commitments, ``changed_opening_separates_committed_reports,
+      ``EligibilityEscrowAtomicPair.source_success_iff,
+      ``EligibilityEscrowAtomicPair.commit_fresh_iff,
+      ``EligibilityEscrowAtomicPair.intent_spent,
+      ``EligibilityEscrowAtomicPair.rollback,
+      ``EligibilityEscrowAtomicPair.settle_fresh,
+      ``EligibilityEscrowAtomicPairExamples.funded_transition,
+      ``EligibilityEscrowAtomicPairExamples.crossed_target,
+      ``EligibilityEscrowAtomicPairExamples.fresh_replay_refused,
       ``EligibilityEscrowLinkedFunctional.functional,
       ``EligibilityEscrowLinkedFunctional.progress,
       ``EligibilityEscrowLinkedFunctional.preservation,
