@@ -146,6 +146,15 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerInspection.olean" \
     proofs/SDKInitializerInspection.lean > "$scratch/initializer-inspection/report.json"
   python3 -B scripts/proofs/check-sdk-initializer-inspection.py "$scratch/initializer-inspection" "$exporter"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKInspectionHistory.lean \
+    > "$scratch/initializer-inspection/requests.json"
+  NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor" \
+    NOCTIUM_INSPECTION_HISTORY="$scratch/initializer-inspection/requests.json" \
+    cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+      --no-default-features --features zkir-321 --test constructor_preflight \
+      -- --ignored --exact --color never --format pretty inspection_matches_lean_histories \
+      | tee "$scratch/initializer-inspection/runtime.log"
+  grep -Fxq 'test inspection_matches_lean_histories ... ok' "$scratch/initializer-inspection/runtime.log"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairNativeJoin.olean" proofs/SDKPairNativeJoin.lean
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairNativeJoin.lean "$scratch/first"
   mkdir "$scratch/supplement"

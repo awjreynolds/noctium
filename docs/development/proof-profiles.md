@@ -801,6 +801,16 @@ cells succeeds exactly when the next request is allowed and the flag is
 false. This statement assumes a fresh transcript per attempt. It does not
 model persistence of failed native executions or network settlement.
 
+The [Lean driver](../../scripts/proofs/SDKInspectionHistory.lean) executes
+all Boolean request lists of length zero through four for seeds 0, 19 and
+65,535. The [Rust comparison](../../runtime/tests/constructor_preflight.rs)
+independently enumerates the same 93 histories and checks 294 attempts.
+Each successful circuit check must give the Lean return and eleven active
+groups. Both Lean errors correspond to the same native circuit rejection.
+The harness discards the proposed write on refusal. Each history ends with
+a comparison of both native cells, including the empty history for each seed.
+This exercises local preparation and checking without submitting a transaction.
+
 The scalar replay checks [twelve exact propositions](sdk-initializer-inspection.json)
 and their transitive axioms in a fresh Lean kernel. They supplement the
 separate operation reports without changing any release decision.

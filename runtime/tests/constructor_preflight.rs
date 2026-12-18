@@ -550,3 +550,79 @@ fn generated_inspection_reads_native_cells() -> anyhow::Result<()> {
     output.write_all(&serde_json::to_vec(&results)?)?;
     Ok(())
 }
+
+#[test]
+#[ignore = "requires fresh constructor artifacts and NOCTIUM_INSPECTION_HISTORY from Lean"]
+fn inspection_matches_lean_histories() -> anyhow::Result<()> {
+    use noctium_runtime::field_value;
+    use onchain_runtime::state::StateValue;
+    use transient_crypto::curve::Fr;
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let plan: Plan = serde_json::from_slice(&fs::read(
+        dir.join("ConstructorPreflight.inspect.impact.json"),
+    )?)?;
+    let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
+    let circuit = IrSource::load(zkir.as_slice())?;
+    type History = (u64, Vec<bool>, Vec<Option<u64>>, u64, bool);
+    let rows: Vec<History> =
+        serde_json::from_slice(&fs::read(env::var("NOCTIUM_INSPECTION_HISTORY")?)?)?;
+    let mut histories = rows.into_iter();
+    for seed in [0u64, 19, 65535] {
+        for size in 0..=4 {
+            for mask in 0..(1 << size) {
+                let (source, requests, replies, amount, spent) =
+                    histories.next().expect("missing Lean history");
+                assert_eq!(source, seed);
+                let schedule: Vec<_> = (0..size).rev().map(|i| mask & (1 << i) != 0).collect();
+                assert_eq!(requests, schedule);
+                assert_eq!(requests.len(), replies.len());
+                let mut state = deployment_state(
+                    &plan,
+                    &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
+                )?;
+                for (allow, reply) in requests.into_iter().zip(replies) {
+                    let execution = prepare(
+                        &plan,
+                        &BTreeMap::from([("allowCall".into(), json!(allow))]),
+                        &state,
+                        &ledger::structure::INITIAL_PARAMETERS,
+                        ContractAddress::default(),
+                    )?;
+                    // Only a successful native check commits the proposed state.
+                    let actual = match check(&execution, &circuit) {
+                        Ok(groups) => {
+                            assert_eq!(groups, [None; 11]);
+                            let value = serde_json::to_value(execution.returns_json())?;
+                            state = execution.after.state;
+                            Some(value)
+                        }
+                        Err(error) => {
+                            assert_eq!(
+                                error.to_string(),
+                                "native circuit assertion or preimage check failed"
+                            );
+                            None
+                        }
+                    };
+                    assert_eq!(
+                        actual,
+                        reply.map(|value| json!({"amountResult": value.to_string()}))
+                    );
+                }
+                let StateValue::Array(cells) = state.get_ref() else {
+                    panic!("missing inspection state");
+                };
+                assert_eq!(cells.len(), 2);
+                for (slot, value) in [amount, u64::from(spent)].into_iter().enumerate() {
+                    let StateValue::Cell(actual) = cells.get(slot).unwrap() else {
+                        panic!("missing inspection cell {slot}");
+                    };
+                    assert_eq!(**actual, field_value(Fr::from(value)));
+                }
+            }
+        }
+    }
+    assert!(histories.next().is_none(), "extra Lean history");
+    Ok(())
+}
