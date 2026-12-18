@@ -760,6 +760,21 @@ This pins the shared encoding for the fixture. A real deployment includes
 installed keys and transaction data outside this check. The constructor
 artifact-bytes requirement stays open.
 
+With K7 parameters, the [deployment test](../../runtime/src/assembly.rs)
+generates the inspect verifier from the pinned circuit and checks its digest
+against the CLI key. At seeds 0, 19 and 65535, both the single-operation
+and operation-map builders emit exactly one deploy action. The test compares
+the tagged deployment bytes against a separately constructed two-cell state
+with the inspect key and a fixed test nonce. Both builders return the SHA-256
+address of those bytes. The SHA-256 digest of the three concatenated raw
+addresses in seed order is
+`408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc`.
+
+Changing the amount, removing the key from inspect or changing the nonce
+changes each address. The comparison uses the same Ledger 9 serializer on
+both paths. The test prepares local actions only. It supplies no independent
+serialization proof, network submission or finalized receipt.
+
 ## ScalarWitness processor controls
 
 The [Rust checker](../../runtime/tests/witness_checker.rs) checks the

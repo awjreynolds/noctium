@@ -60,9 +60,13 @@ source scripts/noctium-dev-env.sh
 
 run_pair_tests() {
   local target=$1 result name
+  local -a selector=(--test "$target")
+  if [[ "$target" == --lib ]]; then
+    selector=(--lib)
+  fi
   shift
   result=$(cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test "$target" \
+    --no-default-features --features zkir-321 "${selector[@]}" \
     -- --ignored --exact --color never --format pretty "$@") || {
     printf '%s\n' "$result" >&2
     exit 1
@@ -80,6 +84,7 @@ if [[ -n "${NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR:-}" ]]; then
   run_pair_tests constructor_preflight constructor_initial_bytes_cover_uint16
 fi
 if [[ -n "${NOCTIUM_CONSTRUCTOR_PROOF_SRS:-}" ]]; then
+  run_pair_tests --lib assembly::tests::constructor_deployment_bytes_match_both_targets
   run_pair_tests sdk_scalar_key emitted_scalar_key_matches_both_retained_states
   run_pair_tests constructor_preflight constructor_preflight_proves_inspect_from_initialized_state
 fi
