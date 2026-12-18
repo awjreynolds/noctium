@@ -8,6 +8,8 @@ import proofs.SDKScalarRecording
 import proofs.SDKScalarReplay
 import proofs.SDKScalarRefusal
 import proofs.SDKDelayedAcceptance
+import proofs.SDKRecoveryCallbacks
+import proofs.SDKPairNativeJoin
 import Lean
 
 open Lean Noctium
@@ -66,7 +68,17 @@ run_cmd do
     ("sdk.delayed-acceptance", [
       ``SDKDelayedAcceptance.handoff_iff, ``SDKDelayedAcceptance.delayed,
       ``SDKDelayedAcceptance.terminal_absorbs, ``SDKDelayedAcceptance.refreshed,
-      ``SDKDelayedAcceptance.restored_conflict])]
+      ``SDKDelayedAcceptance.restored_conflict]),
+    ("sdk.recovery-callbacks", [
+      ``SDKRecoveryCallbacks.both_starts_revoke, ``SDKRecoveryCallbacks.ordered,
+      ``SDKRecoveryCallbacks.old_independent, ``SDKRecoveryCallbacks.cancellation_first,
+      ``SDKRecoveryCallbacks.invalid_current, ``SDKRecoveryCallbacks.ready_current,
+      ``SDKRecoveryCallbacks.crossed_two_run]),
+    ("sdk.pair-native-join", [
+      ``SDKPairNativeJoin.check_iff, ``SDKPairNativeJoin.complete, ``SDKPairNativeJoin.reconstruct,
+      ``SDKPairNativeJoin.preserves, ``SDKPairNativeJoin.public_iff, ``SDKPairNativeJoin.opened_iff,
+      ``SDKPairNativeJoin.oracle_mismatch, ``SDKPairNativeJoin.collision, ``SDKPairNativeJoin.full_iff,
+      ``SDKPairNativeJoin.opened_limit])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in groups do

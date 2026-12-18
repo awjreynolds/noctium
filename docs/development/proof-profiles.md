@@ -839,6 +839,22 @@ Reopening the attempt with a current revision permits a fresh write.
 The model assumes verified finality, authenticated records, atomic store
 operations and a retained receipt cache.
 
+Seven [callback proofs](../../proofs/SDKRecoveryCallbacks.lean) cover
+fulfilled provider replies. The [TypeScript comparison](../../sdk/typescript/test/recovery-callbacks.sh)
+checks 784 two-request schedules, including cancellation after dispatch.
+The driver reads after each settlement. Same-turn microtask ordering lies
+outside this comparison.
+Separate TypeScript tests cover rejected promises. After dispatch the
+original rejection propagates even if the caller cancels or starts a
+new request. Cancellation before dispatch avoids the provider call.
+
+Ten [join proofs](../../proofs/SDKPairNativeJoin.lean) relate the decoded
+PairCaller and PairCallArguments calls. Under a constant test hash, one
+of 512 independently accepted headers matched the caller. The expanded
+observation omits the opening. Recovering the full frame requires the
+opening as well. These proofs assume authenticated offer data and exclude
+dispatch, settlement and cryptographic hiding.
+
 Read all [boundary](sdk-boundaries.json) and [supplemental](sdk-supplement.json)
 propositions offline, or select an exact channel or declaration.
 
