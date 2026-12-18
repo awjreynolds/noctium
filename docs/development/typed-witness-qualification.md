@@ -182,6 +182,9 @@ NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256=TRUSTED_K7_SRS_DIGEST \
 
 ## Rust and packaged Swift offline K7 statement
 
+Run the [macOS replay](swift-rust-k7-replay.md) for automated package builds,
+input checks and proof comparison. The steps below describe the manual path.
+
 The Rust and macOS ARM64 Swift comparison uses the same authenticated scalar
 bundle, K7 SRS and [public input corpus](../../tests/fixtures/k7-rust-swift-corpus.json).
 Assemble the bundle above, build `sdk/swift/package.sh` for
