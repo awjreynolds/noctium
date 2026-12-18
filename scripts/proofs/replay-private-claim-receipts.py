@@ -204,7 +204,8 @@ def run_isolated_android(env, apk):
     launch = [env["ANDROID_EMULATOR"], "-avd", avd, "-port", str(port), "-read-only", "-no-snapshot",
               "-no-window", "-no-audio", "-no-metrics", "-net-socket", f"listen=127.0.0.1:{socket_port}"]
     server = [env["ADB"], "-P", str(server_port)]
-    adb_launch = [env["ADB"], "-L", f"tcp:127.0.0.1:{server_port}", "--one-device",
+    # ADB 37 accepts its localhost listener syntax but aborts on a numeric host.
+    adb_launch = [env["ADB"], "-L", f"tcp:localhost:{server_port}", "--one-device",
                   "noctium-k9-disabled-usb", "server", "nodaemon"]
     with owned_process(adb_launch, env) as adb_daemon:
         wait_for_adb_port(adb_daemon, server_port)

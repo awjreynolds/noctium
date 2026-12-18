@@ -120,6 +120,8 @@ class ReplayDiagnosticsTest(unittest.TestCase):
 
         @contextmanager
         def process(arguments, child):
+            if arguments[0] == env["ADB"]:
+                self.assertEqual(arguments[1:4], ["-L", f"tcp:localhost:{android['ADB_PORT']}", "--one-device"])
             yield SimpleNamespace(poll=lambda: None)
 
         def instrument(adb, env, apk, avd, serial, package):
