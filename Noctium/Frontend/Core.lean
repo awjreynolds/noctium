@@ -8677,6 +8677,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
         | .error _ => {}))
       registerWitnessCircuit name programName specialized.exportName
         (specializationArtifact? := some (Lean.toJson specialized.signatureArtifact).pretty)
+        (useCheckedCircuitValue := Bool.true)
     catch error =>
       modifyEnv fun _ => envBefore
       throw error

@@ -50,6 +50,13 @@ its own call-site identity. Request `--emit specialization` to record the
 normalized arguments, concrete signatures, and the providers used by each
 declaration.
 
+Lean stores the checked circuit as a closed term. Proofs reduce its
+inputs, outputs and constraints without evaluating the generic specializer.
+The [scoped helper](../../tests/ScopedGenericHelper.lean) checks the two
+bounded inputs and the two Native fields of the flattened tuple by
+definitional equality. These equalities describe the generated circuit.
+They do not establish correctness of specialization for arbitrary programs.
+
 The paired fixture instantiates the same helper at UInt8 and UInt16, observes
 both callbacks in source order, and returns a checked UInt16 result.
 [Lean fixture](../../tests/ReadableRecordConstruction.lean) · [Compact comparison](../../tests/compact/readable-record-construction.mjs)
