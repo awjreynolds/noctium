@@ -62,21 +62,40 @@ echo proofs >> trace
 [[ $FAIL != proofs ]]''')
             script(SDK / "prepare-replay-build.sh", '''
 test "$(cat "$2")" = package
+grep -qx covered "$1/sdk-coverage.json"
 echo checked > "$1/ready"''')
             script("bin/python3", '''
+if [[ "$2" == scripts/proofs/sdk-operation-coverage.py ]]; then
+  [[ "$1" == -B && "$3" == */scalar-profile && "$4" == --policy && "$#" == 5 ]]
+  echo policy >> trace
+  if [[ "$FAIL" == strict ]]; then
+    [[ "$5" == sdk-strict-v1 ]] || exit 2
+    echo "missing SDK evidence" >&2
+    exit 1
+  fi
+  [[ "$5" == sdk-development-v1 ]]
+  echo covered
+  exit 0
+fi
 test "$2" = sdk/typescript/test/localnet.py
 grep -qx checked "$3/ready"
 echo ledger >> trace''')
-            stages = ["runtime", "bindings", "pack", "installed", "journal", "proofs", "ledger"]
+            stages = ["runtime", "bindings", "pack", "installed", "journal", "proofs", "policy", "ledger"]
             for failure, count in (("bindings", 2), ("missing", 3), ("installed", 4),
-                                   ("journal", 5), ("proofs", 6), ("none", 7)):
+                                   ("journal", 5), ("proofs", 6), ("strict", 7), ("none", 8)):
                 with self.subTest(failure=failure):
                     (root / "trace").write_text("")
                     env = dict(os.environ, PATH=f"{root}/bin:{os.environ['PATH']}", FAIL=failure,
                                NOCTIUM_REPLAY_FIXTURE=directory, NOCTIUM_REPLAY_PARAMETERS=directory,
                                CHROME=str(root / "bin/chrome"))
+                    env.pop("NOCTIUM_SDK_POLICY", None)
+                    if failure == "strict":
+                        env["NOCTIUM_SDK_POLICY"] = "sdk-strict-v1"
                     result = subprocess.run(["bash", SDK / "qualify.sh"], cwd=root, env=env,
                                             capture_output=True, text=True)
+                    if failure == "strict":
+                        self.assertEqual(result.returncode, 1)
+                        self.assertIn("missing SDK evidence", result.stderr)
                     self.assertEqual(result.returncode == 0, failure == "none", result.stderr)
                     self.assertEqual((root / "trace").read_text().splitlines(), stages[:count])
                     self.assertFalse(list((root / "build/experiments").iterdir()))

@@ -41,6 +41,18 @@ python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-devel
 python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-strict-v1
 ```
 
+The manual [Linux SDK workflow](../../.github/workflows/sdk-linux-qualification.yml)
+defaults to `sdk-development-v1`. Select `sdk-strict-v1` to require all roles
+and gates after fresh proof replay. The workflow prints each gap and stops
+before starting the four transaction ledgers. The early genesis probe still
+runs. The two policies have separate concurrency groups.
+
+For the same strict check with the [local SDK setup](typescript-sdk-replay.md#run-the-check), run
+
+```sh
+NOCTIUM_SDK_POLICY=sdk-strict-v1 bash sdk/typescript/test/qualify.sh
+```
+
 To compare the report with compiler outputs on disk, add `--inventory`.
 The directory must contain `lean-registry.json`, the WitnessSource output
 in `first/` and the ConstructorPreflight output in `ctor/`. For example,

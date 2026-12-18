@@ -2,12 +2,21 @@ name: Linux SDK development qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      policy:
+        description: Required SDK operation evidence before transaction replay
+        type: choice
+        required: true
+        default: sdk-development-v1
+        options:
+          - sdk-development-v1
+          - sdk-strict-v1
 
 permissions:
   contents: read
 
 concurrency:
-  group: sdk-linux-qualification-${{ github.ref }}
+  group: sdk-linux-qualification-${{ github.ref }}-${{ inputs.policy }}
   cancel-in-progress: true
 
 jobs:
@@ -259,7 +268,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/noctium-sdk-snapshot
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
-      - name: Replay Lean proofs and verify the installed application
+      - name: Replay Lean proofs and require ${{ inputs.policy }} before transaction replay
+        env:
+          NOCTIUM_SDK_POLICY: ${{ inputs.policy }}
         shell: bash
         run: |
           mkdir -m 700 "$SDK_WORK/replay"
