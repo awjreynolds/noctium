@@ -321,16 +321,23 @@ private unsafe def selectProofTarget (roleSyntax policySyntax contractSyntax : I
   | _ => throwErrorAt contractSyntax
     "proof_scaffold_contract_mismatch: selected contract is not kernel-equal to the policy contract"
   let contractValue ← evalConstCheck Contract ``Contract contractName
+  let policyEntry := policyValue.subject.entry
+  let policyTarget : ProofTarget :=
+    ⟨policyName, role, s!"{contractValue.name}.{policyEntry.name}",
+      policyValue.subject.entrypoint.val, policyEntry.span⟩
   let matches' := contractValue.entrypoints.zipIdx.filter fun (entry, _) =>
     entry.name == operationSyntax.getString
   let [(selected, operationIndex)] := matches' |
     let reason := if matches'.isEmpty then "proof_scaffold_operation_missing"
       else "proof_scaffold_operation_ambiguous"
-    throwErrorAt operationSyntax s!"{reason}: {contractValue.name}.{operationSyntax.getString}"
-  unless policyValue.subject.entrypoint.val == operationIndex do
     throwErrorAt operationSyntax
-      s!"proof_scaffold_policy_entrypoint_mismatch: policy selects index {policyValue.subject.entrypoint.val}, named operation is at index {operationIndex}"
-  return ⟨policyName, role, s!"{contractValue.name}.{selected.name}", operationIndex, selected.span⟩
+      s!"{reason}: {contractValue.name}.{operationSyntax.getString}\npolicy target: {policyTarget.description}"
+  let requested : ProofTarget :=
+    ⟨policyName, role, s!"{contractValue.name}.{selected.name}", operationIndex, selected.span⟩
+  unless policyTarget.index == operationIndex do
+    throwErrorAt operationSyntax
+      s!"proof_scaffold_policy_entrypoint_mismatch: requested {requested.description}\npolicy target: {policyTarget.description}"
+  return requested
 
 @[command_elab noctiumProofScaffoldCommand] unsafe def elabProofScaffold : CommandElab := fun stx => do
   match stx with

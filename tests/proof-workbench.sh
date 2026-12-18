@@ -94,6 +94,12 @@ grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 grep -F "Noctium.Verification.FunctionalObligation $token.policy" "$work/error"
 reject proof_scaffold_policy_entrypoint_mismatch scaffold proofs.ConfidentialTokenTotalSupply \
   OpenZeppelinPort.ConfidentialToken.mint "$token.policy" privacy
+grep -F 'requested OpenZeppelinPort.ConfidentialToken.mint (entrypoint index ' "$work/error"
+grep -F 'policy target: OpenZeppelinPort.ConfidentialToken.totalSupply (entrypoint index ' "$work/error"
+grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
+reject 'proof_scaffold_operation_missing: PrivateClaim.missing' check proofs.PrivateClaimVerification \
+  PrivateClaim.missing "$claim.policy" functional "$claim.functional"
+grep -F 'policy target: PrivateClaim.claim (entrypoint index 0) at examples/PrivateClaim.lean:32:3' "$work/error"
 reject wrong_obligation check tests.Verification VerificationFixture.contract.run \
   VerificationFixture.wrongSpecPolicy functional VerificationFixture.functional
 reject forbidden_axiom check tests.Verification VerificationFixture.contract.run \
