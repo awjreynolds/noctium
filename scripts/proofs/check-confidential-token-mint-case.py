@@ -183,7 +183,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintComparison.lean":
         "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "aeea92461f5d72a7197009d48adbd41ee8855c69da95fb7230a36963d3a0e49d",
+        "b43b4baee67755312d267c181a8fab9df057b33983e2b08df4c337b8ea4af501",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }

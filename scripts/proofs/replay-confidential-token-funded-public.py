@@ -452,7 +452,8 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
     token_module.parent.mkdir(parents=True)
     lake_path = run(["lake", "env", "printenv", "LEAN_PATH"], env=env,
                     label="resolve Lean imports").stdout.strip()
-    lean_env = dict(env, LEAN_PATH=str(modules) + os.pathsep + lake_path)
+    lean_env = dict(env, NOCTIUM_USE_LEAN_PATH="1",
+                    LEAN_PATH=str(modules) + os.pathsep + lake_path)
     run(["lean", "-o", str(token_module), str(TOKEN_SOURCE)], env=lean_env,
         label="build caller token import")
 

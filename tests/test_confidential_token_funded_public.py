@@ -248,6 +248,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 if "compile" in args:
                     self.assertIn(str(ADAPTER["CALLER_SOURCE"]), args)
                     self.assertTrue(module.is_file())
+                    self.assertEqual(env["NOCTIUM_USE_LEAN_PATH"], "1")
                     self.assertEqual(env["LEAN_PATH"].split(os.pathsep),
                                      [str(work / "oleans"), "lake-imports"])
                     raise StopIteration
