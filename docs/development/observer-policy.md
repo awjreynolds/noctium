@@ -173,7 +173,8 @@ channel imply no secrecy for the others.
 | mint.linked-native | The peer sees a preview. The reviewed claim requires a checked link and settlement. On commit, the chain observer also sees the mint membership release and ordered caller and token state pairs. | [Linked observations](../../proofs/ConfidentialTokenMintNativeObservers.lean) |
 | pair.committed-event | Public result of TokenMinter.claimMint and mint. A commit exposes the reviewed target, selector and disclosed commitment. A refusal exposes the decision alone. This event models the call claim, without an extra log. | [Commit guard](../../proofs/ConfidentialTokenMintPairRelease.lean) and [callee rollback](../../proofs/ConfidentialTokenMintPairRollback.lean) |
 | mint.linked-successor | A successful pair commit and a complete input match identify the callee successor and ordered Impact reads. | [State correspondence](../../proofs/ConfidentialTokenMintSuccessor.lean) |
-| pair.peer-preview | The reviewed token peer projection includes the evaluated route and digest even on refusal. No other peer receives this projection. Actual delivery lies outside the model. | [Preview and destination](../../proofs/ObserverPolicy.lean) |
+| mint.processor-activity | An offer recipient sees the memo and epoch presence bits before settlement. Later refusal does not erase a delivered offer. | [Activity theorem](../../proofs/ConfidentialTokenMintActivityPrivacy.lean) and [offer encoding](../../runtime/src/composition_wire.rs) |
+| pair.peer-preview | Only the token address receives the evaluated route and digest in this model, including on refusal. The full offer and actual delivery lie outside this projection. | [Preview and destination](../../proofs/ObserverPolicy.lean) |
 | pair.chain-state | A chain observer also sees the ordered caller and token states on commit. Public supply changes reveal the amount. The counter, membership and opaque ciphertext bytes are public here. | [State projection](../../proofs/ConfidentialTokenMintChainObserver.lean) and [two-run proof](../../proofs/ConfidentialTokenMintChainPrivacy.lean) |
 | guarded.return-and-state | GuardedWitness.claim returns expected and writes total only after both checks. The caller learns success or failure. Inactive branch slots use zeros. | [Source and native correspondence](../../proofs/GuardedWitnessOperation.lean) and [published fields](../../proofs/GuardedWitnessDisclosure.lean) |
 | guarded.provider | Callback names and completion reveal the disclosed branch choice and rejection phase. This projection omits arguments and replies. | [Callback schedule](../../proofs/GuardedWitnessControl.lean) |
@@ -425,6 +426,30 @@ presence bits on accepted processor traces. The selected linked view
 already includes both bits. Publishing the schedule on a refused
 settlement would distinguish traces with different bits even though
 the chain view reports refusal for both.
+
+The [mint owner](../../runtime/tests/confidential_token.rs) sends an offer
+to the coordinator before receiving the draft. The [checked call](../../runtime/src/assembly.rs)
+copies the execution schedule into the offer and checks agreement with the
+circuit. The [wire encoder](../../runtime/src/composition_wire.rs) includes
+the schedule alongside the program, state and context. An offer recipient
+therefore learns both presence bits from slots 33 and 42 (zero based).
+For each slot, a skip of four means present and an active operation means
+absent. A later refusal does not retract this information. Share the offer
+only with recipients authorized to see the full contents.
+The [draft encoder](../../runtime/src/proof/composition.rs) embeds each
+offer. In the funded mint fixture the coordinator sends this draft to
+both owners, so the same disclosure applies to both.
+
+The Rust test round-trips all four schedules with placeholder operations.
+The Lean theorem covers accepted processor traces. Neither establishes
+delivery to a particular peer or publication on chain after refusal.
+A rejection before offer creation is a separate case.
+
+```sh
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 \
+  composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact
+```
 
 The [source token proof](../../proofs/ConfidentialTokenMintChainTokenEffects.lean)
 requires the field modulus and a valid starting UInt128 supply. On a

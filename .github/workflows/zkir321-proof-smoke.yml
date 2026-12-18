@@ -77,6 +77,11 @@ jobs:
           npm test --prefix sdk/typescript
           node --test sdk/node/tests/contract-request.test.mjs
           python3 -B tests/test_mint_sequence.py
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --no-default-features --features localnet,zkir-321 \
+            composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact \
+            | tee "$scratch/mint-offer-test.log"
+          grep -Fq 'test result: ok. 1 passed;' "$scratch/mint-offer-test.log"
           python3 -B tests/test_sdk_scalar_finality.py
           python3 -B tests/test_sdk_module_quotation_rebuild.py
           python3 -B tests/test_sdk_bootstrap.py

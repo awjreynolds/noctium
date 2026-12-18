@@ -21,6 +21,9 @@ against a single snapshot.
 The [funded mint](confidential-token.md#funded-cross-contract-mint-on-localnet)
 used separate owner processes with synthetic inputs. The owners supplied
 public offers and detached proofs for a single ordered intent.
+The [mint offer](observer-policy.md#linked-native-mint-observations)
+exposes memo and epoch presence to its recipient before settlement.
+The committed chain view alone does not describe this disclosure.
 
 The [escrow audit](eligibility-escrow-funded-audit.md) records three separate
 runs. At revision bd1a92cc both owners compared their entering snapshots

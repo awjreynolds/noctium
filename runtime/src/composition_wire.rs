@@ -211,3 +211,46 @@ impl CompositionOffer {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use onchain_runtime::state::StateValue;
+
+    #[test]
+    fn mint_offer_recipient_sees_presence_before_settlement() -> Result<()> {
+        // The four schedules from ConfidentialTokenMintActivityPrivacy.schedule.
+        // Only the wire projection is under test. The placeholder operations
+        // supply the active slot count without executing a mint.
+        for memo in [false, true] {
+            for epoch in [false, true] {
+                let mut activity = vec![None; 75];
+                if memo {
+                    activity[33..37].copy_from_slice(&[Some(4), Some(6), Some(8), Some(1)]);
+                }
+                if epoch {
+                    activity[42..46].copy_from_slice(&[Some(4), Some(6), Some(5), Some(1)]);
+                }
+                let active = activity.iter().filter(|slot| slot.is_none()).count();
+                let offer = CompositionOffer {
+                    pre_transcript: PreTranscript {
+                        context: QueryContext::new(
+                            ChargedState::new(StateValue::Array(Vec::new().into())),
+                            ContractAddress::default(),
+                        ),
+                        program: vec![Op::Dup { n: 1 }; active],
+                        comm_comm: Some(Fr::from(1u64)),
+                    },
+                    entry_point: EntryPointBuf(b"mint".to_vec()),
+                    activity,
+                };
+                let bytes = offer.public_bytes()?;
+                let received = CompositionOffer::from_public_bytes(&bytes)?;
+                assert_eq!(received.activity, offer.activity);
+                assert_eq!(received.activity[33] == Some(4), memo);
+                assert_eq!(received.activity[42] == Some(4), epoch);
+            }
+        }
+        Ok(())
+    }
+}
