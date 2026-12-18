@@ -41,6 +41,9 @@ lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsIdentity.olean" \
   proofs/BoundedScalarsIdentity.lean
 lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsOperation.olean" \
   proofs/BoundedScalarsOperation.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsPolicyBridge.olean" \
+  proofs/BoundedScalarsPolicyBridge.lean
+lean -D Elab.async=false -D warningAsError=true scripts/proofs/BoundedScalarsPolicyBridge.lean
 lean --run tests/scalars/BoundedScalarsIdentity.lean "$generated"
 
 # The report driver checks these exports against independent, reviewed pins.

@@ -59,6 +59,17 @@ evaluates all eight operations and checks the aligned reads and final slot.
   succeeds with the same postcondition, ordered observations and successor.
   Both roles check the empty committed return.
 
+The [policy bridge](../../proofs/BoundedScalarsPolicyBridge.lean) starts
+from an admissible invocation of the registered policy. Under the same
+byte certificate, a satisfying assignment with matching streams implies
+source success, the postcondition and the ledger invariant. A rejected
+invocation has no such assignment. For two accepted assignments with
+publicly equivalent invocations, the source outcomes and ordered Impact
+groups agree. This last theorem excludes failures, timing and private
+witness values. The [controls](../../scripts/proofs/BoundedScalarsPolicyBridge.lean)
+check the maximum sum of 510 and reject 509 for inputs 255 and 255.
+These local Lean checks do not change the independently exported roles.
+
 The host supplies canonical bounded values and the actual initial cell. A
 different observed cell fails the VM comparison. The kernel checks the Lean
 models under `propext`, `Classical.choice` and `Quot.sound`. The certificate
