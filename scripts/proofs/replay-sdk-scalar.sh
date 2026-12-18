@@ -25,7 +25,12 @@ lake build noctium Noctium.Verification.ImpactDecimal Noctium.Verification.Impac
   --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/first"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
-unset NOCTIUM_SCALAR_STATEMENT_FIXTURE
+unset NOCTIUM_SCALAR_STATEMENT_FIXTURE NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE
+caller_statement_args=("$scratch/first")
+if [[ -n "${NOCTIUM_PAIR_CALLER_PROOF_SRS:-}" ]]; then
+  export NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE="$scratch/pair-caller-statement.json"
+  caller_statement_args+=(--fixture "$NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE")
+fi
 statement_args=("$scratch/first")
 if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
   export NOCTIUM_SCALAR_STATEMENT_FIXTURE="$scratch/scalar-statement.json"
@@ -118,9 +123,10 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   export_dedicated SDKInitializer initializer- Policy Verification Relation Bridge Operation
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/proofs/SDKCallerObservers.olean" proofs/SDKCallerObservers.lean
-  for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers SDKPairCallerReconstruction; do
+  for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
   done
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairCallerReconstruction.lean "${caller_statement_args[@]}"
   for driver in SDKInitializerVerification SDKInitializerOperation; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
   done

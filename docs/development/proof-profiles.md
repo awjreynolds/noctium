@@ -780,3 +780,10 @@ hash oracle on the recovered input. No routing or remote execution follows
 from this result. The K8 test checks a nonuniform route before proving the
 original assembled pair. Width and Boolean controls recompute the digest
 so a stale commitment cannot explain rejection.
+
+With K8 enabled, Rust writes both synthetic preparations to private scratch.
+Lean independently builds 12 ordered groups per preparation and checks the
+36 statement fields for the assembled caller. Two measured digest constants
+are explicit sample inputs. The comparison includes the binding and empty
+I/O commitment, rejects coherent digest swaps and deletes the temporary
+comparison file on exit.

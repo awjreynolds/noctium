@@ -2339,8 +2339,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
         );
     }
     if let Some(srs) = caller_srs {
-        let plan = serde_json::from_slice(&read("TypedWitness.PairCaller.forward.impact.json"))?;
-        prove_pair_caller(&intent, &caller_circuit, &plan, srs, &altered)?;
+        prove_pair_caller(&intent, &caller_circuit, read, srs, &altered)?;
     }
     Ok(())
 }
@@ -2349,7 +2348,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
 fn prove_pair_caller(
     intent: &noctium_runtime::assembly::NativeIntent,
     circuit: &noctium_runtime::zkir::IrSource,
-    plan: &noctium_runtime::Plan,
+    read: impl Fn(&str) -> Vec<u8>,
     srs: &[u8],
     altered_commitments: &[transient_crypto::curve::Fr],
 ) -> anyhow::Result<()> {
@@ -2414,13 +2413,15 @@ fn prove_pair_caller(
 
     // The assembled address repeats a byte. Prepare an asymmetric route to
     // distinguish both limb order and byte order in the production read.
+    let impact = read("TypedWitness.PairCaller.forward.impact.json");
+    let plan = serde_json::from_slice(&impact)?;
     let route: [u8; 32] = std::array::from_fn(|i| i as u8);
     let state = create_state(
-        plan,
+        &plan,
         &BTreeMap::from([("route".into(), json!({"kind":"bytes","values":route}))]),
     )?;
     let alternate = prepare(
-        plan,
+        &plan,
         &BTreeMap::from([
             ("opening".into(), json!("101")),
             ("requestAmount".into(), json!("7")),
@@ -2437,7 +2438,8 @@ fn prove_pair_caller(
     tape[23..25].copy_from_slice(&route_fields);
     assert_eq!(alternate.preimage.public_transcript_outputs, route_fields);
     assert_eq!(alternate.preimage.public_transcript_inputs, tape);
-    assert_eq!(alternate.preimage.check(circuit)?, [None; 12]);
+    let alternate_activity = alternate.preimage.check(circuit)?;
+    assert_eq!(alternate_activity, [None; 12]);
 
     // Keep the read, the claim and both proposed route fields consistent.
     // Only the caller's 8- and 248-bit constraints distinguish these cases.
@@ -2524,6 +2526,56 @@ fn prove_pair_caller(
             vk.verify(&verifier_params, &proof, changed.into_iter())
                 .is_err()
         );
+    }
+    if let Some(path) = std::env::var_os("NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE") {
+        use noctium_runtime::field_decimal;
+        use std::io::Write;
+        use transient_crypto::{proofs::ProofPreimage, repr::FieldRepr};
+
+        // Fixed synthetic samples only. Neither proof bytes nor random
+        // prover material enter the cross-language comparison.
+        let decimals = |xs: &[Fr]| xs.iter().copied().map(field_decimal).collect::<Vec<_>>();
+        let sample = |address: [u8; 32],
+                      input: &ProofPreimage,
+                      groups: Vec<Vec<Fr>>,
+                      activity: &[Option<usize>]| {
+            assert!(input.inputs.is_empty());
+            assert_eq!(input.private_transcript, [101u64, 7, 1, 14].map(f));
+            assert_eq!(input.public_transcript_outputs, limbs(address));
+            assert_eq!(groups.len(), 12);
+            assert_eq!(groups.concat(), input.public_transcript_inputs);
+            json!({
+                "route":address, "callInputs":decimals(&input.inputs),
+                "privateTape":decimals(&input.private_transcript),
+                "publicOutputs":decimals(&input.public_transcript_outputs),
+                "publicInputs":decimals(&input.public_transcript_inputs),
+                "groups":groups.iter().map(|g| decimals(g)).collect::<Vec<_>>(),
+                "activity":activity,
+            })
+        };
+        let assembled = caller
+            .guaranteed_transcript
+            .iter()
+            .chain(&caller.fallible_transcript)
+            .flat_map(|part| part.program.iter_deref())
+            .map(|op| op.field_vec())
+            .collect();
+        let prepared = alternate
+            .guaranteed
+            .iter()
+            .chain(&alternate.fallible)
+            .flat_map(|part| part.program.iter_deref())
+            .map(|op| op.field_vec())
+            .collect();
+        let fixture = json!({
+            "schemaVersion":1, "operation":"TypedWitness.PairCaller.forward", "k":circuit.k(),
+            "impactSha256":digest(&impact),
+            "callSha256":digest(&read("TypedWitness.PairCaller.forward.zkir")),
+            "assembled":sample(callee.address.0.0, preimage, assembled, &activity),
+            "prepared":sample(route, &alternate.preimage, prepared, &alternate_activity),
+            "proofStatement":decimals(&proved),
+        });
+        std::fs::File::create_new(path)?.write_all(&serde_json::to_vec(&fixture)?)?;
     }
     Ok(())
 }
