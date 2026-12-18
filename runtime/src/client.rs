@@ -2762,6 +2762,35 @@ pub(crate) mod tests {
         let attempt = SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap();
         (attempt, runtime)
     }
+    pub(crate) fn committed_driver_fixture()
+    -> (SubmissionAttempt, host::Runtime, Vec<u8>, FinalizedReceipt) {
+        let mut bound = bound();
+        bound.data.expected_state = encode(&ContractState::<Db>::default()).unwrap();
+        let mut runtime = runtime('a', bound.contract_address(), "11");
+        let mut attempt = SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap();
+        let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+        let finalized = receipt(&attempt.transaction());
+        let chain = FakeChain::new();
+        let store = MemoryStore::default();
+        block_on(async {
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            attempt
+                .observe_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            assert!(
+                attempt
+                    .commit_private(&mut runtime, &store, 1)
+                    .await
+                    .unwrap()
+                    .committed
+            );
+        });
+        (attempt, runtime, context, finalized)
+    }
     struct FakeChain {
         identity: RefCell<ChainIdentity>,
         submission: Cell<Submission>,

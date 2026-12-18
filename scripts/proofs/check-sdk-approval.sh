@@ -20,6 +20,7 @@ tests=(
   unbound_adapter_refuses_to_request_wallet_service
   wallet_requests_share_the_plain_host_call_identity
   changed_funded_intent_never_reaches_signing
+  persistence_tests::failed_reload_preserves_receipt_bytes_but_refuses_current_state
 )
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features zkir-321 -- --exact --color never --format pretty \

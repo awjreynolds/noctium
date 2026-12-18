@@ -4,6 +4,62 @@ mod persistence_tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    #[test]
+    fn failed_reload_preserves_receipt_bytes_but_refuses_current_state() {
+        fn committed_driver() -> (Driver, Vec<u8>) {
+            let (attempt, runtime, context, receipt) =
+                crate::client::tests::committed_driver_fixture();
+            let policy = attempt.transaction().policy().clone();
+            let expected = receipt.contract_state.clone();
+            let binding = ContractStateBinding::test_deployment(
+                receipt.contract_address.clone(),
+                expected.clone(),
+            );
+            let descriptor = Descriptor {
+                policy: policy.clone(),
+                ..witness_test_descriptor()
+            };
+            let state = State {
+                policy,
+                contract: None,
+                runtime: Some(runtime),
+                attempt: Some(attempt),
+                context: Zeroizing::new(context),
+                receipt: Some(receipt),
+                state_binding: Some(binding),
+                context_issued: false,
+                durable: true,
+                cancelled: false,
+            };
+            (Driver::new(descriptor, state), expected)
+        }
+
+        // Confirm the equivalent durable state qualifies for first-time admission.
+        let (mut durable, _) = committed_driver();
+        assert!(durable.current_state_context().is_ok());
+
+        let (mut driver, expected) = committed_driver();
+        assert_eq!(driver.receipt_state().unwrap(), expected);
+        driver.command(Command::Reload).unwrap();
+        driver.poll().unwrap();
+        let load = driver.request().unwrap();
+        assert!(matches!(&load.data, RequestData::Load(id) if id == &"a".repeat(64)));
+        assert!(matches!(driver.receipt_state(), Err(client::Error::State)));
+        driver.complete(load.id, ServiceReply::Failure).unwrap();
+        driver.poll().unwrap();
+
+        let status = driver.status();
+        assert_eq!(status["status"], "step_error");
+        assert_eq!(status["phase"], "Committed");
+        assert_eq!(status["privateAcknowledged"], true);
+        assert_eq!(status["durableAcknowledged"], false);
+        assert_eq!(driver.receipt_state().unwrap(), expected);
+        assert!(matches!(
+            driver.current_state_context(),
+            Err(client::Error::State)
+        ));
+    }
+
     fn respond(driver: &mut Driver, fault: &str, phase: Phase, previous: Option<u64>) {
         assert!(!driver.detachable());
         let request = driver.request().expect("missing persist");
