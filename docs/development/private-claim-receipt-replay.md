@@ -15,8 +15,22 @@ each network. The runner checked separately measured executable and package hash
 
 The [Rust recovery replay](private-claim-rust-recovery-2026-12-18.json)
 deployed at block 4 and called at block 7 on a fifth disposable network.
-Across the three reports, the checker requires five distinct deployment
-addresses and ten distinct transaction IDs, intent IDs and extrinsic hashes.
+Four more disposable ledgers exercised lost submission replies. The
+[Rust](private-claim-rust-recovery-suffix-2026-12-18.json),
+[C++](private-claim-cpp-recovery-suffix-2026-12-18.json) and
+[Swift](private-claim-swift-recovery-suffix-2026-12-18.json) runs each
+deployed at block 5 and called at block 8. The
+[Android emulator](private-claim-android-recovery-suffix-2026-12-18.json)
+deployed at block 9 and called at block 12. Each driver dispatched one
+call submission, withheld the reply, then loaded the same sealed call
+without a wallet seed. The shared auditor verified each complete proof.
+The 75 ordered public operation fields matched the archived digest in
+all four runs. The two proof-specific fields remain outside this comparison.
+
+Across seven reports, the checker requires nine distinct deployment
+addresses and 18 distinct transaction IDs, intent IDs and extrinsic hashes.
+The counts describe local dispatches and audited inclusions. They do
+not establish how many times a network transported a request.
 
 ```sh
 bash tests/check-private-claim-retained-receipts.sh
@@ -70,7 +84,7 @@ python3 -B tests/check-private-claim-reconstruction.py "$claim_raw" "$claim_raw/
 
 ## Disposable development run
 
-Use Xcode on Apple silicon for Swift, and the [Android SDK, NDK, Kotlin, JDK, and AVD configuration](../../scripts/proofs/native_k7_android.py) for Android. Build with Rust 1.100.0 and the checkout's existing offline dependencies. The runner uses the local Docker socket and the [pinned node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py) already present on the host. Keep loopback port 39944 free. The Android run also needs ports 5580, 5581, 5749, and 5751.
+Use Xcode on Apple silicon for Swift, and the [Android SDK, NDK, Kotlin, JDK, and AVD configuration](../../scripts/proofs/native_k9_android.py) for Android. Build with Rust 1.100.0 and the checkout's existing offline dependencies. The runner uses the local Docker socket and the [pinned node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py) already present on the host. Keep loopback port 39944 free. The Android run also needs ports 5580, 5581, 5749, and 5751.
 
 Build the separate Rust auditor from the reviewed checkout and review its executable digest.
 
@@ -171,13 +185,105 @@ same journal through an adapter with no wallet seed or funding parameters.
 The driver checks the original transaction ID and sealed bytes before
 observation. It refuses a second submission or wallet request. The separate
 auditor checks the final proof, receipt and state. This exercises client
-replacement in one process. The other hosts use their normal submission paths.
+replacement in one process. The original mobile and desktop batches used normal submission.
 
 Select `--mode rust-recovery` for the offline reader. The normal Rust
-reader refuses a recovery report and vice versa. To compare a fresh report
-with the two normal batches, pass its path, reviewed report digest, auditor
-digest and Rust binary digest to `tests/check-private-claim-retained-receipts.sh`
-in that order. With no arguments the script checks all three retained reports.
+reader refuses a recovery report and vice versa. Use the batch checker below to compare fresh reports. The retained shell
+check takes no arguments and reads only pinned reports.
+
+## Lose the call submission reply on one selected host
+
+`--drop-call-submit` supports one host per invocation. It requires
+`--execute` and exactly one `--host`. The Swift and Android paths build their
+packages, then run the recovery test. C++ uses the pinned executable and
+runtime from the Rust/C++ build steps above. Run separate invocations for
+separate hosts, and write each report to a different file.
+
+```sh
+python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
+  --funding-cache "$claim_raw/params" --execute --host rust --drop-call-submit --verified-public-suffix \
+  --auditor "$claim_auditor" --auditor-sha256 "$claim_auditor_sha256" \
+  --rust-binary "$rust_host" --rust-binary-sha256 "$rust_sha256" \
+  > "$desktop/rust-recovery.json"
+
+python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
+  --funding-cache "$claim_raw/params" --execute --host swift --drop-call-submit \
+  --verified-public-suffix \
+  --auditor "$claim_auditor" --auditor-sha256 "$claim_auditor_sha256" \
+  > "$desktop/swift-recovery.json"
+
+python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
+  --funding-cache "$claim_raw/params" --execute --host android --drop-call-submit \
+  --verified-public-suffix \
+  --auditor "$claim_auditor" --auditor-sha256 "$claim_auditor_sha256" \
+  > "$desktop/android-recovery.json"
+
+python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
+  --funding-cache "$claim_raw/params" --execute --host cpp --drop-call-submit \
+  --verified-public-suffix \
+  --auditor "$claim_auditor" --auditor-sha256 "$claim_auditor_sha256" \
+  --cpp-binary "$cpp_host" --cpp-binary-sha256 "$cpp_sha256" \
+  --cpp-runtime "$cpp_runtime" --cpp-runtime-sha256 "$cpp_runtime_sha256" \
+  > "$desktop/cpp-recovery.json"
+```
+
+`--verified-public-suffix` requires `--drop-call-submit`. It asks the
+independent Rust auditor to verify the complete K9 proof and all 77 public
+statement fields, including each single-field mutation check. The auditor
+then fingerprints the 75 ordered operation fields after the two proof
+binding fields. The report carries only the suffix arity and its domain-bound
+SHA-256, not the field values. The fixed retained pin is arity 75 and
+`3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68`.
+The [archived proof test](../../runtime/examples/sdk_private_claim_receipt_audit.rs)
+checks this 75-field pin against its archived K9 claim. This pin summarizes
+those operation fields. It does not establish equality of the full statement
+or of proof-binding fields across hosts.
+
+The checker accepts each recovery report through a repeatable
+`--recovery-report` option. Use the matching `HOST-recovery-suffix` mode for a
+report created with `--verified-public-suffix`, such as `swift-recovery-suffix`,
+`android-recovery-suffix`, `cpp-recovery-suffix`, or `rust-recovery-suffix`.
+The `HOST-recovery` mode expects a report without the suffix field.
+Supply the mode, report path, report SHA-256,
+auditor SHA-256, and each host binary pin. For example, append one option per
+report to the ordinary mobile and desktop batch comparison.
+Use `--require-all-public-suffixes` to require all four suffix reports,
+one shared auditor digest and the archived 75-field digest.
+
+```sh
+python3 -B scripts/proofs/check-private-claim-receipt-batches.py \
+  --mobile-receipts docs/development/private-claim-receipts-2026-12-18.json \
+  --mobile-receipts-sha256 4a089e2300a60b6d65c8c915d7346a55dfd45601c4d00988173c94089231c395 \
+  --mobile-auditor-sha256 58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c \
+  --mobile-binary-sha256 swiftRuntime=18325899f5c5cf9bfbf473b705ca2567ae8676fb109ffe83da86c9f8f7778d13 \
+  --mobile-binary-sha256 swiftTests=d6dcaf404829a8611695ab36ba036581e5cf6c7db8be32889e01a48616e64408 \
+  --mobile-binary-sha256 androidAar=0a3759323c265ec942faacc3ab8850829f369b90d959f9e71bbde26b7b22fd68 \
+  --mobile-binary-sha256 androidApk=e29bc4ea4ed6a559e4690c5cd5139af42a7487560d072f07b1e84a7e22d73d95 \
+  --desktop-receipts docs/development/private-claim-desktop-receipts-2026-12-18.json \
+  --desktop-receipts-sha256 cf3cc44dd3ec8c6d2cbb396c16d94e4a8e584fc31f40cbb9106375564b49f7fd \
+  --desktop-auditor-sha256 58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c \
+  --desktop-binary-sha256 rustTests=80bc68e0a046f8ce3800cb1bc50ad59b8e8a1814adeead076ab634d3183fa3b4 \
+  --desktop-binary-sha256 cppTests=c449d81f51c72593802f7775ad6de9598cbac7baa569f3935243939f7a53e3d5 \
+  --desktop-binary-sha256 cppRuntime=ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3 \
+  --require-all-public-suffixes \
+  --recovery-report rust-recovery-suffix "$desktop/rust-recovery.json" "$rust_report_sha256" \
+    "$claim_auditor_sha256" "rustTests=$rust_sha256" \
+  --recovery-report swift-recovery-suffix "$desktop/swift-recovery.json" "$swift_report_sha256" \
+    "$claim_auditor_sha256" "swiftRuntime=$swift_runtime_sha256" "swiftTests=$swift_tests_sha256" \
+  --recovery-report android-recovery-suffix "$desktop/android-recovery.json" "$android_report_sha256" \
+    "$claim_auditor_sha256" "androidAar=$android_aar_sha256" "androidApk=$android_apk_sha256" \
+  --recovery-report cpp-recovery-suffix "$desktop/cpp-recovery.json" "$cpp_report_sha256" \
+    "$claim_auditor_sha256" "cppTests=$cpp_sha256" "cppRuntime=$cpp_runtime_sha256"
+```
+
+The recovery mode must match its host and suffix setting. The checker rejects
+duplicate modes, crossed report types, changed report bytes, a changed suffix
+pin, and reused receipt identities.
+Choose fresh report and hash values from each run, and review the executable,
+package, and auditor digests independently. The 18 December files above are
+historical retained evidence. They do not show a new host run. Any report
+created with these commands stays unverified until its bytes and binary pins
+receive independent review and the batch checker accepts it.
 
 ## Offline report review
 

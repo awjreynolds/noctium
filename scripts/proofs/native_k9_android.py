@@ -152,6 +152,16 @@ def run_emulator(env, apk):
         command(server + ["kill-server"], env, 15)
 
 
+def funded_aar(work, env, *, lost_submit=False):
+    """Build the funded Android AAR with the submit-loss hook only on request."""
+    aar = work / ("base.aar" if lost_submit else "development.aar")
+    command(["bash", SDK / "package.sh", "--localnet", aar], env, 1800)
+    if lost_submit:
+        K7["link_submit_loss"](work, env)
+        return work / "submit-loss.aar"
+    return aar
+
+
 def replay(work, fixture, *, aar=None, aar_sha256=None):
     """Consume a verified fixture and return only the shared public proof fields."""
     env = K7["environment"](work)

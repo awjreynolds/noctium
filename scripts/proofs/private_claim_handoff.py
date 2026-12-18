@@ -14,15 +14,23 @@ K9 = runpy.run_path(str(PROOFS / "replay-private-claim-hosts.py"))
 K7 = runpy.run_path(str(PROOFS / "check-sdk-scalar-finality.py"))
 FUNDING = runpy.run_path(str(PROOFS / "replay-eligibility-escrow-funded.py"))
 SWIFT_SELECTOR = "NoctiumTests.WitnessSessionTests/testOriginalPrivateClaimLocalnet"
+SWIFT_RECOVERY_SELECTOR = "NoctiumTests.WitnessSessionTests/testOriginalPrivateClaimRecoversLostSubmitReply"
+SWIFT_RECOVERY_MARKER = "NOCTIUM_SWIFT_PRIVATE_CLAIM_LOST_SUBMIT "
 SWIFT_CASE = "Test Case '-[" + SWIFT_SELECTOR.replace("/", " ") + "]'"
 SWIFT_MARKER = "NOCTIUM_SWIFT_PRIVATE_CLAIM "
 SWIFT_ENV = "NOCTIUM_SWIFT_PRIVATE_CLAIM_FIXTURE"
 ANDROID_SELECTOR = "org.noctium.sdk.tests/.DevelopmentSmoke"
 ANDROID_MARKER = "Noctium Android K9 private claim passed"
+ANDROID_RECOVERY_MARKER = "Noctium Android K9 private claim recovery passed"
 ANDROID_STATE = "NOCTIUM_PUBLIC_STATE "
 STATE = {
     "Deploy": (1689, "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e"),
     "Call": (1874, "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3"),
+}
+# Ordered public operation fields after the two per-proof binding fields.
+PUBLIC_SUFFIX = {
+    "arity": 75,
+    "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68",
 }
 MAX_STREAM = 128 * 1024
 
@@ -161,7 +169,24 @@ def project(report, start):
     return pair
 
 
-def receipts(host, stdout, result_code, start, *, swift_fixture=None):
+CALL_RECOVERY = {
+    "boundary": "lostSubmitAcknowledgement",
+    "callSubmitDispatches": 1,
+    "recoveredSameTransaction": True,
+    "seedless": True,
+}
+
+
+def project_result(record, start, drop_call_submit):
+    require(type(drop_call_submit) is bool and type(record) is dict)
+    if drop_call_submit:
+        recovery = record.pop("recovery", None)
+        require(encode(recovery) == encode(CALL_RECOVERY))
+        return project(record, start), recovery
+    return project(record, start)
+
+
+def receipts(host, stdout, result_code, start, *, swift_fixture=None, drop_call_submit=False):
     """Read successful SDK output and return only the validated public receipt pair."""
     require(type(result_code) is int and result_code == 0 and isinstance(stdout, bytes) and len(stdout) <= MAX_STREAM)
     lines = [line for line in stdout.decode().splitlines() if line]
@@ -169,11 +194,14 @@ def receipts(host, stdout, result_code, start, *, swift_fixture=None):
         require(swift_fixture is not None and swift_fixture.resolve(strict=True) == swift_fixture)
         # XCTest progress and buffered Swift stdout may flush in different orders.
         cases = [line for line in lines if line.startswith("Test Case ")]
-        markers = [line for line in lines if line.startswith(SWIFT_MARKER)]
-        require(len(cases) == 2 and cases[0] == SWIFT_CASE + " started."
-                and cases[1].startswith(SWIFT_CASE + " passed ") and len(markers) == 1)
-        record = json.loads(markers[0][len(SWIFT_MARKER):], object_pairs_hook=K7["unique"])
-        require(type(record) is dict and record.keys() == {"deployment", "call", "stateFile"})
+        selector = SWIFT_RECOVERY_SELECTOR if drop_call_submit else SWIFT_SELECTOR
+        case = "Test Case '-[" + selector.replace("/", " ") + "]'"
+        marker = SWIFT_RECOVERY_MARKER if drop_call_submit else SWIFT_MARKER
+        markers = [line for line in lines if line.startswith((SWIFT_MARKER, SWIFT_RECOVERY_MARKER))]
+        require(len(cases) == 2 and cases[0] == case + " started."
+                and cases[1].startswith(case + " passed ") and len(markers) == 1 and markers[0].startswith(marker))
+        record = json.loads(markers[0][len(marker):], object_pairs_hook=K7["unique"])
+        require(type(record) is dict and "stateFile" in record)
         name = record.pop("stateFile")
         require(type(name) is str and re.fullmatch(r"swift-claim-[a-f0-9]{16}\.state", name))
         size, expected = STATE["Call"]
@@ -182,11 +210,12 @@ def receipts(host, stdout, result_code, start, *, swift_fixture=None):
     else:
         require(host == "android" and swift_fixture is None)
         require(len(lines) == 5 and lines[:2] == [
-            "INSTRUMENTATION_RESULT: stream=Noctium Android witness passed", ANDROID_MARKER,
+            "INSTRUMENTATION_RESULT: stream=Noctium Android witness passed",
+            ANDROID_RECOVERY_MARKER if drop_call_submit else ANDROID_MARKER,
         ] and lines[-1] == "INSTRUMENTATION_CODE: -1" and lines[3].startswith(ANDROID_STATE))
         size, expected = STATE["Call"]
         hex_state = lines[3][len(ANDROID_STATE):]
         require(len(hex_state) == 2 * size and re.fullmatch("[0-9a-f]+", hex_state)
                 and sha256(bytes.fromhex(hex_state)).hexdigest() == expected)
         record = json.loads(lines[2], object_pairs_hook=K7["unique"])
-    return project(record, start)
+    return project_result(record, start, drop_call_submit)

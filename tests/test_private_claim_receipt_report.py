@@ -89,6 +89,76 @@ class ReportTest(unittest.TestCase):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 check("rust-recovery")
 
+    def test_additional_recovery_modes_require_their_own_singleton_report(self):
+        for host in ("cpp", "swift", "android"):
+            with self.subTest(host=host):
+                row = host_record(host)
+                pins = row["binaries"]
+                report = self.report | {"hosts": {host: row}}
+                mode = f"{host}-recovery"
+
+                def check(selected_mode):
+                    return self.review(json.dumps(report).encode(), mode=selected_mode, binary_pins=pins)
+
+                with self.assertRaises(ValueError):
+                    check(mode)
+                row["recovery"] = dict(READER["CALL_RECOVERY"])
+                result = check(mode)
+                self.assertEqual(result["checkedHosts"], [host])
+                self.assertEqual(result["checkedRecovery"], row["recovery"])
+                for wrong_mode in (host, "all", "rust-recovery"):
+                    with self.subTest(mode=wrong_mode), self.assertRaises(ValueError):
+                        check(wrong_mode)
+                row["recovery"]["seedless"] = 1
+                with self.assertRaises(ValueError):
+                    check(mode)
+
+    def test_suffix_modes_require_and_return_the_audited_suffix_for_each_host(self):
+        for host in ("rust", "cpp", "swift", "android"):
+            with self.subTest(host=host):
+                row = host_record(host) | {"recovery": dict(READER["CALL_RECOVERY"])}
+                report = self.report | {"hosts": {host: row}}
+                legacy_mode = f"{host}-recovery"
+                suffix_mode = f"{legacy_mode}-suffix"
+
+                def check(mode):
+                    return self.review(json.dumps(report).encode(), mode=mode, binary_pins=row["binaries"])
+
+                self.assertNotIn("publicStatementSuffix", check(legacy_mode))
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    check(suffix_mode)
+
+                row["publicStatementSuffix"] = dict(HANDOFF.PUBLIC_SUFFIX)
+                result = check(suffix_mode)
+                self.assertEqual(result["checkedHosts"], [host])
+                self.assertEqual(result["checkedReceipts"], 2)
+                self.assertEqual(result["checkedRecovery"], READER["CALL_RECOVERY"])
+                self.assertEqual(result["publicStatementSuffix"], HANDOFF.PUBLIC_SUFFIX)
+
+                for downgraded_mode in (legacy_mode, host):
+                    with self.subTest(mode=downgraded_mode), self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                        check(downgraded_mode)
+                del row["recovery"]
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    check(suffix_mode)
+
+    def test_suffix_mode_rejects_changed_evidence_even_with_a_fresh_report_pin(self):
+        row = host_record("rust") | {"recovery": dict(READER["CALL_RECOVERY"])}
+        report = self.report | {"hosts": {"rust": row}}
+        suffix = HANDOFF.PUBLIC_SUFFIX
+        for label, changed in (
+            ("wrong arity", suffix | {"arity": suffix["arity"] - 1}),
+            ("floating arity", suffix | {"arity": float(suffix["arity"])}),
+            ("string arity", suffix | {"arity": str(suffix["arity"])}),
+            ("wrong digest", suffix | {"sha256": token("unrelated statement suffix")}),
+            ("non-string digest", suffix | {"sha256": True}),
+            ("extra raw values", suffix | {"values": ["1", "2"]}),
+            ("wrong container", [suffix]),
+        ):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                row["publicStatementSuffix"] = changed
+                self.review(json.dumps(report).encode(), mode="rust-recovery-suffix", binary_pins=row["binaries"])
+
     def test_native_and_four_host_modes(self):
         for mode, hosts in (
             ("rust", ("rust",)), ("cpp", ("cpp",)), ("rust-cpp", ("rust", "cpp")),

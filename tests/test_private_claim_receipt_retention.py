@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -39,7 +40,7 @@ class RetainedReceiptTest(unittest.TestCase):
         self.binary_pins = FIXTURE["BINARIES"] | FIXTURE["NATIVE_BINARIES"]
         self.hosts = {host: FIXTURE["host_record"](host) for host in ("swift", "android")}
 
-    def emit(self, *hosts, drop_call_submit=False):
+    def emit(self, *hosts, drop_call_submit=False, verified_public_suffix=False):
         selecting = [part for host in hosts for part in ("--host", host)]
         args = ["replay-private-claim-receipts.py", "--raw", str(self.work),
                 "--execute", "--auditor", str(self.auditor), "--auditor-sha256", self.auditor_pin, *selecting]
@@ -50,6 +51,9 @@ class RetainedReceiptTest(unittest.TestCase):
             args.extend(("--rust-binary", str(binary), "--rust-binary-sha256", self.binary_pins["rustTests"]))
         if drop_call_submit:
             args.append("--drop-call-submit")
+        if verified_public_suffix:
+            args.append("--verified-public-suffix")
+        expected_suffix = verified_public_suffix
         observed = []
 
         @contextmanager
@@ -86,7 +90,8 @@ class RetainedReceiptTest(unittest.TestCase):
                 response["recovery"] = host["recovery"]
             return SimpleNamespace(returncode=0, stdout=REPLAY.handoff.encode(response))
 
-        def audit(endpoint, receipt_pair, start, executable, pin, srs):
+        def audit(endpoint, receipt_pair, start, executable, pin, srs, *, verified_public_suffix=False):
+            self.assertIs(verified_public_suffix, expected_suffix)
             self.assertEqual(pin, self.auditor_pin)
             self.assertEqual(sha256(executable.read_bytes()).hexdigest(), pin)
             observed.append(receipt_pair)
@@ -143,29 +148,40 @@ class RetainedReceiptTest(unittest.TestCase):
     def test_rust_producer_stdout_requires_the_matching_reader_cli_mode(self):
         recovery = {"boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
                     "recoveredSameTransaction": True, "seedless": True}
+        suffix = {"arity": 75, "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68"}
         self.hosts["rust"] = FIXTURE["host_record"]("rust") | {"recovery": recovery}
-
-        for drop_call_submit, mode, wrong_mode in (
-            (False, "rust", "rust-recovery"),
-            (True, "rust-recovery", "rust"),
-        ):
+        modes = {
+            "rust": (False, False),
+            "rust-recovery": (True, False),
+            "rust-recovery-suffix": (True, True),
+        }
+        for mode, (drop_call_submit, verified_public_suffix) in modes.items():
             with self.subTest(mode=mode):
-                raw = self.emit("rust", drop_call_submit=drop_call_submit)
+                raw = self.emit("rust", drop_call_submit=drop_call_submit,
+                                verified_public_suffix=verified_public_suffix)
                 pin = sha256(raw).hexdigest()
                 report = self.work / f"{mode}.json"
                 report.write_bytes(raw)
-                argv = ["check-private-claim-receipt-report.py", str(report), "--sha256", pin,
-                        "--mode", mode, "--auditor-sha256", self.auditor_pin,
-                        "--binary-sha256", f"rustTests={self.binary_pins['rustTests']}"]
-                output = StringIO()
-                with patch.object(sys, "argv", argv), redirect_stdout(output):
-                    READER["main"]()
                 expected = {"reportSha256": pin, "checkedHosts": ["rust"], "checkedReceipts": 2}
                 if drop_call_submit:
                     expected["checkedRecovery"] = recovery
-                self.assertEqual(json.loads(output.getvalue()), expected)
-                with self.assertRaises(ValueError):
-                    self.review(raw, mode=wrong_mode)
+                if verified_public_suffix:
+                    expected["publicStatementSuffix"] = suffix
+                for reader_mode in modes:
+                    with self.subTest(reader_mode=reader_mode):
+                        result = subprocess.run(
+                            [sys.executable, "-B", FIXTURE["SCRIPT"], report, "--sha256", pin,
+                             "--mode", reader_mode, "--auditor-sha256", self.auditor_pin,
+                             "--binary-sha256", f"rustTests={self.binary_pins['rustTests']}"],
+                            capture_output=True, text=True, check=False, timeout=10,
+                        )
+                        if reader_mode == mode:
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertEqual(json.loads(result.stdout), expected)
+                        else:
+                            self.assertEqual(result.returncode, 1)
+                            self.assertEqual(result.stdout, "")
+                            self.assertEqual(result.stderr.strip(), READER["INVALID"])
 
     def test_changed_report_bytes_do_not_substitute_external_binary_pins(self):
         raw = self.emit()
@@ -210,12 +226,16 @@ class NativeReceiptCliTest(unittest.TestCase):
     def host_args(self, host, options):
         return (*self.EXECUTE, "--host", host, *(token for pair in options.items() for token in pair))
 
-    def test_drop_call_submit_requires_only_an_executing_rust_host(self):
-        for args in ((), self.EXECUTE, (*self.EXECUTE, "--host", "cpp"),
+    def test_drop_call_submit_requires_one_executing_host(self):
+        for args in ((), self.EXECUTE, (*self.EXECUTE, "--host", "swift", "--host", "android"),
                      (*self.EXECUTE, "--host", "rust", "--host", "cpp")):
             with self.subTest(args=args):
                 self.reject((*args, "--drop-call-submit"),
-                            "--drop-call-submit requires --execute and only --host rust")
+                            "--drop-call-submit requires --execute and exactly one --host")
+
+    def test_verified_public_suffix_requires_drop_call_submit(self):
+        args = self.host_args("rust", self.native_options("rust"))
+        self.reject((*args, "--verified-public-suffix"), "--verified-public-suffix requires --drop-call-submit")
 
     def test_rejects_paths_and_pins_for_unselected_native_hosts(self):
         for host in self.NATIVE:

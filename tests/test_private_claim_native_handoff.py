@@ -106,17 +106,20 @@ class NativeHandoffTest(unittest.TestCase):
 
     def test_lost_submit_requires_the_correlated_rust_result(self):
         work, fixture, run, _ = self.prepare("rust", drop_call_submit=True)
-        raw = handoff.encode(dict(self.pair, recovery=native.CALL_RECOVERY))
+        raw = handoff.encode(dict(self.pair, recovery=handoff.CALL_RECOVERY))
         with patch.object(native.subprocess, "run", return_value=self.result(raw)) as invoke:
-            self.assertEqual(run(self.start), (self.pair, native.CALL_RECOVERY))
+            self.assertEqual(run(self.start), (self.pair, handoff.CALL_RECOVERY))
             self.assertEqual(invoke.call_args.args[0], [
                 work / "native-host-bin/sdk_private_claim_localnet", "--drop-call-submit", fixture])
         with self.assertRaises(ValueError):
             native.receipts(raw, 0, self.start)
-        with self.assertRaises(ValueError):
-            self.prepare("cpp", drop_call_submit=True)
+        work, fixture, run, _ = self.prepare("cpp", drop_call_submit=True)
+        with patch.object(native.subprocess, "run", return_value=self.result(raw)) as invoke:
+            self.assertEqual(run(self.start), (self.pair, handoff.CALL_RECOVERY))
+            self.assertEqual(invoke.call_args.args[0], [
+                work / "native-host-bin/native_client_cpp_smoke", "private-claim", "--drop-call-submit", fixture])
         for recovery in (None, {}, *(
-            dict(native.CALL_RECOVERY, **{key: value}) for key, value in (
+            dict(handoff.CALL_RECOVERY, **{key: value}) for key, value in (
                 ("seedless", 1), ("callSubmitDispatches", True), ("callSubmitDispatches", 2),
                 ("recoveredSameTransaction", False), ("boundary", "beforeDispatch"), ("extra", 1))
         )):

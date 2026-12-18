@@ -188,6 +188,26 @@ fn check_wallet_subject(
     Ok(())
 }
 
+fn check_submit_request(pending: &Value, command: &str, submitted: bool, lost: bool) -> Result<()> {
+    ensure!(command == "submit" && !submitted, "unexpected dispatch");
+    if lost {
+        let valid_id = pending["requestId"].as_str().is_some_and(|id| {
+            id.parse::<u64>()
+                .is_ok_and(|value| value != 0 && value.to_string() == id)
+        });
+        ensure!(
+            valid_id
+                && pending["abiVersion"] == 1
+                && pending["capability"] == "localnet"
+                && pending["schema"] == "native.submission.v1"
+                && pending["profile"] == PROFILE
+                && pending["hasPrivateArguments"] == false,
+            "development submit request"
+        );
+    }
+    Ok(())
+}
+
 struct Transaction {
     client: Handle,
     attempt: String,
@@ -323,7 +343,7 @@ impl Transaction {
                 )?;
                 signed = signing;
             } else if op == "chain.submit.v1" {
-                ensure!(command == "submit" && !submitted, "unexpected dispatch");
+                check_submit_request(&pending, command, submitted, lost.is_some())?;
                 submitted = true;
             } else {
                 ensure!(
@@ -351,14 +371,6 @@ impl Transaction {
                 .as_ref()
                 .map_or((ptr::null(), 0), |bytes| (bytes.as_ptr(), bytes.len()));
             let reply = if let Some(lost) = lost.filter(|_| op == "chain.submit.v1") {
-                ensure!(
-                    pending["abiVersion"] == 1
-                        && pending["capability"] == "localnet"
-                        && pending["schema"] == "native.submission.v1"
-                        && pending["profile"] == PROFILE
-                        && pending["hasPrivateArguments"] == false,
-                    "development submit request"
-                );
                 lost.dispatch(self)?;
                 Handle::new(ffi::noctium_client_service_free, |out| unsafe {
                     ffi::noctium_client_service_failure(request.0, out)
@@ -832,6 +844,50 @@ mod tests {
             changed[key] = value;
             assert!(
                 call.check_uncertain(&changed, id).is_err(),
+                "accepted {key}"
+            );
+        }
+    }
+
+    #[test]
+    fn submit_request_is_refused_in_other_commands_before_opening_a_service() {
+        let call = call_subject();
+        let adapter = Handle(0, localnet::noctium_localnet_free);
+        for command in ["prepare", "observe", "commit"] {
+            let pending = json!({"status": "need_host", "operation": "chain.submit.v1"});
+            let error = call
+                .drive_pending(&adapter, command, pending, None)
+                .unwrap_err();
+            assert_eq!(error.to_string(), "unexpected dispatch");
+        }
+    }
+
+    #[test]
+    fn dropped_submit_requires_one_correlated_dispatch_request() {
+        let pending = json!({
+            "operation": "chain.submit.v1", "abiVersion": 1, "requestId": "3",
+            "capability": "localnet", "schema": "native.submission.v1",
+            "profile": PROFILE, "hasPrivateArguments": false,
+        });
+        assert!(check_submit_request(&pending, "submit", false, true).is_ok());
+        let repeated = check_submit_request(&pending, "submit", true, true).unwrap_err();
+        assert_eq!(repeated.to_string(), "unexpected dispatch");
+        for (key, value) in [
+            ("abiVersion", json!(2)),
+            ("requestId", json!(3)),
+            ("requestId", json!("0")),
+            ("requestId", json!("03")),
+            ("capability", json!("wrong-chain")),
+            ("schema", json!("native.observation.v1")),
+            ("profile", json!("wrong-profile")),
+            ("hasPrivateArguments", json!(true)),
+        ] {
+            let mut changed = pending.clone();
+            changed[key] = value;
+            let error = check_submit_request(&changed, "submit", false, true).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "development submit request",
                 "accepted {key}"
             );
         }

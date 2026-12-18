@@ -123,11 +123,13 @@ def check_retained_parsers(raw, swift, android):
         REQUIRE(inspect_assets(archive, assets)["operation"] == "PrivateClaim.claim")
 
 
-def swift_runner(work, fixture):
+def swift_runner(work, fixture, *, drop_call_submit=False):
     fixture_files = {path.relative_to(fixture): path for path in fixture.rglob("*") if path.is_file()}
     fixture_pins = file_pins(fixture_files)
     # SwiftPM's debug directory aliases the target-specific build directory.
-    files = {key: path.resolve(strict=True) for key, path in SWIFT["build"](work).items()}
+    products = SWIFT["build"](work, lost_submit=drop_call_submit)
+    files = {key.replace("swiftLoss", "swift"): path.resolve(strict=True) for key, path in products.items()}
+    selector = handoff.SWIFT_RECOVERY_SELECTOR if drop_call_submit else handoff.SWIFT_SELECTOR
     REQUIRE(all(path.is_relative_to(work) for path in files.values()))
     suite = files["swiftTests"].parents[2]
     REQUIRE(suite.is_relative_to(work) and suite.suffix == ".xctest")
@@ -140,27 +142,28 @@ def swift_runner(work, fixture):
             REQUIRE(pins == file_pins(files) and fixture_pins == file_pins(fixture_files))
         with phase("swift SDK execution"):
             with phase("swift SDK process start", errors=(OSError,)):
-                result = subprocess.run(["xcrun", "xctest", "-XCTest", handoff.SWIFT_SELECTOR, suite],
+                result = subprocess.run(["xcrun", "xctest", "-XCTest", selector, suite],
                                         cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         timeout=600)
             REQUIRE(result.returncode == 0)
         with phase("swift SDK output pin verification"):
             REQUIRE(pins == file_pins(files))
         with phase("swift SDK receipt parsing"):
-            return handoff.receipts("swift", result.stdout, result.returncode, start, swift_fixture=fixture)
+            return handoff.receipts("swift", result.stdout, result.returncode, start, swift_fixture=fixture,
+                                    drop_call_submit=drop_call_submit)
 
     return run, pins
 
 
-def android_runner(work, fixture):
+def android_runner(work, fixture, *, drop_call_submit=False):
     env = ANDROID_K7["environment"](work)
     env = {key: value for key, value in env.items() if not key.lower().endswith("_proxy")}
     env["JAVA_TOOL_OPTIONS"] = "-Djava.net.useSystemProxies=false"
     env["ADB_MDNS_AUTO_CONNECT"] = ""
     command = ANDROID["command"]
     sdk = ANDROID["SDK"]
-    aar, apk = work / "development.aar", work / "development.apk"
-    command(["bash", sdk / "package.sh", "--localnet", aar], env, 1800)
+    aar = ANDROID["funded_aar"](work, env, lost_submit=drop_call_submit)
+    apk = work / "development.apk"
     assets = android_assets(fixture)
     command(["bash", sdk / "tests/package-smoke.sh", "--localnet", aar, ANDROID_K7["PLAN"], apk, fixture], env, 240)
     pins = {"androidAar": handoff.file_pin(aar), "androidApk": handoff.file_pin(apk)}
@@ -178,7 +181,7 @@ def android_runner(work, fixture):
         jni = library.read(inspection["JNI"])
         REQUIRE({"AndroidManifest.xml", "classes.dex"} <= names
                 and {name for name in names if name.startswith("lib/")} == {ANDROID_PROOF["LIB"]}
-                and app.read(ANDROID_PROOF["LIB"]) == jni and ANDROID_K7["LOSS_SYMBOL"] not in jni)
+                and app.read(ANDROID_PROOF["LIB"]) == jni and (ANDROID_K7["LOSS_SYMBOL"] in jni) == drop_call_submit)
     env = ANDROID["private_environment"](work, env)
 
     def run(start):
@@ -188,16 +191,16 @@ def android_runner(work, fixture):
         with phase("android SDK input pin verification"):
             REQUIRE(pins == current())
         with phase("android SDK process start"):
-            output = run_isolated_android(env, apk)
+            output = run_isolated_android(env, apk, drop_call_submit=drop_call_submit)
         with phase("android SDK output pin verification"):
             REQUIRE(pins == current())
         with phase("android SDK receipt parsing"):
-            return handoff.receipts("android", output.encode(), 0, start)
+            return handoff.receipts("android", output.encode(), 0, start, drop_call_submit=drop_call_submit)
 
     return run, pins
 
 
-def run_isolated_android(env, apk):
+def run_isolated_android(env, apk, *, drop_call_submit=False):
     command = ANDROID["command"]
     port, server_port, socket_port = (ANDROID[key] for key in ("PORT", "ADB_PORT", "SOCKET_PORT"))
     serial, avd, package = (ANDROID[key] for key in ("SERIAL", "AVD", "PACKAGE"))
@@ -229,7 +232,7 @@ def run_isolated_android(env, apk):
                         REQUIRE(status == ["INSTRUMENTATION_CODE: -1"])
                     return output
 
-            return instrument(adb, env, apk, avd, serial, package)
+            return instrument(adb, env, apk, avd, serial, package, drop_call_submit=drop_call_submit)
 
 
 def wait_for_adb_port(process, port):
@@ -261,7 +264,7 @@ def owned_process(arguments, env):
                 process.wait(timeout=10)
 
 
-def instrument(adb, env, apk, avd, serial, package):
+def instrument(adb, env, apk, avd, serial, package, *, drop_call_submit=False):
     deadline = time.monotonic() + 240
     while time.monotonic() < deadline:
         try:
@@ -280,24 +283,30 @@ def instrument(adb, env, apk, avd, serial, package):
     try:
         REQUIRE(adb("install", apk, timeout=120).splitlines()[-1:] == ["Success"])
         try:
-            return adb("shell", "am", "instrument", "-w", "-r", handoff.ANDROID_SELECTOR, timeout=600)
+            extra = ("-e", "noctiumLostSubmit", "1") if drop_call_submit else ()
+            return adb("shell", "am", "instrument", "-w", "-r", *extra, handoff.ANDROID_SELECTOR, timeout=600)
         finally:
             REQUIRE(adb("uninstall", package, timeout=30) == "Success")
     finally:
         adb("reverse", "--remove", relay)
 
 
-def audit(endpoint, pair, start, auditor, auditor_pin, srs):
+def audit(endpoint, pair, start, auditor, auditor_pin, srs, *, verified_public_suffix=False):
     REQUIRE(endpoint == handoff.K7["ENDPOINT"] and handoff.file_pin(auditor) == auditor_pin)
     REQUIRE(handoff.file_pin(srs) == handoff.reviewed_record()["material"]["srsSha256"])
     # Independently bind the pre-host head to the same finalized chain.
     at = handoff.K7["start_height"](start)
     REQUIRE(handoff.K7["rpc"]("chain_getBlockHash", [at]) == "0x" + start["blockHash"])
-    result = subprocess.run([auditor, endpoint, srs], input=handoff.encode(pair), stdout=subprocess.PIPE,
+    flags = ["--verified-public-suffix"] if verified_public_suffix else []
+    result = subprocess.run([auditor, *flags, endpoint, srs], input=handoff.encode(pair), stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, check=True, timeout=240, env={})
     REQUIRE(len(result.stdout) <= handoff.K7["MAX_REPORT"])
-    REQUIRE(handoff.project(
-        json.loads(result.stdout, object_pairs_hook=handoff.K7["unique"]), start) == pair)
+    output = json.loads(result.stdout, object_pairs_hook=handoff.K7["unique"])
+    if verified_public_suffix:
+        REQUIRE(type(output) is dict and output.keys() == {"receipts", "publicStatementSuffix"})
+        REQUIRE(handoff.encode(output["publicStatementSuffix"]) == handoff.encode(handoff.PUBLIC_SUFFIX))
+        output = output["receipts"]
+    REQUIRE(handoff.project(output, start) == pair)
 
 
 def probe_loopback(port):
@@ -325,7 +334,9 @@ def replay(args, work):
     fixtures = {}
     hosts = args.host or ("swift", "android")
     recover_call = getattr(args, "drop_call_submit", False)
-    REQUIRE(not recover_call or (args.execute and list(hosts) == ["rust"]))
+    suffix = getattr(args, "verified_public_suffix", False)
+    REQUIRE(not suffix or recover_call)
+    REQUIRE(not recover_call or (args.execute and len(hosts) == 1))
     for host in hosts:
         with phase(f"{host} fixture staging"):
             host_work = work / host
@@ -349,7 +360,7 @@ def replay(args, work):
     for host in hosts:
         with phase(f"{host} package preparation"):
             if host in runners:
-                prepared[host] = runners[host](work / host, fixtures[host])
+                prepared[host] = runners[host](work / host, fixtures[host], drop_call_submit=recover_call)
             else:
                 binary = getattr(args, host + "_binary")
                 pin = getattr(args, host + "_binary_sha256")
@@ -373,12 +384,15 @@ def replay(args, work):
                     if recover_call:
                         REQUIRE(type(outcome) is tuple and len(outcome) == 2)
                         pair, recovery = outcome
-                        REQUIRE(handoff.encode(recovery) == handoff.encode(native.CALL_RECOVERY))
+                        REQUIRE(handoff.encode(recovery) == handoff.encode(handoff.CALL_RECOVERY))
                     else:
                         pair = outcome
                 with phase(f"{host} canonical receipt and proof audit"):
-                    audit(endpoint, pair, start, auditor, args.auditor_sha256, fixtures[host] / "srs")
+                    audit(endpoint, pair, start, auditor, args.auditor_sha256, fixtures[host] / "srs",
+                          verified_public_suffix=suffix)
                 reports[host] = {"start": start, "receipts": pair, "binaries": pins}
+                if suffix:
+                    reports[host]["publicStatementSuffix"] = dict(handoff.PUBLIC_SUFFIX)
                 if recover_call:
                     reports[host]["recovery"] = recovery
     with phase("cross-host receipt identity"):
@@ -399,7 +413,9 @@ def main():
     parser.add_argument("--execute", action="store_true", help="build SDKs, then sign and submit on disposable ledgers")
     parser.add_argument("--host", choices=("swift", "android", "rust", "cpp"), action="append")
     parser.add_argument("--drop-call-submit", action="store_true",
-                        help="lose the Rust call submission reply and recover the same transaction")
+                        help="lose the call submission reply and recover the same transaction")
+    parser.add_argument("--verified-public-suffix", action="store_true",
+                        help="check the 75 public operation fields after verifying the complete proof")
     parser.add_argument("--auditor", type=Path)
     parser.add_argument("--auditor-sha256")
     native_inputs = {"rust": ("rust-binary",), "cpp": ("cpp-binary", "cpp-runtime")}
@@ -408,8 +424,10 @@ def main():
             parser.add_argument("--" + flag, type=Path)
             parser.add_argument("--" + flag + "-sha256")
     args = parser.parse_args()
-    if args.drop_call_submit and (not args.execute or args.host != ["rust"]):
-        parser.error("--drop-call-submit requires --execute and only --host rust")
+    if args.verified_public_suffix and not args.drop_call_submit:
+        parser.error("--verified-public-suffix requires --drop-call-submit")
+    if args.drop_call_submit and (not args.execute or len(args.host or []) != 1):
+        parser.error("--drop-call-submit requires --execute and exactly one --host")
     for host, flags in native_inputs.items():
         for flag in flags:
             name = flag.replace("-", "_")

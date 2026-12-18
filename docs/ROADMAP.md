@@ -91,8 +91,10 @@ Rust, C++ and Swift on macOS and Android on an emulator each finalized one
 deployment and one claim. A separate Rust auditor checked all eight receipts
 on four disposable ledgers. A [third K9 run](development/private-claim-receipt-replay.md#recover-a-rust-call-after-losing-the-submission-reply)
 withheld the Rust call submission reply. A fresh client recovered the same
-sealed transaction without a wallet seed or another submission. Across five
-ledgers the auditor checked ten receipts.
+sealed transaction without a wallet seed or another submission. Four [further recovery runs](development/private-claim-receipt-replay.md#retained-development-evidence)
+covered all four hosts. Each proof verified and the 75 public operation
+fields matched the archived digest. The comparison excludes two proof-specific
+fields. Across nine ledgers the auditor checked 18 receipts.
 
 The [Foundation replay](development/proof-profiles.md) checks the manifest
 and both registered proofs for PrivateClaim.claim and BoundedScalars.apply.

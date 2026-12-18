@@ -44,8 +44,7 @@ class DevelopmentSmoke : WitnessSmoke() {
         }
         val claim = File(directory, "synthetic-claim.json")
         if (claim.isFile) {
-            check(!dropSubmit)
-            return development.use { testClaim(directory, claim, descriptor, it) }
+            return testClaim(directory, claim, descriptor, development, settings, recoveryFile)
         }
         val expectedPhase = if (dropSubmit) "Uncertain" else "Submitted"
         val (deploymentReceipt, sealed, transactionId) = development.use { localnet ->
@@ -143,42 +142,135 @@ class DevelopmentSmoke : WitnessSmoke() {
         return "Noctium Android localnet transaction and private recovery passed\n$report\n"
     }
 
+    private data class LostClaim(val attempt: String, val transactionId: String, val sealed: ByteArray)
+
     private fun testClaim(
-        directory: File, fixture: File, client: ByteArray, localnet: DevelopmentLocalnet,
+        directory: File, fixture: File, client: ByteArray, development: DevelopmentLocalnet,
+        settings: JSONObject, recoveryFile: File,
     ): String {
-        val options = JSONObject(File(directory, "target.json").readText())
-        check(options.getInt("k") == 9)
-        val ttl = localnet.context().json().getString("blockTime").toLong() + 1800
-        val descriptor = options.put("ttl", ttl)
-            .put("bundleDirectory", File(directory, "bundle").canonicalPath)
-            .put("proofServiceCapability", "host.prover").put("maxResponseBytes", 1_048_576).bytes()
-        val srs = File(directory, "srs").readBytes()
-        val config = fixture.readBytes()
-        val altered = config.json()
-        check(altered.getJSONObject("inputs").getString("secret") != "0")
-        altered.getJSONObject("inputs").put("secret", "0")
-        expectStatus(1) { NativeProof.open(descriptor, altered.bytes(), srs).close() }
-        val namespace = "android-claim-${attemptId().take(16)}"
-        NativeProof.open(descriptor, config, srs).use { proof ->
-            prove(proof)
-            val deployment = proof.startDevelopmentDeployment(client, emptySetup("$namespace-deploy")).use {
-                finalize(it, localnet).also { receipt -> check(receipt.getString("event") == "Deploy") }
-            }
-            proof.startDevelopmentCall(client, emptySetup("$namespace-call")).use {
-                val call = finalize(it, localnet)
-                check(call.getString("event") == "Call")
-                check(call.getString("contractAddress") == deployment.getString("contractAddress"))
-                val finalized = it.finalizedState()
-                val digest = MessageDigest.getInstance("SHA-256").digest(finalized)
-                    .joinToString("") { byte -> "%02x".format(byte) }
-                check(digest == "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3")
-                check(call.getString("contractStateSha256") == digest)
-                val receipts = JSONObject().put("deployment", deployment).put("call", call)
-                // Only finalized public ledger state is exported for the host replay check.
-                val stateHex = finalized.joinToString("") { byte -> "%02x".format(byte) }
-                return "Noctium Android K9 private claim passed\n$receipts\nNOCTIUM_PUBLIC_STATE $stateHex\n"
+        val (deployment, lost) = development.use { localnet ->
+            val options = JSONObject(File(directory, "target.json").readText())
+            check(options.getInt("k") == 9)
+            val ttl = localnet.context().json().getString("blockTime").toLong() + 1800
+            val descriptor = options.put("ttl", ttl)
+                .put("bundleDirectory", File(directory, "bundle").canonicalPath)
+                .put("proofServiceCapability", "host.prover").put("maxResponseBytes", 1_048_576).bytes()
+            val srs = File(directory, "srs").readBytes()
+            val config = fixture.readBytes()
+            val altered = config.json()
+            check(altered.getJSONObject("inputs").getString("secret") != "0")
+            altered.getJSONObject("inputs").put("secret", "0")
+            expectStatus(1) { NativeProof.open(descriptor, altered.bytes(), srs).close() }
+            val namespace = "android-claim-${attemptId().take(16)}"
+            NativeProof.open(descriptor, config, srs).use { proof ->
+                prove(proof)
+                val deployed = proof.startDevelopmentDeployment(client, emptySetup("$namespace-deploy")).use {
+                    finalize(it, localnet).also { receipt -> check(receipt.getString("event") == "Deploy") }
+                }
+                proof.startDevelopmentCall(client, emptySetup("$namespace-call")).use { call ->
+                    if (!dropSubmit) return claimReport(deployed, finalize(call, localnet), call.finalizedState())
+                    deployed to submitLostClaim(call, localnet, deployed.getString("contractAddress"), recoveryFile)
+                }
             }
         }
+
+        try {
+            for (key in listOf("parameterCache", "parameterSource", "dustSrsSha256")) settings.remove(key)
+            return DevelopmentLocalnet(settings.bytes()).use { localnet ->
+                val context = recoveryFile.readBytes()
+                val resumed = try {
+                    DevelopmentTransaction.recover(client, context)
+                } finally {
+                    context.fill(0)
+                }
+                resumed.use { call ->
+                    val pending = call.advance()
+                    check(pending.json().getString("operation") == "journal.load.v1")
+                    val restored = drive(call, localnet, pending, seedless = true)
+                    checkUncertainClaim(restored, lost.attempt, lost.transactionId,
+                        deployment.getString("contractAddress"))
+                    val bytes = call.sealedTransaction()
+                    try {
+                        check(bytes.contentEquals(lost.sealed))
+                    } finally {
+                        bytes.fill(0)
+                    }
+                    val receipt = observe(call, localnet, seedless = true)
+                    check(receipt.getString("transactionId") == lost.transactionId)
+                    check(submitReplyDiscarded && callSubmitDispatches == 1)
+                    val recovery = JSONObject().put("boundary", "lostSubmitAcknowledgement")
+                        .put("callSubmitDispatches", callSubmitDispatches)
+                        .put("recoveredSameTransaction", true).put("seedless", true)
+                    val report = claimReport(deployment, receipt, call.finalizedState(), recovery)
+                    val committed = drive(call, localnet, call.send(Command.COMMIT), seedless = true)
+                    check(committed.get("phase") == "Committed" && committed.get("durableAcknowledged") == true
+                            && committed.get("transactionId") == lost.transactionId)
+                    report
+                }
+            }
+        } finally {
+            lost.sealed.fill(0)
+        }
+    }
+
+    private fun submitLostClaim(
+        call: DevelopmentTransaction, localnet: DevelopmentLocalnet, address: String, recoveryFile: File,
+    ): LostClaim {
+        val ready = call.advance().json()
+        check(ready.get("status") == "ready" && ready.get("entrypoint") == "claim"
+                && ready.get("contractAddress") == address)
+        val prepared = drive(call, localnet, call.send(Command.PREPARE))
+        check(prepared.get("phase") == "Prepared" && prepared.get("event") == "Call"
+                && prepared.get("contractAddress") == address)
+        val attempt = prepared.getString("attemptId")
+        val id = prepared.getString("transactionId")
+        val context = call.recoveryContext()
+        try {
+            check(recoveryFile.createNewFile())
+            recoveryFile.outputStream().use { output ->
+                output.write(context)
+                output.fd.sync()
+            }
+        } finally {
+            context.fill(0)
+        }
+        val sealed = call.sealedTransaction()
+        try {
+            val status = drive(call, localnet, call.send(Command.SUBMIT), Submit.DROP)
+            checkUncertainClaim(status, attempt, id, address)
+            return LostClaim(attempt, id, sealed)
+        } catch (failure: Throwable) {
+            sealed.fill(0)
+            throw failure
+        }
+    }
+
+    private fun checkUncertainClaim(status: JSONObject, attempt: String, id: String, address: String) {
+        check(status.get("phase") == "Uncertain" && status.get("durableAcknowledged") == true
+                && status.get("attemptId") == attempt && status.get("transactionId") == id
+                && status.get("event") == "Call" && status.get("contractAddress") == address
+                && !status.has("receipt"))
+    }
+
+    private fun claimReport(
+        deployment: JSONObject, call: JSONObject, finalized: ByteArray, recovery: JSONObject? = null,
+    ): String {
+        check(call.getString("event") == "Call")
+        check(call.getString("contractAddress") == deployment.getString("contractAddress"))
+        val digest = MessageDigest.getInstance("SHA-256").digest(finalized)
+            .joinToString("") { byte -> "%02x".format(byte) }
+        check(digest == "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3")
+        check(call.getString("contractStateSha256") == digest)
+        val receipts = JSONObject().put("deployment", deployment).put("call", call)
+        val marker = if (recovery == null) {
+            "Noctium Android K9 private claim passed"
+        } else {
+            receipts.put("recovery", recovery)
+            "Noctium Android K9 private claim recovery passed"
+        }
+        // Only finalized public ledger state is exported for the host replay check.
+        val stateHex = finalized.joinToString("") { byte -> "%02x".format(byte) }
+        return "$marker\n$receipts\nNOCTIUM_PUBLIC_STATE $stateHex\n"
     }
 
     private fun finalize(transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet): JSONObject {
@@ -190,7 +282,7 @@ class DevelopmentSmoke : WitnessSmoke() {
     }
 
     private fun drive(transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet, initial: ByteArray,
-                      submit: Submit = Submit.FORBID): JSONObject {
+                      submit: Submit = Submit.FORBID, seedless: Boolean = false): JSONObject {
         var pending = initial
         var permitted = submit
         repeat(128) {
@@ -201,6 +293,7 @@ class DevelopmentSmoke : WitnessSmoke() {
             }
             val operation = step.getString("operation")
             val sign = operation == "approval.sign.v1"
+            if (seedless) check(!sign && operation != "funding.native.v1")
             if (sign) {
                 val crossed = JSONObject(step.toString()).put("requestId", "1")
                 expectStatus(4) { transaction.resolve(crossed.bytes(), adapter, approveSigning = true) }
@@ -224,9 +317,11 @@ class DevelopmentSmoke : WitnessSmoke() {
         error("Development transaction exceeded its host request limit")
     }
 
-    private fun observe(transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet): JSONObject {
+    private fun observe(
+        transaction: DevelopmentTransaction, adapter: DevelopmentLocalnet, seedless: Boolean = false,
+    ): JSONObject {
         repeat(180) {
-            val observed = drive(transaction, adapter, transaction.send(Command.OBSERVE))
+            val observed = drive(transaction, adapter, transaction.send(Command.OBSERVE), seedless = seedless)
             observed.optJSONObject("receipt")?.let { return it }
             Thread.sleep(500)
         }

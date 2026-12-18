@@ -9,22 +9,24 @@ import sys
 
 
 import private_claim_handoff as handoff
-from private_claim_native_handoff import CALL_RECOVERY
+from private_claim_handoff import CALL_RECOVERY
 
 
+# The funded Rust client links its runtime into the executable. The offline
+# proof report supplies a separate Rust runtime pin under its own schema.
+RECEIPT_BINARIES = handoff.K9["BINARIES"] | {"rust": {"rustTests"}}
+SUFFIX_MODES = {f"{host}-recovery-suffix": {host} for host in RECEIPT_BINARIES}
+RECOVERY_MODES = {f"{host}-recovery": {host} for host in RECEIPT_BINARIES} | SUFFIX_MODES
 HOSTS = {
     "both": {"swift", "android"},
     "swift": {"swift"},
     "android": {"android"},
     "rust-cpp": {"rust", "cpp"},
     "rust": {"rust"},
-    "rust-recovery": {"rust"},
     "cpp": {"cpp"},
     "all": {"swift", "android", "rust", "cpp"},
+    **RECOVERY_MODES,
 }
-# The funded Rust client links its runtime into the executable. The offline
-# proof report supplies a separate Rust runtime pin under its own schema.
-RECEIPT_BINARIES = handoff.K9["BINARIES"] | {"rust": {"rustTests"}}
 REPORT_FIELDS = {"mode", "operation", "k", "manifestSha256", "auditorSha256", "hosts"}
 HOST_FIELDS = {"start", "receipts", "binaries"}
 INVALID = "invalid retained PrivateClaim K9 SDK receipt report"
@@ -44,12 +46,13 @@ def supported_binaries(hosts):
     return set().union(*(RECEIPT_BINARIES[host] for host in hosts))
 
 
-def review(raw, pin, *, mode, auditor_pin, binary_pins):
-    """Bind a report to caller-reviewed digests and the retained PrivateClaim subject."""
+def review_with_pairs(raw, pin, *, mode, auditor_pin, binary_pins):
+    """Bind a report to reviewed digests and return its summary and validated receipt pairs."""
     try:
         require(type(raw) is bytes and len(raw) <= MAX_REPORT)
         require(handoff.digest(pin) and sha256(raw).hexdigest() == pin and handoff.digest(auditor_pin))
         hosts = HOSTS[mode]
+        recovery = mode in RECOVERY_MODES
         exact_keys(binary_pins, supported_binaries(hosts))
         require(all(handoff.digest(value) for value in binary_pins.values()))
         report = json.loads(raw.decode("utf-8"), object_pairs_hook=handoff.K7["unique"])
@@ -67,8 +70,11 @@ def review(raw, pin, *, mode, auditor_pin, binary_pins):
 
         pairs = []
         for host, result in report["hosts"].items():
-            if mode == "rust-recovery":
-                exact_keys(result, HOST_FIELDS | {"recovery"})
+            if recovery:
+                extra = {"publicStatementSuffix"} if mode in SUFFIX_MODES else set()
+                exact_keys(result, HOST_FIELDS | {"recovery"} | extra)
+                if mode in SUFFIX_MODES:
+                    require(handoff.encode(result["publicStatementSuffix"]) == handoff.encode(handoff.PUBLIC_SUFFIX))
                 require(handoff.encode(result["recovery"]) == handoff.encode(CALL_RECOVERY))
             else:
                 exact_keys(result, HOST_FIELDS)
@@ -85,8 +91,15 @@ def review(raw, pin, *, mode, auditor_pin, binary_pins):
     except (OSError, ValueError, TypeError, LookupError, RecursionError):
         raise ValueError(INVALID) from None
     summary = {"reportSha256": pin, "checkedHosts": sorted(hosts), "checkedReceipts": 2 * len(pairs)}
-    if mode == "rust-recovery":
+    if recovery:
         summary["checkedRecovery"] = dict(CALL_RECOVERY)
+    if mode in SUFFIX_MODES:
+        summary["publicStatementSuffix"] = dict(handoff.PUBLIC_SUFFIX)
+    return summary, pairs
+
+
+def review(raw, pin, *, mode, auditor_pin, binary_pins):
+    summary, _ = review_with_pairs(raw, pin, mode=mode, auditor_pin=auditor_pin, binary_pins=binary_pins)
     return summary
 
 

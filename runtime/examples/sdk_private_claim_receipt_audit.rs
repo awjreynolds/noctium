@@ -1,7 +1,8 @@
 //! Independently verify the selected synthetic PrivateClaim K9 receipt pair.
-//! Usage: sdk_private_claim_receipt_audit LOOPBACK_URL K9_SRS < receipts.json
+//! Usage: sdk_private_claim_receipt_audit [--verified-public-suffix] LOOPBACK_URL K9_SRS < receipts.json
 //! The development node supplies finalized history and exact extrinsics.
 //! The audit checks a pinned key and proof and returns the validated public pair.
+//! The optional summary covers the ordered transcript fields after both binding headers.
 
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::fab::AlignedValue;
@@ -50,6 +51,8 @@ const CALL_BYTES: usize = 1874;
 const K9_BYTES: u64 = 98_692;
 const INPUT_LIMIT: usize = 16_384;
 const CLAIM: &[u8] = b"claim";
+const PUBLIC_SUFFIX_DOMAIN: &[u8] =
+    b"noctium:PrivateClaim.claim:K9:midnight-ledger-9-zkir-3.2.1:verified-public-suffix:v1\0";
 
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -73,6 +76,19 @@ struct Receipt {
 struct Pair {
     deployment: Receipt,
     call: Receipt,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct PublicStatementSuffix {
+    arity: u32,
+    sha256: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SuffixAudit<'a> {
+    receipts: &'a Pair,
+    public_statement_suffix: &'a PublicStatementSuffix,
 }
 
 fn height(value: &str) -> Result<u64> {
@@ -268,12 +284,25 @@ fn claim_program(
     ])
 }
 
+fn public_statement_suffix(fields: &[Fr]) -> Result<PublicStatementSuffix> {
+    let arity = u32::try_from(fields.len())?;
+    let mut bytes = PUBLIC_SUFFIX_DOMAIN.to_vec();
+    bytes.extend_from_slice(&arity.to_le_bytes());
+    for field in fields {
+        bytes.extend(field.as_le_bytes());
+    }
+    Ok(PublicStatementSuffix {
+        arity,
+        sha256: digest(&bytes),
+    })
+}
+
 fn verify_claim(
     bytes: &[u8],
     before: &ContractState<Db>,
     after: &ContractState<Db>,
     params: &ParamsVerifier,
-) -> Result<()> {
+) -> Result<PublicStatementSuffix> {
     let tx: SealedTransaction = decode(bytes)?;
     ensure!(encode(&tx)? == bytes, "canonical native transaction");
     let Transaction::Standard(tx) = tx else {
@@ -332,7 +361,8 @@ fn verify_claim(
             "altered public statement accepted"
         );
     }
-    Ok(())
+    // The proof checks both headers. The comparable transcript excludes them.
+    public_statement_suffix(&fields[2..])
 }
 
 fn hex_bytes(value: &Value) -> Result<Vec<u8>> {
@@ -443,13 +473,32 @@ fn read_parameters(path: &Path) -> Result<ParamsVerifier> {
     Ok(ParamsVerifier::read(bytes.as_slice())?)
 }
 
-fn audit() -> Result<Pair> {
-    let [endpoint, srs]: [String; 2] = env::args()
-        .skip(1)
-        .collect::<Vec<_>>()
-        .try_into()
-        .map_err(|_| anyhow!("arguments"))?;
-    let url = reqwest::Url::parse(&endpoint)?;
+fn audit_arguments(args: &[String]) -> Result<(&str, &str, bool)> {
+    match args {
+        [endpoint, srs] if !endpoint.starts_with("--") => Ok((endpoint, srs, false)),
+        [flag, endpoint, srs] if flag == "--verified-public-suffix" => Ok((endpoint, srs, true)),
+        _ => Err(anyhow!("arguments")),
+    }
+}
+
+fn public_output(
+    receipts: &Pair,
+    suffix: &PublicStatementSuffix,
+    include_suffix: bool,
+) -> Result<String> {
+    if include_suffix {
+        return Ok(serde_json::to_string(&SuffixAudit {
+            receipts,
+            public_statement_suffix: suffix,
+        })?);
+    }
+    Ok(serde_json::to_string(receipts)?)
+}
+
+fn audit() -> Result<String> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let (endpoint, srs, include_suffix) = audit_arguments(&args)?;
+    let url = reqwest::Url::parse(endpoint)?;
     ensure!(
         url.scheme() == "http"
             && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))
@@ -466,24 +515,24 @@ fn audit() -> Result<Pair> {
         .take(INPUT_LIMIT as u64 + 1)
         .read_to_end(&mut input)?;
     let pair = parse(&input)?;
-    let params = read_parameters(Path::new(&srs))?;
+    let params = read_parameters(Path::new(srs))?;
     let timeout = Duration::from_secs(30);
-    let node = Node::connect(&endpoint, policy(), timeout, 64 << 20, 100_000)?;
+    let node = Node::connect(endpoint, policy(), timeout, 64 << 20, 100_000)?;
     let (code, metadata) = node.runtime_fingerprint();
     ensure!(
         code == CODE_SHA && metadata == METADATA_SHA,
         "development runtime"
     );
-    let rpc = Rpc::new(&endpoint, timeout, 64 << 20)?;
+    let rpc = Rpc::new(endpoint, timeout, 64 << 20)?;
     let (_, deployed) = observe(&node, &rpc, &pair.deployment)?;
     let (native, claimed) = observe(&node, &rpc, &pair.call)?;
-    verify_claim(&native, &deployed, &claimed, &params)?;
-    Ok(pair)
+    let suffix = verify_claim(&native, &deployed, &claimed, &params)?;
+    public_output(&pair, &suffix, include_suffix)
 }
 
 fn main() -> Result<()> {
     let verified = audit().map_err(|_| anyhow!("PrivateClaim public receipt audit failed"))?;
-    println!("{}", serde_json::to_string(&verified)?);
+    println!("{verified}");
     Ok(())
 }
 
@@ -542,6 +591,55 @@ mod tests {
         );
         assert!(parse(duplicate.as_bytes()).is_err());
         assert!(parse(&vec![b' '; INPUT_LIMIT + 1]).is_err());
+    }
+
+    #[test]
+    fn suffix_output_requires_explicit_opt_in() {
+        let mode = |args: &[&str]| {
+            let args: Vec<_> = args.iter().map(ToString::to_string).collect();
+            audit_arguments(&args).map(|(_, _, include_suffix)| include_suffix)
+        };
+        let endpoint = "http://127.0.0.1:9944/";
+        let srs = "bls_midnight_2p9";
+        let flag = "--verified-public-suffix";
+        assert!(!mode(&[endpoint, srs]).unwrap());
+        assert!(mode(&[flag, endpoint, srs]).unwrap());
+        for args in [
+            vec![flag, endpoint],
+            vec![endpoint, srs, flag],
+            vec!["--unknown", endpoint, srs],
+            vec![flag, flag, endpoint, srs],
+        ] {
+            assert!(mode(&args).is_err());
+        }
+
+        let receipt_json = json!({
+            "deployment": row(ContractEvent::Deploy, "1", 10),
+            "call": row(ContractEvent::Call, "2", 12),
+        });
+        let pair = parse(&serde_json::to_vec(&receipt_json).unwrap()).unwrap();
+        let one = Fr::from(1u64);
+        let two = Fr::from(2u64);
+        let suffix = public_statement_suffix(&[one, two]).unwrap();
+        assert_ne!(
+            suffix.sha256,
+            public_statement_suffix(&[two, one]).unwrap().sha256
+        );
+        assert_ne!(
+            suffix.sha256,
+            public_statement_suffix(&[one]).unwrap().sha256
+        );
+        assert_eq!(
+            public_output(&pair, &suffix, false).unwrap(),
+            serde_json::to_string(&pair).unwrap()
+        );
+        let output: Value =
+            serde_json::from_str(&public_output(&pair, &suffix, true).unwrap()).unwrap();
+        assert_eq!(
+            output,
+            json!({"receipts": receipt_json,
+                "publicStatementSuffix": {"arity": 2, "sha256": suffix.sha256}})
+        );
     }
 
     #[test]
@@ -632,6 +730,10 @@ mod tests {
                 .filter_map(|(index, (original, altered))| (original != altered).then_some(index))
                 .collect();
             assert_eq!(changed, [expected_index]);
+            assert_eq!(
+                public_statement_suffix(&changed_fields[2..]).unwrap(),
+                public_statement_suffix(&original_fields[2..]).unwrap()
+            );
 
             let bytes = encode(&altered).unwrap();
             let reference = PublicTransactionReference::from_bytes(
@@ -704,7 +806,12 @@ mod tests {
         let params = read_parameters(&raw.join("params/bls_midnight_2p9")).unwrap();
         assert!(verify_claim(&deployment, &before, &after, &params).is_err());
         assert!(verify_claim(&proof_tx[..proof_tx.len() - 1], &before, &after, &params).is_err());
-        verify_claim(&proof_tx, &before, &after, &params).unwrap();
+        let suffix = verify_claim(&proof_tx, &before, &after, &params).unwrap();
+        assert_eq!(suffix.arity, 75);
+        assert_eq!(
+            suffix.sha256,
+            "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68"
+        );
         reject_rebound_claims(&deployment, &proof_tx, &claimed, &before, &after, &params);
         let normalized = Pair {
             deployment: project_receipt(deployed),

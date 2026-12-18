@@ -19,32 +19,41 @@ def require(condition):
 
 
 def compare(mobile_raw, desktop_raw, *, mobile_pin, desktop_pin, mobile_auditor_pin,
-            desktop_auditor_pin, mobile_binary_pins, desktop_binary_pins,
-            recovery_raw=None, recovery_pin=None, recovery_auditor_pin=None, recovery_binary_pins=None):
+            desktop_auditor_pin, mobile_binary_pins, desktop_binary_pins, recovery_reports=(),
+            require_all_public_suffixes=False):
     try:
-        mobile = RECEIPT["review"](mobile_raw, mobile_pin, mode="both",
-                                   auditor_pin=mobile_auditor_pin, binary_pins=mobile_binary_pins)
-        desktop = RECEIPT["review"](desktop_raw, desktop_pin, mode="rust-cpp",
-                                    auditor_pin=desktop_auditor_pin, binary_pins=desktop_binary_pins)
+        review = RECEIPT["review_with_pairs"]
+        mobile, pairs = review(mobile_raw, mobile_pin, mode="both",
+                               auditor_pin=mobile_auditor_pin, binary_pins=mobile_binary_pins)
+        desktop, desktop_pairs = review(desktop_raw, desktop_pin, mode="rust-cpp",
+                                        auditor_pin=desktop_auditor_pin, binary_pins=desktop_binary_pins)
+        pairs.extend(desktop_pairs)
         batches = {"mobile": mobile, "desktop": desktop}
-        raw_reports = [mobile_raw, desktop_raw]
-        recovery_args = (recovery_raw, recovery_pin, recovery_auditor_pin, recovery_binary_pins)
-        if any(value is not None for value in recovery_args):
-            require(all(value is not None for value in recovery_args))
-            batches["recovery"] = RECEIPT["review"](
-                recovery_raw, recovery_pin, mode="rust-recovery", auditor_pin=recovery_auditor_pin,
-                binary_pins=recovery_binary_pins,
-            )
-            raw_reports.append(recovery_raw)
-        reports = [json.loads(raw, object_pairs_hook=handoff.K7["unique"]) for raw in raw_reports]
-        pairs = [host["receipts"] for report in reports for host in report["hosts"].values()]
+        recovery = {}
+        suffix_auditors = {}
+        for mode, raw, pin, auditor_pin, binary_pins in recovery_reports:
+            require(mode in RECEIPT["RECOVERY_MODES"] and mode not in recovery)
+            recovery[mode], recovered_pairs = review(raw, pin, mode=mode, auditor_pin=auditor_pin,
+                                                     binary_pins=binary_pins)
+            pairs.extend(recovered_pairs)
+            if mode in RECEIPT["SUFFIX_MODES"]:
+                suffix_auditors[mode] = auditor_pin
+        if recovery:
+            batches["recoveryReports"] = recovery
+        if require_all_public_suffixes:
+            require(suffix_auditors.keys() == RECEIPT["SUFFIX_MODES"].keys()
+                    and len(set(suffix_auditors.values())) == 1)
+            checked = [recovery[mode] for mode in suffix_auditors]
+            suffix = checked[0]["publicStatementSuffix"]
+            require(all(summary["publicStatementSuffix"] == suffix for summary in checked))
+            batches["checkedPublicStatementSuffixHosts"] = sorted(host for summary in checked
+                                                                  for host in summary["checkedHosts"])
+            batches["publicStatementSuffix"] = suffix
         addresses = {pair["deployment"]["contractAddress"] for pair in pairs}
         rows = [row for pair in pairs for row in pair.values()]
-        expected_pairs = sum(len(batch["checkedHosts"]) for batch in batches.values())
-        expected_rows = 2 * expected_pairs
-        require(len(addresses) == expected_pairs and len(rows) == expected_rows)
+        require(len(addresses) == len(pairs))
         for field in ("transactionId", "intentId", "extrinsicHash"):
-            require(len({row[field] for row in rows}) == expected_rows)
+            require(len({row[field] for row in rows}) == len(rows))
     except (OSError, ValueError, TypeError, LookupError, RecursionError):
         raise ValueError(INVALID) from None
     return {
@@ -73,27 +82,29 @@ def binary_pins(items):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    for batch in ("mobile", "desktop", "recovery"):
-        required = batch != "recovery"
-        parser.add_argument(f"--{batch}-receipts", type=Path, required=required)
-        parser.add_argument(f"--{batch}-receipts-sha256", required=required)
-        parser.add_argument(f"--{batch}-auditor-sha256", required=required)
-        parser.add_argument(f"--{batch}-binary-sha256", action="append", metavar="NAME=SHA256", required=required)
+    for batch in ("mobile", "desktop"):
+        parser.add_argument(f"--{batch}-receipts", type=Path, required=True)
+        parser.add_argument(f"--{batch}-receipts-sha256", required=True)
+        parser.add_argument(f"--{batch}-auditor-sha256", required=True)
+        parser.add_argument(f"--{batch}-binary-sha256", action="append", metavar="NAME=SHA256", required=True)
+    parser.add_argument("--recovery-report", action="append", nargs="+", default=[], metavar="FIELD",
+                        help="repeat with MODE PATH REPORT_SHA256 AUDITOR_SHA256 NAME=SHA256 [NAME=SHA256 ...]")
+    parser.add_argument("--require-all-public-suffixes", action="store_true",
+                        help="require audited public statement suffixes from all four recovery hosts using one auditor")
     args = parser.parse_args()
     try:
-        recovery = (args.recovery_receipts, args.recovery_receipts_sha256,
-                    args.recovery_auditor_sha256, args.recovery_binary_sha256)
-        require(all(value is None for value in recovery) or all(value is not None for value in recovery))
+        recovery = []
+        for fields in args.recovery_report:
+            require(len(fields) >= 5)
+            mode, path, pin, auditor_pin, *binaries = fields
+            recovery.append((mode, read_report(Path(path)), pin, auditor_pin, binary_pins(binaries)))
         result = compare(
             read_report(args.mobile_receipts), read_report(args.desktop_receipts),
             mobile_pin=args.mobile_receipts_sha256, desktop_pin=args.desktop_receipts_sha256,
             mobile_auditor_pin=args.mobile_auditor_sha256, desktop_auditor_pin=args.desktop_auditor_sha256,
             mobile_binary_pins=binary_pins(args.mobile_binary_sha256),
             desktop_binary_pins=binary_pins(args.desktop_binary_sha256),
-            recovery_raw=read_report(args.recovery_receipts) if args.recovery_receipts is not None else None,
-            recovery_pin=args.recovery_receipts_sha256, recovery_auditor_pin=args.recovery_auditor_sha256,
-            recovery_binary_pins=binary_pins(args.recovery_binary_sha256)
-            if args.recovery_binary_sha256 is not None else None,
+            recovery_reports=recovery, require_all_public_suffixes=args.require_all_public_suffixes,
         )
     except (OSError, ValueError):
         raise SystemExit(INVALID) from None
