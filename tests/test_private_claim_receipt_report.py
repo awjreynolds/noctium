@@ -1,0 +1,163 @@
+"""Exercise the offline reader with fabricated receipts and digest arguments."""
+
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/proofs/check-private-claim-receipt-report.py"
+sys.path.insert(0, str(SCRIPT.parent))
+try:
+    READER = runpy.run_path(str(SCRIPT))
+finally:
+    sys.path.pop(0)
+HANDOFF = READER["handoff"]
+AUDITOR = sha256(b"synthetic auditor").hexdigest()
+BINARIES = {name: sha256(("synthetic " + name).encode()).hexdigest()
+            for name in ("swiftRuntime", "swiftTests", "androidAar", "androidApk")}
+
+
+def token(text):
+    return sha256(text.encode()).hexdigest()
+
+
+def host_record(host):
+    address = token(host + " synthetic address")
+    pair = {}
+    for key, event, height in (("deployment", "Deploy", 2), ("call", "Call", 8)):
+        label = host + " synthetic " + event
+        state_size, state_digest = HANDOFF.STATE[event]
+        pair[key] = dict(event=event, height=str(height), finalizedHeight=str(height + 1),
+                         blockHash=token(label + " block"), finalizedHash=token(label + " finalized"),
+                         contractAddress=address, transactionId=token(label + " transaction"),
+                         extrinsicHash=token(label + " extrinsic"), extrinsicIndex=4,
+                         intentId=token(label + " intent"), contractStateBytes=state_size,
+                         contractStateSha256=state_digest)
+    return dict(start=dict(height="0", blockHash=HANDOFF.K7["GENESIS"]), receipts=pair,
+                binaries={name: pin for name, pin in BINARIES.items() if name.startswith(host)})
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        self.report = dict(mode="disposableDevelopmentReplay", operation="PrivateClaim.claim", k=9,
+                           manifestSha256=HANDOFF.reviewed_record()["material"]["manifestSha256"],
+                           auditorSha256=AUDITOR,
+                           hosts={host: host_record(host) for host in ("swift", "android")})
+
+    def review(self, raw=None, **replacements):
+        raw = json.dumps(self.report).encode() if raw is None else raw
+        args = dict(pin=sha256(raw).hexdigest(), mode="both", auditor_pin=AUDITOR, binary_pins=BINARIES)
+        args.update(replacements)
+        return READER["review"](raw, **args)
+
+    def test_explicit_host_modes(self):
+        self.assertEqual(self.review()["checkedReceipts"], 4)
+        for host in ("swift", "android"):
+            with self.subTest(host=host):
+                result = self.report | {"hosts": {host: self.report["hosts"][host]}}
+                pins = result["hosts"][host]["binaries"]
+                raw = json.dumps(result).encode()
+                self.assertEqual(self.review(raw, mode=host, binary_pins=pins)["checkedHosts"], [host])
+                with self.assertRaises(ValueError):
+                    self.review(raw)
+
+    def test_arg_pins_are_mandatory_and_exact(self):
+        for changes in (
+            dict(pin="1" * 64),
+            dict(auditor_pin="1" * 64),
+            dict(binary_pins={}),
+            dict(binary_pins=BINARIES | {"swiftTests": "1" * 64}),
+            dict(binary_pins=BINARIES | {"cppTests": "1" * 64}),
+            dict(mode="android"),
+            dict(mode="either"),
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.review(**changes)
+
+    def test_rejects_invalid_json_and_raw_bytes(self):
+        raw = json.dumps(self.report).encode()
+        for content in (b"\xff", raw + b"junk", b" " * 16385, b'{"k": 9, ' + raw[1:],
+                        raw.replace(b'"height": "8"', b'"height": "8", "height": "8"', 1)):
+            with self.subTest(size=len(content)), self.assertRaises(ValueError):
+                self.review(content)
+
+    def test_rejects_mutations_even_with_matching_report_pin(self):
+        swift = ("hosts", "swift")
+        android = ("hosts", "android")
+        call = swift + ("receipts", "call")
+        deploy = swift + ("receipts", "deployment")
+        deployment = self.report["hosts"]["swift"]["receipts"]["deployment"]
+        android_call = self.report["hosts"]["android"]["receipts"]["call"]
+        changes = (
+            (("mode",), "offlinePreflight"),
+            (("k",), 9.0),
+            (("operation",), "Other.claim"),
+            (("manifestSha256",), "1" * 64),
+            (("trace",), "extra"),
+            (swift + ("rawOutput",), "extra"),
+            (swift + ("start", "extra"), {}),
+            (swift + ("start", "blockHash"), "1" * 64),
+            (swift + ("start", "height"), "2"),
+            (swift + ("binaries", "swiftExtra"), "1" * 64),
+            (swift + ("binaries", "swiftTests"), "1" * 64),
+            (call + ("privateWitness",), "extra"),
+            (call + ("contractAddress",), "1" * 64),
+            (call + ("contractStateSha256",), "1" * 64),
+            (call + ("contractStateBytes",), 1874.0),
+            (call + ("height",), "08"),
+            (call + ("finalizedHeight",), "7"),
+            (call + ("finalizedHash",), deployment["blockHash"]),
+            (call + ("extrinsicIndex",), True),
+            (call + ("transactionId",), android_call["transactionId"]),
+            (call + ("intentId",), android_call["intentId"]),
+            (call + ("extrinsicHash",), android_call["extrinsicHash"]),
+        )
+        for path, new in changes:
+            with self.subTest(path=path):
+                report = deepcopy(self.report)
+                item = report
+                for part in path[:-1]:
+                    item = item[part]
+                item[path[-1]] = new
+                with self.assertRaises(ValueError):
+                    self.review(json.dumps(report).encode())
+        report = deepcopy(self.report)
+        for key in (call, deploy):
+            row = report
+            for part in key:
+                row = row[part]
+            row["contractAddress"] = android_call["contractAddress"]
+        with self.assertRaises(ValueError):
+            self.review(json.dumps(report).encode())
+        report = deepcopy(self.report)
+        del report["hosts"]["android"]["receipts"]["call"]
+        with self.assertRaises(ValueError):
+            self.review(json.dumps(report).encode())
+
+    def test_cli_requires_unique_binary_options(self):
+        experiments = ROOT / "build/experiments"
+        experiments.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="synthetic-k9-report.", dir=experiments) as directory:
+            report = Path(directory) / "synthetic-receipts.json"
+            raw = json.dumps(self.report).encode()
+            report.write_bytes(raw)
+            args = [sys.executable, "-B", str(SCRIPT), str(report), "--mode", "both",
+                    "--sha256", sha256(raw).hexdigest(), "--auditor-sha256", AUDITOR]
+            for name, pin in BINARIES.items():
+                args.extend(("--binary-sha256", f"{name}={pin}"))
+            positive = subprocess.run(args, capture_output=True, check=True, text=True)
+            self.assertEqual(json.loads(positive.stdout)["checkedReceipts"], 4)
+            duplicate = subprocess.run(args + args[-2:], capture_output=True, text=True)
+            self.assertEqual(duplicate.returncode, 1)
+            self.assertEqual(duplicate.stderr.strip(), READER["INVALID"])
+
+
+if __name__ == "__main__":
+    unittest.main()
