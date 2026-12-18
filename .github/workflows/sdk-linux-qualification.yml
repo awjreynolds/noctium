@@ -40,10 +40,25 @@ jobs:
           python3 -B tests/test_sdk_journal_rejection.py
           python3 -B tests/test_native_k7_retained.py
           python3 -B tests/test_sdk_qualification_inputs.py
+          python3 -B tests/test_private_claim_handoff.py -k genesis_startup
           python3 -B sdk/typescript/test/test_installed_archive.py \
             InstalledArchive.test_chrome_verdict_must_match_the_selected_proof_mode \
             InstalledArchive.test_each_install_and_served_copy_must_match \
             InstalledArchive.test_served_browser_adapter_requires_a_separate_replay_pin
+      - name: Check the pinned development ledger before compiling
+        shell: bash
+        run: |
+          python3 -B - <<'PY'
+          import runpy
+          import subprocess
+
+          pins = runpy.run_path("scripts/proofs/replay-bounded-scalars-finality.py")
+          for name in ("NODE_IMAGE", "RELAY_IMAGE"):
+              subprocess.run(["docker", "pull", pins[name]], check=True)
+          with pins["disposable_node"]("noctium-sdk-probe-", separate_relay_bridge=True):
+              print("Pinned Ledger 9 development genesis verified")
+          PY
+
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
@@ -113,15 +128,6 @@ jobs:
           python3 -B sdk/typescript/test/prepare-qualification.py \
             --compiler .lake/build/bin/noctium --bundler "$CARGO_TARGET_DIR/debug/noctium-bundle" \
             --zkir "$work/zkir/bin/zkir" --parameters "$params" "$work/prepared"
-
-          python3 -B - <<'PY'
-          import runpy
-          import subprocess
-
-          pins = runpy.run_path("scripts/proofs/replay-bounded-scalars-finality.py")
-          for name in ("NODE_IMAGE", "RELAY_IMAGE"):
-              subprocess.run(["docker", "pull", pins[name]], check=True)
-          PY
 
           export NOCTIUM_REPLAY_FIXTURE="$work/prepared/fixture"
           export NOCTIUM_REPLAY_PARAMETERS="$work/prepared/parameters"

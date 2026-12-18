@@ -46,7 +46,11 @@ reports still identify the exact archive used by each run.
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
-Ubuntu 24.04. Before building the SDK, the job compiles and archives a
+Ubuntu 24.04. A disposable probe checks the pinned genesis through the
+same relay as the four SDK runs, then removes its own containers and
+networks. Empty replies and transport errors retry at one-second intervals
+for up to 60 attempts. A different block hash fails immediately.
+Before building the SDK, the job compiles and archives a
 WebAssembly object with Clang 18 and llvm-ar-18. The runner installs the
 versioned tools if either is missing. The job needs the historical ABI header from Git, Google Chrome,
 Docker and the public Midnight parameter service. Fixture preparation checks

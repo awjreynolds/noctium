@@ -159,6 +159,22 @@ def test(env,name):
     result = subprocess.run(args,cwd=ROOT,env=env,text=True,capture_output=True,timeout=1200)
     return result
 
+def wait_for_genesis():
+    for attempt in range(60):
+        try:
+            block = rpc("chain_getBlockHash", [0])
+        except (OSError, KeyError, ValueError):
+            block = None
+        if block == "0x" + GENESIS:
+            return
+        if block is not None:
+            raise RuntimeError("disposable node returned an unexpected genesis")
+        # Substrate also returns JSON null before block zero becomes available.
+        if attempt < 59:
+            time.sleep(1)
+    raise RuntimeError("disposable node unavailable: no genesis after 60 attempts")
+
+
 @contextmanager
 def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=None, separate_relay_bridge=False):
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
@@ -192,14 +208,7 @@ def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=
         else:
             relay = docker("run", "--pull", "never", "--rm", "-d", *relay_args)
         docker("network","connect",name,relay)
-        for _ in range(60):
-            try:
-                if rpc("chain_getBlockHash",[0]) == "0x"+GENESIS:
-                    break
-            except (OSError,KeyError,ValueError):
-                time.sleep(1)
-        else:
-            raise RuntimeError("disposable node unavailable")
+        wait_for_genesis()
         time.sleep(20)
         yield URL
         if after_stop:

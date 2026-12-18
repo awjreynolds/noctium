@@ -544,6 +544,53 @@ class HandoffTest(unittest.TestCase):
                 self.assertEqual(bind.call_count, len(delays) + 1)
                 self.assertEqual([call.args[0] for call in sleep.call_args_list], delays)
 
+    def test_genesis_startup_waits_for_null_and_transport_errors(self):
+        chain = replay.CHAIN
+        with (
+            patch.object(chain, "rpc", side_effect=[OSError(), None, "0x" + chain.GENESIS]) as rpc,
+            patch.object(chain.time, "sleep") as sleep,
+        ):
+            chain.wait_for_genesis()
+            self.assertEqual(rpc.call_count, 3)
+            self.assertEqual([call.args for call in sleep.call_args_list], [(1,), (1,)])
+
+    def test_genesis_startup_stops_on_wrong_chain_or_timeout(self):
+        chain = replay.CHAIN
+        for value, count, message in [
+            (None, 60, "no genesis after 60 attempts"),
+            ("0x" + "ab" * 32, 1, "unexpected genesis"),
+            ("private sentinel", 1, "unexpected genesis"),
+        ]:
+            with (
+                self.subTest(value=value),
+                patch.object(chain, "rpc", return_value=value) as rpc,
+                patch.object(chain.time, "sleep") as sleep,
+                self.assertRaisesRegex(RuntimeError, message) as caught,
+            ):
+                chain.wait_for_genesis()
+            self.assertNotIn("private sentinel", str(caught.exception))
+            self.assertEqual(rpc.call_count, count)
+            self.assertEqual(sleep.call_count, count - 1)
+
+    def test_genesis_startup_timeout_cleans_up_both_bridges(self):
+        chain = replay.CHAIN
+        with (
+            patch.object(chain, "docker", side_effect=[
+                "image", "internal", "external", "node", "", "relay", "", "",
+                "", "", "", "", "",
+            ]) as docker,
+            patch.object(chain, "rpc", return_value=None),
+            patch.object(chain.time, "sleep"),
+            self.assertRaisesRegex(RuntimeError, "no genesis after 60 attempts"),
+        ):
+            with chain.disposable_node("test-", separate_relay_bridge=True):
+                self.fail("ledger became available without genesis")
+        self.assertEqual([call.args for call in docker.call_args_list[-5:]], [
+            ("rm", "-f", "-v", "relay"), ("stop", "--time", "10", "node"),
+            ("rm", "-v", "node"), ("network", "rm", "internal"),
+            ("network", "rm", "external"),
+        ])
+
     def test_relay_bridge_is_opt_in_and_removed_after_success(self):
         chain = replay.CHAIN
         for isolated in (False, True):
