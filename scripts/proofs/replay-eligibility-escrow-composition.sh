@@ -56,6 +56,20 @@ run_cmd do
 LEAN
 lean --root="$scratch" "$scratch/PayoutAxioms.lean"
 lean -DwarningAsError=true --run scripts/proofs/EligibilityEscrowCommittedComparison.lean "$scratch/artifacts"
+# Start both reductions from the original funded state. Do not slice a saved trace.
+run_escrow_sequence() {
+  local variant=$1
+  shift
+  lean -DwarningAsError=true --run scripts/proofs/EscrowLinkedSourceSequence.lean \
+    "$@" > "$scratch/$variant-source.json"
+  lean -DwarningAsError=true --run scripts/proofs/EligibilityEscrowLinkedSequence.lean \
+    "$scratch/artifacts" "$@" > "$scratch/$variant-decoded.json"
+}
+run_escrow_sequence full
+run_escrow_sequence reduced --reduced
+python3 -B scripts/proofs/check-linked-escrow-sequence.py \
+  --source-trace "$scratch/full-source.json" --decoded-trace "$scratch/full-decoded.json" \
+  --reduced-source-trace "$scratch/reduced-source.json" --reduced-decoded-trace "$scratch/reduced-decoded.json"
 if [[ ${1:-} == --policy-only ]]; then
   echo "Checked linked policy and emitted artifacts. No Rust execution or ledger submission."
   exit 0

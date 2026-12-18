@@ -177,6 +177,27 @@ for the [candidate policy](escrow-linked-policy-candidate.json), the 17
 The replay checks the source pins, both operations and the full manifest.
 The candidate still requires independent review.
 
+Use `python3 -B scripts/proofs/diff-escrow-linked-policy.py CANDIDATE.json`
+to compare a proposed public record with the pinned baseline. The report
+separates changes to observers, policy, operation coverage, theorem roles,
+sources, artifacts and approval claims. Use the [statement comparison](observer-policy.md#review-changes-to-a-public-report)
+for changes to propositions and axioms. Neither command grants approval.
+
+The [sequence fixture](../../tests/fixtures/escrow-linked-reduced-sequence.json)
+starts with 42 locked units. A child with commitment 52 fails. Commitment
+51 pays beneficiary 7, then the same call fails on replay. The
+[source driver](../../scripts/proofs/EscrowLinkedSourceSequence.lean) and
+[decoded driver](../../scripts/proofs/EligibilityEscrowLinkedSequence.lean)
+also start again from the original state with only the last two calls.
+A policy accepting the retry first disagrees at step three in the full
+sequence and step two in the reduced sequence.
+
+The decoded run checks concrete ZKIR assignments and the emitted Impact
+operations. It checks the vault prefix groups and executes the scalar
+payout suffix. A synthetic sum models hashing. Child admission and atomic
+installation of both states use the host model. These rows describe public
+test inputs and modeled counters, separate from funded ledger receipts.
+
 Two [guard controls](../../proofs/EligibilityEscrowLinkedAdequacy.lean)
 separate progress from reachability. Requiring zero funding excludes the
 42-unit payout and leaves progress vacuous. Ignoring the child address
