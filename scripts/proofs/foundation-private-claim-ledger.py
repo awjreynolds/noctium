@@ -8,12 +8,13 @@ HERE = Path(__file__).resolve().parent
 CHECKED = runpy.run_path(str(HERE / "verify-proof-profile.py"))["checked"]
 STRICT_JSON = runpy.run_path(str(HERE / "check-source-operation-artifacts.py"))["strict_json"]
 OPERATION = "PrivateClaim.claim"
+HASH_AGREEMENT_FIELD = "hashAndNativeImplementationAgreementRequired"
 REQUIRED = (
     "retainedBytesKernelMatched", "externalAuthorityKernelMatched", "sourceFunctionalChecked",
     "sourcePrivacyChecked", "nativePrivacyChecked", "concreteBytePrivacyCompositionChecked",
     "concreteByteFunctionalPreservationChecked", "eligibleSourceCompletenessChecked",
     "reproduciblePublicBuildChecked", "exactArtifactByteBuildBindingVerified",
-    "successfulValidExecutionsOnly", "hashAndNativeImplementationAgreementRequired",
+    "successfulValidExecutionsOnly", HASH_AGREEMENT_FIELD,
     "finalBindingImplementationAgreementRequired",
 )
 LIMITS = (
@@ -97,10 +98,20 @@ def attach(rows, *, path, pin, profile, profile_sha, operation, target,
         (row,) = [row for row in rows if row["operation"] == OPERATION and row["role"] == role]
         if row["status"] != "open" or row["dischargeEvidence"] is not None:
             raise ValueError(f"PrivateClaim supplemental review belongs to the open {role} role")
+        proof_declaration = "PrivateClaimArtifactCertificate." + theorem
         row["supplementaryEvidence"] = [{
             "schemaVersion": 1, "kind": "pinned-private-claim-ledger-review", "role": role,
             "recordSha256": pin, "identity": identity, "artifactAuditAxioms": axioms,
-            "proofDeclaration": "PrivateClaimArtifactCertificate." + theorem,
+            "proofDeclaration": proof_declaration,
+            "premises": [{
+                "kind": "implementation-agreement",
+                "origin": "Noctium.Verification.NativeRelation.HashAgreement",
+                "status": "premise",
+                "description": "The source evaluation context uses the native field modulus and its "
+                               "Poseidon2 calls agree with the modeled hash on all scalar triples.",
+                "usedBy": [proof_declaration],
+                "recordPointer": f"/artifactAudit/{HASH_AGREEMENT_FIELD}",
+            }],
             "proposition": "Noctium.PrivateClaimArtifacts." + proposition
                 + " (Noctium.Verification.ArtifactBytes.tree PrivateClaimArtifactCertificate.planBytes)"
                 + " (Noctium.Verification.ArtifactBytes.tree PrivateClaimArtifactCertificate.callBytes)",

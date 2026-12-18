@@ -582,6 +582,9 @@ def render_text(evidence: dict[str, Any]) -> str:
                     lines.append(f"    Ledger review SHA-256 {item['recordSha256']}")
                 else:
                     lines.append(f"    Axioms: {', '.join(item['kernelAxioms'])}")
+                for premise in item.get("premises", []):
+                    lines.append(f"    Premise {premise['origin']} ({premise['recordPointer']}). "
+                                 f"{premise['description']}")
                 lines.append(f"    Scope: {item['executionScope']}")
                 lines.append(f"    Open criterion: {item['unmetCriterion']}")
         for assumption in operation["assumptions"]:

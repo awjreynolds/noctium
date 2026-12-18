@@ -144,6 +144,10 @@ adds exact-byte preservation and eligible completeness to the two open
 native roles. Both reviewers check the approved policy, source, observer,
 proof exports, target and ledger files. The fresh replay also compares the
 raw source report digest. The retained source profiles omit those raw bytes.
+Both native theorems assume [HashAgreement](../../Noctium/Verification/NativeRelation.lean).
+The source context must use the native field modulus and agree with the
+modeled Poseidon2 hash on every scalar triple. Each report links this
+premise to the theorem and the corresponding ledger review field.
 The axiom list covers the combined artifact audit. Production execution
 correspondence and all 18 strict requirements stay open. Omit both ledger
 options for a source-only review.
@@ -171,7 +175,13 @@ The export pins bind the exact statements, proof dependencies and allowed
 axioms. This separate replay leaves the source and strict policies unchanged.
 
 The manual Foundation workflow runs both policies on freshly generated
-inputs. It compares the aggregate JSON and text, then checks the JSON and
+inputs. A fresh kernel replays the [four PrivateClaim declarations](private-claim-elaboration.json)
+and [five BoundedScalars declarations](bounded-scalars-elaboration.json).
+The workflow compares each result byte for byte with its retained record.
+Both review modes print theorem statements and axioms under the open
+elaboration role. The proofs start from typed declarations after parsing.
+
+The workflow compares the aggregate JSON and text, then checks the JSON and
 Markdown for each operation against the reviewed bytes. An independent
 BoundedScalars replay supplies the operation proofs. The workflow compares
 all 18 strict diagnostics in order before returning the selected policy's

@@ -15,6 +15,7 @@ CURRENT = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
 PATH = ROOT / "docs/development/private-claim-ledger-review-2026-12-18.json"
 PIN = CURRENT["LEDGER_PIN"]
 OPERATION = "PrivateClaim.claim"
+HASH_AGREEMENT_FIELD = "hashAndNativeImplementationAgreementRequired"
 
 
 class PrivateClaimLedgerDependencyTests(unittest.TestCase):
@@ -47,9 +48,32 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
             self.assertEqual(item["recordSha256"], PIN)
             self.assertEqual(item["artifactAuditAxioms"], record["artifactAudit"]["axioms"])
             self.assertNotIn("kernelAxioms", item)
+            (premise,) = item["premises"]
+            self.assertEqual(premise["kind"], "implementation-agreement")
+            self.assertEqual(premise["origin"], "Noctium.Verification.NativeRelation.HashAgreement")
+            self.assertEqual(premise["status"], "premise")
+            self.assertEqual(premise["usedBy"], [item["proofDeclaration"]])
+            self.assertEqual(premise["recordPointer"], f"/artifactAudit/{HASH_AGREEMENT_FIELD}")
+            self.assertIs(record["artifactAudit"][HASH_AGREEMENT_FIELD], True)
             for key in ("sourceReportSha256", "auxiliaryStandaloneSha256"):
                 self.assertEqual(item["identity"][key], record[key])
         self.assertTrue(all(row["dischargeEvidence"] is None for row in self.rows))
+
+    def test_rejects_missing_false_or_non_boolean_hash_agreement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.json"
+            for replacement in (None, False, 1):
+                with self.subTest(replacement=replacement):
+                    record = json.loads(PATH.read_bytes())
+                    if replacement is None:
+                        del record["artifactAudit"][HASH_AGREEMENT_FIELD]
+                    else:
+                        record["artifactAudit"][HASH_AGREEMENT_FIELD] = replacement
+                    raw = json.dumps(record).encode()
+                    path.write_bytes(raw)
+                    with self.assertRaisesRegex(ValueError, "incomplete artifact audit"):
+                        self.attach(path, hashlib.sha256(raw).hexdigest())
+                    self.assertFalse(any("supplementaryEvidence" in row for row in self.rows))
 
     def test_rejects_another_fresh_source_report(self):
         with self.assertRaisesRegex(ValueError, "Foundation identity"):

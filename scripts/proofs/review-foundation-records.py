@@ -143,9 +143,11 @@ def markdown(result):
                               "", "  ```lean", f"  {item['proposition']}", "  ```", "",
                               (f"  Aggregate artifact audit axioms {', '.join(item['artifactAuditAxioms'])}. "
                                f"Ledger review SHA-256 `{item['recordSha256']}`."
-                               if "artifactAuditAxioms" in item else f"  Axioms {', '.join(item['kernelAxioms'])}."),
-                              f"  Scope {item['executionScope']}.",
-                              f"  {item['unmetCriterion']}"])
+                               if "artifactAuditAxioms" in item else f"  Axioms {', '.join(item['kernelAxioms'])}.")])
+                for premise in item.get("premises", []):
+                    lines.append(f"  Premise `{premise['origin']}` (`{premise['recordPointer']}`). "
+                                 f"{premise['description']}")
+                lines.extend([f"  Scope {item['executionScope']}.", f"  {item['unmetCriterion']}"])
         if record["unmetGates"]:
             lines.append("Unmet operation gates")
             lines.extend(f"- `{gate}`" for gate in record["unmetGates"])
