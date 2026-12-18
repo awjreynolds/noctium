@@ -55,6 +55,18 @@ def check_supporting_trace(trace, checker, retained, markdown):
         assert item["declaration"] in markdown and item["proposition"] in markdown
 
 
+def check_framed_trace(trace, checker, retained, markdown):
+    digest = COVERAGE["SDK"]["digest"]
+    assert trace["supportSha256"] == checker["SUPPORT"]
+    for path, pin in trace["supportSha256"].items():
+        assert pin == digest((ROOT / path).read_bytes())
+        assert path in markdown and pin in markdown
+    frame = (ROOT / trace["frameSource"]).read_bytes()
+    assert trace["frameSourceSha256"] == digest(frame)
+    assert trace["frameSourceSha256"] in markdown
+    check_supporting_trace(trace, checker, retained, markdown)
+
+
 def check_reports():
     development = run(DIRECTORY, 0)
     strict = run(DIRECTORY, 1, "sdk-strict-v1")
@@ -93,7 +105,7 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    trace, pair_trace = data["supportingTraces"]
+    trace, pair_trace, linked_trace = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -123,15 +135,23 @@ def check_reports():
     ]
     assert pair_trace["source"] == "proofs/SDKPairArgumentsElaboration.lean"
     assert pair_trace["frameSource"] == "proofs/SDKPairArgumentsFrame.lean"
-    assert pair_trace["supportSha256"] == COVERAGE["PAIR_TRACE"]["SUPPORT"]
-    for path, digest in pair_trace["supportSha256"].items():
-        assert digest == COVERAGE["SDK"]["digest"]((ROOT / path).read_bytes())
-        assert path in human.stdout and digest in human.stdout
-    frame = (ROOT / pair_trace["frameSource"]).read_bytes()
-    assert pair_trace["frameSourceSha256"] == COVERAGE["SDK"]["digest"](frame)
-    assert pair_trace["frameSourceSha256"] in human.stdout
-    check_supporting_trace(pair_trace, COVERAGE["PAIR_TRACE"], "docs/development/sdk-pair-arguments-elaboration.json",
-                           human.stdout)
+    check_framed_trace(pair_trace, COVERAGE["PAIR_TRACE"], "docs/development/sdk-pair-arguments-elaboration.json",
+                       human.stdout)
+    assert linked_trace.keys() == pair_trace.keys()
+    assert linked_trace["operations"] == [CALLER, ARGUMENTS]
+    assert linked_trace["scope"] == "linked-pair-inputs"
+    assert linked_trace["source"] == "proofs/SDKPairLinkedFrame.lean"
+    assert linked_trace["frameSource"] == "proofs/SDKPairNativeJoin.lean"
+    assert [item["declaration"] for item in linked_trace["evidence"]] == [
+        "Noctium.SDKPairLinkedFrame.decoded_source",
+        "Noctium.SDKPairLinkedFrame.projected_iff",
+        "Noctium.SDKPairLinkedFrame.replaced_header_rejected",
+    ]
+    heading = "\n## Linked pair inputs\n"
+    assert human.stdout.count(heading) == 1
+    linked_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "Decoded caller and callee inputs only. Offer authentication remains external." in linked_section
+    check_framed_trace(linked_trace, COVERAGE["LINKED_TRACE"], "docs/development/sdk-pair-linked.json", linked_section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -144,6 +164,7 @@ def check_reports():
         section = human.stdout.split(f"## {name}\n")[1].split("\n#")[0]
         assert ("(#constructor-and-inspection-proof)" in section) == (name in (CONSTRUCTOR, INSPECT))
         assert ("(#pair-argument-elaboration)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -175,7 +196,8 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    assert set(proofs).isdisjoint(item["declaration"] for item in pair_trace["evidence"])
+    for supporting in (pair_trace, linked_trace):
+        assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
@@ -412,9 +434,22 @@ def check_trace_rejections(data):
                ARGUMENTS: {**arguments, "circuit": rows[SCALAR]["circuit"]}}
     reject(pair_arguments, changed, ROOT)
 
+    linked_pair = COVERAGE["linked_pair_trace"]
+    for operation, donor in ((CALLER, ARGUMENTS), (ARGUMENTS, CALLER)):
+        for field in ("operation", "declaration", "binding", "plan", "zkir", "circuit"):
+            changed = {**rows, operation: {**rows[operation], field: rows[donor][field]}}
+            reject(linked_pair, changed, ROOT)
+        for field in ("source", "sourceSha256"):
+            changed = {**rows, operation: {**rows[operation], field: rows[INSPECT][field]}}
+            reject(linked_pair, changed, ROOT)
+    changed = copy.deepcopy(rows)
+    changed[CALLER]["artifactSha256"]["noctium.json"] = "0" * 64
+    reject(linked_pair, changed, ROOT)
+
     checks = (
         (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
         (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:

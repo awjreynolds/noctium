@@ -119,6 +119,24 @@ checks which request fields came from the call header and which reply
 fields came from the private stream. Both rows link to the same Markdown
 section with the full statements and axiom lists.
 
+A third trace links `PairCaller.forward` and `PairCallArguments.claim` to
+[three checked propositions](sdk-pair-linked.json). The entries share a
+compiler manifest and have distinct circuits. The
+[link check](../../proofs/SDKPairNativeJoin.lean) compares the caller's
+private fields with the opening, request header and return in order.
+The [source proof](../../proofs/SDKPairLinkedFrame.lean) recovers the
+callee environment from the decoded caller and checks the return and
+ledger update. Across accepted frames, the environments agree exactly
+when the caller's private fields after the opening agree. This comparison
+omits the route and opening. Changing only the header breaks the link
+even if both hash functions return a constant.
+
+The [executable control](../../scripts/proofs/SDKPairLinkedFrameControls.lean)
+fixes the expected amount at 7 and tries all 512 UInt8 and Boolean
+headers. Both local checks pass for every header. Rebuilding the caller
+for each header gives 512 successful links. Keeping the caller fixed at
+amount 1 and flag false gives one.
+
 These traces leave the 24 operation proofs and 43 strict findings unchanged.
 They start from elaborated declarations. The frontend and authentication
 of a caller's intended request remain outside the comparison.

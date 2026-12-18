@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
 PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
 TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
@@ -155,23 +156,31 @@ def initializer_trace(index, root):
 
 
 def pair_arguments_trace(index, root):
-    """Link two distinct entries with the same quoted pair relation and source manifest."""
-    for operation in (PAIR_OP, ARGUMENT_OP):
+    return pair_trace(index, root, PAIR_OP, PAIR_TRACE, "elaborated-pair-inputs")
+
+
+def linked_pair_trace(index, root):
+    return pair_trace(index, root, CALLER_OP, LINKED_TRACE, "linked-pair-inputs")
+
+
+def pair_trace(index, root, first, checker, scope):
+    """Keep distinct proof subjects and require a shared source build."""
+    for operation in (first, ARGUMENT_OP):
         check_subject(operation, index[operation])
-    pair, arguments = index[PAIR_OP], index[ARGUMENT_OP]
+    pair, arguments = index[first], index[ARGUMENT_OP]
     require(pair["artifactSha256"]["noctium.json"] == arguments["artifactSha256"]["noctium.json"],
             "pair operations refer to different compiler outputs")
     for field in ("SOURCE", "FRAME"):
-        VERIFY["checked"](root / PAIR_TRACE[field], PAIR_TRACE[field + "_SHA256"])
-    for path, digest in PAIR_TRACE["SUPPORT"].items():
+        VERIFY["checked"](root / checker[field], checker[field + "_SHA256"])
+    for path, digest in checker["SUPPORT"].items():
         VERIFY["checked"](root / path, digest)
-    evidence = json.loads(VERIFY["checked"](root / PAIR_TRACE["RETAINED"], PAIR_TRACE["REPORT"]))
-    return {"operations": [PAIR_OP, ARGUMENT_OP], "scope": "elaborated-pair-inputs",
-            "source": PAIR_TRACE["SOURCE"], "sourceSha256": PAIR_TRACE["SOURCE_SHA256"],
-            "supportSha256": PAIR_TRACE["SUPPORT"],
-            "frameSource": PAIR_TRACE["FRAME"], "frameSourceSha256": PAIR_TRACE["FRAME_SHA256"],
-            "reportSha256": PAIR_TRACE["REPORT"], "modelSha256": PAIR_TRACE["MODEL"],
-            "proofExportSha256": PAIR_TRACE["PROOFS"], "evidence": evidence["evidence"]}
+    evidence = json.loads(VERIFY["checked"](root / checker["RETAINED"], checker["REPORT"]))
+    return {"operations": [first, ARGUMENT_OP], "scope": scope,
+            "source": checker["SOURCE"], "sourceSha256": checker["SOURCE_SHA256"],
+            "supportSha256": checker["SUPPORT"],
+            "frameSource": checker["FRAME"], "frameSourceSha256": checker["FRAME_SHA256"],
+            "reportSha256": checker["REPORT"], "modelSha256": checker["MODEL"],
+            "proofExportSha256": checker["PROOFS"], "evidence": evidence["evidence"]}
 
 
 def review(directory, inventory=None):
@@ -221,7 +230,9 @@ def review(directory, inventory=None):
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
                         for op, report in reports.items()},
-            "supportingTraces": [initializer_trace(index, SDK["ROOT"]), pair_arguments_trace(index, SDK["ROOT"])],
+            "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
+                                 pair_arguments_trace(index, SDK["ROOT"]),
+                                 linked_pair_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -240,6 +251,7 @@ def gaps(result):
 TRACE_TITLES = {
     "decoded-operations": "Constructor and inspection proof",
     "elaborated-pair-inputs": "Pair argument elaboration",
+    "linked-pair-inputs": "Linked pair inputs",
 }
 
 
@@ -274,8 +286,10 @@ def markdown(result):
         lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
                       VERIFY["RENDER"]["render_markdown"](report["evidence"])])
     for trace in result["supportingTraces"]:
-        if trace["scope"] == "elaborated-pair-inputs":
+        if "frameSource" in trace:
             scope = "Quoted entries and decoded scalar inputs only. Caller authentication remains external."
+            if trace["scope"] == "linked-pair-inputs":
+                scope = "Decoded caller and callee inputs only. Offer authentication remains external."
             frame = [f"`{trace['frameSource']}` SHA-256 `{trace['frameSourceSha256']}`."]
             frame.extend(f"`{path}` SHA-256 `{digest}`." for path, digest in trace["supportSha256"].items())
         else:

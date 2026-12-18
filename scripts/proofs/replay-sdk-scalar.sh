@@ -164,6 +164,11 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   grep -Fxq 'test inspection_matches_lean_histories ... ok' "$scratch/initializer-inspection/runtime.log"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairNativeJoin.olean" proofs/SDKPairNativeJoin.lean
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairNativeJoin.lean "$scratch/first"
+  mkdir "$scratch/pair-linked"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairLinkedFrame.olean" \
+    proofs/SDKPairLinkedFrame.lean > "$scratch/pair-linked/report.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairLinkedFrameControls.lean
+  python3 -B scripts/proofs/check-sdk-pair-linked.py "$scratch/pair-linked" "$exporter"
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"
