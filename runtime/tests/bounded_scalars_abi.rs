@@ -2,7 +2,9 @@
 
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    Db, Plan, check, create_state, field_value, parse_private_config, prepare, zkir::IrSource,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -35,6 +37,87 @@ fn assert_total(state: &ChargedState<Db>, expected: u64) {
         panic!("expected total Cell")
     };
     assert_eq!(**value, field_value(Fr::from(expected)));
+}
+
+#[test]
+fn bounded_scalars_private_config_rejects_duplicate_fields() {
+    let decoded = parse_private_config(
+        br#"{"state":{"total":"0"},"inputs":{"right":"3","left":"2","expected":"5"}}"#,
+    )
+    .expect("distinct configuration keys may appear in any order");
+    assert_eq!(
+        decoded.inputs,
+        BTreeMap::from([
+            ("expected".into(), json!("5")),
+            ("left".into(), json!("2")),
+            ("right".into(), json!("3")),
+        ])
+    );
+    assert_eq!(
+        decoded.state,
+        BTreeMap::from([("total".into(), json!("0"))])
+    );
+    assert!(decoded.negative_cases.is_empty());
+
+    let cases = [
+        (
+            "same input",
+            r#"{"inputs":{"left":"2","left":"2"},"state":{"total":"0"}}"#,
+        ),
+        (
+            "conflicting input",
+            r#"{"inputs":{"left":"2","left":"3"},"state":{"total":"0"}}"#,
+        ),
+        (
+            "same escaped input",
+            r#"{"inputs":{"left":"2","\u006ceft":"2"},"state":{"total":"0"}}"#,
+        ),
+        (
+            "conflicting escaped input",
+            r#"{"inputs":{"left":"2","\u006ceft":"3"},"state":{"total":"0"}}"#,
+        ),
+        (
+            "same state",
+            r#"{"inputs":{},"state":{"total":"0","total":"0"}}"#,
+        ),
+        (
+            "conflicting state",
+            r#"{"inputs":{},"state":{"total":"0","total":"1"}}"#,
+        ),
+        (
+            "same escaped state",
+            r#"{"inputs":{},"state":{"total":"0","\u0074otal":"0"}}"#,
+        ),
+        (
+            "conflicting escaped state",
+            r#"{"inputs":{},"state":{"total":"0","\u0074otal":"1"}}"#,
+        ),
+        (
+            "private duplicate value",
+            r#"{"inputs":{"left":"private-original-fixture","left":"private-duplicate-fixture"},"state":{}}"#,
+        ),
+        (
+            "private input of the wrong shape",
+            r#"{"inputs":"private-shape-fixture","state":{}}"#,
+        ),
+    ];
+    for (label, raw) in cases {
+        let error = parse_private_config(raw.as_bytes())
+            .err()
+            .unwrap_or_else(|| panic!("{label}: accepted invalid configuration"));
+        let message = error.to_string();
+        let location = message
+            .strip_prefix("invalid private configuration (line ")
+            .and_then(|tail| tail.strip_suffix(')'))
+            .and_then(|tail| tail.split_once(", column "));
+        assert!(
+            location.is_some_and(|(line, column)| [line, column]
+                .iter()
+                .all(|part| part.parse::<usize>().is_ok_and(|number| number > 0)))
+                && error.chain().count() == 1,
+            "{label}: private configuration error exposed parser details"
+        );
+    }
 }
 
 // Only the synthetic cases emitted by scripts/proofs/BoundedScalarsABI.lean.

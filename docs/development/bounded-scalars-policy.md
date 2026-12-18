@@ -118,9 +118,11 @@ a satisfying decoded assignment.
 [The Rust test](../../runtime/tests/bounded_scalars_abi.rs) consumes
 27 [Lean cases](../../scripts/proofs/BoundedScalarsABI.lean) in the
 bounded scalar replay. Four succeed. Three fail the circuit check, 19
-have malformed inputs and one has an invalid prior cell. This comparison
-leaves raw JSON parsing, duplicate keys before map construction and the
-production host implementation outside the kernel proof.
+have malformed inputs and one has an invalid prior cell. A separate Rust check exercises the production parser before map construction.
+Distinct names work in any order. The parser rejects repeated names in
+`inputs` and `state`, including equivalent JSON escapes and identical values.
+Private configuration errors report only the line and column. The kernel
+proof starts after parsing and excludes the production host implementation.
 
 ## Reproduce
 
