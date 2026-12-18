@@ -263,6 +263,13 @@ async fn owner_worker(role: &str) -> Result<()> {
         .get(&contract)
         .context("missing owner contract")?
         .clone();
+    let mut entering = Vec::new();
+    tagged_serialize(&initial, &mut entering)?;
+    ensure!(
+        request["deploymentStateSha256"].as_str()
+            == Some(hex::encode(Sha256::digest(&entering)).as_str()),
+        "owner snapshot differs from finalized deployment"
+    );
     let values = if role == "registry" {
         BTreeMap::from([
             ("beneficiary".into(), json!("7")),
@@ -653,6 +660,15 @@ fn audit_installed_operations(
     Ok(())
 }
 
+fn audit_deployment_data(
+    role: &str,
+    deployed: &ChargedState<Db>,
+    expected: &ChargedState<Db>,
+) -> Result<()> {
+    ensure!(deployed == expected, "{role} deployment data mismatch");
+    Ok(())
+}
+
 fn audit_public(
     node: &Node,
     registry: &Material,
@@ -693,24 +709,32 @@ fn audit_public(
             && call.intent_id == expected["intentId"].as_str().context("intent ID")?,
         "deployment or call reference mismatch"
     );
-    for (role, material, deployed, finalized) in [
+    let registry_address = address(&registry_deploy.contract_address)?;
+    for (role, material, deployed, finalized, entering, paid) in [
         (
             "registry",
             registry,
             &registry_deploy,
             call.secondary_states
-                .get(
-                    expected["registryAddress"]
-                        .as_str()
-                        .context("registry address")?,
-                )
+                .get(&registry_deploy.contract_address)
                 .context("registry call state")?,
+            registry_state(&registry.plan, false)?,
+            registry_state(&registry.plan, true)?,
         ),
-        ("vault", vault, &vault_deploy, &call.contract_state),
+        (
+            "vault",
+            vault,
+            &vault_deploy,
+            &call.contract_state,
+            vault_state(&vault.plan, &registry_address, false)?,
+            vault_state(&vault.plan, &registry_address, true)?,
+        ),
     ] {
         audit_material(material, expected, role)?;
         let deployed_state = decoded_state(&deployed.contract_state)?;
+        audit_deployment_data(role, &deployed_state.data, &entering)?;
         let final_state = decoded_state(finalized)?;
+        ensure!(final_state.data == paid, "{role} finalized data mismatch");
         let mut key = material.bundle.file(Role::VerifierKey)?;
         let verifier: VerifierKey = tagged_deserialize(&mut key)?;
         ensure!(key.is_empty(), "verifier trailing bytes");
@@ -896,6 +920,49 @@ fn audit_call_order_controls(
     Ok(())
 }
 
+// Exercise the data check directly so receipt authentication cannot mask a
+// wrong beneficiary or locked balance.
+fn audit_deployment_data_controls(
+    registry: &Plan,
+    vault: &Plan,
+    registry_address: &ContractAddress,
+) -> Result<()> {
+    let wrong_registry = create_state(
+        registry,
+        &BTreeMap::from([
+            ("eligibleBeneficiary".into(), json!("8")),
+            ("eligibilityTag".into(), json!(tag())),
+            ("used".into(), json!(false)),
+        ]),
+    )?;
+    let wrong_vault = create_state(
+        vault,
+        &BTreeMap::from([
+            ("registry".into(), bytes(&registry_address.0.0)),
+            ("locked".into(), json!("41")),
+            ("credited".into(), json!("0")),
+            ("payee".into(), json!("0")),
+        ]),
+    )?;
+    for (role, wrong, entering) in [
+        ("registry", wrong_registry, registry_state(registry, false)?),
+        (
+            "vault",
+            wrong_vault,
+            vault_state(vault, registry_address, false)?,
+        ),
+    ] {
+        let rejected = audit_deployment_data(role, &wrong, &entering)
+            .err()
+            .context("altered deployment data accepted")?;
+        ensure!(
+            rejected.to_string() == format!("{role} deployment data mismatch"),
+            "wrong deployment data rejection"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires public funded bundle and live disposable node"]
 fn independently_audit_funded_public_run() -> Result<()> {
@@ -908,6 +975,15 @@ fn independently_audit_funded_public_run() -> Result<()> {
     let expected: Json =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_ELIGIBILITY_EXPECTED_PATH")?)?)?;
     audit_public(&node, &registry, &vault, &public, &expected)?;
+    audit_deployment_data_controls(
+        &registry.plan,
+        &vault.plan,
+        &address(
+            expected["registryAddress"]
+                .as_str()
+                .context("registry address")?,
+        )?,
+    )?;
     let call: FinalizedReceipt = serde_json::from_value(public["fundedCall"]["receipt"].clone())?;
     let transaction = hex::decode(
         public["fundedCall"]["transaction"]
@@ -1100,11 +1176,12 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             registry_owner.child.id() != vault_owner.child.id(),
             "owner processes coincide"
         );
-        for (owner, address) in [
-            (&mut vault_owner, vault_address),
-            (&mut registry_owner, registry_address),
+        for (owner, address, deployment) in [
+            (&mut vault_owner, vault_address, second_receipt),
+            (&mut registry_owner, registry_address, first_receipt),
         ] {
             owner.send(&json!({"kind":"start", "address":hex::encode(address.0.0),
+                "deploymentStateSha256":hex::encode(Sha256::digest(&deployment.contract_state)),
                 "registry":hex::encode(registry_address.0.0), "ttl":ttl}))?;
         }
         let vault_message = vault_owner.receive()?;

@@ -14,6 +14,15 @@ After the audit and cleanup succeed, the script atomically replaces
 `build/experiments/eligibility-funded/receipt.json`. A failed run preserves
 the previous receipt. The script retains no Cargo logs or transaction bundle.
 
+Before proposing a call, each owner compares the hash of its full tagged
+snapshot with the corresponding finalized deployment state digest from
+the coordinator. The auditor independently decodes the authenticated
+deployment and final states. It checks the registry beneficiary, tag and
+use flag and the vault registry pointer, locked amount, credit and payee
+against the expected ledgers. Controls change beneficiary 7 to 8 and
+locked balance 42 to 41. The public bundle omits the private owner offers,
+so the auditor relies on the owner processes for the snapshot comparison.
+
 The auditor takes pinned source revision, manifest digests, circuit and impact
 digests, official SRS digests, and verifier-key digests from the local build.
 The replay supplies the observed contract addresses, transaction and intent
@@ -65,8 +74,8 @@ outside the selected node.
 The [second public receipt](eligibility-escrow-funded-4ed93393.json) records
 one synthetic development intent included and finalized at height 11. The
 live audit above checked both installed operations, both proofs and both
-finalized states. The direct vault-key substitution control was added after
-this run. The post-finality checks retried each operation locally
+finalized states. The owner snapshot, direct state and vault-key substitution checks
+were added after this run. The post-finality checks retried each operation locally
 against paid state. They do not demonstrate an additional on-chain rejection.
 
 Run the compact comparison from the repository root.
