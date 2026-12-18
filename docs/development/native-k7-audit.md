@@ -42,7 +42,13 @@ python3 -B scripts/proofs/replay-native-k7-audit.py --swift --android --prefligh
 python3 -B scripts/proofs/replay-native-k7-audit.py --swift --android
 ```
 
-Omit both platform flags for Rust and C++ alone. Preflight builds the
+Omit both platform flags for Rust and C++ alone. For a three-host replay,
+select either `--swift` or `--android`. Pass `--single-mobile swift` or
+`--single-mobile android` to the offline checker with the reviewed digest.
+The default checker requires all four hosts. Lost submission tests on the
+mobile packages require both platforms.
+
+Preflight builds the
 clients and receipt auditor without starting a ledger. The
 [full run](../../scripts/proofs/replay-native-k7-audit.py) starts each node
 in turn and records the finalized tip before starting its client. Before

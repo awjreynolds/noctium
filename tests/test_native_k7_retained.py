@@ -20,6 +20,31 @@ SDK_PIN = "a7952cb72f4daeed117576c5859886a3c09381e23cb1c16f4c961f969c862e53"
 
 
 class RegisteredNativeK7(unittest.TestCase):
+    def test_three_host_projection_requires_explicit_matching_package(self):
+        full = (DOCS / "native-k7-all-2026-12-18.json").read_bytes()
+        for chosen, omitted in (("swift", "android"), ("android", "swift")):
+            record = json.loads(full)
+            for field in ("starts", "receipts", "recovery"):
+                del record[field][omitted]
+            for key in list(record["binaries"]):
+                if key.startswith(omitted):
+                    del record["binaries"][key]
+            raw = json.dumps(record).encode()
+            pin = hashlib.sha256(raw).hexdigest()
+            result = review(raw, pin, single_mobile=chosen)
+            self.assertEqual(result["nativeHosts"], sorted(["rust", "cpp", chosen]))
+            self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (3, 6))
+            for options in ({}, {"single_mobile": omitted}, {"single_mobile": "unknown"},
+                            {"single_mobile": chosen, "base_only": True},
+                            {"single_mobile": chosen, "drop_package_submit": True}):
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    review(raw, pin, **options)
+            for field in ("binaries", "starts", "receipts", "recovery"):
+                mixed = dict(record, **{field: json.loads(full)[field]})
+                data = json.dumps(mixed).encode()
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    review(data, hashlib.sha256(data).hexdigest(), single_mobile=chosen)
+
     def test_only_reviewed_host_and_sdk_report_pairings(self):
         directory = ROOT / "sdk/typescript/test"
         sys.path.insert(0, str(directory))
