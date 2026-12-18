@@ -39,6 +39,13 @@ and ledger state. All three yield refusal without a claim. Publishing the
 raw error would distinguish these attempts. This check covers the source
 observer only. Host logs and timing stay outside the proof.
 
+The [SDK witness test](../../sdk/typescript/test/binding-witness-refusals.test.mjs)
+injects the same three diagnostics into a synthetic provider through the real
+TypeScript dispatcher. Both `prove` and `submit` return a fresh
+`provider_failed` error without the provider message or cause. The test
+checks callback rejection only. It does not run the mint circuit. A recovery
+provider's rejected promise follows a separate contract and preserves its error.
+
 The [committed release report](mint-committed-release-evidence.json)
 checks that the decoded claim and membership match the same settled source attempt.
 Its two-run theorem compares the effective commit decision and, on commitment,
