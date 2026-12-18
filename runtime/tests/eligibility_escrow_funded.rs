@@ -245,6 +245,19 @@ fn node() -> Result<Node> {
     )?)
 }
 
+fn check_owner_snapshot_digest(
+    snapshot: &ContractState<Db>,
+    deployment_sha256: Option<&str>,
+) -> Result<()> {
+    let mut entering = Vec::new();
+    tagged_serialize(snapshot, &mut entering)?;
+    ensure!(
+        deployment_sha256 == Some(hex::encode(Sha256::digest(&entering)).as_str()),
+        "owner snapshot differs from finalized deployment"
+    );
+    Ok(())
+}
+
 async fn owner_worker(role: &str) -> Result<()> {
     let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
     let material = material(Path::new(&root), role)?;
@@ -263,13 +276,7 @@ async fn owner_worker(role: &str) -> Result<()> {
         .get(&contract)
         .context("missing owner contract")?
         .clone();
-    let mut entering = Vec::new();
-    tagged_serialize(&initial, &mut entering)?;
-    ensure!(
-        request["deploymentStateSha256"].as_str()
-            == Some(hex::encode(Sha256::digest(&entering)).as_str()),
-        "owner snapshot differs from finalized deployment"
-    );
+    check_owner_snapshot_digest(&initial, request["deploymentStateSha256"].as_str())?;
     let values = if role == "registry" {
         BTreeMap::from([
             ("beneficiary".into(), json!("7")),
@@ -960,6 +967,36 @@ fn audit_deployment_data_controls(
             "wrong deployment data rejection"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn owner_snapshot_digest_rejects_a_different_full_state() -> Result<()> {
+    use coin_structure::coin::{TokenType, UnshieldedTokenType};
+
+    let fixture = |state: &ContractState<Db>| -> Result<_> {
+        let mut bytes = Vec::new();
+        tagged_serialize(state, &mut bytes)?;
+        let snapshot = tagged_deserialize::<ContractState<Db>>(bytes.as_slice())?;
+        Ok((snapshot, hex::encode(Sha256::digest(&bytes))))
+    };
+    let deployment = ContractState::<Db>::default();
+    let (snapshot, deployment_sha256) = fixture(&deployment)?;
+    check_owner_snapshot_digest(&snapshot, Some(&deployment_sha256))?;
+
+    let mut other = deployment.clone();
+    let token = TokenType::Unshielded(UnshieldedTokenType(HashOutput([1; 32])));
+    other.balance = other.balance.insert(token, 1);
+    let (other_snapshot, other_sha256) = fixture(&other)?;
+    assert_eq!(snapshot.data, other_snapshot.data);
+    assert_eq!(snapshot.operations, other_snapshot.operations);
+    check_owner_snapshot_digest(&other_snapshot, Some(&other_sha256))?;
+    let rejected =
+        check_owner_snapshot_digest(&other_snapshot, Some(&deployment_sha256)).unwrap_err();
+    assert_eq!(
+        rejected.to_string(),
+        "owner snapshot differs from finalized deployment"
+    );
     Ok(())
 }
 
