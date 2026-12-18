@@ -27,7 +27,8 @@ check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
   proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
   proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement \
-  proofs.ConfidentialTokenMintNativeObservers
+  proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintSuccessor
+isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/ConfidentialTokenMintSuccessor.lean
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition

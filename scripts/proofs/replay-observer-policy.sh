@@ -11,7 +11,7 @@ source scripts/noctium-dev-env.sh
 source scripts/proofs/mint-source-closure.sh --proof-only \
   proofs.PrivateClaimNativePrivacy proofs.ConfidentialTokenMintNativeRelease \
   proofs.ConfidentialTokenMintChainPrivacy proofs.ConfidentialTokenMintPairRollback \
-  proofs.ConfidentialTokenMintNativeObservers
+  proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintSuccessor
 lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
   Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 mkdir -p "$scratch/oleans/tests"
@@ -27,6 +27,7 @@ for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,
   isolated_lean -o "$scratch/oleans/$module.olean" "$module.lean"
 done
 isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/ConfidentialTokenMintNativeObservers.lean
+isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/ConfidentialTokenMintSuccessor.lean
 isolated_lean -DwarningAsError=true --run scripts/proofs/SDKPersistenceDriver.lean > "$scratch/driver.tsv"
 # Feed the observer controls one fresh production emission. No wallet or network is needed.
 isolated_lean --run Main.lean compile tests/WitnessSource.lean \

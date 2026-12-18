@@ -32,7 +32,7 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 140 declarations across 31 channels. The driver checks
+list for each of 145 declarations across 32 channels. The driver checks
 separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
 
@@ -74,6 +74,7 @@ channel imply no secrecy for the others.
 | mint.decision-and-membership | Public decision on every reviewed mint. Only success exposes the bound recipient and the memo and credit epoch presence bits through this projection. | [Source decisions](../../proofs/ConfidentialTokenMintFailureRelease.lean) and [accepted native fields](../../proofs/ConfidentialTokenMintNativeRelease.lean) |
 | mint.linked-native | The peer projection contains the preview. On commit, the chain observer also sees the mint membership release and ordered caller and token state pairs. | [Linked observations](../../proofs/ConfidentialTokenMintNativeObservers.lean) |
 | pair.committed-event | Public result of TokenMinter.claimMint and mint. A commit exposes the reviewed target, selector and disclosed commitment. A refusal exposes the decision alone. This event models the call claim, without an extra log. | [Commit guard](../../proofs/ConfidentialTokenMintPairRelease.lean) and [callee rollback](../../proofs/ConfidentialTokenMintPairRollback.lean) |
+| mint.linked-successor | A successful pair commit and a complete input match identify the callee successor and ordered Impact reads. | [State correspondence](../../proofs/ConfidentialTokenMintSuccessor.lean) |
 | pair.peer-preview | The reviewed token peer projection includes the evaluated route and digest even on refusal. No other peer receives this projection. Actual delivery lies outside the model. | [Preview and destination](../../proofs/ObserverPolicy.lean) |
 | pair.chain-state | A chain observer also sees the ordered caller and token states on commit. Public supply changes reveal the amount. The counter, membership and opaque ciphertext bytes are public here. | [State projection](../../proofs/ConfidentialTokenMintChainObserver.lean) and [two-run proof](../../proofs/ConfidentialTokenMintChainPrivacy.lean) |
 | guarded.return-and-state | GuardedWitness.claim returns expected and writes total only after both checks. The caller learns success or failure. Inactive branch slots use zeros. | [Source and native correspondence](../../proofs/GuardedWitnessOperation.lean) and [published fields](../../proofs/GuardedWitnessDisclosure.lean) |
@@ -321,3 +322,24 @@ and 18 membership groups. The observer rejected 19 changed cases. The
 two calls must carry the same 32-byte parent commitment. Each call keeps
 its own binding field. A crossed parent and a shared short parent both
 failed. No private tape or opening appears in the report.
+
+## Committed mint state
+
+Matching a caller preview leaves the private seed, epoch, recipient
+key and prior ciphertext unspecified. The [successor proof](../../proofs/ConfidentialTokenMintSuccessor.lean)
+requires the entire source environment reconstructed from the callee
+arguments and streams to equal the environment used by the committed
+pair. Determinism then gives the same successor for both runs. The
+proof fixes the new supply, recipient ciphertext, memo history and the
+state of every other account.
+
+With an encoded initial ledger and authenticated reads, the checked
+Impact operations produce the encoded successor and the exact modeled
+read sequence. A successful pair result and a verified trace are
+premises. The proof establishes no network delivery or finality.
+
+The [decoder controls](../../scripts/proofs/ConfidentialTokenMintSuccessor.lean)
+keep the caller claim fixed across 39 alternate input records and reject
+crossed inputs. Ten malformed argument or tape cases also fail. This
+local test uses padded reads. The separate K9 and K15 run checks the
+intent before settlement.

@@ -1,5 +1,6 @@
 import proofs.ObserverPolicy
 import proofs.ConfidentialTokenMintNativeObservers
+import proofs.ConfidentialTokenMintSuccessor
 import proofs.ConfidentialTokenMintChainPrivacy
 import proofs.SDKFinality
 import proofs.SDKReceiptIdentity
@@ -137,7 +138,13 @@ run_cmd do
       ``ConfidentialTokenMintNativeObservers.selected_exact,
       ``ConfidentialTokenMintNativeObservers.selected_two_run_iff,
       ``ConfidentialTokenMintNativeObservers.committed_chain_iff,
-      ``ConfidentialTokenMintNativeObservers.refused_after_preview])]
+      ``ConfidentialTokenMintNativeObservers.refused_after_preview]),
+    ("mint.linked-successor", [
+      ``ConfidentialTokenMintSuccessor.source_of_streams,
+      ``ConfidentialTokenMintSuccessor.inputs_unique,
+      ``ConfidentialTokenMintSuccessor.committed_successor,
+      ``ConfidentialTokenMintSuccessor.committed_of_streams,
+      ``ConfidentialTokenMintSuccessor.committed_ledger])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

@@ -63,7 +63,15 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "0dcb93f63312074403cbd7d027d0d8b8c22787cfe2f8f68704b97db46900a8de",
+        "9c66a9f38dba7844232add5adc79087e48bfb762ffe85587ec6fdf576d0818d1",
+    "proofs/ConfidentialTokenMintNativeObservers.lean":
+        "611a70c7ca27c5f21fbd2561be38b045519ce8501db3b445b0bef0fa3ab9d9fe",
+    "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean":
+        "a829b9d4bc41eba14b9b9a3e0db949f6a3d75c556b8be79e2da530acc2700ad6",
+    "proofs/ConfidentialTokenMintSuccessor.lean":
+        "2cfbc1ebf02c14923ce4fc5e642feb53d2fa747717de5a80bf87b677c793f643",
+    "scripts/proofs/ConfidentialTokenMintSuccessor.lean":
+        "ff580cb9cc1317ada89ff93fd5b0ca94d0ef0aeda79d0080ce56e7dacfcb37ba",
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
