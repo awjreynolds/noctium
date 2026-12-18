@@ -142,6 +142,10 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for driver in SDKInitializerVerification SDKInitializerOperation; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
   done
+  mkdir "$scratch/initializer-inspection"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerInspection.olean" \
+    proofs/SDKInitializerInspection.lean > "$scratch/initializer-inspection/report.json"
+  python3 -B scripts/proofs/check-sdk-initializer-inspection.py "$scratch/initializer-inspection" "$exporter"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairNativeJoin.olean" proofs/SDKPairNativeJoin.lean
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairNativeJoin.lean "$scratch/first"
   mkdir "$scratch/supplement"

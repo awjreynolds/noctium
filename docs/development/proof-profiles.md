@@ -767,6 +767,21 @@ state of inspect. The driver checks three valid initializations, 26 altered
 plans and 20 malformed arguments. The proof starts after parsing and
 excludes deployment encoding and on-chain identity.
 
+The [joined trace](../../proofs/SDKInitializerInspection.lean) passes the
+constructor's actual two-cell result to inspection. Under the checked
+initializer, Impact plan and CALL relation, a trace succeeds exactly for
+a canonical UInt16 seed, permission set to true, the corresponding reads
+and return, and the spent successor. A different seed in the inspection
+environment fails. The source returns the same amount and rejects a
+second inspection. The decoded model also rejects a new inspection
+of the spent state, even with fresh witnesses. These statements start
+after JSON parsing and assume the selected plans. They do not authenticate
+a deployment or establish processor agreement.
+
+The scalar replay checks [five exact propositions](sdk-initializer-inspection.json)
+and their transitive axioms in a fresh Lean kernel. They supplement the
+separate operation reports without changing any release decision.
+
 The [SDK runtime replay](../../scripts/proofs/check-sdk-pair-runtime.sh)
 also checks the [serialized initial state](../../runtime/tests/constructor_preflight.rs)
 for all 65,536 UInt16 seeds against the pinned inspect plan. Each seed
