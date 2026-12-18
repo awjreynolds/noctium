@@ -7,6 +7,13 @@ assurance and private-state evidence. The replay carries no release approval.
 
 ## Run the check
 
+The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
+rebuilds the fixture from public inputs before running the same command on
+Ubuntu 24.04. The job needs the historical ABI header from Git, Google Chrome,
+Docker and the public Midnight parameter service. Fixture preparation checks
+all five parameter digests before starting the compiler. A local dry run
+checked the fixture and command handoff. Hosted execution still needs verification.
+
 From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute K7
 fixture directory containing the pinned bundle, web/srs and web/client.json.
 Set NOCTIUM_REPLAY_PARAMETERS to the development funding parameter cache and

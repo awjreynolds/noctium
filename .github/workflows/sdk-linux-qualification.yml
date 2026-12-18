@@ -1,0 +1,99 @@
+name: Linux SDK development qualification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-linux-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdk-qualification:
+    name: Rebuild and qualify the SDK on Node and Chrome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      LAKE_ARTIFACT_CACHE: 'false'
+      LAKE_RESTORE_ARTIFACTS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          # The fixture preserves the C header from its historical compiler revision.
+          fetch-depth: 0
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the locked Rust and WASM tools
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update
+          rustup target add --toolchain 1.100.0 wasm32-unknown-unknown
+          cargo +1.100.0 install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: Prepare public inputs and replay development ledgers
+        shell: bash
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/noctium-sdk-qualification.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          export CARGO_TARGET_DIR="$work/cargo-target"
+          export CHROME
+          CHROME=$(command -v google-chrome || command -v google-chrome-stable)
+
+          params="$work/public-parameters"
+          mkdir -p "$params/dust/10"
+          # The fixture preparation helper checks these five published parameter pins before using them.
+          fetch_parameter() {
+            curl --proto '=https' --proto-redir '=https' --fail --location --retry 3 \
+              --max-time 60 --max-filesize 16777216 --silent --show-error \
+              "https://srs.midnight.network/$1" --output "$params/$2"
+          }
+          fetch_parameter midnight-srs-2p7 bls_midnight_2p7
+          fetch_parameter midnight-srs-2p13 bls_midnight_2p13
+          for name in spend.bzkir spend.prover spend.verifier; do
+            fetch_parameter "dust/10/$name" "dust/10/$name"
+          done
+
+          node scripts/zkir/bootstrap-native.mjs --version 3.2.1 "$work/zkir"
+          python3 -B - "$work/zkir/build-manifest.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          build = json.loads(Path(sys.argv[1]).read_bytes())
+          reviewed = json.loads(Path("tests/fixtures/checkpoint-artifact/native-zkir.json").read_bytes())
+          for field in ("revision", "rust", "cargoLockSha256"):
+              if build[field] != reviewed[field]:
+                  raise SystemExit(f"Changed ZKIR toolchain input {field}")
+          PY
+
+          lake build noctium
+          cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
+            --no-default-features --features localnet,zkir-321 --bin noctium-bundle
+          python3 -B sdk/typescript/test/prepare-qualification.py \
+            --compiler .lake/build/bin/noctium --bundler "$CARGO_TARGET_DIR/debug/noctium-bundle" \
+            --zkir "$work/zkir/bin/zkir" --parameters "$params" "$work/prepared"
+
+          python3 -B - <<'PY'
+          import runpy
+          import subprocess
+
+          pins = runpy.run_path("scripts/proofs/replay-bounded-scalars-finality.py")
+          for name in ("NODE_IMAGE", "RELAY_IMAGE"):
+              subprocess.run(["docker", "pull", pins[name]], check=True)
+          PY
+
+          export NOCTIUM_REPLAY_FIXTURE="$work/prepared/fixture"
+          export NOCTIUM_REPLAY_PARAMETERS="$work/prepared/parameters"
+          bash sdk/typescript/test/qualify.sh

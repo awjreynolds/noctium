@@ -46,6 +46,14 @@ node retaining this history. An empty chain with the same genesis lacks
 these receipts. The database archive, private journal and invocation
 configuration stay local.
 
+The SDK receipt workflow creates a fresh deployment per host from the
+reviewed K9 bundle. Offline preflight checks fixture pins and exercises the
+receipt parsers with retained public data. Offline report review checks the
+retained receipts against independently reviewed digests. With `--execute`,
+the local auditor checks fresh inclusion and verifies the submitted proof
+against the deployed key before teardown. See the
+[Swift and Android K9 receipt replay](private-claim-receipt-replay.md).
+
 This result depends on the native implementations, SRS provenance,
 qualified host and trusted node. Business specification approval,
 universal compiler correctness, consensus verification and proof-byte
