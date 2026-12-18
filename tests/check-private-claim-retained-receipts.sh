@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 # Compare the retained public K9 development records without contacting a node.
 set -euo pipefail
+case $# in
+  0)
+    recovery_report=docs/development/private-claim-rust-recovery-2026-12-18.json
+    recovery_pin=965da56f77ef7f558cafc6a413da29750507a72e1a8a095d7744e1d180f366bd
+    auditor_pin=58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c
+    rust_pin=6a6a9df79924cfb1b0050e350463889c5cfee431f5563ac98b35c0496181204d
+    ;;
+  4)
+    recovery_report=$1
+    recovery_pin=$2
+    auditor_pin=$3
+    rust_pin=$4
+    case $recovery_report in
+      /*) ;;
+      *) recovery_report="$PWD/$recovery_report" ;;
+    esac
+    ;;
+  *)
+    printf '%s\n' 'Usage: check-private-claim-retained-receipts.sh [RECOVERY_REPORT RECOVERY_REPORT_SHA256 RECOVERY_AUDITOR_SHA256 RECOVERY_RUST_BINARY_SHA256]' >&2
+    exit 2
+    ;;
+esac
 cd "$(dirname "$0")/.."
 
 batch_args=()
@@ -38,5 +60,9 @@ compare_claim_receipts desktop rust-cpp \
   --binary-sha256 rustTests=80bc68e0a046f8ce3800cb1bc50ad59b8e8a1814adeead076ab634d3183fa3b4 \
   --binary-sha256 cppTests=c449d81f51c72593802f7775ad6de9598cbac7baa569f3935243939f7a53e3d5 \
   --binary-sha256 cppRuntime=ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3
+
+compare_claim_receipts recovery rust-recovery \
+  --receipts "$recovery_report" --receipts-sha256 "$recovery_pin" \
+  --auditor-sha256 "$auditor_pin" --binary-sha256 "rustTests=$rust_pin"
 
 python3 -B scripts/proofs/check-private-claim-receipt-batches.py "${batch_args[@]}"

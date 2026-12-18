@@ -68,22 +68,37 @@ def stage(host, work, proof_fixture, funding_cache):
         raise
 
 
-def receipts(stdout, returncode, start):
+CALL_RECOVERY = {
+    "boundary": "lostSubmitAcknowledgement",
+    "callSubmitDispatches": 1,
+    "recoveredSameTransaction": True,
+    "seedless": True,
+}
+
+
+def receipts(stdout, returncode, start, *, drop_call_submit=False):
     """Accept a single JSON receipt pair and use the same verifier as Swift/Android."""
     handoff.require(type(returncode) is int and returncode == 0
                     and type(stdout) is bytes and len(stdout) <= handoff.MAX_STREAM)
     lines = stdout.splitlines()
     handoff.require(len(lines) == 1)
     record = json.loads(lines[0].decode("utf-8"), object_pairs_hook=handoff.K7["unique"])
+    if drop_call_submit:
+        handoff.require(type(record) is dict)
+        recovery = record.pop("recovery", None)
+        handoff.require(handoff.encode(recovery) == handoff.encode(CALL_RECOVERY))
+        return handoff.project(record, start), recovery
     return handoff.project(record, start)
 
 
-def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_sha256=None):
+def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_sha256=None,
+           drop_call_submit=False):
     """Stage caller-pinned executables and return a one-shot receipt runner.
 
     C++ uses an adjacent runtime library loaded by its loader-relative link.
     Rust must be a standalone executable.
     """
+    handoff.require(type(drop_call_submit) is bool and (not drop_call_submit or host == "rust"))
     handoff.require(host in ("rust", "cpp")
                     and fixture == work / "funded-fixture" and fixture.resolve(strict=True) == fixture
                     and handoff.digest(binary_sha256) and os.access(binary, os.X_OK))
@@ -113,6 +128,8 @@ def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_
         raise
 
     arguments = [exe, fixture] if host == "rust" else [exe, "private-claim", fixture]
+    if drop_call_submit:
+        arguments.insert(1, "--drop-call-submit")
     invoked = False
 
     def check_pins(paths, expected_pins):
@@ -129,6 +146,6 @@ def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_
                                 stderr=subprocess.DEVNULL, timeout=600)
         check_pins(files, pins)
         check_pins({name: fixture / name for name in expected}, expected)
-        return receipts(result.stdout, result.returncode, start)
+        return receipts(result.stdout, result.returncode, start, drop_call_submit=drop_call_submit)
 
     return run, dict(pins)

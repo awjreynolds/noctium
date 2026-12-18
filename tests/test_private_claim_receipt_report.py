@@ -71,6 +71,24 @@ class ReportTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.review(raw)
 
+    def test_recovery_requires_its_own_rust_report_and_exact_dispatch_count(self):
+        host = host_record("rust")
+        report = self.report | {"hosts": {"rust": host}}
+        def check(mode):
+            return self.review(json.dumps(report).encode(), mode=mode, binary_pins=host["binaries"])
+
+        with self.assertRaises(ValueError):
+            check("rust-recovery")
+        host["recovery"] = {"boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
+                            "recoveredSameTransaction": True, "seedless": True}
+        self.assertEqual(check("rust-recovery")["checkedRecovery"], host["recovery"])
+        with self.assertRaises(ValueError):
+            check("rust")
+        for count in (2, True, 1.0, "1"):
+            host["recovery"]["callSubmitDispatches"] = count
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                check("rust-recovery")
+
     def test_native_and_four_host_modes(self):
         for mode, hosts in (
             ("rust", ("rust",)), ("cpp", ("cpp",)), ("rust-cpp", ("rust", "cpp")),

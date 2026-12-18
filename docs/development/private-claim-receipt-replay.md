@@ -13,6 +13,11 @@ and all eight transaction IDs were distinct. The live Rust auditor
 checked canonical inclusion, the submitted proof and both public states on
 each network. The runner checked separately measured executable and package hashes.
 
+The [Rust recovery replay](private-claim-rust-recovery-2026-12-18.json)
+deployed at block 4 and called at block 7 on a fifth disposable network.
+Across the three reports, the checker requires five distinct deployment
+addresses and ten distinct transaction IDs, intent IDs and extrinsic hashes.
+
 ```sh
 bash tests/check-private-claim-retained-receipts.sh
 ```
@@ -140,6 +145,40 @@ its runtime statically. The offline proof record has a separate Rust
 runtime pin. Use `--mode all` for a single run with four explicit hosts.
 The default mobile pair continues to use `--mode both`.
 
+## Recover a Rust call after losing the submission reply
+
+Use the Rust executable and auditor pins from the build steps above.
+Choose a fresh output path. Use the K13 funding cache from the preflight.
+
+```sh
+python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \
+  --funding-cache "$claim_raw/params" --execute --host rust --drop-call-submit \
+  --auditor "$claim_auditor" --auditor-sha256 "$claim_auditor_sha256" \
+  --rust-binary "$rust_host" --rust-binary-sha256 "$rust_sha256" \
+  > "$desktop/recovery.json"
+```
+
+The Rust driver checks the sealed call against the durable Submitted row
+and invokes `Node::submit` once. The adapter must classify the result as
+`Broadcast`. This includes a matching RPC hash, a duplicate-pool response
+or a qualifying pool refusal followed by observed inclusion. The driver
+withholds this result and returns a correlated service failure to the SDK.
+The count measures local dispatches. A transport failure before this point
+does not qualify.
+
+The first client saves Uncertain and detaches. A new client loads the
+same journal through an adapter with no wallet seed or funding parameters.
+The driver checks the original transaction ID and sealed bytes before
+observation. It refuses a second submission or wallet request. The separate
+auditor checks the final proof, receipt and state. This exercises client
+replacement in one process. The other hosts use their normal submission paths.
+
+Select `--mode rust-recovery` for the offline reader. The normal Rust
+reader refuses a recovery report and vice versa. To compare a fresh report
+with the two normal batches, pass its path, reviewed report digest, auditor
+digest and Rust binary digest to `tests/check-private-claim-retained-receipts.sh`
+in that order. With no arguments the script checks all three retained reports.
+
 ## Offline report review
 
 Retain the reviewed report, auditor, and SDK package digests independently. Use the matching checker mode and supply only the binary pins for those hosts. The following command checks the mobile pair.
@@ -153,4 +192,4 @@ python3 -B scripts/proofs/check-private-claim-receipt-report.py "$claim_report" 
   --binary-sha256 "androidApk=$claim_android_apk_sha256"
 ```
 
-The [offline checker](../../scripts/proofs/check-private-claim-receipt-report.py) authenticates the retained bytes and checks the report's identity, receipt order, and pinned public state digests. The live auditor checks fresh inclusion and the submitted proof. It relies on the disposable node for canonical history and finality. Consensus verification, physical-device execution, journal recovery, and release approval remain outside this workflow.
+The [offline checker](../../scripts/proofs/check-private-claim-receipt-report.py) authenticates the retained bytes and checks the report's identity, receipt order, and pinned public state digests. The live auditor checks fresh inclusion and the submitted proof. It relies on the disposable node for canonical history and finality. Consensus verification, physical-device execution, process restart, and release approval remain outside this workflow.

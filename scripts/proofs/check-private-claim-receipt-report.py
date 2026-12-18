@@ -9,6 +9,7 @@ import sys
 
 
 import private_claim_handoff as handoff
+from private_claim_native_handoff import CALL_RECOVERY
 
 
 HOSTS = {
@@ -17,6 +18,7 @@ HOSTS = {
     "android": {"android"},
     "rust-cpp": {"rust", "cpp"},
     "rust": {"rust"},
+    "rust-recovery": {"rust"},
     "cpp": {"cpp"},
     "all": {"swift", "android", "rust", "cpp"},
 }
@@ -65,7 +67,11 @@ def review(raw, pin, *, mode, auditor_pin, binary_pins):
 
         pairs = []
         for host, result in report["hosts"].items():
-            exact_keys(result, HOST_FIELDS)
+            if mode == "rust-recovery":
+                exact_keys(result, HOST_FIELDS | {"recovery"})
+                require(handoff.encode(result["recovery"]) == handoff.encode(CALL_RECOVERY))
+            else:
+                exact_keys(result, HOST_FIELDS)
             fields = RECEIPT_BINARIES[host]
             exact_keys(result["binaries"], fields)
             require(result["binaries"] == {name: binary_pins[name] for name in fields})
@@ -78,7 +84,10 @@ def review(raw, pin, *, mode, auditor_pin, binary_pins):
             require(len({row[name] for pair in pairs for row in pair.values()}) == 2 * len(pairs))
     except (OSError, ValueError, TypeError, LookupError, RecursionError):
         raise ValueError(INVALID) from None
-    return {"reportSha256": pin, "checkedHosts": sorted(hosts), "checkedReceipts": 2 * len(pairs)}
+    summary = {"reportSha256": pin, "checkedHosts": sorted(hosts), "checkedReceipts": 2 * len(pairs)}
+    if mode == "rust-recovery":
+        summary["checkedRecovery"] = dict(CALL_RECOVERY)
+    return summary
 
 
 def main():

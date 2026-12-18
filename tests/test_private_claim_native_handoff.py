@@ -63,14 +63,14 @@ class NativeHandoffTest(unittest.TestCase):
                     intentId=f"{height + 30:064x}", contractAddress="a" * 64,
                     contractStateBytes=size, contractStateSha256=state)
 
-    def prepare(self, host):
+    def prepare(self, host, *, drop_call_submit=False):
         work = self.root / host
         work.mkdir()
         fixture = native.stage(host, work, self.proof, self.funding)
         binary = work / "host-input"
         self.write(binary, host.encode())
         binary.chmod(0o500)
-        options = {}
+        options = {"drop_call_submit": drop_call_submit}
         if host == "cpp":
             runtime = work / "runtime-input"
             self.write(runtime, b"synthetic runtime")
@@ -103,6 +103,26 @@ class NativeHandoffTest(unittest.TestCase):
                     self.assertEqual(run(self.start), self.pair)
                     invoke.assert_called_once_with(expected, cwd=work, env={}, stdout=subprocess.PIPE,
                                                    stderr=subprocess.DEVNULL, timeout=600)
+
+    def test_lost_submit_requires_the_correlated_rust_result(self):
+        work, fixture, run, _ = self.prepare("rust", drop_call_submit=True)
+        raw = handoff.encode(dict(self.pair, recovery=native.CALL_RECOVERY))
+        with patch.object(native.subprocess, "run", return_value=self.result(raw)) as invoke:
+            self.assertEqual(run(self.start), (self.pair, native.CALL_RECOVERY))
+            self.assertEqual(invoke.call_args.args[0], [
+                work / "native-host-bin/sdk_private_claim_localnet", "--drop-call-submit", fixture])
+        with self.assertRaises(ValueError):
+            native.receipts(raw, 0, self.start)
+        with self.assertRaises(ValueError):
+            self.prepare("cpp", drop_call_submit=True)
+        for recovery in (None, {}, *(
+            dict(native.CALL_RECOVERY, **{key: value}) for key, value in (
+                ("seedless", 1), ("callSubmitDispatches", True), ("callSubmitDispatches", 2),
+                ("recoveredSameTransaction", False), ("boundary", "beforeDispatch"), ("extra", 1))
+        )):
+            record = self.pair if recovery is None else dict(self.pair, recovery=recovery)
+            with self.subTest(recovery=recovery), self.assertRaises(ValueError):
+                native.receipts(handoff.encode(record), 0, self.start, drop_call_submit=True)
 
     def test_changed_binary_cannot_launch_or_supply_a_receipt(self):
         for host, before_launch, name in (

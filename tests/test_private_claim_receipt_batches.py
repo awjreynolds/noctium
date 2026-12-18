@@ -22,6 +22,8 @@ MOBILE_AUDITOR = FIXTURE["AUDITOR"]
 DESKTOP_AUDITOR = sha256(b"synthetic desktop auditor").hexdigest()
 MOBILE_BINARIES = FIXTURE["BINARIES"]
 DESKTOP_BINARIES = FIXTURE["NATIVE_BINARIES"]
+RECOVERY_AUDITOR = FIXTURE["token"]("synthetic recovery auditor")
+RECOVERY_BINARIES = {"rustTests": FIXTURE["token"]("synthetic recovery Rust binary")}
 
 
 class ReceiptBatchesTest(unittest.TestCase):
@@ -33,6 +35,19 @@ class ReceiptBatchesTest(unittest.TestCase):
             "auditorSha256": DESKTOP_AUDITOR,
             "hosts": {host: FIXTURE["host_record"](host) for host in ("rust", "cpp")},
         }
+
+    def recovery_inputs(self, report=None):
+        host = FIXTURE["host_record"]("rust-recovery") | {
+            "binaries": RECOVERY_BINARIES,
+            "recovery": dict(RECEIPT["CALL_RECOVERY"]),
+        }
+        report = self.mobile | {
+            "auditorSha256": RECOVERY_AUDITOR,
+            "hosts": {"rust": host},
+        } if report is None else report
+        raw = json.dumps(report).encode()
+        return dict(recovery_raw=raw, recovery_pin=sha256(raw).hexdigest(),
+                    recovery_auditor_pin=RECOVERY_AUDITOR, recovery_binary_pins=RECOVERY_BINARIES)
 
     def compare(self, desktop=None, **overrides):
         mobile_raw = json.dumps(self.mobile).encode()
@@ -100,6 +115,48 @@ class ReceiptBatchesTest(unittest.TestCase):
                 desktop = deepcopy(self.desktop)
                 desktop["hosts"]["rust"]["receipts"]["call"][field] = value
                 self.compare(desktop=desktop)
+
+
+    def test_keeps_recovery_separate_from_the_other_rust_report(self):
+        recovery = self.recovery_inputs()
+        result = self.compare(**recovery)
+        self.assertEqual(result["checkedAddresses"], 5)
+        self.assertEqual(result["checkedReceipts"], 10)
+        self.assertEqual(result["desktop"]["checkedHosts"], ["cpp", "rust"])
+        self.assertEqual(result["desktop"]["checkedReceipts"], 4)
+        self.assertEqual(result["recovery"], {
+            "checkedHosts": ["rust"], "checkedReceipts": 2,
+            "checkedRecovery": RECEIPT["CALL_RECOVERY"], "reportSha256": recovery["recovery_pin"],
+        })
+        for missing in recovery:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+                self.compare(**(recovery | {missing: None}))
+        for crossed in (
+            {"recovery_pin": result["desktop"]["reportSha256"]},
+            {"recovery_auditor_pin": DESKTOP_AUDITOR},
+            {"recovery_binary_pins": {"rustTests": DESKTOP_BINARIES["rustTests"]}},
+        ):
+            with self.subTest(crossed=crossed), self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+                self.compare(**(recovery | crossed))
+
+    def test_refuses_recovery_identity_reuse_across_the_normal_batches(self):
+        for batch in (self.desktop, self.mobile):
+            for host, normal in batch["hosts"].items():
+                for field in ("contractAddress", "transactionId", "intentId", "extrinsicHash"):
+                    with self.subTest(host=host, field=field):
+                        report = json.loads(self.recovery_inputs()["recovery_raw"])
+                        pair = report["hosts"]["rust"]["receipts"]
+                        rows = pair.values() if field == "contractAddress" else (pair["deployment"],)
+                        for row in rows:
+                            row[field] = normal["receipts"]["call"][field]
+                        recovery = self.recovery_inputs(report)
+                        individual = RECEIPT["review"](
+                            recovery["recovery_raw"], recovery["recovery_pin"], mode="rust-recovery",
+                            auditor_pin=RECOVERY_AUDITOR, binary_pins=RECOVERY_BINARIES,
+                        )
+                        self.assertEqual(individual["checkedReceipts"], 2)
+                        with self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+                            self.compare(**recovery)
 
 
 if __name__ == "__main__":

@@ -36,13 +36,20 @@ class RetainedReceiptTest(unittest.TestCase):
         self.auditor.write_bytes(b"synthetic auditor")
         self.auditor.chmod(0o700)
         self.auditor_pin = sha256(self.auditor.read_bytes()).hexdigest()
-        self.binary_pins = FIXTURE["BINARIES"].copy()
+        self.binary_pins = FIXTURE["BINARIES"] | FIXTURE["NATIVE_BINARIES"]
         self.hosts = {host: FIXTURE["host_record"](host) for host in ("swift", "android")}
 
-    def emit(self, *hosts):
+    def emit(self, *hosts, drop_call_submit=False):
         selecting = [part for host in hosts for part in ("--host", host)]
         args = ["replay-private-claim-receipts.py", "--raw", str(self.work),
                 "--execute", "--auditor", str(self.auditor), "--auditor-sha256", self.auditor_pin, *selecting]
+        if "rust" in hosts:
+            binary = self.work / "rust-input"
+            binary.write_bytes(b"synthetic rustTests")
+            binary.chmod(0o700)
+            args.extend(("--rust-binary", str(binary), "--rust-binary-sha256", self.binary_pins["rustTests"]))
+        if drop_call_submit:
+            args.append("--drop-call-submit")
         observed = []
 
         @contextmanager
@@ -58,6 +65,27 @@ class RetainedReceiptTest(unittest.TestCase):
             result = self.hosts[host]
             return (lambda start: result["receipts"], result["binaries"])
 
+        srs = b"synthetic K9 parameters"
+
+        def stage_rust(host, work, proof, funding):
+            self.assertEqual(host, "rust")
+            fixture = work / "funded-fixture"
+            fixture.mkdir()
+            (fixture / "srs").write_bytes(srs)
+            return fixture
+
+        def launch_rust(command, *, cwd, **options):
+            binary = cwd / "native-host-bin/sdk_private_claim_localnet"
+            fixture = cwd / "funded-fixture"
+            flags = ["--drop-call-submit"] if drop_call_submit else []
+            self.assertEqual(command, [binary, *flags, fixture])
+            self.assertEqual(options["env"], {})
+            host = self.hosts["rust"]
+            response = dict(host["receipts"])
+            if drop_call_submit:
+                response["recovery"] = host["recovery"]
+            return SimpleNamespace(returncode=0, stdout=REPLAY.handoff.encode(response))
+
         def audit(endpoint, receipt_pair, start, executable, pin, srs):
             self.assertEqual(pin, self.auditor_pin)
             self.assertEqual(sha256(executable.read_bytes()).hexdigest(), pin)
@@ -68,6 +96,9 @@ class RetainedReceiptTest(unittest.TestCase):
             patch.object(sys, "argv", args),
             patch.object(REPLAY.handoff, "retained_fixture", return_value=self.work),
             patch.object(REPLAY.handoff, "stage", side_effect=lambda host, work, proof, funding: work),
+            patch.object(REPLAY.native, "stage", side_effect=stage_rust),
+            patch.object(REPLAY.native, "fixture_pins", return_value={"srs": sha256(srs).hexdigest()}),
+            patch.object(REPLAY.native.subprocess, "run", side_effect=launch_rust) as launch,
             patch.object(REPLAY, "swift_runner", return_value=prepare("swift")),
             patch.object(REPLAY, "android_runner", return_value=prepare("android")),
             patch.object(REPLAY.CHAIN, "disposable_node", node),
@@ -77,11 +108,12 @@ class RetainedReceiptTest(unittest.TestCase):
             redirect_stdout(output),
         ):
             REPLAY.main()
+        self.assertEqual(launch.call_count, int("rust" in hosts))
         self.assertEqual(observed, [self.hosts[host]["receipts"] for host in hosts or ("swift", "android")])
         return output.getvalue().encode()
 
     def review(self, raw, *, mode="both", **overrides):
-        selected = ("swift", "android") if mode == "both" else (mode,)
+        selected = READER["HOSTS"][mode]
         pins = {
             "pin": sha256(raw).hexdigest(),
             "auditor_pin": self.auditor_pin,
@@ -107,6 +139,33 @@ class RetainedReceiptTest(unittest.TestCase):
                 self.assertEqual(self.review(raw, mode=host)["checkedReceipts"], 2)
                 with self.assertRaises(ValueError):
                     self.review(raw)
+
+    def test_rust_producer_stdout_requires_the_matching_reader_cli_mode(self):
+        recovery = {"boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
+                    "recoveredSameTransaction": True, "seedless": True}
+        self.hosts["rust"] = FIXTURE["host_record"]("rust") | {"recovery": recovery}
+
+        for drop_call_submit, mode, wrong_mode in (
+            (False, "rust", "rust-recovery"),
+            (True, "rust-recovery", "rust"),
+        ):
+            with self.subTest(mode=mode):
+                raw = self.emit("rust", drop_call_submit=drop_call_submit)
+                pin = sha256(raw).hexdigest()
+                report = self.work / f"{mode}.json"
+                report.write_bytes(raw)
+                argv = ["check-private-claim-receipt-report.py", str(report), "--sha256", pin,
+                        "--mode", mode, "--auditor-sha256", self.auditor_pin,
+                        "--binary-sha256", f"rustTests={self.binary_pins['rustTests']}"]
+                output = StringIO()
+                with patch.object(sys, "argv", argv), redirect_stdout(output):
+                    READER["main"]()
+                expected = {"reportSha256": pin, "checkedHosts": ["rust"], "checkedReceipts": 2}
+                if drop_call_submit:
+                    expected["checkedRecovery"] = recovery
+                self.assertEqual(json.loads(output.getvalue()), expected)
+                with self.assertRaises(ValueError):
+                    self.review(raw, mode=wrong_mode)
 
     def test_changed_report_bytes_do_not_substitute_external_binary_pins(self):
         raw = self.emit()
@@ -150,6 +209,13 @@ class NativeReceiptCliTest(unittest.TestCase):
 
     def host_args(self, host, options):
         return (*self.EXECUTE, "--host", host, *(token for pair in options.items() for token in pair))
+
+    def test_drop_call_submit_requires_only_an_executing_rust_host(self):
+        for args in ((), self.EXECUTE, (*self.EXECUTE, "--host", "cpp"),
+                     (*self.EXECUTE, "--host", "rust", "--host", "cpp")):
+            with self.subTest(args=args):
+                self.reject((*args, "--drop-call-submit"),
+                            "--drop-call-submit requires --execute and only --host rust")
 
     def test_rejects_paths_and_pins_for_unselected_native_hosts(self):
         for host in self.NATIVE:

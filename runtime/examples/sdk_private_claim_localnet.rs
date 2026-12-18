@@ -1,10 +1,14 @@
 //! Drive the synthetic K9 PrivateClaim through the native development SDK.
-//! Usage: sdk_private_claim_localnet ABSOLUTE_FIXTURE_DIR
+//! Usage: sdk_private_claim_localnet [--drop-call-submit] ABSOLUTE_FIXTURE_DIR
 //! Run only against the disposable public development node on loopback.
 
 use anyhow::{Context, Result, bail, ensure};
+use futures::executor::block_on;
 use noctium_runtime::{
-    artifacts::digest, client::ContractEvent, localnet::DEVELOPMENT_GENESIS,
+    artifacts::digest,
+    client::{ChainAdapter, ContractEvent, NetworkPolicy, Submission, SubmissionAttempt},
+    lifecycle::Phase,
+    localnet::{DEVELOPMENT_GENESIS, Node, journal::DirectoryJournal},
     localnet_ffi as localnet, native_ffi as ffi,
 };
 use rand::{RngCore, rngs::OsRng};
@@ -71,18 +75,27 @@ impl Drop for Handle {
 }
 
 fn take_result(call: impl FnOnce(&mut u64) -> i32) -> Result<Zeroizing<Vec<u8>>> {
-    let token = Handle::new(ffi::noctium_native_result_free, call)?;
+    copy_buffer(
+        Handle::new(ffi::noctium_native_result_free, call)?,
+        ffi::noctium_native_result_length,
+        ffi::noctium_native_result_copy,
+    )
+}
+
+fn copy_buffer(
+    token: Handle,
+    length: unsafe extern "C" fn(u64, *mut usize) -> i32,
+    copy: unsafe extern "C" fn(u64, *mut u8, usize, *mut usize) -> i32,
+) -> Result<Zeroizing<Vec<u8>>> {
     let mut len = 0;
     ensure!(
-        unsafe { ffi::noctium_native_result_length(token.0, &mut len) } == ffi::OK
-            && (1..=ffi::MAX_BYTES).contains(&len),
+        unsafe { length(token.0, &mut len) } == ffi::OK && (1..=ffi::MAX_BYTES).contains(&len),
         "SDK result length"
     );
     let mut bytes = Zeroizing::new(vec![0; len]);
     let mut written = 0;
     ensure!(
-        unsafe { ffi::noctium_native_result_copy(token.0, bytes.as_mut_ptr(), len, &mut written) }
-            == ffi::OK
+        unsafe { copy(token.0, bytes.as_mut_ptr(), len, &mut written) } == ffi::OK
             && written == len,
         "SDK result copy"
     );
@@ -182,6 +195,38 @@ struct Transaction {
     event: ContractEvent,
 }
 
+struct LostCallSubmit<'a> {
+    node: &'a Node,
+    journal: &'a DirectoryJournal,
+    policy: &'a NetworkPolicy,
+    id: &'a str,
+    sealed: &'a [u8],
+}
+
+impl LostCallSubmit<'_> {
+    fn dispatch(&self, call: &Transaction) -> Result<()> {
+        // The client persists Submitted before requesting dispatch. Use the
+        // same typed node service as the FFI adapter so we can verify Broadcast
+        // before withholding the reply from the driver.
+        let attempt = block_on(SubmissionAttempt::recover(self.journal, &call.attempt))?;
+        let bound = attempt.transaction();
+        ensure!(
+            attempt.phase()? == Phase::Submitted
+                && bound.bytes() == self.sealed
+                && bound.transaction_id() == self.id
+                && bound.contract_address() == call.address
+                && bound.event() == ContractEvent::Call
+                && bound.policy() == self.policy,
+            "durable call dispatch identity"
+        );
+        ensure!(
+            block_on(self.node.submit(&bound)).ok() == Some(Submission::Broadcast),
+            "development node did not acknowledge the exact dispatch"
+        );
+        Ok(())
+    }
+}
+
 impl Transaction {
     fn start(proof: &Handle, descriptor: &[u8], event: ContractEvent) -> Result<Self> {
         let kind = match event {
@@ -227,21 +272,44 @@ impl Transaction {
         })
     }
 
-    fn drive(&self, adapter: &Handle, command: &str) -> Result<Value> {
-        let mut pending = value_result(|out| unsafe {
+    fn command(&self, command: &str) -> Result<Value> {
+        value_result(|out| unsafe {
             ffi::noctium_client_command(self.client.0, command.as_ptr(), command.len(), out)
-        })?;
+        })
+    }
+
+    fn drive(&self, adapter: &Handle, command: &str) -> Result<Value> {
+        self.drive_pending(adapter, command, self.command(command)?, None)
+    }
+
+    fn drive_pending(
+        &self,
+        adapter: &Handle,
+        command: &str,
+        mut pending: Value,
+        lost: Option<&LostCallSubmit<'_>>,
+    ) -> Result<Value> {
         let mut submitted = false;
         let mut signed = false;
+        let mut loaded = false;
         for _ in 0..128 {
             if pending["status"] != "need_host" {
                 ensure!(
-                    pending["status"] == "step_done" && submitted == (command == "submit"),
+                    pending["status"] == "step_done"
+                        && submitted == (command == "submit")
+                        && loaded == (command == "reload"),
                     "development command failed"
                 );
                 return Ok(pending);
             }
             let op = pending["operation"].as_str().context("service operation")?;
+            if op == "journal.load.v1" || command == "reload" {
+                ensure!(
+                    op == "journal.load.v1" && command == "reload" && !loaded,
+                    "unexpected journal reload service"
+                );
+                loaded = true;
+            }
             let signing = op == "approval.sign.v1";
             let funding = op == "funding.native.v1";
             if signing || funding {
@@ -282,16 +350,31 @@ impl Transaction {
             let (pointer, size) = coins
                 .as_ref()
                 .map_or((ptr::null(), 0), |bytes| (bytes.as_ptr(), bytes.len()));
-            let reply = Handle::new(ffi::noctium_client_service_free, |out| unsafe {
-                localnet::noctium_localnet_resolve(
-                    adapter.0,
-                    request.0,
-                    u32::from(signing),
-                    pointer,
-                    size,
-                    out,
-                )
-            })?;
+            let reply = if let Some(lost) = lost.filter(|_| op == "chain.submit.v1") {
+                ensure!(
+                    pending["abiVersion"] == 1
+                        && pending["capability"] == "localnet"
+                        && pending["schema"] == "native.submission.v1"
+                        && pending["profile"] == PROFILE
+                        && pending["hasPrivateArguments"] == false,
+                    "development submit request"
+                );
+                lost.dispatch(self)?;
+                Handle::new(ffi::noctium_client_service_free, |out| unsafe {
+                    ffi::noctium_client_service_failure(request.0, out)
+                })?
+            } else {
+                Handle::new(ffi::noctium_client_service_free, |out| unsafe {
+                    localnet::noctium_localnet_resolve(
+                        adapter.0,
+                        request.0,
+                        u32::from(signing),
+                        pointer,
+                        size,
+                        out,
+                    )
+                })?
+            };
             pending = value_result(|out| unsafe {
                 ffi::noctium_client_resume(
                     self.client.0,
@@ -305,19 +388,149 @@ impl Transaction {
         bail!("service limit")
     }
 
-    fn finalize(self, adapter: &Handle, expected: &str, state_size: usize) -> Result<Receipt> {
+    fn prepare(&self, adapter: &Handle) -> Result<String> {
         let prepared = self.drive(adapter, "prepare")?;
-        let id = prepared["transactionId"]
-            .as_str()
-            .context("prepared transaction")?;
         ensure!(prepared["phase"] == "Prepared", "prepare phase");
+        Ok(prepared["transactionId"]
+            .as_str()
+            .context("prepared transaction")?
+            .into())
+    }
+
+    fn finalize(self, adapter: &Handle, expected: &str, state_size: usize) -> Result<Receipt> {
+        let id = self.prepare(adapter)?;
         let submitted = self.drive(adapter, "submit")?;
         ensure!(
             submitted["phase"] == "Submitted"
                 && submitted["durableAcknowledged"] == true
-                && submitted["transactionId"].as_str() == Some(id),
+                && submitted["transactionId"].as_str() == Some(&id),
             "durable submission"
         );
+        self.finish(adapter, expected, state_size, &id, "Submitted")
+    }
+
+    fn check_uncertain(&self, status: &Value, id: &str) -> Result<()> {
+        ensure!(
+            status["phase"] == "Uncertain"
+                && status["durableAcknowledged"] == true
+                && status["transactionId"].as_str() == Some(id)
+                && status["attemptId"].as_str() == Some(&self.attempt)
+                && status["contractAddress"].as_str() == Some(&self.address)
+                && status["event"] == "Call"
+                && status.get("receipt").is_none(),
+            "durable uncertain call identity"
+        );
+        Ok(())
+    }
+
+    fn finalize_lost_call(
+        self,
+        adapter: Handle,
+        descriptor: &[u8],
+        mut settings: Value,
+        policy: NetworkPolicy,
+        journal_path: &Path,
+    ) -> Result<Receipt> {
+        ensure!(
+            self.event == ContractEvent::Call,
+            "only call submission may lose a reply"
+        );
+        let id = self.prepare(&adapter)?;
+        let sealed =
+            take_result(|out| unsafe { ffi::noctium_client_transaction(self.client.0, out) })?;
+        let context = copy_buffer(
+            Handle::new(ffi::noctium_native_private_free, |out| unsafe {
+                ffi::noctium_client_recovery_context(self.client.0, out)
+            })?,
+            ffi::noctium_native_private_length,
+            ffi::noctium_native_private_copy,
+        )?;
+        let timeout =
+            Duration::from_millis(settings["timeoutMillis"].as_u64().context("node timeout")?);
+        let response_bytes = usize::try_from(
+            settings["maxResponseBytes"]
+                .as_u64()
+                .context("node response size")?,
+        )?;
+        let replay_blocks = settings["maxReplayBlocks"]
+            .as_str()
+            .context("node replay window")?
+            .parse()?;
+        let node = Node::connect(
+            ENDPOINT,
+            policy.clone(),
+            timeout,
+            response_bytes,
+            replay_blocks,
+        )?;
+        let journal = DirectoryJournal::new(journal_path, Duration::from_secs(2))
+            .map_err(|_| anyhow::anyhow!("open dispatch journal"))?;
+        let loss = LostCallSubmit {
+            node: &node,
+            journal: &journal,
+            policy: &policy,
+            id: &id,
+            sealed: &sealed,
+        };
+        let uncertain =
+            self.drive_pending(&adapter, "submit", self.command("submit")?, Some(&loss))?;
+        self.check_uncertain(&uncertain, &id)?;
+
+        let Self {
+            client,
+            attempt,
+            address,
+            event,
+        } = self;
+        client.close()?;
+        adapter.close()?;
+        let config = settings
+            .as_object_mut()
+            .context("recovery adapter configuration")?;
+        for key in ["parameterCache", "parameterSource", "dustSrsSha256"] {
+            config.remove(key);
+        }
+        let config = serde_json::to_vec(&settings)?;
+        let adapter = Handle::new(localnet::noctium_localnet_free, |out| unsafe {
+            localnet::noctium_localnet_open(config.as_ptr(), config.len(), ptr::null(), 0, out)
+        })?;
+        let client = Handle::new(ffi::noctium_client_detach, |out| unsafe {
+            ffi::noctium_client_recover(
+                descriptor.as_ptr(),
+                descriptor.len(),
+                context.as_ptr(),
+                context.len(),
+                out,
+            )
+        })?;
+        drop(context);
+        let recovered = Self {
+            client,
+            attempt,
+            address,
+            event,
+        };
+        let pending =
+            value_result(|out| unsafe { ffi::noctium_client_advance(recovered.client.0, out) })?;
+        let restored = recovered.drive_pending(&adapter, "reload", pending, None)?;
+        recovered.check_uncertain(&restored, &id)?;
+        let bytes =
+            take_result(|out| unsafe { ffi::noctium_client_transaction(recovered.client.0, out) })?;
+        ensure!(
+            bytes.as_slice() == sealed.as_slice(),
+            "recovered sealed call differs"
+        );
+        recovered.finish(&adapter, CLAIM_STATE, 1_874, &id, "Uncertain")
+    }
+
+    fn finish(
+        self,
+        adapter: &Handle,
+        expected: &str,
+        state_size: usize,
+        id: &str,
+        pending_phase: &str,
+    ) -> Result<Receipt> {
         let deadline = Instant::now() + Duration::from_secs(90);
         let receipt = loop {
             let observed = self.drive(adapter, "observe")?;
@@ -325,7 +538,7 @@ impl Transaction {
                 break serde_json::from_value::<Receipt>(receipt.clone())?;
             }
             ensure!(
-                observed["phase"] == "Submitted" && Instant::now() < deadline,
+                observed["phase"] == pending_phase && Instant::now() < deadline,
                 "finalization unavailable"
             );
             sleep(Duration::from_millis(500));
@@ -356,7 +569,7 @@ impl Transaction {
     }
 }
 
-fn run(root: &Path) -> Result<Value> {
+fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
     ensure!(
         root.is_absolute() && root.is_dir() && root.canonicalize()? == root,
         "owned fixture path"
@@ -366,8 +579,17 @@ fn run(root: &Path) -> Result<Value> {
     let config = read(&root.join("localnet.json"), 65_536)?;
     let client_json: Value = serde_json::from_slice(&client)?;
     let local_config: Value = serde_json::from_slice(&config)?;
-    let policy = json!({"networkId": "undeployed", "genesis": DEVELOPMENT_GENESIS, "specVersion": 2001100,
-        "transactionVersion": 4, "profile": PROFILE, "maxDust": "10000000000000000000000"});
+    let network = NetworkPolicy {
+        network_id: "undeployed".into(),
+        genesis: DEVELOPMENT_GENESIS.into(),
+        spec_version: 2001100,
+        transaction_version: 4,
+        profile: PROFILE.into(),
+        max_dust: 10_000_000_000_000_000_000_000,
+    };
+    let policy = json!({"networkId": network.network_id, "genesis": network.genesis,
+        "specVersion": network.spec_version, "transactionVersion": network.transaction_version,
+        "profile": network.profile, "maxDust": network.max_dust.to_string()});
     let capabilities = json!({"chain": "localnet", "funding": "development", "signing": "approval", "journal": "store"});
     for descriptor in [&client_json, &local_config] {
         ensure!(
@@ -483,20 +705,34 @@ fn run(root: &Path) -> Result<Value> {
         call.address == deployed.contract_address,
         "crossed deployment"
     );
-    let called = call.finalize(&adapter, CLAIM_STATE, 1_874)?;
+    let called = if drop_call_submit {
+        call.finalize_lost_call(adapter, &client, local_config, network, &journal)?
+    } else {
+        call.finalize(&adapter, CLAIM_STATE, 1_874)?
+    };
     ensure!(
         deployed.transaction_id != called.transaction_id
             && deployed.intent_id != called.intent_id
             && deployed.finalized_height.parse::<u64>()? < called.height.parse::<u64>()?,
         "receipt order"
     );
-    Ok(json!({"deployment": deployed, "call": called}))
+    let mut report = json!({"deployment": deployed, "call": called});
+    if drop_call_submit {
+        report["recovery"] = json!({"boundary": "lostSubmitAcknowledgement",
+            "callSubmitDispatches": 1, "recoveredSameTransaction": true, "seedless": true});
+    }
+    Ok(report)
 }
 
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if let [root] = args.as_slice()
-        && let Ok(report) = run(Path::new(root))
+    let mode = match args.as_slice() {
+        [root] => Some((root, false)),
+        [flag, root] if flag == "--drop-call-submit" => Some((root, true)),
+        _ => None,
+    };
+    if let Some((root, drop_call_submit)) = mode
+        && let Ok(report) = run(Path::new(root), drop_call_submit)
     {
         println!("{report}");
         return;
@@ -563,5 +799,59 @@ mod tests {
                 "accepted wallet decision for command={command}, signed={signed}"
             );
         }
+    }
+
+    fn call_subject() -> Transaction {
+        Transaction {
+            client: Handle(0, ffi::noctium_client_detach),
+            attempt: ATTEMPT.into(),
+            address: ADDRESS.into(),
+            event: ContractEvent::Call,
+        }
+    }
+
+    #[test]
+    fn durable_uncertainty_binds_the_call_identity() {
+        let call = call_subject();
+        let id = "original-transaction";
+        let status = json!({
+            "phase": "Uncertain", "durableAcknowledged": true,
+            "attemptId": ATTEMPT, "contractAddress": ADDRESS, "event": "Call", "transactionId": id,
+        });
+        assert!(call.check_uncertain(&status, id).is_ok());
+        for (key, value) in [
+            ("phase", json!("Submitted")),
+            ("durableAcknowledged", json!(false)),
+            ("attemptId", json!("different-attempt")),
+            ("contractAddress", json!("different-address")),
+            ("event", json!("Deploy")),
+            ("transactionId", json!("different-transaction")),
+            ("receipt", json!({"transactionId": id})),
+        ] {
+            let mut changed = status.clone();
+            changed[key] = value;
+            assert!(
+                call.check_uncertain(&changed, id).is_err(),
+                "accepted {key}"
+            );
+        }
+    }
+
+    #[test]
+    fn recovery_refuses_wallet_and_dispatch_requests_before_resolution() {
+        let call = call_subject();
+        let adapter = Handle(0, localnet::noctium_localnet_free);
+        for op in ["chain.submit.v1", "approval.sign.v1", "funding.native.v1"] {
+            let pending = json!({"status": "need_host", "operation": op});
+            let err = call
+                .drive_pending(&adapter, "reload", pending, None)
+                .unwrap_err();
+            assert_eq!(err.to_string(), "unexpected journal reload service");
+        }
+        let no_load = json!({"status": "step_done"});
+        assert!(
+            call.drive_pending(&adapter, "reload", no_load, None)
+                .is_err()
+        );
     }
 }

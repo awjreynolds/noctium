@@ -324,6 +324,8 @@ def replay(args, work):
         proof = handoff.retained_fixture(work, args.raw)
     fixtures = {}
     hosts = args.host or ("swift", "android")
+    recover_call = getattr(args, "drop_call_submit", False)
+    REQUIRE(not recover_call or (args.execute and list(hosts) == ["rust"]))
     for host in hosts:
         with phase(f"{host} fixture staging"):
             host_work = work / host
@@ -353,6 +355,8 @@ def replay(args, work):
                 pin = getattr(args, host + "_binary_sha256")
                 runtime = {} if host == "rust" else dict(runtime=args.cpp_runtime,
                                                          runtime_sha256=args.cpp_runtime_sha256)
+                if recover_call:
+                    runtime["drop_call_submit"] = True
                 prepared[host] = native.runner(host, work / host, fixtures[host], binary, pin, **runtime)
     reports = {}
     port = urlsplit(handoff.K7["ENDPOINT"]).port
@@ -365,10 +369,18 @@ def replay(args, work):
                 with phase(f"{host} finalized head capture"):
                     start = handoff.K7["capture_start"](endpoint)
                 with phase(f"{host} SDK execution"):
-                    pair = run(start)
+                    outcome = run(start)
+                    if recover_call:
+                        REQUIRE(type(outcome) is tuple and len(outcome) == 2)
+                        pair, recovery = outcome
+                        REQUIRE(handoff.encode(recovery) == handoff.encode(native.CALL_RECOVERY))
+                    else:
+                        pair = outcome
                 with phase(f"{host} canonical receipt and proof audit"):
                     audit(endpoint, pair, start, auditor, args.auditor_sha256, fixtures[host] / "srs")
                 reports[host] = {"start": start, "receipts": pair, "binaries": pins}
+                if recover_call:
+                    reports[host]["recovery"] = recovery
     with phase("cross-host receipt identity"):
         addresses = {report["receipts"]["call"]["contractAddress"] for report in reports.values()}
         REQUIRE(len(addresses) == len(reports))
@@ -386,6 +398,8 @@ def main():
     parser.add_argument("--funding-cache", type=Path)
     parser.add_argument("--execute", action="store_true", help="build SDKs, then sign and submit on disposable ledgers")
     parser.add_argument("--host", choices=("swift", "android", "rust", "cpp"), action="append")
+    parser.add_argument("--drop-call-submit", action="store_true",
+                        help="lose the Rust call submission reply and recover the same transaction")
     parser.add_argument("--auditor", type=Path)
     parser.add_argument("--auditor-sha256")
     native_inputs = {"rust": ("rust-binary",), "cpp": ("cpp-binary", "cpp-runtime")}
@@ -394,6 +408,8 @@ def main():
             parser.add_argument("--" + flag, type=Path)
             parser.add_argument("--" + flag + "-sha256")
     args = parser.parse_args()
+    if args.drop_call_submit and (not args.execute or args.host != ["rust"]):
+        parser.error("--drop-call-submit requires --execute and only --host rust")
     for host, flags in native_inputs.items():
         for flag in flags:
             name = flag.replace("-", "_")
