@@ -75,6 +75,31 @@ separately from the 152-declaration export.
 | Standalone escrow | [`EligibilityEscrowVerification.privacy`](../../proofs/EligibilityEscrowVerification.lean) compares successful returns and public state. [`observe_eq_iff_same_decision`](../../proofs/EligibilityEscrowSourceRefusal.lean) adds a decision bit. | [Authoring replay](eligibility-escrow-authoring.md) shows why raw errors exceed the decision policy. |
 | Decoded escrow | [`observe` and `successful_only`](../../proofs/EligibilityEscrowArtifactPrivacy.lean) compare public inputs, 22 groups and their skip entries, returns and final modeled state. | [Artifact replay](eligibility-escrow.md) assumes hash agreement and excludes failures, commitments, proof bytes and host behavior. |
 
+## Linked vault evidence
+
+The [linked vault report](escrow-linked-evidence.json) lists 17 declarations
+across three channels. Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh`
+to rebuild the [report](../../scripts/proofs/EscrowLinkedEvidence.lean), check
+its pinned bytes and replay the full theorem dependencies in a fresh kernel.
+The 152-declaration observer export runs separately.
+
+| Channel | Observation and refusal | Theorems |
+| --- | --- | --- |
+| `vault.linked-transition` | Given checked registry and vault artifacts, positive UInt64 funding, hash agreement and an eligible linked child, the modeled pair pays the registered beneficiary. A disabled attempt or a retry after payout preserves both owner ledgers. | [`EligibilityEscrowLinkedFunctional.progress`, `preservation`, `refusal`, `replay_refused`](../../proofs/EligibilityEscrowLinkedFunctional.lean) |
+| `vault.successful-source-claim-and-ledgers` | A successful source run exposes the evaluated registry destination, selector, and admitted commitment with both final owner ledgers. From the same entering state, with agreement for each run, successful views agree exactly when the child commitments agree. Refusal yields no claim or post-state in this view. | [`EligibilityEscrowLinkedPrivacy.successful_observation`, `successful_two_run_iff`, `refused`](../../proofs/EligibilityEscrowLinkedPrivacy.lean) |
+| `vault.committed-pair` | Each history has a qualifying first commit and a checked linked statement report. The statement fields and both final ledgers agree exactly when the standalone outcomes, registry addresses, and both calls’ binding fields and communication digests agree. | [`EligibilityEscrowCommittedComparison.committed_observations_eq_iff`](../../proofs/EligibilityEscrowCommittedComparison.lean) |
+
+Native statement headers fall outside the source view. Both comparisons
+exclude proof bytes, receipt data, timing, oracle traffic, and refusal
+diagnostics. The host supplies authentication of the child and atomic
+settlement. [Linked escrow assumptions](eligibility-escrow.md#joined-authorization-and-payout)
+
+In one synthetic run on a disposable development node, the funded audit
+verified both sealed proofs against the installed keys and reconstructed
+all 87 vault and 40 registry statement fields. The retained receipt records
+the two ordered statement digests.
+[Funded audit](eligibility-escrow-funded-audit.md) · [Retained receipt](eligibility-escrow-funded-receipt.json)
+
 ## Who sees each result
 
 The [policy](../../proofs/ObserverPolicy.lean) separates the public result

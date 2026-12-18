@@ -24,7 +24,7 @@ mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
-lake build Noctium.Verification.NativeRelationJson
+lake build Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
@@ -32,6 +32,10 @@ for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/Eligibi
     proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
 done
+lean -DwarningAsError=true -o "$scratch/EscrowLinkedEvidence.olean" \
+  scripts/proofs/EscrowLinkedEvidence.lean > "$scratch/report.json"
+python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch" "$(lake env which leanexport)"
+python3 -B tests/test_escrow_linked_evidence.py "$scratch/report.json"
 cat > "$scratch/PayoutAxioms.lean" <<'LEAN'
 import Lean
 import proofs.EligibilityEscrowPayoutBridge
