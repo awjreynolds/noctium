@@ -11,6 +11,12 @@ Every generated entrypoint and explicit constructor has a separate row.
 `PairWitness.claim` and `PairCallArguments.claim` share `TypedWitness.pairRelation`.
 Each has its own argument and return layout, proof declarations and export hashes.
 
+Before crediting a proof, the reviewer checks the circuit name against the
+reviewed entrypoint and derives the binding, Impact plan and ZKIR paths
+from the full operation name. Each path must appear in the proof artifact
+inventory. The embedded constructor has no entrypoint index, circuit or
+standalone artifact paths. Its evidence lists the embedding files instead.
+
 ## Reproduce the review
 
 From the repository root, choose a new directory for the initial replay.

@@ -22,6 +22,14 @@ ARGUMENT_OP = ARGUMENTS["OP"]
 INSPECT_OP = INSPECT["OP"]
 CALLER_OP, INIT_OP = DEDICATED["CALLER"], DEDICATED["INITIALIZER"]
 INIT_SCHEMA = "9e6d0991b3f21e3b99a8a34d9740c73260e1b323e9ed84864f60cd798cc7c7ec"
+# Independent of the generated registry. A shared circuit never selects a binding.
+CIRCUITS = {
+    OP: "TypedWitness.scalarRelation",
+    PAIR_OP: "TypedWitness.pairRelation",
+    ARGUMENT_OP: "TypedWitness.pairRelation",
+    CALLER_OP: "TypedWitness.pairClaimInputs",
+    INSPECT_OP: "constructorPreflightInputs",
+}
 CHECKERS = {**DEDICATED["CHECKERS"], INSPECT_OP: INSPECT, OP: SCALAR, PAIR_OP: PAIR, ARGUMENT_OP: ARGUMENTS}
 REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments",
                INSPECT_OP: "constructor-inspect", CALLER_OP: "pair-caller", INIT_OP: "initializer"}
@@ -78,13 +86,20 @@ def join_proofs(record, row):
               else "tests/WitnessSource.lean")
     if operation == INIT_OP:
         require(row["kind"] == "constructor" and row["declaration"] == "ConstructorPreflight"
-                and row.get("schemaSha256") == INIT_SCHEMA and "index" not in row and "zkir" not in row,
+                and row.get("schemaSha256") == INIT_SCHEMA and "index" not in row
+                and not {"circuit", "binding", "plan", "zkir"}.intersection(row),
                 "wrong SDK initializer")
     else:
         suffix = {INSPECT_OP: ".inspect", CALLER_OP: ".forward"}.get(operation, ".claim")
         require(row["kind"] == "entrypoint" and operation == row["declaration"] + suffix
-                and type(row["index"]) is int and row["index"] == 0 and "schemaSha256" not in row,
+                and type(row.get("index")) is int and row["index"] == 0 and "schemaSha256" not in row,
                 "wrong SDK entrypoint")
+        paths = {"binding": f"bindings/typescript/{operation}.ts",
+                 "plan": operation + ".impact.json", "zkir": operation + ".zkir"}
+        require(row.get("circuit") == CIRCUITS[operation], f"{operation} wrong SDK circuit")
+        for field, path in paths.items():
+            require(row.get(field) == path and path in row["artifactSha256"],
+                    f"{operation} wrong SDK {field} path")
     checker = CHECKERS[operation]
     sources = checker["source_snapshot"]()
     require(row["source"] == source and sources[row["source"]] == row["sourceSha256"],
@@ -119,6 +134,7 @@ def review(directory):
     registry = json.loads(raw)
     require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
     require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
+    require(CIRCUITS.keys() == CHECKERS.keys() - {INIT_OP}, "incomplete SDK circuit inventory")
     reports = {op: VERIFY["verify"](op, directory / path) for op, path in REPORT_DIRS.items()}
     # Reuse only the reviewed role vocabulary and repairs. The Foundation
     # operation set, observer and discharges do not apply to SDK fixtures.

@@ -196,6 +196,16 @@ def check_join(data):
     reports = {name: data["reports"][name]["evidence"] for name in REPORTS}
     for operation, report in reports.items():
         row = rows[operation]
+        # Keep the report and its provenance unchanged. The displayed circuit
+        # and artifact paths must still identify this exact operation.
+        for field in ("index", "circuit", "binding", "plan", "zkir"):
+            if operation == CONSTRUCTOR:
+                reject(report, {**row, field: rows[INSPECT][field]})
+            else:
+                reject(report, {k: v for k, v in row.items() if k != field})
+                for donor in rows.values():
+                    if field in donor and donor[field] != row[field]:
+                        reject(report, {**row, field: donor[field]})
         others = [name for name in REPORTS if name != operation]
         for other in others:
             reject(report, rows[other])
