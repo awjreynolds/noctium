@@ -460,6 +460,16 @@ basis. Its default check leaves a new revision pending. Only a successful
 full replay supplies the local network observation for the tested revision.
 Heights and report digests vary between independent networks.
 
+On 18 December 2026, the full development run at clean revision
+`1468616c3f7e4d94f84ceb48b2b485268dcaa829` finalized the token and caller
+deployments at blocks 22 and 25. Registration finalized at 29 and the
+linked call at 34. Lean and Rust agreed on four processor histories.
+The same revision passed offline report verification with SHA-256
+`404417942ddbfd3c85e1ded557bb9aa5cc372f4940114c77ef6acded6f7984d8`.
+The local report belongs to this revision. The run leaves production
+issuance policy, broader processor and compiler proofs, privacy review
+and independent reproduction open.
+
 ### Save and review a public mint report
 
 With the same environment and a clean checkout, run the following command
