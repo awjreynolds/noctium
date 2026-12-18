@@ -68,13 +68,15 @@ async function replay() {
         return [{transactionId: other.transactionId}, {journalDigest: other.journalDigest},
           {baseRevision: "r1"}].map(change => ({...records[i].identity, ...change}))
       }
-      let retries = 0
+      let competingRetries = 0
+      let competingRefusals = 0
+      let terminalRefusals = 0
       for (const i of [0, 1, 1, 0]) {
         const stored = await writers[i].read(attemptKey(i))
         const bytes = encode(records[i])
         check(stored.phase === "Accepted" && stored.revision === 4n &&
           stored.bytes.length === bytes.length && stored.bytes.every((byte, j) => byte === bytes[j]))
-        if (retries >= 2) {
+        if (competingRetries >= 2) {
           for (const [offset, identity] of crossedIds(i).entries()) {
             const requestId = String(10 + 3 * i + offset)
             await rejected(() => writers[i].reply({...cas, requestId}, encode({...records[i], identity})),
@@ -83,12 +85,13 @@ async function replay() {
             check(current.revision === stored.revision && current.phase === "Accepted" &&
               current.bytes.length === bytes.length && current.bytes.every((byte, j) => byte === bytes[j]))
             await checkStore()
+            competingRefusals++
           }
         }
-        const reply = await writers[i].reply({...cas, requestId: String(4 + retries)}, stored.bytes)
+        const reply = await writers[i].reply({...cas, requestId: String(4 + competingRetries)}, stored.bytes)
         check(same(reply, {kind: "cas", ...saved[i]}))
         await checkStore()
-        retries++
+        competingRetries++
       }
       check(writers.every(writer => writer.casCounts.created === 0 && writer.casCounts.cached === 2))
       for (const i of [0, 1]) {
@@ -105,6 +108,7 @@ async function replay() {
           const pending = await writers[1 - i].read(attemptKey(i))
           check(pending.phase === "Accepted" && pending.revision === 4n)
           await checkStore()
+          terminalRefusals++
         }
         check((await persist({})).revision === "5")
         const terminal = await writers[1 - i].read(attemptKey(i))
@@ -112,7 +116,7 @@ async function replay() {
           same(JSON.parse(new TextDecoder().decode(terminal.bytes)).cas, saved[i]))
       }
       await checkStore()
-      return retries
+      return {competingRetries, competingRefusals, terminalRefusals}
     } finally { peer.close() }
   }
   async function revisionLimits() {
@@ -153,6 +157,7 @@ async function replay() {
     return refusals
   }
   try {
+    let firstPersistRetries = 0
     // Lose the first write acknowledgement, then reload the store without a revision token.
     for (const [tag, phase] of [["d", "Prepared"], ["e", "Persisted"], ["f", "Cancelled"]]) {
       const record = {...request(tag, "r0", "initial"), phase}
@@ -179,6 +184,7 @@ async function replay() {
         await rejected(() => persist(null, next), "Stale journal revision")
         check((await db.read(key)).revision === 2n)
       }
+      firstPersistRetries++
     }
     const revisionRefusals = await revisionLimits()
     check(!await db.read("state/fixture"))
@@ -197,20 +203,24 @@ async function replay() {
     check(final.committed && final.revision === "r2")
     db.close()
     db = await Journal.open(id)
+    let retained = 0
+    let crossedRejected = 0
     for (const [record, saved] of [[first, accepted], [stale, conflict]]) {
       for (const [key, value] of [["transactionId", "f".repeat(64)],
           ["journalDigest", "f".repeat(64)], ["baseRevision", "r2"]]) {
         await rejected(() => apply({...record, identity: {...record.identity, [key]: value}}),
           "Crossed private-state receipt")
+        crossedRejected++
       }
       const retry = await apply(record)
       check(retry.committed === saved.committed && retry.revision === "r1")
+      retained++
     }
     const state = await db.read("state/fixture")
     check(db.casCounts.cached === 2 && db.casCounts.created === 0)
     check(state.revision === 2n && state.values.key.value === "later")
-    const competingRetries = await competingAttempts()
-    return {passed: true, firstPersistRetries: 3, revisionRefusals, retained: 2, crossedRejected: 6, competingRetries}
+    const competition = await competingAttempts()
+    return {passed: true, firstPersistRetries, revisionRefusals, retained, crossedRejected, ...competition}
   } finally {
     db.close()
     indexedDB.deleteDatabase("noctium-localnet-" + id)

@@ -52,4 +52,4 @@ cp sdk/web/tests/{browser-localnet.ts,journal-replay.mjs} "$scratch/web/"
 sdk/typescript/node_modules/.bin/tsc --strict --target ES2022 --module ESNext \
   --moduleResolution bundler --lib ES2022,ESNext.Disposable,WebWorker "$scratch/web/browser-localnet.ts"
 printf '<!doctype html><script type="module" src="./journal-replay.mjs"></script>' > "$scratch/web/index.html"
-python3 sdk/web/tests/proof-replay.py "$scratch/web" "$CHROME"
+python3 sdk/web/tests/proof-replay.py "$scratch/web" "$CHROME" --journal

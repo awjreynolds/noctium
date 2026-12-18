@@ -15,6 +15,18 @@ def unique(pairs):
     return result
 
 
+def journal_passed(result):
+    """Only publish a complete synthetic IndexedDB replay with exact JSON types."""
+    counts = {
+        "firstPersistRetries": 3, "revisionRefusals": 17, "retained": 2,
+        "crossedRejected": 6, "competingRetries": 4, "competingRefusals": 6,
+        "terminalRefusals": 12,
+    }
+    return (type(result) is dict and result.keys() == {"passed", *counts}
+            and result["passed"] is True
+            and all(type(result[k]) is int and result[k] == n for k, n in counts.items()))
+
+
 def replay(args, **env):
     # Native providers may write arbitrary diagnostics outside the JS reporters.
     host = "node" if env else "browser"

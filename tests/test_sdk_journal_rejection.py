@@ -13,6 +13,7 @@ ROOT = next(parent for parent in Path(__file__).resolve().parents
 with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
     SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
     import replay_corpus as corpus
+    from replay_host import journal_passed
 
 WORKERS = {
     "nodeWorker": ROOT / "sdk/node/tests/localnet-replay.mjs",
@@ -30,6 +31,24 @@ def report(name):
     if sha256(raw).hexdigest() != SDK["HEAD_REPORTS"][name]:
         raise ValueError(f"unexpected retained {name} report")
     return json.loads(raw)
+
+
+class BrowserJournalVerdict(unittest.TestCase):
+    def test_requires_every_observed_counter_and_no_extra_fields(self):
+        result = {
+            "passed": True, "firstPersistRetries": 3, "revisionRefusals": 17,
+            "retained": 2, "crossedRejected": 6, "competingRetries": 4,
+            "competingRefusals": 6, "terminalRefusals": 12,
+        }
+        self.assertTrue(journal_passed(result))
+        for bad in [None, [], {"passed": True}, dict(result, extra="private")]:
+            self.assertFalse(journal_passed(bad))
+        for key, value in result.items():
+            with self.subTest(key=key):
+                self.assertFalse(journal_passed({k: v for k, v in result.items() if k != key}))
+                for wrong in [value - 1, value + 1, float(value), str(value), None, False]:
+                    self.assertFalse(journal_passed({**result, key: wrong}))
+        self.assertFalse(journal_passed(dict(result, passed=1)))
 
 
 class WorkerPinSeparation(unittest.TestCase):

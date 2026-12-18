@@ -384,6 +384,12 @@ the pending record through the other connection, both receipts, the winning
 value and the private revision. The original requests still return the
 original receipts. Both stores also reject crossed terminal receipts.
 
+The Chrome runner checks the journal verdict before printing any fields.
+It requires three first-write retries, 17 revision refusals, two retained
+receipts, six crossed-identity refusals, four competing retries, six
+competing cache refusals and 12 terminal refusals. Missing or extra fields,
+incorrect counts and non-integer counters fail qualification.
+
 These synthetic tests check cached identity. A cache hit alone does not
 authorize a changed write batch. The retry proof requires the caller to
 revalidate the entry and writes before issuing the request.
