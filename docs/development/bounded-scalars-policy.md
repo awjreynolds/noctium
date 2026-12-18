@@ -68,7 +68,9 @@ publicly equivalent invocations, the source outcomes and ordered Impact
 groups agree. This last theorem excludes failures, timing and private
 witness values. The [controls](../../scripts/proofs/BoundedScalarsPolicyBridge.lean)
 check the maximum sum of 510 and reject 509 for inputs 255 and 255.
-These local Lean checks do not change the independently exported roles.
+A control at public input 3 and prior total 0 succeeds for private
+operands 1 and 2, but fails for 1 and 1. The successful-only privacy
+theorem excludes this observable distinction.
 
 The host supplies canonical bounded values and the actual initial cell. A
 different observed cell fails the VM comparison. The kernel checks the Lean
@@ -103,6 +105,32 @@ them, the script checks the manifest association and compares the profile,
 Impact and ZKIR digests with the [retained operation record](../../tests/bounded-scalars-audit-evidence.json).
 Both named tests must pass. The repeated-call case accepts totals 0, 0 and 2,
 then rejects a sum of 3 and leaves the last accepted total at 2.
+
+### Replay the policy bridge in a fresh kernel
+
+The [independent statements](../../scripts/proofs/BoundedScalarsPolicyModel.lean)
+import the operation model without importing the bridge proofs. After the
+build above, use the normal Lake dependencies for Lean 4.35.0.
+
+```sh
+lake build Noctium.Verification.GenericStateExportAudit
+python3 -B scripts/proofs/check-bounded-scalars-policy.py \
+  --trusted-model-sha256 9a4b5ee9509dfc5a195216ba66c13dea69ddbbe7eacbeeb519d9319db5319b44
+```
+
+Two independent builds reproduced the model digest above and proof export
+`26bf45fef6cedf1164f84e8d13a3a5bd230584d1cc63d86c2ae0c14a9fbf17ff`.
+The [kernel check](../../scripts/proofs/AuditBoundedScalarsPolicy.lean)
+compares every proof with every statement. Five pairs match and the other
+20 must fail. The report includes the actual propositions and axioms.
+Changing one digit of the model pin stops replay before a report is issued.
+Use `--export-model NEW_FILE` for an independent review after changes.
+Compiling dependencies manually with asynchronous elaboration disabled
+changes generated names in ArtifactCertificate. Review a changed export
+before trusting a replacement digest. This check keeps byte certification
+as a premise and grants no release approval.
+
+### Artifact and source checks
 
 The [identity fixture](../../tests/scalars/BoundedScalarsIdentity.lean)
 checks a fixed assignment against swapped private streams. The replay
