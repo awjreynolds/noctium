@@ -78,6 +78,33 @@ def check_live(directory, records):
             "localnetProjectionSha256": sha((json.dumps(records, indent=2) + "\n").encode())}
 
 
+def check_publication(directory, summary, records):
+    """Reconstruct the permitted public summary from the audited receipt heights."""
+    from replay_corpus import audit_fields, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
+
+    fields = audit_fields(summary, bootstrap=True, current_edition=True)
+    rows = replay_rows(summary["finalizedHeads"])
+    require(json.dumps(rows) == json.dumps(records), "scenario differs from audited receipts")
+    expected = check_live(directory, rows)
+    build = summary["buildSha256"]
+    verify_terminal_workers(build)
+    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
+    require(build["browserAdapter"] == REPLAY_BROWSER_ADAPTER, "unexpected browser adapter")
+    supplement = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-supplement.py"))["REPORT"]
+    require(sha((directory / "sdk-supplement.json").read_bytes()) == supplement,
+            "changed SDK supplement")
+    expected.update(fields, finalizedHeads=summary["finalizedHeads"], buildSha256=build,
+                    sdkSupplementSha256=supplement)
+    for control in ("crossedApprovalsRefused", "preparedCancellationDurable",
+                    "preparedProgressInterrupted", "committedProgressInterrupted",
+                    "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
+                    "lostTerminalPersistAcknowledgementRecovered", "staleJournalRevisionRejected",
+                    "stalePrivateRevisionRejected"):
+        expected[control + "OnBothHosts"] = True
+    require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            "unexpected live SDK summary")
+
+
 def replay_rows(heads):
     # Reconstruct only the variable fields of the pinned public projection.
     rows = json.loads(RECORD.read_bytes())

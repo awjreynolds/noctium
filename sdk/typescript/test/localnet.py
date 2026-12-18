@@ -10,7 +10,7 @@ from replay_build import build_identity
 from replay_evidence import check_live_host
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import PROTOCOLS, audit_fields, live_scenario, verify_terminal_workers
+from replay_corpus import PROTOCOLS, live_scenario, verify_terminal_workers
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
@@ -95,7 +95,7 @@ if (versions != capture_versions() or pins != build_identity(work, target) or su
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
                sdkSupplementSha256=supplement, **controls)
-audit_fields(summary, bootstrap=True, current_edition=True)
+checker["check_publication"](work / "scalar-profile", summary, results)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:

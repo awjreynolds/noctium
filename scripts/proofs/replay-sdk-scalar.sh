@@ -197,9 +197,9 @@ python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" \
 mkdir "$1"
 cp -R "$scratch/scalar-report/." "$1/"
 python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
-python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 cmp "$scratch/supplement/report.json" docs/development/sdk-supplement.json
 cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
+python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
 if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" && -n "${NOCTIUM_SCALAR_STATEMENT_FIXTURE:-}" ]]; then
   python3 -B tests/check-sdk-scalar-edition.py "$1" "$scratch/first" \

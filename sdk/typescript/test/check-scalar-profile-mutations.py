@@ -40,6 +40,26 @@ class Profile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker["check_live"](directory, changed)
 
+    def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
+        summary = json.loads(checker["head_report"]("recovery-dispatch"))
+        rows = checker["replay_rows"](summary["finalizedHeads"])
+        verify = checker["check_publication"]
+        verify(directory, summary, rows)
+        for field, value in (("private", "private-marker"), ("releaseApproved", 0),
+                             ("localnetProjectionSha256", "0" * 64),
+                             ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+                verify(directory, {**summary, field: value}, rows)
+        excluded = dict(summary)
+        del excluded["preparedCancellationDurableOnBothHosts"]
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            verify(directory, excluded, rows)
+        changed = deepcopy(rows)
+        changed[0]["nodeFinalizedHeight"] = "100"
+        checker["check_live"](directory, changed)
+        with self.assertRaisesRegex(ValueError, "scenario differs from audited receipts"):
+            verify(directory, summary, changed)
+
     def test_head_advancement(self):
         rows = checker["replay_rows"]
         heads = {"normal": {"node": ["7", "8", "9"], "browser": ["6", "6", "10"]},

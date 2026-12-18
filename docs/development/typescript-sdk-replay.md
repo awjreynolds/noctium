@@ -925,7 +925,12 @@ flags from the matching scenario on both hosts. The terminal acknowledgement
 has no separate wire field. Its evidence comes from the dropped scenario
 completing on the specific Node and Chrome workers reviewed above. A change
 to either worker requires a separate review of those assertions before
-the summary accepts the terminal claim. Node also reports the five ordered
+the summary accepts the terminal claim. Before printing either scenario,
+the harness reconstructs both public rows from the audited receipt heights
+and checks the complete summary. Extra fields, missing controls and numeric
+substitutes for booleans stop publication.
+
+Node also reports the five ordered
 provider calls, altered circuit rejection, contract address and K7 parameter
 digest. The harness checks these fields before starting Chrome.
 
