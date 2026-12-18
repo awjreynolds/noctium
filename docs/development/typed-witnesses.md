@@ -647,6 +647,14 @@ digest must still match. The model assumes authenticated ancestry,
 decoded fields, successful progress callbacks and an uncancelled call.
 The host tests check restart behavior independently.
 
+The [persistence model](../../proofs/SDKPersistence.lean) distinguishes
+an absent revision from revision zero. A lost first acknowledgement leaves
+the caller without a token. Replaying identical bytes with no token retains
+revision 1. Changed bytes require the current positive revision, and a
+new write at the maximum revision fails. The model assumes a serialized
+store, byte-binding digests and separate phase and receipt checks.
+These revisions track journal records, independently of private state.
+
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)
 uses synthetic records and real IndexedDB. Both commit at r1, record a

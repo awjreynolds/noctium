@@ -16,6 +16,13 @@ type Identity = { attemptId: string, transactionId: string, baseRevision: string
 type RecordData = { identity: Identity, phase: string, journal: number[], cas?: Cas }
 type Cas = { identity: Identity, revision: string, committed: boolean }
 type Attempt = { body: string, digest: string, revision: bigint, bytes: Uint8Array, phase: string }
+const maxRevision = 2n ** 64n - 1n
+
+function checkAttemptRevision({revision}: Attempt) {
+    check(typeof revision === "bigint" && revision > 0n && revision <= maxRevision,
+        "Invalid stored journal revision")
+}
+
 type PrivateState = { revision: bigint, values: Record<string, { value: unknown }> }
 type Request = {
     operation: string, requestId: string, hasPrivateArguments: boolean,
@@ -113,6 +120,7 @@ export class Journal {
         if (request.operation === "journal.load.v1") {
             const attempt = await this.read<Attempt>("attempt/" + decoder.decode(bytes))
             check(attempt && await sha256(attempt.bytes.slice()) === attempt.digest, "Invalid stored attempt")
+            checkAttemptRevision(attempt)
             return { kind: "loaded", revision: attempt.revision.toString(), record: hex(attempt.bytes) }
         }
         const record = parse<RecordData>(bytes)
@@ -123,6 +131,7 @@ export class Journal {
         let cached = false
         const reply = await this.access("readwrite", async store => {
             const previous = await result(store.get(id)) as Attempt | undefined
+            if (previous) checkAttemptRevision(previous)
             const cas = await result(store.get(casId)) as Cas | undefined
             if (request.operation === "journal.persist.v1") {
                 const body = request.immutableDigest
@@ -133,11 +142,15 @@ export class Journal {
                 if (previous) {
                     check(previous.body === body && phases[previous.phase]?.includes(record.phase),
                         "Changed immutable journal or illegal phase")
+                    // A lost first acknowledgement leaves the caller with null, never revision zero.
+                    const predecessor = previous.revision === 1n ? null : previous.revision - 1n
                     if (previous.digest === digest &&
-                        (expected === previous.revision || expected === previous.revision - 1n)) {
+                        (expected === previous.revision || expected === predecessor)) {
+                        check(previous.bytes.length === bytes.length &&
+                            previous.bytes.every((byte, i) => byte === bytes[i]), "Changed journal bytes")
                         revision = previous.revision
                     } else {
-                        check(expected === previous.revision && previous.revision < 2n ** 64n - 1n,
+                        check(expected === previous.revision && previous.revision < maxRevision,
                             "Stale journal revision")
                         revision = previous.revision + 1n
                     }
@@ -150,7 +163,8 @@ export class Journal {
                         && cas.revision === record.cas.revision && cas.committed === record.cas.committed,
                     "Unknown private-state receipt")
                 }
-                await result(store.put({ revision, body, digest, bytes, phase: record.phase }, id))
+                if (previous?.revision !== revision)
+                    await result(store.put({ revision, body, digest, bytes, phase: record.phase }, id))
                 return { kind: "persisted", identity: record.identity, recordSha256: digest, revision: revision.toString() }
             }
             check(request.operation === "private_state.compare_exchange.v1", "Unknown journal operation")
@@ -177,6 +191,49 @@ export class Journal {
         if (created) this.casCounts.created++
         if (cached) this.casCounts.cached++
         return reply
+    }
+
+    // Give the real recovery driver a separate copy with a competing writer.
+    // Only the copy starts at r1. Normal recovery still needs to commit at r0.
+    async checkStalePrivateRevision(attemptId: string, recover: (copy: Journal) => Promise<void>) {
+        const key = "attempt/" + attemptId
+        const original = await this.read<Attempt>(key)
+        check(original?.phase === "Uncertain" && !await this.read("state/noctium")
+            && !await this.read("cas/" + attemptId), "Expected an uncommitted browser attempt")
+        const record = parse<RecordData>(original.bytes)
+        check(record.identity.attemptId === attemptId && record.identity.baseRevision === "r0",
+            "Unexpected recovery identity")
+        const runId = crypto.randomUUID().replaceAll("-", "")
+        const copy = await Journal.open(runId)
+        const values = { "cache/last": { value: "13" } }
+        try {
+            await copy.access("readwrite", async store => {
+                await result(store.add(original, key))
+                await result(store.add({ revision: 1n, values }, "state/noctium"))
+            })
+            let first: Attempt | undefined
+            for (let i = 0; i < 2; i++) {
+                await recover(copy)
+                const state = await copy.read<PrivateState>("state/noctium")
+                const cas = await copy.read<Cas>("cas/" + attemptId)
+                const stored = await copy.read<Attempt>(key)
+                check(state?.revision === 1n && JSON.stringify(state.values) === JSON.stringify(values),
+                    "Stale recovery changed private state")
+                check(stored?.phase === "Conflicted" && cas?.committed === false && cas.revision === "r1"
+                    && sameIdentity(cas.identity, record.identity) && copy.casCounts.created === 1,
+                    "Missing durable private revision conflict")
+                if (first) check(first.revision === stored.revision && first.digest === stored.digest,
+                    "Retry changed the durable conflict")
+                first = stored
+            }
+        } finally {
+            copy.close()
+            await result(indexedDB.deleteDatabase("noctium-localnet-" + runId))
+        }
+        const after = await this.read<Attempt>(key)
+        check(after?.revision === original.revision && after.digest === original.digest
+            && !await this.read("state/noctium") && !await this.read("cas/" + attemptId),
+        "Competing writer affected original attempt")
     }
 
     async rejectBeforeMutation(attemptId: string) {

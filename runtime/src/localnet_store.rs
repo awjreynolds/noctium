@@ -301,15 +301,17 @@ impl JournalStore for DirectoryJournal {
         self.with_state(true, |state| {
             let previous = state.attempts.get(&id.attempt_id);
             let revision = if let Some(old) = previous {
-                if old.body != body
+                if old.revision == 0
+                    || old.body != body
                     || !valid_step(&old.phase, record.phase())
                     || (old.phase == "PartiallyAccepted" && old.digest != digest)
                 {
                     return Err(HostFailure);
                 }
+                // A lost first acknowledgement retries with no revision. Zero is never a token.
+                let predecessor = (old.revision > 1).then(|| old.revision - 1);
                 if old.digest == digest
-                    && (expected_revision == Some(old.revision)
-                        || expected_revision.and_then(|r| r.checked_add(1)) == Some(old.revision))
+                    && (expected_revision == Some(old.revision) || expected_revision == predecessor)
                 {
                     old.revision
                 } else {

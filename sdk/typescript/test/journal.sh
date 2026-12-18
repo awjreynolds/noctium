@@ -9,11 +9,16 @@ scratch="$(mktemp -d "$PWD/build/experiments/journal.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 lean -DwarningAsError=true proofs/SDKJournal.lean
 lean -DwarningAsError=true proofs/SDKRecovery.lean
-test_name=client::tests::directory_journal_restart_stale_writer_conflict_and_private_permissions
+mkdir -p "$scratch/imports/proofs"
+lean -DwarningAsError=true -o "$scratch/imports/proofs/SDKPersistence.olean" proofs/SDKPersistence.lean
+LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKPersistence.lean
+suite=client::tests::directory_journal_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$test_name" -- --exact --color never \
+  --no-default-features --features localnet,zkir-321 "$suite" -- --color never \
   | tee "$scratch/rust.log"
-grep -Fxq "test $test_name ... ok" "$scratch/rust.log"
+for test_name in restart_stale_writer_conflict_and_private_permissions retries_lost_initial_persist_acknowledgement; do
+  grep -Fxq "test ${suite}${test_name} ... ok" "$scratch/rust.log"
+done
 mkdir "$scratch/web"
 for name in noctium_witness.js noctium_witness.d.ts; do
   tar -xOf "$package" "package/web/$name" > "$scratch/web/$name"

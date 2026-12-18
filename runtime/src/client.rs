@@ -3698,6 +3698,57 @@ pub(crate) mod tests {
             assert_eq!(store.cas_calls.get(), 1);
         });
     }
+    #[cfg(all(feature = "localnet", unix))]
+    #[test]
+    fn directory_journal_retries_lost_initial_persist_acknowledgement() {
+        use crate::localnet::journal::DirectoryJournal;
+        use std::time::Duration;
+        let root = std::env::temp_dir().join(format!(
+            "noctium-journal-retry-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        block_on(async {
+            let open = || DirectoryJournal::new(&root, Duration::from_millis(100)).unwrap();
+            let tx = bound();
+            let mut runtime = runtime('a', tx.contract_address(), "42");
+            let id = "a".repeat(64);
+            let mut attempt = SubmissionAttempt::new(tx, &id, &mut runtime).unwrap();
+
+            // The first durable write reached disk, but its acknowledgement never reached the client.
+            attempt.record.phase = DurablePhase::Persisted;
+            let first = open().persist(attempt.record(), None).await.unwrap();
+            assert_eq!(first.revision, 1);
+            let store = open();
+            let retry = store.persist(attempt.record(), None).await.unwrap();
+            assert_eq!(retry.revision, 1);
+            assert!(retry.identity == first.identity);
+            assert_eq!(retry.record_sha256, first.record_sha256);
+            assert!(store.persist(attempt.record(), Some(0)).await.is_err());
+
+            // The same immutable body with a different phase is a new write, not a retry.
+            attempt.record.phase = DurablePhase::Submitted;
+            assert!(store.persist(attempt.record(), None).await.is_err());
+            assert_eq!(store.load(&id).await.unwrap().revision, 1);
+            attempt.record.phase = DurablePhase::Persisted;
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            assert_eq!(chain.sent.borrow().len(), 1);
+            assert!(store.persist(attempt.record(), None).await.is_err());
+            let replay = store.persist(attempt.record(), Some(1)).await.unwrap();
+            assert_eq!(replay.revision, 2);
+            let loaded = store.load(&id).await.unwrap();
+            assert_eq!(loaded.revision, 2);
+            assert!(loaded.private_bytes == attempt.record().private_bytes().unwrap());
+            assert_eq!(store.revision("test").unwrap(), "r0");
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[cfg(feature = "localnet")]
     #[test]
     fn directory_journal_restart_stale_writer_conflict_and_private_permissions() {
