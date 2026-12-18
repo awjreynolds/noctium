@@ -3,6 +3,7 @@ import proofs.ConfidentialTokenMintChainPrivacy
 import proofs.SDKFinality
 import proofs.SDKReceiptIdentity
 import proofs.SDKScalarFinality
+import proofs.SDKPersistence
 import Lean
 
 open Lean Noctium OpenZeppelinPort
@@ -87,7 +88,13 @@ run_cmd do
       ``SDKScalarFinality.frozen_iff, ``SDKScalarFinality.waiting_refused,
       ``SDKScalarFinality.failure_refused, ``SDKScalarFinality.changed_batch_refused,
       ``SDKScalarFinality.unauthorized_refused, ``SDKScalarFinality.applied_iff,
-      ``SDKScalarFinality.stale_base_conflict, ``SDKScalarFinality.native_commit_once])]
+      ``SDKScalarFinality.stale_base_conflict, ``SDKScalarFinality.native_commit_once]),
+    ("sdk.attempt-journal", [
+      ``SDKPersistence.first_write_iff, ``SDKPersistence.predecessor_iff,
+      ``SDKPersistence.retry_iff, ``SDKPersistence.first_retry, ``SDKPersistence.zero_refused,
+      ``SDKPersistence.stale_changed_refused, ``SDKPersistence.advance_iff,
+      ``SDKPersistence.lost_ack_retry, ``SDKPersistence.written_in_range,
+      ``SDKPersistence.exhausted_refused])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

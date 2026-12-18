@@ -16,6 +16,7 @@ NOCTIUM_PROOF_JOBS=3 bash scripts/proofs/replay-observer-policy.sh >build/experi
 jq -r '.evidence[] | [.channel, .declaration] | @tsv' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "pair.peer-preview")' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "sdk.receipt-identity" or .channel == "sdk.scalar-handoff")' build/experiments/observers.json
+jq '.evidence[] | select(.channel == "sdk.attempt-journal")' build/experiments/observers.json
 ```
 
 The [driver](../../scripts/proofs/replay-observer-policy.sh) builds the
@@ -26,7 +27,7 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 85 declarations across 17 channels. The driver checks the
+list for each of 95 declarations across 18 channels. The driver checks the
 report SHA-256 before writing JSON to stdout.
 
 The report pin covers the printed propositions, channel assignments and
@@ -60,6 +61,7 @@ channel imply no secrecy for the others.
 | sdk.commit-reply | The caller sees uncertainty after a missing or inconsistent commit receipt, even when the native host already reported a private commit. A recovery reply for a different target grants no read. | [Commit and recovery](../../proofs/SDKFinality.lean) |
 | sdk.receipt-identity | The native host supplies the inclusion and the finalized head. Both must match from observation through commit. The application receives only the target and inclusion snapshot. Recovery under a later head permits reads if the target, inclusion height, block hash and state digest still match. | [Receipt identity](../../proofs/SDKReceiptIdentity.lean) |
 | sdk.scalar-handoff | A completed ScalarWitness invocation freezes one decimal `cache/last` write. The store rejects pending or failed invocations, changed writes and unauthorized attempts. A fresh authorized attempt against a stale revision records a conflict. | [Frozen batch and retries](../../proofs/SDKScalarFinality.lean) |
+| sdk.attempt-journal | The local journal sees the attempt record bytes and expected revision. It refuses a request, retains the revision for an identical retry or writes a new revision. | [Attempt persistence](../../proofs/SDKPersistence.lean) |
 
 For two committed calls, the chain views agree exactly when the preview,
 ordered caller and token states, and membership releases agree. The token
@@ -77,6 +79,20 @@ typed journal, namespace and revision to the authenticated attempt. For
 the emitted control plan and the separate decoded receipt controls, run
 the [ScalarWitness replay](../../scripts/proofs/replay-sdk-scalar.sh) with
 a new report directory. These observer rows grant no release approval.
+
+Attempt revisions track one durable record independently of the private
+state revision. The first write has no expected revision and creates
+revision 1. An admitted retry with identical bytes retains the revision
+when the caller supplies the current revision or its immediate predecessor.
+Only revision 1 accepts a missing predecessor. Zero always fails. Changed
+bytes require the current revision and room to advance within UInt64.
+
+The host must serialize each decision with its write, keep stored revisions
+positive and bind the digest to the exact record bytes. Admission includes
+phase, immutable body, capacity and any required private receipt checks,
+including on retry. The [persistence controls](../../scripts/proofs/SDKPersistence.lean)
+exercise changed bytes, stale revisions and exhaustion. The model supplies
+no proof of equivalence between Lean and either host store.
 
 ## Compare the journal with Rust
 
