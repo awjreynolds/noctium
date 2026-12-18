@@ -7,6 +7,7 @@ import runpy
 import sys
 
 from replay_build import build_identity
+from replay_qualification import verify_qualification
 from replay_evidence import check_live_host
 from replay_host import replay
 from replay_versions import capture_versions
@@ -14,6 +15,7 @@ from replay_corpus import PROTOCOLS, live_scenario, verify_terminal_workers
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
+operation = verify_qualification(work)
 target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
 suffix = "dylib" if sys.platform == "darwin" else "so"
 disposable_node = runpy.run_path(str(root / "scripts/proofs/replay-bounded-scalars-finality.py"))["disposable_node"]
@@ -38,7 +40,6 @@ if protocols != PROTOCOLS or any(type(v) is not int for v in protocols.values())
 pins = build_identity(work, target)
 verify_terminal_workers(pins)
 supplement = supplement_identity()
-operation = (work / "operation.json").read_bytes()
 results = []
 controls = {}
 heads = {}
@@ -90,7 +91,8 @@ for drop in (False, True):
 # Recheck the proof and source pins after the last host finishes.
 checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
 summary = checker["check_live"](work / "scalar-profile", results)
-if (versions != capture_versions() or pins != build_identity(work, target) or supplement != supplement_identity()
+if (operation != verify_qualification(work) or versions != capture_versions()
+        or pins != build_identity(work, target) or supplement != supplement_identity()
         or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]):
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,

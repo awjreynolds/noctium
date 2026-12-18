@@ -19,3 +19,5 @@ NOCTIUM_PAIR_WITNESS_PROOF_SRS="$fixture/web/srs" bash scripts/proofs/replay-sdk
 python3 -B scripts/proofs/sdk-operation-coverage.py "$work/scalar-profile" \
   --policy "$policy" > "$work/sdk-coverage.json"
 bash sdk/typescript/test/prepare-replay-build.sh "$work" "$@"
+# Record the selected policy only after proof review and build preparation succeed.
+printf '%s\n' "$policy" > "$work/sdk-policy"

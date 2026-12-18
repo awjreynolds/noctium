@@ -11,6 +11,19 @@ SDK = Path("sdk/typescript/test")
 
 
 class QualificationStages(unittest.TestCase):
+    def test_workflow_passes_the_selected_policy_to_preparation_and_ledger(self):
+        workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
+        steps = workflow.split("\n      - ")
+        for script in ("prepare-localnet.sh", "localnet.py"):
+            with self.subTest(script=script):
+                matching = [step for step in steps if f"{SDK}/{script} " in step]
+                self.assertEqual(len(matching), 1)
+                self.assertRegex(
+                    matching[0],
+                    r"(?m)^        env:\n(?:^          .*\n)*"
+                    r"^          NOCTIUM_SDK_POLICY: \$\{\{ inputs\.policy \}\}$",
+                )
+
     def test_only_a_checked_archive_reaches_the_ledger(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -79,6 +92,7 @@ if [[ "$2" == scripts/proofs/sdk-operation-coverage.py ]]; then
 fi
 test "$2" = sdk/typescript/test/localnet.py
 grep -qx checked "$3/ready"
+grep -qx sdk-development-v1 "$3/sdk-policy"
 echo ledger >> trace''')
             stages = ["runtime", "bindings", "pack", "installed", "journal", "proofs", "policy", "ledger"]
             for failure, count in (("bindings", 2), ("missing", 3), ("installed", 4),

@@ -47,6 +47,20 @@ and gates after fresh proof replay. The workflow prints each gap and stops
 before starting the four transaction ledgers. The early genesis probe still
 runs. The two policies have separate concurrency groups.
 
+Preparation records the selected policy in the private work directory after
+the build passes. The ledger step receives the same workflow input. Before
+starting a transaction ledger and again before printing public results,
+[the live reviewer](../../sdk/typescript/test/replay_qualification.py)
+checks the saved policy, reconstructs the coverage report from all six proof
+profiles and compares the canonical bytes with `sdk-coverage.json`. It
+rebuilds the registry from both compiled fixture directories and checks the
+ScalarWitness operation, copied binding, development review and boundary
+report. A direct launch with missing evidence or a different policy fails.
+
+The Linux workflow also [tests altered inputs](../../sdk/typescript/test/check-live-qualification.py)
+on private copies before starting the four transaction ledgers. The
+checks use the prepared compiler output and require no new proof builds.
+
 For the same strict check with the [local SDK setup](typescript-sdk-replay.md#run-the-check), run
 
 ```sh

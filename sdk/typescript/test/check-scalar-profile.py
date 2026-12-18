@@ -234,6 +234,21 @@ def check_qualification(directory, raw, name=None):
     return pin
 
 
+def check_operation(report, op):
+    require(report["operation"] == op["operation"] == SCALAR["OP"] and
+            report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
+    roles = SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"]
+    require([r["role"] for r in report["roles"]] == [r["role"] for r in roles], "missing role")
+    for row in report["roles"]:
+        pins = row["provenance"]
+        artifacts = pins["artifactSha256"]
+        require(pins["relatedEvidenceSha256"]["sdk-registry.json"] == op["registrySha256"] and
+                pins["sourceSha256"]["tests/WitnessSource.lean"] == op["sourceSha256"] and
+                artifacts["noctium.json"] == op["metadataSha256"] and
+                artifacts["bindings/typescript/" + SCALAR["OP"] + ".ts"] == op["bindingSha256"] and
+                artifacts[SCALAR["OP"] + ".impact.json"] == op["planSha256"], "crossed SDK identity")
+
+
 def compare(report, records, normal_height="8"):
     require(len(records) == 2, "expected normal and dropped acknowledgement scenarios")
     for record, drop in zip(records, (False, True)):
@@ -254,18 +269,7 @@ def compare(report, records, normal_height="8"):
                 record["droppedAcknowledgement"] is drop and type(record["privateCommitsPerCall"]) is int and
                 record["privateCommitsPerCall"] == 1 and
                 record["contractStateSha256"] == STATE, "wrong localnet outcome")
-        require(report["operation"] == op["operation"] == SCALAR["OP"] and
-                report["profile"]["sha256"] == op["targetSha256"], "wrong operation or target")
-        roles = SCALAR["ROLES"] + SCALAR["NATIVE_ROLES"]
-        require([r["role"] for r in report["roles"]] == [r["role"] for r in roles], "missing role")
-        for row in report["roles"]:
-            pins = row["provenance"]
-            artifacts = pins["artifactSha256"]
-            require(pins["relatedEvidenceSha256"]["sdk-registry.json"] == op["registrySha256"] and
-                    pins["sourceSha256"]["tests/WitnessSource.lean"] == op["sourceSha256"] and
-                    artifacts["noctium.json"] == op["metadataSha256"] and
-                    artifacts["bindings/typescript/" + SCALAR["OP"] + ".ts"] == op["bindingSha256"] and
-                    artifacts[SCALAR["OP"] + ".impact.json"] == op["planSha256"], "crossed SDK identity")
+        check_operation(report, op)
 
 
 if __name__ == "__main__":

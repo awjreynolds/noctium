@@ -97,8 +97,9 @@ client also checks three Rust results and six native cell snapshots.
 These checks use synthetic receipt metadata and do not qualify a deployed
 constructor. Before the live runs, the command rebuilds the
 [ScalarWitness proof profile](proof-profiles.md#scalarwitnessclaim-development-profile)
-and checks four kernel proof roles. After both host pairs finish, the checker
-verifies the profile and source pins again. Each pair must match the same
+and checks four kernel proof roles. The [qualification policy](sdk-operation-coverage.md)
+and all six operation profiles are checked against the prepared build before
+the first transaction ledger starts and after both host pairs finish. Each pair must match the same
 operation, plan, binding, registry, target and finalized contract state.
 Independent ledgers may finalize at different positive heights.
 
