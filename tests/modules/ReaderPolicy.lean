@@ -59,32 +59,15 @@ theorem readerPrivacy : PrivacyObligation readerPolicy := privacy_for .inspect
 #noctium_register_functional readerFunctional for readerPolicy
 #noctium_register_privacy readerPrivacy for readerPolicy
 
--- Transport is conditional. Comparing the generated representation and all
--- compiled bytes does not supply an equality proof for the partial specializer.
-def rebind (p : AuditPolicy) (c : Contract) (h : c = p.subject.contract) : AuditPolicy :=
-  {p with subject := {p.subject with
-    contract := c
-    entrypoint := ⟨p.subject.entrypoint.val, by rw [h]; exact p.subject.entrypoint.isLt⟩}}
-
-theorem generated (op : Op) (h : ModuleLedger = concrete) :
-    FunctionalObligation (rebind (policy op) ModuleLedger h) ∧
-    PrivacyObligation (rebind (policy op) ModuleLedger h) := by
-  have transfer (c : Contract) (eq : c = concrete) :
-      FunctionalObligation (rebind (policy op) c eq) ∧ PrivacyObligation (rebind (policy op) c eq) := by
-    subst c
-    refine ⟨?_, privacy_for op⟩
-    cases op with
-    | inspect => exact readerFunctional
-    | again => exact againFunctional
-    | bounded => exact boundedFunctional
-    | first => exact firstFunctional
-  exact transfer ModuleLedger h
-
-run_cmd do
-  if let .error message := Audit.axiomsIn (← Lean.getEnv) ``generated then
-    throwError "{message}"
+theorem generated (op : Op) :
+    FunctionalObligation (policy op) ∧ PrivacyObligation (policy op) := by
+  refine ⟨?_, privacy_for op⟩
+  cases op with
+  | inspect => exact readerFunctional
+  | again => exact againFunctional
+  | bounded => exact boundedFunctional
+  | first => exact firstFunctional
 
 end ModuleLedgerFixture
 
-#noctium_source_proof_coverage ModuleLedgerFixture.concrete
 #noctium_source_proof_coverage ModuleLedger

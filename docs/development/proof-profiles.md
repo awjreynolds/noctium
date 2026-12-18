@@ -902,28 +902,21 @@ The two aliases of the same update share ZKIR bytes. Their ledger plans
 differ. The checker keeps each export's source obligations separate and
 checks the distinct specialization at index 2.
 
-The fixture registers no source proofs. Its [negative test](../../tests/modules/test-operation-coverage.py)
+Before policy imports, the [negative test](../../tests/modules/test-operation-coverage.py)
 requires four missing functionality proofs and four missing privacy proofs.
-It rejects 20 changes to the inventory and evidence. This check adds no
-roles to the Foundation or SDK profiles.
+The test rejects 20 changes to the inventory and evidence.
 
-The same command builds a [separate concrete model](../../tests/modules/ConcreteLedger.lean).
-Three [updates](../../tests/modules/UpdatePolicies.lean) register six roles.
-The [reader](../../tests/modules/ReaderPolicy.lean) brings the total to eight.
-The reader checks the shared value without writing. Updates preserve the
-other cell. The test checks both cell orders and matches all nine emitted
-files. Four controls change an alias proof, an index, a policy or a native
-verification claim.
+The [bounded module quotation](module-quotation.md) gives the kernel a
+closed declaration for this fixture. Lean checks equality against the
+[independent model](../../tests/modules/ConcreteLedger.lean) by reflexivity.
+The [updates](../../tests/modules/UpdatePolicies.lean) register six roles
+directly on the generated contract. The [reader](../../tests/modules/ReaderPolicy.lean)
+brings the total to eight. A second contract with the same entrypoints and
+a different name receives zero. Eight mutations challenge the covered
+declarations. Both cell orders pass and all nine emitted files match.
 
-A [bounded quotation check](module-quotation.md) also reconstructs a closed
-declaration directly from the registered source before importing the
-model. Lean proves equality with the model by reduction and checks all
-eight source roles for the quoted declaration.
-
-The generated declaration still has zero registered roles after import.
-The transfer theorem requires `ModuleLedger = ModuleLedgerFixture.concrete`.
-The kernel cannot reduce the partial module specializer to establish this
-premise. Matching emitted bytes provides a separate executable comparison.
+These source results leave the general specializer and native execution
+unproved. They add no roles to the Foundation or SDK profiles.
 
 ### Rebuild and compiler mode comparisons
 

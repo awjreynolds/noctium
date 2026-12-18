@@ -28,7 +28,7 @@ esac
 
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-# Build the quote before the independent model exists in the private import tree.
+# Check the unregistered export before introducing the independent model and proofs.
 for name in QuotedLedger ConcreteLedger UpdatePolicies ReaderPolicy QuotedCoverage; do
   lean -D Elab.async=false -D warningAsError=true -o "$imports/$name.olean" \
     "tests/modules/$name.lean" > "$scratch/$name.log" || { cat "$scratch/$name.log" >&2; exit 1; }
@@ -40,4 +40,5 @@ done
   --target "$target" --emit ledger --output "$scratch/model"
 diff -r "$actual" "$scratch/model"
 python3 -B tests/modules/check-positive-coverage.py "$actual" \
-  "$scratch/UpdatePolicies.log" "$scratch/ReaderPolicy.log" "$scratch/QuotedCoverage.log"
+  "$scratch/QuotedLedger.log" "$scratch/UpdatePolicies.log" "$scratch/ReaderPolicy.log" \
+  "$scratch/QuotedCoverage.log"

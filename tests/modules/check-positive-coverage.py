@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import runpy
 import sys
-import tempfile
 
 HERE = Path(__file__).resolve().parent
 MODULE = runpy.run_path(str(HERE / "check-operation-coverage.py"))
@@ -12,7 +11,7 @@ AUDIT = runpy.run_path(str(HERE.parents[1] / "scripts/proofs/check-private-claim
 require, strict_json = MODULE["require"], MODULE["ART"]["strict_json"]
 PREFIX = MODULE["PREFIX"].encode()
 MODEL = "ModuleLedgerFixture.concrete"
-QUOTED = "ModuleLedgerQuote.quoted"
+SCOPED = "ModuleLedgerQuote.ScopedLedger"
 STEMS = {"againRead": "reader", "againUpdate": "again", "differentUpdate": "bounded", "firstUpdate": "first"}
 
 
@@ -24,7 +23,6 @@ def reports(log):
 def expected(generated, *, reader):
     # Keep the exact order, binding rules, and scope of the unregistered fixture.
     model = copy.deepcopy(generated)
-    model["contract"] = MODEL
     if reader:
         model["status"] = "covered"
     for row in model["entrypoints"]:
@@ -64,27 +62,24 @@ def reject_mutations(full, required):
         raise AssertionError("accepted crossed proof, index, policy, or elevated native claim")
 
 
-def check(directory, updates, complete, quotation):
+def check(directory, original, updates, complete, comparison):
+    inventory = MODULE["review"](directory, original)
+    generated, = reports(original)
     partial, = reports(updates)
-    full, generated = reports(complete)
-    quoted, after_quote = reports(quotation)
-    # Recheck the original negative scope after importing all eight proofs.
-    with tempfile.NamedTemporaryFile(dir=complete.parent) as log:
-        log.write(PREFIX + json.dumps(generated).encode() + b"\n")
-        log.flush()
-        inventory = MODULE["review"](directory, Path(log.name))
+    full, = reports(complete)
+    model, scoped = reports(comparison)
     require(generated["binding"] == {
         "entrypointIndex": "policy.subject.entrypoint.val",
         "policyContract": "kernel-definitional-equality",
         "rolePairing": "kernel-definitional-equality-of-full-AuditPolicy",
     }, "wrong source binding")
     check_inventory(partial, expected(generated, reader=False))
-    check_inventory(after_quote, generated)
+    check_inventory(scoped, {**generated, "contract": SCOPED})
 
     validate = AUDIT["validate_source_coverage"]
     generated_ops = [(generated["contract"], row["index"], row["entrypoint"]) for row in generated["entrypoints"]]
-    model_ops = [(MODEL, idx, name) for _, idx, name in generated_ops]
-    for contract, report in ((MODEL, full), (QUOTED, quoted)):
+    scoped_ops = [(SCOPED, idx, name) for _, idx, name in generated_ops]
+    for contract, report in ((generated["contract"], full), (MODEL, model)):
         required = {**expected(generated, reader=True), "contract": contract}
         check_inventory(report, required)
         reject_mutations(report, required)
@@ -92,11 +87,11 @@ def check(directory, updates, complete, quotation):
         require(validate(ops, [report]) == [f"{contract}.{name}" for name in STEMS],
                 f"wrong checked operations for {contract}")
     for ops, report, reason in (
-        (model_ops, partial, "invalid_source_proof_coverage_report"),
         (generated_ops, generated, "invalid_source_proof_coverage_report"),
-        (generated_ops, full, "source_proof_coverage_contract_mismatch"),
-        (generated_ops, quoted, "source_proof_coverage_contract_mismatch"),
-        (model_ops, quoted, "source_proof_coverage_contract_mismatch"),
+        (generated_ops, partial, "invalid_source_proof_coverage_report"),
+        (scoped_ops, scoped, "invalid_source_proof_coverage_report"),
+        (scoped_ops, full, "source_proof_coverage_contract_mismatch"),
+        (generated_ops, model, "source_proof_coverage_contract_mismatch"),
     ):
         try:
             validate(ops, [report])
@@ -104,8 +99,8 @@ def check(directory, updates, complete, quotation):
             require(str(error).startswith(reason + ":"), f"unexpected refusal: {error}")
         else:
             raise AssertionError("accepted incomplete or crossed source coverage")
-    print(f"{MODEL} checked 6/8 then 8/8 source roles. {QUOTED} checked 8/8. "
-          f"ModuleLedger still has 0/8. Matched {len(inventory['operations'])} operations and all ledger files. "
+    print(f"ModuleLedger checked 0/8, 6/8, then 8/8 source roles. {MODEL} checked 8/8. "
+          f"{SCOPED} has 0/8. Matched {len(inventory['operations'])} operations and all ledger files. "
           "Rejected 4 mutations per covered declaration. No native or deployment claim.")
 
 

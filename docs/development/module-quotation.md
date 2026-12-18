@@ -1,59 +1,56 @@
-# Checking a quoted module contract
+# Source proofs for generated module contracts
 
 Run `bash tests/modules/positive-coverage.sh` for the focused check.
-`bash tests/modules/check.sh` also runs the
-[module export controls](proof-profiles.md#module-export-identity).
+`bash tests/modules/check.sh` also checks
+[module origins, import aliases and disclosure](proof-profiles.md#module-export-identity).
 Both commands use temporary files under `build/experiments`.
 
-## Which declaration has proofs?
+## How the compiler exposes the checked contract
 
-The [production fixture](../../tests/modules/Native.lean) defines
-`ModuleLedger` through a partial module specializer. Lean evaluates the
-declaration during compilation, but the kernel cannot reduce the length
-of its entrypoint list to justify the four finite indices by reflexivity.
-The fixture keeps all eight source roles missing.
+The [frontend](../../Noctium/Frontend/Core.lean) rebuilds the registered
+module request and validates the resulting contract. For supported
+modules the frontend defines the named contract as a closed Lean term.
+The kernel reduces the entrypoint list without evaluating the partial
+module specializer. The [compiler](../../Noctium/Compiler.lean) still rebuilds
+the request from its registered sources before emitting artifacts.
 
-The [test quoter](../../tests/modules/QuotedLedger.lean) rebuilds the
-registered request from source before the companion model enters the
-import tree. The quoter uses the typed circuit quotation instances and
-adds a closed, safe definition named `ModuleLedgerQuote.quoted`.
-The definition contains the checked values and a total reconstruction
-function. Kernel reduction gives four entrypoints.
+The [quoter](../../Noctium/Authoring/QuoteModule.lean) accepts a nonempty
+set of ordinary, unsealed Native or UInt cells with default alignment.
+All generated circuits must use circuit exports. Supported effects are
+cell reads, cell writes and `require` conditions. Witness exports,
+constructors, explicit call inputs, returns, effect guards and paged
+bindings retain the previous elaboration path.
 
-The quoter accepts ordinary unsealed cells with default alignment,
-read and write effects, and `require` conditions. The projection preserves
-each circuit, expression type, operation name, source span and effect order.
-The theorem `ModuleLedgerQuote.restored` proves reconstruction returns
-the whole original contract for every successful projection. Four
-controls reject a constructor, sealed cell, call inputs and a
-cross-contract effect.
+`Noctium.Authoring.QuoteModule.restored` proves reconstruction preserves
+the entire contract for every successful projection. The
+[fixture](../../tests/modules/QuotedLedger.lean) checks the generated
+entrypoint count by reflexivity. Controls exclude empty state, a Jubjub
+point cell, a sealed cell, a constructor, call inputs and a cross-contract
+effect from quotation.
 
-The [coverage test](../../tests/modules/QuotedCoverage.lean) proves
-`ModuleLedgerQuote.quoted = ModuleLedgerFixture.concrete` by reflexivity.
-The kernel checks the complete contract against the
-[independently written model](../../tests/modules/ConcreteLedger.lean).
-The test audits the reconstruction, equality and policy theorems for
-unapproved axioms.
+## Proof registration and identity
 
-## Evidence and limits
+The [source fixture](../../tests/modules/Native.lean) registers no proofs.
+The [updates](../../tests/modules/UpdatePolicies.lean) register six roles
+directly against `ModuleLedger`. The [reader](../../tests/modules/ReaderPolicy.lean)
+adds the last two. All four operations have functional and successful
+public observation proofs. The policies assume a fixed evaluation context,
+one canonical public input and either ordering of two well-formed cells.
+The reader rejects a value unequal to the shared cell. Each update
+replaces only its own cell.
 
-The [checker](../../tests/modules/check-positive-coverage.py) requires
-six roles after registering three updates, then eight after registering
-the reader. The quote has the same eight roles. The policies cover
-functionality and successful public observations for a fixed evaluation
-context, one canonical public input and either ordering of the two
-well-formed cells. The reader rejects a value unequal to the shared cell.
-Each update replaces only its own cell.
+The kernel checks `ModuleLedger = ModuleLedgerFixture.concrete` by
+reflexivity against an [independent model](../../tests/modules/ConcreteLedger.lean).
+The [coverage test](../../tests/modules/QuotedCoverage.lean) checks the
+reconstruction, equality and policy proofs for unapproved axioms.
+A second declaration built from the same request has identical
+entrypoints and a different contract name. The second declaration
+receives zero roles after all eight proofs load.
 
-For each covered declaration the checker rejects a proof from the other
-alias, a Boolean index, a crossed policy and an elevated native verification
-claim. The original fixture still reports zero roles after both imports.
-The runner independently compiles the original fixture and the concrete
-model and compares the manifest, four Impact plans and four ZKIR files
-byte for byte.
-
-The [transfer theorem](../../tests/modules/ReaderPolicy.lean) for the
-original declaration still requires `ModuleLedger = ModuleLedgerFixture.concrete`.
-Matching compiler output supplies no proof of this premise. The test
-leaves production elaboration unchanged and makes no claim about
-specializer correctness, native verification or deployment.
+The [checker](../../tests/modules/check-positive-coverage.py) rejects
+a proof from the other alias, a Boolean index, a crossed policy and an
+elevated native verification claim for each covered declaration.
+The runner independently compiles the generated contract and the model,
+then compares the manifest, four Impact plans and four ZKIR files byte
+for byte. The source proofs leave specializer correctness, native execution
+and deployment outside their scope.

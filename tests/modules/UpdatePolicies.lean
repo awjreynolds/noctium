@@ -4,23 +4,8 @@ import tests.modules.Native
 open Noctium Noctium.Verification
 namespace ModuleLedgerFixture
 
--- Repr covers the whole declaration but elides implicit expression indices.
--- Compare the hidden let binder and equality operand types independently.
-private def implicitTypes (c : Contract) : List (List Ty × List Ty) :=
-  c.entrypoints.map fun e =>
-    (e.circuit.outputs.filterMap fun o =>
-      match o.value with
-      | .letE (source := ty) .. => some ty
-      | _ => none,
-     e.effects.filterMap fun effect =>
-      match effect with
-      | .require (.eq (ty := ty) ..) => some ty
-      | _ => none)
-
-#guard reprStr ModuleLedger == reprStr concrete
-#guard implicitTypes ModuleLedger == implicitTypes concrete
-#guard implicitTypes concrete == [([.native], [.native]), ([.native], []),
-  ([.uint 255], []), ([.native], [])]
+-- Kernel equality includes hidden binder and expression indices.
+theorem exact_model : ModuleLedger = concrete := rfl
 
 set_option maxHeartbeats 1200000
 set_option maxRecDepth 8192
@@ -36,7 +21,7 @@ inductive Op where
   | inspect | again | bounded | first
   deriving DecidableEq
 
-def index : Op → Fin concrete.entrypoints.length
+def index : Op → Fin ModuleLedger.entrypoints.length
   | .inspect => ⟨0, by decide⟩
   | .again => ⟨1, by decide⟩
   | .bounded => ⟨2, by decide⟩
@@ -58,7 +43,7 @@ def allowed (op : Op) (x : Nat) : Prop := x < Field.modulus ∧ (op = .bounded �
 
 def policy (op : Op) : AuditPolicy := {
   subject := {
-    contract := concrete
+    contract := ModuleLedger
     entrypoint := index op
     specification := {
       initial := fun s => s = ledger .false 0 0
@@ -249,4 +234,4 @@ theorem firstPrivacy : PrivacyObligation firstPolicy := privacy_for .first
 
 end ModuleLedgerFixture
 
-#noctium_source_proof_coverage ModuleLedgerFixture.concrete
+#noctium_source_proof_coverage ModuleLedger

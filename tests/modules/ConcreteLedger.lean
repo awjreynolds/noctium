@@ -1,9 +1,8 @@
 import Noctium.Verification
 
-/- The generated ModuleLedger calls the partial module specializer. Its length
-does not reduce in the kernel, so a Fin index cannot be justified by reduction.
-Keep this explicit source model separate. The runner compares the elaborated
-declarations and all emitted ledger files. Neither check proves elaboration. -/
+/- Independent specification of the expected source IR. The runner checks
+kernel equality against the production declaration and compares all emitted
+ledger files. The specializer and compiler remain outside the proof. -/
 namespace ModuleLedgerFixture
 open Noctium
 
