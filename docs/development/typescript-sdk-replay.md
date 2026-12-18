@@ -371,3 +371,10 @@ This run used macOS arm64, Node 24.14.1, npm 11.11.0, TypeScript 5.9.3,
 esbuild 0.28.2, Chrome 159.0.8154.110, Lean 4.35.0, Rust 1.100.0 and
 wasm-bindgen 0.2.130. The target, ABI and witness protocol matched the
 earlier runs. The checks cover development wallets and disposable ledgers.
+
+The [cancellation build](sdk-scalar-cancel-2026-12-18.json) qualified archive
+`111268d3fde9be662929869b0f0326f6595b7746dc8ca6deb5ab914a5041495e`.
+The driver requires revision 1 for the first cancelled record. Driver tests
+exercise cancellation. The four live runs exercised normal and lost
+acknowledgements. Normal recovery advanced from 8 to 9 on Node and 9 to 10
+in Chrome. Both dropped calls entered block 8. Each call committed once.
