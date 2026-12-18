@@ -245,6 +245,28 @@ def sdk_statements(scratch):
     print(f"Checked {len(rows)} pinned development statements and refused eight report changes")
 
 
+def sdk_profile_negatives(operation, directory, scratch):
+    report = VERIFY["verify"](operation, directory)
+    candidate = scratch / operation / "sdk-profile-negatives"
+    candidate.mkdir()
+    # A required operation with no report must fail even in check-record mode.
+    check(operation, candidate, 2, "--check-record")
+    for mutation in ("role-order", "observer", "native-identity"):
+        altered = copy.deepcopy(report)
+        roles = altered["roles"]
+        if mutation == "role-order":
+            roles[2], roles[3] = roles[3], roles[2]
+        elif mutation == "observer":
+            roles[1]["policyDeclaration"] = "Wrong.observer"
+        else:
+            roles[2]["provenance"]["roleIdentitySha256"] = roles[3]["provenance"]["roleIdentitySha256"]
+        for suffix, renderer in (("json", "render_json"), ("md", "render_markdown")):
+            (candidate / ("proof-profile." + suffix)).write_text(VERIFY["RENDER"][renderer](altered))
+        result = check(operation, candidate, 2, "--check-record")
+        if result.stdout or "proof-profile.json differs from reviewed evidence" not in result.stderr:
+            raise AssertionError((operation, mutation, result.stderr))
+
+
 def sdk(directory, scratch):
     sdk_statements(scratch)
     reports = {
@@ -258,6 +280,7 @@ def sdk(directory, scratch):
     for operation, path in reports.items():
         others = [other for other in reports.values() if other != path]
         exercise(operation, path, others[0], scratch)
+        sdk_profile_negatives(operation, path, scratch)
         for other in others[1:]:
             check(operation, other, 2, "--check-record")
         check(operation, path, 0, "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")

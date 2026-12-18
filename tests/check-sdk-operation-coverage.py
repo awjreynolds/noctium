@@ -154,6 +154,13 @@ def check_join(data):
     # Exercise the actual join separately from the outer file pins.
     rows = {row["operation"]: row for row in data["operations"]}
     assert rows[PAIR]["circuit"] == rows[ARGUMENTS]["circuit"]
+    def change_observer(record, _operation):
+        role = record["roles"][1]
+        role["policyDeclaration"] = "Wrong.observer"
+        render = COVERAGE["VERIFY"]["RENDER"]
+        identity = render["_stable"](render["_role_identity"](role)).encode()
+        role["provenance"]["roleIdentitySha256"] = COVERAGE["SDK"]["digest"](identity)
+
     mutations = [
         lambda r, op: op.update(index=1),
         lambda r, op: op.update(index=False),
@@ -163,6 +170,9 @@ def check_join(data):
         lambda r, op: r["roles"][3].update(schemaVersion=1.0),
         lambda r, op: r["roles"][2].update(proposition="True"),
         lambda r, op: r["roles"][3].update(proofDeclaration=r["roles"][2]["proofDeclaration"]),
+        change_observer,
+        lambda r, op: r["roles"][2]["provenance"].update(
+            roleIdentitySha256=r["roles"][3]["provenance"]["roleIdentitySha256"]),
         lambda r, op: r["roles"][2].update(provenance=r["roles"][3]["provenance"]),
         lambda r, op: r["roles"][2].update(provenance=r["roles"][0]["provenance"]),
         lambda r, op: op.update(kind="entrypoint" if op["kind"] == "constructor" else "constructor"),

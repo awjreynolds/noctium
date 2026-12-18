@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
     SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
-    from replay_corpus import audit_fields, progress_fields
+    from replay_corpus import audit_fields, progress_fields, verify_replay_workers
 
 PINS = {
     "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
@@ -41,6 +41,35 @@ class BrowserBootstrap(unittest.TestCase):
         prior = progress_fields(self.historical)
         self.assertNotEqual(prior["sdkSupplementSha256"], SUPPLEMENT)
         self.assertEqual(progress_fields(self.fresh, bootstrap=True), dict(prior, **fresh, sdkSupplementSha256=SUPPLEMENT))
+
+    def test_live_replay_requires_both_reviewed_worker_files(self):
+        paths = {
+            "nodeWorker": ROOT / "sdk/node/tests/localnet-replay.mjs",
+            "browserWorker": ROOT / "sdk/web/tests/transaction-replay.mjs",
+        }
+        build = {name: sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
+        verify_replay_workers(build)
+        for name, path in paths.items():
+            changed = sha256(path.read_bytes() + b"\n// Changed worker.\n").hexdigest()
+            with self.subTest(worker=name), self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+                verify_replay_workers(dict(build, **{name: changed}))
+
+    def test_current_edition_does_not_depend_on_the_host_archive_hash(self):
+        current = deepcopy(self.fresh)
+        build = current["buildSha256"]
+        build["archive"] = "7" * 64
+        with self.assertRaises(ValueError):
+            audit_fields(current, bootstrap=True, current_edition=True)
+        build["scalarDevelopmentEdition"] = sha256(
+            (ROOT / "docs/development/sdk-scalar-edition-read-guard.json").read_bytes()
+        ).hexdigest()
+        with self.assertRaises(ValueError):
+            audit_fields(current, bootstrap=True, current_edition=True)
+        build["installedFiles"]["typescript/dist/binding.js"] = "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6"
+        audit_fields(current, bootstrap=True, current_edition=True)
+        for choice in (False, 1, "true", None):
+            with self.subTest(choice=choice), self.assertRaises(ValueError):
+                audit_fields(current, bootstrap=True, current_edition=choice)
 
     def test_schema_selection_is_explicit(self):
         for check in (audit_fields, progress_fields):

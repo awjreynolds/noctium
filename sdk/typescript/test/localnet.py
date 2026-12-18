@@ -10,7 +10,7 @@ from installed.archive import verify_archive
 from replay_evidence import evidence, shared_graph
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import BOOTSTRAP, PROTOCOLS, audit_fields
+from replay_corpus import BOOTSTRAP, PROTOCOLS, audit_fields, verify_replay_workers
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
@@ -72,6 +72,7 @@ def build_identity():
     for name, file in files.items():
         with file.open("rb") as stream:
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    verify_replay_workers(pins)
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
             or pins["browserAdapter"] != "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7"
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
@@ -96,7 +97,7 @@ receipts = {}
 starts = {}
 for drop in (False, True):
     (work / "web/mode.json").write_text(json.dumps({"dropAck": drop}))
-    with disposable_node("noctium-sdk-native-") as endpoint:
+    with disposable_node("noctium-sdk-native-", separate_relay_bridge=True) as endpoint:
         node_start = finality["capture_start"](endpoint)
         node = replay(
             ["node", work / "native.mjs"],
@@ -114,7 +115,7 @@ for drop in (False, True):
             if any(node[key][field] != value for field, value in node_pair[label].items()):
                 raise ValueError("inconsistent Node receipt projection")
 
-    with disposable_node("noctium-sdk-web-") as endpoint:
+    with disposable_node("noctium-sdk-web-", separate_relay_bridge=True) as endpoint:
         browser_start = finality["capture_start"](endpoint)
         browser = replay([
             sys.executable, "sdk/web/tests/run-localnet.py", "--web", work / "web",
@@ -154,7 +155,7 @@ summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=sta
                lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
                staleJournalRevisionRejectedOnBothHosts=True, stalePrivateRevisionRejectedOnBothHosts=True)
-audit_fields(summary, bootstrap=True)
+audit_fields(summary, bootstrap=True, current_edition=True)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:

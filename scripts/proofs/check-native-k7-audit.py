@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
-    from replay_corpus import EDITION, FINALITY, progress_fields, retained_fields
+    from replay_corpus import EDITION, FINALITY, READ_ARCHIVE, progress_fields, read_guard_fields, retained_fields
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
 finally:
@@ -101,7 +101,10 @@ def native_pairs(record, identity, base_only, drop_package_submit):
 def sdk_pairs(record, auditor, profile, rows):
     require(type(record) is dict)
     if {"preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts"} & record.keys():
-        fields = progress_fields(record, bootstrap="browserBootstrap" in record["buildSha256"])
+        if record["buildSha256"]["archive"] == READ_ARCHIVE:
+            fields = read_guard_fields(record)
+        else:
+            fields = progress_fields(record, bootstrap="browserBootstrap" in record["buildSha256"])
     else:
         fields = retained_fields(record, delayed="sdkSupplementSha256" in record)
     require(record["buildSha256"]["receiptAuditor"] == auditor and

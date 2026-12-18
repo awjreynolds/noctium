@@ -78,6 +78,15 @@ jobs:
           node --test sdk/node/tests/contract-request.test.mjs
           python3 -B tests/test_sdk_scalar_finality.py
           python3 -B tests/test_sdk_bootstrap.py
+          python3 -B tests/test_sdk_qualification_inputs.py
+          python3 -B tests/test_sdk_read_guard_crossed_tuples.py
+          for suite in host_conformance host_reader handoff receipt_report receipt_diagnostics advanced_head; do
+            python3 -B "tests/test_private_claim_${suite}.py"
+          done
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features localnet,zkir-321 --example sdk_private_claim_receipt_audit
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features zkir-321 --test supplied_state
           for suite in audit retained swift android; do
             python3 -B "tests/test_native_k7_${suite}.py"
           done
@@ -96,8 +105,14 @@ jobs:
           bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
           python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
           python3 -B sdk/typescript/test/check-replay-evidence.py --retained
+          python3 -B sdk/typescript/test/check-k7-hosts.py "$scratch/report"
           npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
           node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
+      - name: Verify standalone escrow release against decoded Impact and ZKIR
+        run: |
+          lake build Noctium.Cli Noctium.Frontend Noctium.Verification.SourceEffects \
+            Noctium.Verification.ImpactScheduleComparison Noctium.Verification.NativeRelationJson
+          bash scripts/proofs/replay-eligibility-escrow-artifact.sh
       - name: Verify a source-generated guarded-read proof
         run: |
           set -euo pipefail

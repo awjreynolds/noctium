@@ -41,8 +41,18 @@ BOOTSTRAP = {
     "browserController": "869982e6428194775547dfa34ab081a8c6a09576674af7202361675330f1c550",
 }
 
+REPLAY_WORKERS = {
+    "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
+    "browserWorker": "19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a",
+}
 
-def audit_fields(summary, *, bootstrap=False):
+
+def verify_replay_workers(build):
+    if any(build.get(name) != expected for name, expected in REPLAY_WORKERS.items()):
+        raise ValueError("unexpected SDK replay worker")
+
+
+def audit_fields(summary, *, bootstrap=False, current_edition=False):
     heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
@@ -50,7 +60,7 @@ def audit_fields(summary, *, bootstrap=False):
     require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
     build = dict(summary["buildSha256"])
     files = validate_archive_pins(build.pop("installedFiles"))
-    require(type(bootstrap) is bool)
+    require(type(bootstrap) is bool and type(current_edition) is bool)
     if bootstrap:
         for field, expected in BOOTSTRAP.items():
             require(build.pop(field, None) == expected)
@@ -58,7 +68,10 @@ def audit_fields(summary, *, bootstrap=False):
     require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
     require(all(build[k] == files[name] for k, name in PACKED.items()))
-    edition = "" if build["archive"] == READ_ARCHIVE else "PREVIOUS_"
+    if current_edition:
+        # Native binaries vary by host. The reviewed TypeScript output is common.
+        require(files["typescript/dist/binding.js"] == "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6")
+    edition = "" if current_edition else "PREVIOUS_"
     require(build["proofParameters"] == FINALITY["SRS"] and
             build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
             build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
@@ -101,25 +114,25 @@ READ_ARCHIVE = "e11222f8fed18765ac6ebad5377b46077773c46de22702670aa8b90ce46d46f6
 
 
 def read_guard_fields(summary):
-    """The read revocation build used a new binding and 101 supplemental statements."""
+    """The read revocation build used a new binding and 110 supplemental statements."""
     return _progress(summary, True, READ_ARCHIVE,
                      "03e5a7d8bcac8e76a3b5d72a401c8dfd9b88c220b9088ee542825ea7c2b3a0b7",
-                     "40591428155791e95c5b1ca2d1d3f8d92712fafb6d243c24edf95dacbadeb95a")
+                     "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398",
+                     current_edition=True)
 
 
-def _progress(summary, bootstrap, archive, inventory, supplement):
-    fields = audit_fields(summary, bootstrap=bootstrap)
+def _progress(summary, bootstrap, archive, inventory, supplement, *, current_edition=False):
+    fields = audit_fields(summary, bootstrap=bootstrap, current_edition=current_edition)
     build = summary["buildSha256"]
     pins = {
         "archive": archive,
         "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
         "browserAdapter": "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7",
-        "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
-        "browserWorker": "19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a",
         "nodeContractRequest": "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36",
         "receiptAuditor": "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a",
     }
     require(all(build[name] == value for name, value in pins.items()))
+    verify_replay_workers(build)
     encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == inventory)
     require(summary.get("sdkSupplementSha256") == supplement)

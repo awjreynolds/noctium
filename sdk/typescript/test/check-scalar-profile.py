@@ -115,7 +115,7 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name in {"approval", "audit", "delayed", "progress", "bootstrap"}:
+    if name in {"approval", "audit", "delayed", "progress", "bootstrap", "read-guard"}:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
@@ -125,6 +125,9 @@ def check_qualification(directory, raw, name=None):
     if name in {"progress", "bootstrap"}:
         from replay_corpus import progress_fields
         expected.update(progress_fields(summary, bootstrap=name == "bootstrap"))
+    if name == "read-guard":
+        from replay_corpus import read_guard_fields
+        expected.update(read_guard_fields(summary))
     if name == "approval":
         require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
                 build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and
