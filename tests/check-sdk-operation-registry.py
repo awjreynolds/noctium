@@ -69,6 +69,22 @@ try:
         raise AssertionError("accepted crossed binding for shared circuit")
 finally:
     path.write_bytes(original)
+extra = witness / "bindings/typescript/Unrequested.ts"
+with extra.open("xb") as output:
+    output.write(b"export const unrequested = true\n")
+try:
+    try:
+        checker["report"](registry, witness, constructor)
+    except ValueError as error:
+        if "binding file inventory differs from manifest" not in str(error):
+            raise
+    else:
+        raise AssertionError("accepted unlisted TypeScript binding")
+    changed(witness / "noctium.json", lambda m: m["artifacts"].append(
+        {"file": extra.relative_to(witness).as_posix(), "role": "rustBinding",
+         "sha256": checker["digest"](extra.read_bytes())}), "unexpected binding role or path")
+finally:
+    extra.unlink()
 if checker["report"](registry, witness, constructor) != baseline:
     raise AssertionError("SDK operation registry did not reproduce")
-print("SDK registry passed for five entrypoints and one constructor, including eight mutations.")
+print("SDK registry passed for five entrypoints and one constructor, including ten mutations.")

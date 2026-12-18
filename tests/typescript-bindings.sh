@@ -27,19 +27,33 @@ fi
 grep -Fq 'invalid TypeScript interface for PrivateClaim.claim: unsupported ledger kind' "$scratch/rejected"
 grep -Fq '{"map":["Native","Bool"]}' "$scratch/rejected"
 test ! -e "$scratch/unsupported"
+if compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust > "$scratch/rejected" 2>&1; then
+  echo "PrivateClaim without a host witness unexpectedly received a Rust binding" >&2
+  exit 1
+fi
+grep -Fq -- '--bindings rust requires a ledger entrypoint with a host witness' "$scratch/rejected"
+test ! -e "$scratch/unsupported-rust"
+compile examples/PrivateClaim.lean default-claim
 compile examples/PrivateClaim.lean raw-claim "${claim_roles[@]}"
-test -f "$scratch/raw-claim/PrivateClaim.claim.zkir"
-test ! -e "$scratch/raw-claim/bindings"
-test ! -e "$scratch/raw-claim/PrivateClaim.claim.witness.json"
-test ! -e "$scratch/raw-claim/PrivateClaim.claim.witness.control.json"
-python3 -B - "$scratch/raw-claim/PrivateClaim.claim.impact.json" <<'PYTHON'
+for out in default-claim raw-claim; do
+  test -f "$scratch/$out/PrivateClaim.claim.zkir"
+  test ! -e "$scratch/$out/bindings"
+  test ! -e "$scratch/$out/PrivateClaim.claim.witness.json"
+  test ! -e "$scratch/$out/PrivateClaim.claim.witness.control.json"
+done
+python3 -B - "$scratch/default-claim" "$scratch/raw-claim" <<'PYTHON'
 import json
 from pathlib import Path
 import sys
 
-plan = json.loads(Path(sys.argv[1]).read_bytes())
-assert plan["contractName"] == "PrivateClaim" and plan["entrypoint"] == "claim"
-assert [row["kind"] for row in plan["state"] if row["name"] == "spent"] == [{"map": ["Native", "Bool"]}]
+for name in sys.argv[1:]:
+    directory = Path(name)
+    manifest = json.loads((directory / "noctium.json").read_bytes())
+    assert not any(row["role"] in {"rustBinding", "typescriptBinding"} or row["file"].startswith("bindings/")
+                   for row in manifest.get("artifacts", [])), "unrequested binding in PrivateClaim manifest"
+    plan = json.loads((directory / "PrivateClaim.claim.impact.json").read_bytes())
+    assert plan["contractName"] == "PrivateClaim" and plan["entrypoint"] == "claim"
+    assert [row["kind"] for row in plan["state"] if row["name"] == "spent"] == [{"map": ["Native", "Bool"]}]
 PYTHON
 sed 's/allowCall/__proto__/g' tests/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
 if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then

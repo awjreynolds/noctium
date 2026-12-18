@@ -27,9 +27,20 @@ def group(source, declarations, directory):
     selected = inventory(declarations, "contract", "declaration")
     require(contracts.keys() == selected.keys(), f"{source}: contract inventory mismatch")
     files = inventory(manifest["artifacts"], "file", "artifact")
+    bindings = {name for name, row in files.items() if row["role"] == "typescriptBinding"}
+    require(all(row["role"] != "rustBinding" and (name in bindings) == name.startswith("bindings/")
+                for name, row in files.items()), f"{source}: unexpected binding role or path")
     hashes = {name: digest(ART["safe_artifact"](directory, name, row["role"])[1])
               for name, row in files.items()}
-    bindings = {name for name, row in files.items() if row["role"] == "typescriptBinding"}
+    # Replays consume this directory, including callers that glob its TypeScript files.
+    binding_root = directory / "bindings"
+    typescript = binding_root / "typescript"
+    require(not binding_root.is_symlink() and binding_root.is_dir()
+            and {entry.name for entry in binding_root.iterdir()} == {"typescript"}
+            and not typescript.is_symlink() and typescript.is_dir(),
+            f"{source}: unexpected binding directory")
+    require({entry.relative_to(directory).as_posix() for entry in typescript.iterdir()} == bindings,
+            f"{source}: binding file inventory differs from manifest")
     # Check all declared operations before binding any individual artifact.
     indices = {}
     for name, declaration in selected.items():
