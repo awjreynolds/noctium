@@ -35,6 +35,9 @@ trap 'rm -rf "$scratch"' EXIT
   lean "${flags[@]}" --run scripts/proofs/SDKReceiptStart.lean
   lean "${flags[@]}" -o "$scratch/imports/SDKBoundaryEvidence.olean" \
     scripts/proofs/SDKBoundaryEvidence.lean > "$scratch/report.json"
+  mkdir "$scratch/retry"
+  lean "${flags[@]}" -o "$scratch/imports/SDKRetryEvidence.olean" \
+    scripts/proofs/SDKRetryEvidence.lean > "$scratch/retry/report.json"
   python3 -B scripts/proofs/check-sdk-boundaries.py "$scratch" "$exporter"
 } >&2
 cat "$scratch/report.json"

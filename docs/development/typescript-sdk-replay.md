@@ -367,8 +367,10 @@ attempt entries still await their replies. Terminal persistence is separate.
 The [Lean driver](../../scripts/proofs/SDKCompetingAttempts.lean) checks the
 three additional theorem roots and their axioms during the boundary and
 scalar replays. It mixes valid retries with changed writes, a stale entry
-and a candidate from the other attempt. These checks supplement the pinned
-boundary export. The export itself still covers the original four competition
+and a candidate from the other attempt. The boundary replay also checks a
+[separately pinned export](../../scripts/proofs/SDKRetryEvidence.lean) of
+all three retry theorems in a fresh kernel under `sdk.retry-outcome`.
+The 46-root boundary report retains its original digest and four competition
 roots.
 
 Run `bash sdk/typescript/test/journal.sh PATH_TO_TARBALL` with Chrome set
