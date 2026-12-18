@@ -355,14 +355,22 @@ impl JournalStore for Adapter {
         r: &RecoveryRecord,
         expected_revision: Option<u64>,
     ) -> Result<StoreAcknowledgement, HostFailure> {
-        match self
-            .exchange(RequestData::Persist {
+        let initial = expected_revision.is_none();
+        let request = || -> Result<_, HostFailure> {
+            Ok(RequestData::Persist {
                 record: record_copy(r)?,
                 expected_revision,
             })
-            .await?
-        {
-            ServiceReply::Persisted(a) => Ok(a),
+        };
+        let mut reply = self.exchange(request()?).await?;
+        // Retry only the initial journal write, before broadcast. A fresh request ID
+        // prevents a late acknowledgement from completing the retry.
+        if initial && r.phase() == Phase::Prepared && matches!(reply, ServiceReply::Failure) {
+            reply = self.exchange(request()?).await?;
+        }
+        // Both Prepared and Cancelled can be the first durable record.
+        match reply {
+            ServiceReply::Persisted(a) if !initial || a.revision == 1 => Ok(a),
             _ => Err(HostFailure),
         }
     }
@@ -1618,8 +1626,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cancellation_racing_completed_preparation_retries_undurable_terminal_record() {
+    fn prepared_driver() -> Driver {
         let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
         let policy = attempt.transaction().policy().clone();
         let descriptor = Descriptor {
@@ -1644,7 +1651,187 @@ mod tests {
             durable: false,
             cancelled: false,
         };
-        let mut driver = Driver::new(descriptor, state);
+        Driver::new(descriptor, state)
+    }
+
+    fn begin_submission() -> Driver {
+        let mut driver = prepared_driver();
+        let policy = driver.adapter.policy.clone();
+        driver.command(Command::Submit).unwrap();
+        driver.poll().unwrap();
+        let request = driver.request().unwrap();
+        assert!(matches!(request.data, RequestData::Snapshot));
+        let snapshot = Snapshot {
+            chain: client::ChainIdentity {
+                network_id: policy.network_id,
+                genesis: policy.genesis,
+                spec_version: policy.spec_version,
+                transaction_version: policy.transaction_version,
+                profile: policy.profile,
+            },
+            finalized_hash: "2".repeat(64),
+            height: 20,
+            state: ledger::structure::LedgerState::new("undeployed"),
+            block: Default::default(),
+        };
+        driver
+            .complete(request.id, ServiceReply::Snapshot(snapshot))
+            .unwrap();
+        driver.poll().unwrap();
+        driver
+    }
+
+    fn persist_ack(
+        request: &Request,
+        phase: Phase,
+        expected: Option<u64>,
+        revision: u64,
+    ) -> StoreAcknowledgement {
+        let RequestData::Persist {
+            record,
+            expected_revision,
+        } = &request.data
+        else {
+            panic!("expected journal persist")
+        };
+        assert_eq!(record.phase(), phase);
+        assert_eq!(*expected_revision, expected);
+        StoreAcknowledgement {
+            identity: record.identity().clone(),
+            record_sha256: crate::artifacts::digest(&record.private_bytes().unwrap()),
+            revision,
+        }
+    }
+
+    #[test]
+    fn initial_persist_retry_reuses_record_before_one_broadcast() {
+        let mut driver = begin_submission();
+        let first = driver.request().unwrap();
+        let ack = persist_ack(&first, Phase::Prepared, None, 1);
+        driver.complete(first.id, ServiceReply::Failure).unwrap();
+        driver.poll().unwrap();
+        let retry = driver.request().unwrap();
+        assert_ne!(retry.id, first.id);
+        assert!(first.private_bytes().unwrap() == retry.private_bytes().unwrap());
+        assert!(!driver.detachable());
+        assert!(
+            driver
+                .complete(first.id, ServiceReply::Persisted(ack))
+                .is_err()
+        );
+        let ack = persist_ack(&retry, Phase::Prepared, None, 1);
+        driver
+            .complete(retry.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        let pre = driver.request().unwrap();
+        let ack = persist_ack(&pre, Phase::Submitted, Some(1), 2);
+        let transaction_id = ack.identity.transaction_id.clone();
+        driver
+            .complete(pre.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        let submit = driver.request().unwrap();
+        assert!(
+            matches!(&submit.data, RequestData::Submit(tx) if tx.transaction_id() == transaction_id)
+        );
+        driver
+            .complete(submit.id, ServiceReply::Submitted(Submission::Broadcast))
+            .unwrap();
+        driver.poll().unwrap();
+        let post = driver.request().unwrap();
+        let ack = persist_ack(&post, Phase::Submitted, Some(2), 2);
+        assert!(pre.private_bytes().unwrap() == post.private_bytes().unwrap());
+        driver
+            .complete(post.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        assert!(driver.detachable());
+        assert_eq!(driver.status()["status"], "step_done");
+        assert_eq!(driver.status()["phase"], "Submitted");
+        assert_eq!(driver.status()["durableAcknowledged"], true);
+    }
+
+    #[test]
+    fn initial_persist_retry_stops_on_mismatched_ack_repeat_failure_or_later_write() {
+        for outcome in [
+            "crossed",
+            "wrong_digest",
+            "wrong_revision",
+            "twice",
+            "later",
+        ] {
+            let mut driver = begin_submission();
+            let first = driver.request().unwrap();
+            let mut ack = persist_ack(&first, Phase::Prepared, None, 1);
+            match outcome {
+                "crossed" => ack.identity.transaction_id = "0".repeat(64),
+                "wrong_digest" => ack.record_sha256 = "0".repeat(64),
+                "wrong_revision" => ack.revision = 2,
+                _ => {}
+            }
+            let reply = if outcome == "twice" {
+                ServiceReply::Failure
+            } else {
+                ServiceReply::Persisted(ack)
+            };
+            driver.complete(first.id, reply).unwrap();
+            driver.poll().unwrap();
+            if outcome == "twice" || outcome == "later" {
+                let next = driver.request().unwrap();
+                if outcome == "twice" {
+                    persist_ack(&next, Phase::Prepared, None, 1);
+                } else {
+                    persist_ack(&next, Phase::Submitted, Some(1), 2);
+                }
+                driver.complete(next.id, ServiceReply::Failure).unwrap();
+                driver.poll().unwrap();
+            }
+            assert!(driver.request().is_none(), "{outcome}");
+            assert_eq!(driver.status()["status"], "step_error");
+            assert_eq!(driver.status()["durableAcknowledged"], false);
+            assert!(!driver.detachable());
+        }
+    }
+
+    #[test]
+    fn fresh_cancellation_requires_revision_one_and_explicit_retry() {
+        let mut driver = prepared_driver();
+        driver.command(Command::Cancel).unwrap();
+        driver.poll().unwrap();
+        let first = driver.request().unwrap();
+        let ack = persist_ack(&first, Phase::Cancelled, None, 2);
+        driver
+            .complete(first.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        assert_eq!(driver.status()["status"], "step_error");
+        assert_eq!(driver.status()["phase"], "Cancelled");
+        assert_eq!(driver.status()["durableAcknowledged"], false);
+        assert!(!driver.detachable());
+        assert!(driver.command(Command::Submit).is_err());
+
+        driver.command(Command::Cancel).unwrap();
+        driver.poll().unwrap();
+        let retry = driver.request().unwrap();
+        assert_ne!(retry.id, first.id);
+        assert!(first.private_bytes().unwrap() == retry.private_bytes().unwrap());
+        let ack = persist_ack(&retry, Phase::Cancelled, None, 1);
+        driver
+            .complete(retry.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        assert_eq!(driver.status()["phase"], "Cancelled");
+        assert_eq!(driver.status()["durableAcknowledged"], true);
+        assert!(driver.detachable());
+    }
+
+    #[test]
+    fn cancellation_racing_completed_preparation_retries_undurable_terminal_record() {
+        let mut driver = prepared_driver();
         let state = driver.state.take().unwrap();
         driver.task = Some(Box::pin(futures::future::ready((
             state,
