@@ -238,6 +238,19 @@ class TerminalLossReport(unittest.TestCase):
 
 
 class CellReplyReport(unittest.TestCase):
+    def test_reject_each_changed_build_input_before_profile_comparison(self):
+        for name in ("unique-config", "cell-reply"):
+            current = report(name)
+            for key in current["buildSha256"]:
+                changed = deepcopy(current)
+                build = changed["buildSha256"]
+                if key == "installedFiles":
+                    build[key]["README.md"] = "0" * 64
+                else:
+                    build[key] = "0" * 64
+                with self.subTest(name=name, key=key), self.assertRaises(ValueError):
+                    corpus.retained_receipt_fields(changed, expected=name)
+
     def test_reject_crossed_ledger_and_offline_records(self):
         for name, other in (("cell-reply", "unique-config"), ("unique-config", "cell-reply")):
             current, prior = report(name), report(other)
