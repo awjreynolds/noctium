@@ -193,6 +193,17 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
 #[test]
 #[ignore = "requires fresh ConstructorPreflight SDK output"]
 fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
+    check_initial_bytes(None)
+}
+
+#[test]
+#[ignore = "requires the generated TypeScript constructor corpus"]
+fn generated_constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
+    let corpus = fs::read_to_string(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
+    check_initial_bytes(Some(&corpus))
+}
+
+fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     use noctium_runtime::{artifacts::digest, field_value};
     use onchain_runtime::state::{ChargedState, StateValue};
     use sha2::{Digest, Sha256};
@@ -261,12 +272,24 @@ fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
     };
     // Pin the shared serializer independently of the per-seed layout comparison.
     let mut corpus = Sha256::new();
+    let mut lines = frames.map(str::lines);
     for seed in 0..=u64::from(u16::MAX) {
-        let actual = bytes(initialize(seed)?);
+        let actual = if let Some(rows) = &mut lines {
+            let row = rows
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("missing SDK seed {seed}"))?;
+            let config = parse(row)?;
+            bytes(deployment_state(&plan, &config.state)?)
+        } else {
+            bytes(initialize(seed)?)
+        };
         assert_eq!(actual, reference(seed, 0), "seed {seed}");
         corpus.update(seed.to_le_bytes());
         corpus.update((actual.len() as u64).to_le_bytes());
         corpus.update(&actual);
+    }
+    if let Some(mut rows) = lines {
+        anyhow::ensure!(rows.next().is_none(), "extra SDK constructor frame");
     }
     assert_eq!(
         hex::encode(corpus.finalize()),

@@ -776,6 +776,15 @@ duplicate with an escaped name fails during parsing, even when both values
 agree. Escaping the name and digits of a single valid member preserves
 the bytes for seed 19.
 
+Run `bash tests/typescript-bindings.sh --native-constructor` after installing
+the SDK dependencies, building the compiler and caching the locked Rust
+dependencies for ZKIR 3.2.1. This check compiles the generated TypeScript
+binding and sends one JSON record per seed to the Rust test in ascending
+order. Rust places each record unchanged in the private configuration's
+`state` field alongside empty `inputs`. The parser and initializer must
+produce the expected state at each position. Missing and extra records fail. The [native proof workflow](../../.github/workflows/zkir321-proof-smoke.yml)
+runs this check. The standalone Rust replay builds its own inputs.
+
 For each seed, the test builds an independent two-cell array containing the seed and a
 zero spent flag. Both paths use the Ledger 9 tagged serializer with default
 contract metadata. At seed 19, changing either value or reversing the cells
