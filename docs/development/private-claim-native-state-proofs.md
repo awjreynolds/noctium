@@ -102,3 +102,18 @@ The admission predicate bounds 21 operations and the prior map length plus the i
 `tests/private-claim-state-checker.mjs` consumes the fresh actual plan/call, obtains six reads by executing native QueryContext, checks the official 3.2.1 call relation, replays the native transcript, checks both configured cells, checks the new key and an unrelated key, and rejects replay plus wrong configured root/campaign and a present key with false value. Eight transcript mutations reject in the official relation checker. All 21 native activity entries report active.
 
 The sample also invokes native `PreTranscript` and `partitionTranscripts`, the interfaces used by `runtime/src/assembly.rs`. Partitioning preserves the exact 21-op sequence and reaches the same successor. Initial parameters allocate all 21 operations to the guaranteed transcript. Production construction separately requires the assembly path to preserve this order, use the same context/state/entrypoint, bind the same public/private streams, and carry the same empty input/output commitment and randomness through `ContractCallPrototype`. The existing assembly implementation checks its real preimage with the official checker. This package does not relabel that Rust path as a proved compiler or deployment certificate.
+
+## Linked claim executions
+
+[PrivateClaimNativeHistory](../../proofs/PrivateClaimNativeHistory.lean) connects
+successive executions through the persistent stack. Each call starts with a
+fresh read tape. The proof fixes the decoded plan and relation throughout
+the history and assumes agreement between the source and circuit hashes.
+After a successful claim, no execution with the same nullifier succeeds,
+even after any finite sequence of successful intervening claims.
+
+The history proof admits arbitrary Boolean map entries. The source invariant
+separately requires unique keys and true spent flags. The
+[driver](../../scripts/proofs/PrivateClaimNativeHistory.lean) checks two
+linked executions, two wrong successors, a changed witness stream and a
+retry. These checks establish neither SNARK verification nor ledger admission.

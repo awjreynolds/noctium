@@ -145,10 +145,14 @@ Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
 
 Run `bash scripts/proofs/replay-foundation-supplement.sh` to check the
-[17 additional propositions](foundation-supplement.json) in a fresh kernel.
+[26 additional propositions](foundation-supplement.json) in a fresh kernel.
 Six cover [PrivateClaim Impact lowering](private-claim-native-state-proofs.md#production-impact-lowering).
 Seven cover [BoundedScalars inputs](bounded-scalars-policy.md#sorted-inputs-and-the-prior-cell).
 Four cover [replay after intervening claims](private-claim-proofs.md#replay-after-intervening-claims).
+Nine cover [linked VM executions](private-claim-native-state-proofs.md#linked-claim-executions).
+The script compiles both contracts for Ledger 9, checks the emitted plans and
+relations, runs two linked claims and generates 27 scalar cases. The separate
+Rust replay checks those scalar cases against the runtime.
 The export pins bind the exact statements, proof dependencies and allowed
 axioms. This separate replay leaves the source and strict policies unchanged.
 

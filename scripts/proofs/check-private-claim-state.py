@@ -149,6 +149,12 @@ def main() -> int:
             if source.endswith("PrivateClaimNativeState.lean"):
                 (output / "direct-axioms.txt").write_text(built.stdout)
         impact, ledger_plan, ledger_call = check_impact_lowering(imports, environment, scratch / "ledger")
+        flags = ["lean", "-D", "Elab.async=false", "-D", "warningAsError=true"]
+        for name in ("PrivateClaimHistory", "PrivateClaimNativeHistory"):
+            run_with_imports(imports, [*flags, "-o", str(imports / f"proofs/{name}.olean"),
+                                       f"proofs/{name}.lean"], environment)
+        history = run_with_imports(imports, [*flags, "--run", "scripts/proofs/PrivateClaimNativeHistory.lean",
+                                             str(scratch / "ledger")], environment)
         emitted = output / "emitted"
         run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
              "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--output", str(emitted)])
@@ -223,6 +229,8 @@ def main() -> int:
             (output / "native-checker.json").write_text(native.stdout)
         summary = {"status": "passed", "scope": "actual claim native state/public transcript preservation and decoded plan/call JSON trees",
                    "impactLowering": impact,
+                   "decodedHistory": {"check": history.stdout.strip(), "persistentStackOnly": True,
+                                      "ledgerFinalityProved": False},
                    "sourceSha256": hashlib.sha256((ROOT / "examples/PrivateClaim.lean").read_bytes()).hexdigest(),
                    "planSha256": hashlib.sha256(plan_bytes).hexdigest(), "callSha256": hashlib.sha256(call_bytes).hexdigest(),
                    "proofExportSha256": hashlib.sha256(exported.read_bytes()).hexdigest(), "axioms": axioms,

@@ -128,7 +128,7 @@ The script builds the [policy checks](../../tests/scalars/BoundedScalarsPolicy.l
 and runs the independent [source sequence](../../tests/scalars/BoundedScalarsReplay.lean)
 with isolated imports. One ledger-only compilation supplies the
 [reconstruction controls](../../scripts/proofs/BoundedScalarsReconstruction.lean)
-and both [native tests](../../runtime/tests/bounded_scalars_replay.rs).
+and all three [native tests](../../runtime/tests/bounded_scalars_replay.rs).
 The controls check the axioms of six theorems and exercise four valid
 streams and 14 refusals. They test each public field at 510, 511 and 512
 before applying the sum and zero-read rules. Reversing private operands
@@ -137,7 +137,7 @@ before applying the sum and zero-read rules. Reversing private operands
 Before running the native tests, the script checks the manifest association
 and compares the profile,
 Impact and ZKIR digests with the [retained operation record](../../tests/bounded-scalars-audit-evidence.json).
-Both named tests must pass. The repeated-call case accepts totals 0, 0 and 2,
+All three named tests must pass. The repeated-call case accepts totals 0, 0 and 2,
 then rejects a sum of 3 and leaves the last accepted total at 2.
 
 ### Replay the policy bridge in a fresh kernel

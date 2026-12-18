@@ -315,7 +315,7 @@ def assumptions(operation: dict[str, Any], roles: list[dict[str, Any]]) -> list[
     for declaration, description, proofs in [
         ("initial", "Canonical configured claim state with an empty spent map." if private else
          "The initial total is zero.", [operation["functionalProof"]]),
-        ("invariant", "Canonical configured claim state with unique spent keys." if private else
+        ("invariant", "Canonical configured claim state with unique spent keys and every spent flag set to true." if private else
          "The total cell is canonical and at most 510.", both),
         ("precondition", "Canonical claim inputs and the native field modulus." if private else
          "The fixed evaluation context, expected at most 510 and operands at most 255.", both),
