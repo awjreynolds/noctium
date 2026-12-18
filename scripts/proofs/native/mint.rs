@@ -388,3 +388,6 @@ fn confidential_token_mint_proves_and_binds_native_statement() -> anyhow::Result
     );
     Ok(())
 }
+
+#[path = "mint_seed_owners.rs"]
+mod mint_seed_owners;

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Replay the serial source proofs independently of the pinned native case.
 set -euo pipefail
+case "$#:${1:-}" in
+  0:|1:--with-native) ;;
+  *) echo "usage: $0 [--with-native]" >&2; exit 2 ;;
+esac
 umask 077
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
@@ -102,3 +106,14 @@ PY
 isolated_lean -DwarningAsError=true --run scripts/proofs/MintReviewBytes.lean \
   --historical "$historical_mint_report" "$historical_mint_pin" "$target" \
   "$caller.impact.json" "$caller.zkir" "$mint.impact.json" "$mint.zkir"
+
+if [[ ${1:-} == --with-native ]]; then
+  ln -s "$scratch/ConfidentialTokenComposition" "$scratch/caller"
+  ln -s "$scratch/ConfidentialToken" "$scratch/callee"
+  NOCTIUM_MINT_BINDING_ARTIFACTS="$scratch" \
+    python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+      mint_seed_owners::confidential_token_mint_independent_seed_offers \
+      -- --ignored --exact --nocapture | tee "$scratch/seed-offers.log"
+  grep -Fxq 'test mint_seed_owners::confidential_token_mint_independent_seed_offers ... ok' \
+    "$scratch/seed-offers.log"
+fi

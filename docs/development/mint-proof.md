@@ -544,6 +544,17 @@ bytes do not authenticate the present compiler or its inputs. The
 [manual workflow](../../.github/workflows/foundation-source-evidence.yml)
 runs these checks without a wallet or ledger.
 
+Run `bash scripts/proofs/replay-mint-pair-history.sh --with-native` to
+exercise the [native seed exchange](../../scripts/proofs/native/mint_seed_owners.rs)
+against both freshly emitted operations. A separate mint process prepares
+two public offers using different private seeds. The coordinator reuses
+one caller offer, entering snapshot, binding and expiry. Both drafts have
+the same caller statement and credit 12 at epoch 1. The pending balances
+and memos decrypt to 12, with different ephemeral points. Replaying the
+second mint from the first mint’s successor fails with `ReadMismatch`.
+These are two
+alternative drafts. No transaction is submitted.
+
 ### Serial mint histories
 
 Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of the certified pair and 12 history results. This replay uses no wallet or network settlement.
