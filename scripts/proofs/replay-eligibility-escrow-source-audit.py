@@ -82,7 +82,8 @@ def replay(args: argparse.Namespace, environment: dict[str, str]) -> None:
         "sourceAuthorizationCorrespondenceProved": False,
     }
     for field, value in expected.items():
-        if report.get(field) != value:
+        actual = report.get(field)
+        if type(actual) is not type(value) or actual != value:
             raise ValueError(f"unexpected source audit field {field!r}")
     specification = report["specification"]
     if (specification["privacyScope"], specification["releasePolicy"]) != (

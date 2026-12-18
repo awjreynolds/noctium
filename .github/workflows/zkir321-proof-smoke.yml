@@ -80,7 +80,7 @@ jobs:
           python3 -B tests/test_sdk_bootstrap.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_read_guard_crossed_tuples.py
-          for suite in host_conformance host_reader handoff fixture_export receipt_report receipt_diagnostics advanced_head; do
+          for suite in host_conformance host_reader handoff fixture_export receipt_report receipt_retention receipt_diagnostics advanced_head; do
             python3 -B "tests/test_private_claim_${suite}.py"
           done
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
@@ -112,6 +112,7 @@ jobs:
         run: |
           lake build Noctium.Cli Noctium.Frontend Noctium.Verification.SourceEffects \
             Noctium.Verification.ImpactScheduleComparison Noctium.Verification.NativeRelationJson
+          python3 -B tests/test_eligibility_escrow_source_audit.py
           bash scripts/proofs/replay-eligibility-escrow-artifact.sh
       - name: Verify a source-generated guarded-read proof
         run: |
