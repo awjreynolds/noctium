@@ -7,6 +7,12 @@ def main (args : List String) : IO Unit := do
   let policyAnchors (policy : Name) := [`Noctium.Verification.FunctionalObligation,
       `Noctium.Verification.PrivacyObligation, policy]
   let (anchors, roots) ← match operation with
+    | "source-execution" => pure ([`String.toList],
+        [`Noctium.FoundationSourceExecution.bounded_execution,
+         `Noctium.FoundationSourceExecution.bounded_decision,
+         `Noctium.FoundationSourceExecution.claim_execution,
+         `Noctium.FoundationSourceExecution.claim_decision,
+         `Noctium.FoundationSourceExecution.crossed_entrypoints])
     | "source-bridge" => pure ([`String.toList],
         [`Noctium.FoundationSourceBridge.bounded, `Noctium.FoundationSourceBridge.claim])
     | "BoundedScalars.apply" => pure (policyAnchors `Noctium.BoundedScalarsVerification.policy,

@@ -198,6 +198,18 @@ propositions and their axiom lists. The review rejects a swapped or edited
 statement and a missing axiom. These checks leave all 18 strict requirements
 open.
 
+The [execution replay](foundation-source-execution.json) checks five
+[theorems](../../proofs/FoundationSourceExecution.lean) for these two fixtures.
+For arbitrary environments and initial ledger states, each named entrypoint
+matches its typed implementation under the stated context assumptions.
+The decision proofs use canonical inputs and the specified initial states.
+A missing entrypoint returns `none`. A selected call which refuses returns
+`some none`. Four incorrect name combinations fail selection.
+
+Both review formats include the execution, decision and name checks for
+each operation. These proofs cover neither general argument decoding nor
+the full compiler frontend. The strict requirements stay open.
+
 The manual Foundation workflow runs both policies on freshly generated
 inputs. A fresh kernel replays the [four PrivateClaim declarations](private-claim-elaboration.json)
 and [five BoundedScalars declarations](bounded-scalars-elaboration.json).

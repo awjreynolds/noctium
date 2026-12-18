@@ -110,6 +110,11 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
     crossed = {claim_root: bridge[bounded_root], bounded_root: bridge[claim_root]}
     rewritten = dict(bridge, **{claim_root: dict(bridge[claim_root], proposition="True")})
     changed_axioms = dict(bridge, **{bounded_root: dict(bridge[bounded_root], axioms=[])})
+    execution_raw = (ROOT / "docs/development/foundation-source-execution.json").read_bytes()
+    execution = json.loads(execution_raw)
+    execution_pin = hashlib.sha256(execution_raw).hexdigest()
+    prefix = "Noctium.FoundationSourceExecution."
+    first, second = prefix + "claim_execution", prefix + "bounded_execution"
     read_bridge = review_cli["read_source_bridge"]
     with tempfile.TemporaryDirectory(prefix="foundation-source-bridge.", dir=ROOT / "build/experiments") as scratch:
         candidate = Path(scratch) / "bridge.json"
@@ -123,6 +128,22 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
                         raise
                 else:
                     raise AssertionError("accepted a substituted source bridge report")
+        read_execution = review_cli["read_execution"]
+        with patch.dict(read_execution.__globals__, EXECUTION_RECORD=candidate):
+            for data in (
+                {**execution, first: execution[second], second: execution[first]},
+                {**execution, first: {**execution[first], "proposition": "True"}},
+                {**execution, second: {**execution[second], "axioms": []}},
+                {k: v for k, v in execution.items() if k != prefix + "crossed_entrypoints"},
+            ):
+                candidate.write_text(json.dumps(data))
+                try:
+                    review_cli["review"]([claim, apply], "source-v1")
+                except ValueError as error:
+                    if "differs from reviewed evidence" not in str(error):
+                        raise
+                else:
+                    raise AssertionError("accepted a substituted source execution report")
     del review_cli["RECORD"]["PINS"]["PrivateClaim.claim"]
     try:
         review_cli["review"]([claim, apply], "source-v1")
@@ -153,7 +174,19 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
             row = next(role for role in entry["assuranceRoles"] if role["role"] == "elaboration")
             spec = review_cli["FOUNDATION"]["ELABORATION"][operation]
             retained = json.loads(spec["report"].read_bytes())
-            *typed, syntax = row["supplementaryEvidence"]
+            *typed, syntax, evaluated, decision, selection = row["supplementaryEvidence"]
+            subject = {"PrivateClaim.claim": "claim", "BoundedScalars.apply": "bounded"}[operation]
+            for item, suffix in ((evaluated, subject + "_execution"), (decision, subject + "_decision"),
+                                 (selection, "crossed_entrypoints")):
+                root = prefix + suffix
+                theorem = execution[root]
+                if (item["kind"] != "retained-source-execution" or item["proofDeclaration"] != root
+                        or item["recordSha256"] != execution_pin or item["operation"] != operation
+                        or item["profileSha256"] != result["profileSha256"]
+                        or item["kernelAxioms"] != theorem["axioms"] or item["proposition"] != theorem["proposition"]
+                        or root not in text or theorem["proposition"] not in text
+                        or f"Source execution review SHA-256 `{execution_pin}`" not in text):
+                    raise AssertionError(f"missing or crossed source execution theorem {root}")
             if (row["status"] != "open" or row["dischargeEvidence"] is not None
                     or [item["proofDeclaration"] for item in typed] != retained["proofDeclarations"]):
                 raise AssertionError("elaboration evidence changed role status or lost roots")

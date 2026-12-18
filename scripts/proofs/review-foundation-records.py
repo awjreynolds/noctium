@@ -19,6 +19,31 @@ SOURCE_BRIDGE_ROOTS = {
 }
 
 
+EXECUTION_RECORD = HERE.parents[1] / "docs/development/foundation-source-execution.json"
+EXECUTION_PIN = "ba545882d27ff5a0445cf5d426df92c4d3a012994ad7f6144f3679e7834d9b2d"
+EXECUTION_NAMESPACE = "Noctium.FoundationSourceExecution."
+EXECUTION_SCOPES = {
+    "BoundedScalars.apply": {
+        "bounded_execution": "Full evaluator result in the fixed context for any environment and initial state",
+        "bounded_decision": "Outputs, state and refusal for bounded inputs and the configured total cell",
+    },
+    "PrivateClaim.claim": {
+        "claim_execution": "Full evaluator result for modulus above three, any environment and initial state",
+        "claim_decision": "Outputs, state and refusal for canonical inputs and bounded root and campaign",
+    },
+}
+SELECTION = "crossed_entrypoints"
+
+
+def read_execution():
+    raw = RECORD["checked"](EXECUTION_RECORD, EXECUTION_PIN)
+    theorems = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_source_execution")
+    expected = {EXECUTION_NAMESPACE + name for rows in EXECUTION_SCOPES.values() for name in rows}
+    if set(theorems) != expected | {EXECUTION_NAMESPACE + SELECTION}:
+        raise ValueError("Foundation source execution declaration set mismatch")
+    return theorems
+
+
 def read_source_bridge():
     raw = RECORD["checked"](SOURCE_BRIDGE_RECORD, SOURCE_BRIDGE_PIN)
     theorems = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_source_bridge")
@@ -49,6 +74,7 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
         raise ValueError(f"provide one record for each of {expected}, received {sorted(directories)}")
     digest = hashlib.sha256(raw).hexdigest()
     syntax = read_source_bridge()
+    execution = read_execution()
     records = []
     for op in profile["operations"]:
         name = op["operation"]
@@ -113,6 +139,20 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
                                    "locations, with Lean parser trust"),
                 "unmetCriterion": "General source-to-elaboration preservation remains open.",
             })
+            scopes = {**EXECUTION_SCOPES[name], SELECTION: "Four specific wrong contract or entrypoint names"}
+            for suffix, scope in scopes.items():
+                root = EXECUTION_NAMESPACE + suffix
+                elaboration["supplementaryEvidence"].append({
+                    "kind": "retained-source-execution",
+                    "proofDeclaration": root,
+                    "proposition": execution[root]["proposition"],
+                    "kernelAxioms": execution[root]["axioms"],
+                    "recordSha256": EXECUTION_PIN,
+                    "profileSha256": digest,
+                    "operation": name,
+                    "executionScope": scope,
+                    "unmetCriterion": "Lean parser trust and general elaboration preservation remain open.",
+                })
         if completeness_record is not None and name == "BoundedScalars.apply":
             completeness = runpy.run_path(str(HERE / "foundation-bounded-completeness.py"))
             if not set(SOURCE) <= {gate for gate, row in gates.items() if row["status"] == "checked"}:
@@ -177,6 +217,8 @@ def markdown(result):
                                if "artifactAuditAxioms" in item else f"  Axioms {', '.join(item['kernelAxioms'])}.")])
                 if item.get("kind") == "retained-source-syntax":
                     lines.append(f"  Source syntax review SHA-256 `{item['recordSha256']}`.")
+                if item.get("kind") == "retained-source-execution":
+                    lines.append(f"  Source execution review SHA-256 `{item['recordSha256']}`.")
                 for premise in item.get("premises", []):
                     lines.append(f"  Premise `{premise['origin']}` (`{premise['recordPointer']}`). "
                                  f"{premise['description']}")

@@ -47,7 +47,7 @@ jobs:
           python3 -B tests/test_private_claim_impact_join.py
           python3 -B tests/test_proof_profile_v1.py
           python3 -B tests/test_observer_evidence_diff.py
-      - name: Compare both parsed fixtures with the reviewed typed declarations
+      - name: Check both parsed fixtures against typed declarations and execution
         run: bash scripts/proofs/replay-foundation-syntax.sh
       - name: Replay the Impact and scalar ABI proofs in a fresh kernel
         run: bash scripts/proofs/replay-foundation-supplement.sh > /dev/null
