@@ -1,0 +1,79 @@
+"""Capture public replay tool versions. Use the qualification digest to pin one run.
+
+These probes describe the replay environment. An installed archive can have
+been compiled elsewhere. Its provenance and ABI are separate evidence.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[3]
+BIN = ROOT / "sdk/typescript/node_modules/.bin"
+# Match lean-toolchain, runtime/{rust-toolchain.toml,web/Cargo.toml} and
+# sdk/typescript/package-lock.json. Historical checks need no installed tools.
+PINNED = {"lean": "4.35.0", "rustc": "1.100.0", "cargo": "1.100.0",
+          "wasmBindgen": "0.2.130", "typescript": "5.9.3", "esbuild": "0.28.2"}
+PART = r"(?:0|[1-9][0-9]{0,7})"
+VERSION = rf"{PART}\.{PART}\.{PART}"
+CHROME = rf"{VERSION}\.{PART}"
+
+
+def validate_versions(value):
+    """Validate the closed public schema offline. The outer SHA pins unpinned tool patches."""
+    fields = {"scope", "node", "platform", "arch", "npm", "chrome", "python", *PINNED}
+    if (type(value) is not dict or value.keys() != fields
+            or any(type(item) is not str for item in value.values())
+            or value["scope"] != "replay-environment"
+            or value["platform"] not in ("darwin", "linux")
+            or value["arch"] not in ("arm64", "x64")
+            or any(value[key] != version for key, version in PINNED.items())
+            or not re.fullmatch(rf"24\.{PART}\.{PART}", value["node"])
+            or not re.fullmatch(VERSION, value["npm"])
+            or not re.fullmatch(CHROME, value["chrome"])
+            or not re.fullmatch(rf"3\.{PART}\.{PART}", value["python"])
+            or int(value["python"].split(".")[1]) < 11):
+        raise ValueError("invalid SDK replay tool versions")
+    return value
+
+
+def _probe(tool, command, pattern):
+    # Never forward paths, arbitrary command output or the process environment.
+    try:
+        raw = subprocess.run(command, cwd=ROOT, capture_output=True, check=True, timeout=20).stdout
+        match = re.fullmatch(pattern, raw.decode("ascii").strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        match = None
+    if not match:
+        raise ValueError(f"unavailable or invalid SDK replay tool: {tool}")
+    return match.groups()
+
+
+def capture_versions():
+    chrome = os.environ.get("CHROME", "")
+    if not Path(chrome).is_absolute():
+        raise ValueError("expected absolute CHROME path")
+    node, platform, arch = _probe("node", ["node", "-p",
+        "[process.versions.node, process.platform, process.arch].join(' ')"],
+        rf"({VERSION}) (darwin|linux) (arm64|x64)")
+    versions = {"scope": "replay-environment", "node": node, "platform": platform, "arch": arch,
+                "python": ".".join(map(str, sys.version_info[:3]))}
+    commands = {
+        "npm": (["npm"], rf"({VERSION})"),
+        "lean": (["lean"], rf"Lean \(version ({VERSION}), [^\r\n()]+\)"),
+        "wasmBindgen": (["wasm-bindgen"], rf"wasm-bindgen ({VERSION})"),
+        "typescript": ([BIN / "tsc"], rf"Version ({VERSION})"),
+        "esbuild": ([BIN / "esbuild"], rf"({VERSION})"),
+        "chrome": ([chrome], rf"Google Chrome(?: for Testing)? ({CHROME})"),
+    }
+    for name in ("cargo", "rustc"):
+        commands[name] = ([name, "+" + PINNED[name]], rf"{name} ({VERSION}) \([a-f0-9]+ [0-9-]+\)")
+    for name, (command, pattern) in commands.items():
+        versions[name], = _probe(name, [*command, "--version"], pattern)
+    return validate_versions(versions)
+
+
+if __name__ == "__main__":
+    print(json.dumps(capture_versions(), sort_keys=True))

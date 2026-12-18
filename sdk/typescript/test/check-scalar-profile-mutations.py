@@ -52,6 +52,37 @@ class Profile(unittest.TestCase):
                 with self.subTest(host=host, values=values), self.assertRaises(ValueError):
                     rows(changed)
 
+    def test_audited_public_corpus(self):
+        from replay_corpus import retained_fields
+        original = json.loads(checker["head_report"]("audit"))
+        retained_fields(original)
+        for path, value in (
+            (("protocolVersions", "abiVersion"), True),
+            (("toolVersions", "node"), "unknown"),
+            (("buildSha256", "receiptAuditor"), "0" * 64),
+            (("buildSha256", "scalarDevelopmentEdition"), "0" * 64),
+            (("buildSha256", "sdkBoundaryReport"), "0" * 64),
+            (("buildSha256", "nodeWorker"), "0" * 64),
+            (("buildSha256", "nodeContractRequest"), "0" * 64),
+            (("buildSha256", "wasm"), "0" * 64),
+            (("buildSha256", "installedFiles", "web/transaction.mjs"), "0" * 64),
+            (("publicReceipts", "normal", "node", "call", "extra"), "unexpected"),
+            (("startHeads", "normal", "browser", "height"), "999"),
+        ):
+            changed = deepcopy(original)
+            target = changed
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                retained_fields(changed)
+        # The whole-record pin also rejects a well-shaped replacement for a historical hash.
+        original["buildSha256"]["nativeRuntime"] = "1" * 64
+        retained_fields(original)
+        raw = (json.dumps(original, indent=2, sort_keys=True) + "\n").encode()
+        with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+            checker["check_qualification"](directory, raw, "audit")
+
     def test_retained_heads(self):
         verify = checker["check_qualification"]
         for name, pin in checker["HEAD_REPORTS"].items():

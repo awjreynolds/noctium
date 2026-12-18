@@ -190,6 +190,22 @@ address. The original reply arrives last. The caller must see
 `invalid_reply`, then `uncertain`, with zero subsequent cell requests.
 This check runs locally inside each worker without another submission.
 
+### Caller outcomes after interruption
+
+The [caller model](../../proofs/SDKTransactionSurface.lean) separates
+observable API decisions from journal contents. An abort and an exception
+in a wallet callback can produce the same durable cancellation and different
+errors. A submission error before broadcast can return uncertainty. A late
+abort can suppress a successful result after storage has committed. Recovery
+then needs the saved attempt, retained receipt and a new authorized
+observation. An authenticated durable conflict stops the SDK before observation.
+
+The [TypeScript comparison](../../sdk/typescript/test/transaction-surface.mjs)
+checks the result, attempt ID visibility, ordered commands and progress for
+67 schedules from Lean. Some deliberately inconsistent statuses test the
+client boundary. These schedules do not establish delivery or receipt
+authenticity.
+
 ## Journal observer and shared results
 
 The [observer replay](observer-policy.md) connects these checks to the
@@ -481,3 +497,51 @@ to 9. The calls with lost acknowledgements entered block 7 on Node and
 block 8 in Chrome. Each host committed once. The signing refusal and retry
 used a correctly identified call. The adapter tests cover mismatched signing
 identities and cancellation during a pending decision.
+
+### Independent receipt audit, 18 December 2026
+
+The [public record](sdk-scalar-audit-2026-12-18.json) has SHA-256
+`a7952cb72f4daeed117576c5859886a3c09381e23cb1c16f4c961f969c862e53`.
+Two builds produced the same archive with digest
+`7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951`.
+The controller compared 24 installed files and four browser copies with
+the archive. The versions describe the replay environment, including
+Chrome 159.0.8154.110. The SDK declares version 1, ABI 1 and witness
+protocol 2. The fixture uses host context 1.
+
+| Host and submission | Start | Deployment | Call inclusion | Head on recovery |
+| --- | ---: | ---: | ---: | ---: |
+| Node, normal | 1 | 5 | 8 | 9 |
+| Chrome, normal | 1 | 7 | 10 | 11 |
+| Node, dropped acknowledgement | 1 | 5 | 8 | 8 |
+| Chrome, dropped acknowledgement | 2 | 6 | 9 | 9 |
+
+Each call committed once. Each dropped run rejected two stale private
+retries and recovered lost responses from the initial journal write,
+submission and private commit. Both normal runs refused crossed wallet
+prompts, cancelled a prepared attempt and retried after refused signing.
+
+Before each worker started, the [controller](../../scripts/proofs/check-sdk-scalar-finality.py)
+read the finalized tip of its disposable node. Before teardown, the
+controller checked the same starting block, canonical inclusion and head
+hashes and exact extrinsic position. A [separate Rust process](../../runtime/examples/sdk_scalar_receipt_audit.rs)
+decoded the transactions and checked successful events, the installed
+verifier and canonical 1,482-byte states with totals 0 and 14. Each call
+proof passed with the K7 parameters and the ledger's standard verifier
+parameters. Each of the 22 single-field changes failed the K7 check.
+The four pairs have eight distinct transaction IDs and extrinsic hashes.
+
+The auditor shares Rust receipt code with the runtime. The node supplies
+finality, storage and events. These checks do not establish consensus, the
+absence of intervening operations or private journal contents. Offline
+review checks the whole record digest and its links to the
+[development edition](sdk-scalar-edition-v1.json), archive and profile.
+It cannot establish which worker saw a given historical tip.
+
+Run `python3 -B sdk/typescript/test/check-k7-hosts.py REPORT_DIRECTORY`
+against the [fresh SDK report](proof-profiles.md#scalarwitness-development-edition).
+The check compares the circuit, parameters and two public states with six
+historical hosts. The shared Chrome run supplies the circuit digest missing
+from the older Chrome receipt. Swift and Android used different bundle
+manifests. Their historical results give no current physical-device or
+release assurance.

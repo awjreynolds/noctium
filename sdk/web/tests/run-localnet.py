@@ -15,6 +15,13 @@ MAX_REQUEST = 12 * 1024 * 1024
 MAX_REPLY = 65 * 1024 * 1024
 
 
+def unique(pairs):
+    record = dict(pairs)
+    if len(record) != len(pairs):
+        raise ValueError("duplicate result field")
+    return record
+
+
 def stop(process):
     if process.poll() is not None:
         return
@@ -55,7 +62,7 @@ def qualify(web, provider_path, endpoint, parameters, chrome, race):
                 if len(body) != length or b"\n" in body or b"\r" in body:
                     raise ValueError("expected one JSON line")
                 if self.path == "/result":
-                    results.put_nowait(json.loads(body))
+                    results.put_nowait(json.loads(body, object_pairs_hook=unique))
                     reply = b"{}"
                 else:
                     with lock:
@@ -64,7 +71,7 @@ def qualify(web, provider_path, endpoint, parameters, chrome, race):
                         reply = provider.stdout.readline(MAX_REPLY + 1)
                     if not reply.endswith(b"\n") or len(reply) > MAX_REPLY:
                         raise ValueError("invalid provider response")
-            except (ValueError, OSError, queue.Full):
+            except (ValueError, OSError, RecursionError, queue.Full):
                 self.send_error(502)
                 return
             self.send_response(200)

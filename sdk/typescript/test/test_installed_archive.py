@@ -1,0 +1,170 @@
+"""Offline SDK archive controls. Optionally pass --archive PATH for an isolated npm install."""
+from contextlib import contextmanager
+import gzip
+import hashlib
+import io
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+from installed.archive import CHUNK, FILES, WASM, validate_archive_pins, verify_archive
+
+ROOT = Path(__file__).resolve().parents[3]
+ARCHIVE = None
+MARKER = "PRIVATE-ARCHIVE-MARKER"
+
+
+@contextmanager
+def altered(path):
+    # Preserve the length, including for the large WASM file.
+    with path.open("r+b") as stream:
+        stream.seek(-1, 2)
+        last = stream.read(1)
+        stream.seek(-1, 2)
+        stream.write(bytes([last[0] ^ 1]))
+    try:
+        yield
+    finally:
+        with path.open("r+b") as stream:
+            stream.seek(-1, 2)
+            stream.write(last)
+
+
+def package_tree(work):
+    return work / "node_modules/@noctium/sdk"
+
+
+def pack(work, dest, *, omit=None, extra=None):
+    with tarfile.open(dest, "w:gz", format=tarfile.USTAR_FORMAT, compresslevel=1) as archive:
+        for name in sorted(FILES):
+            if name != omit:
+                archive.add(package_tree(work) / name, arcname="package/" + name)
+        if extra:
+            archive.addfile(extra, io.BytesIO(b""))
+
+
+class InstalledArchive(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        parent = ROOT / "build/experiments"
+        parent.mkdir(parents=True, exist_ok=True)
+        cls.scratch = Path(cls.enterClassContext(tempfile.TemporaryDirectory(dir=parent, prefix="sdk-archive.")))
+        cls.base = cls.scratch / "base"
+        cls.base.mkdir()
+        cls.archive = ARCHIVE or cls.scratch / "fixture.tgz"
+        if ARCHIVE:
+            (cls.base / "package.json").write_text('{"private":true,"type":"module"}')
+            subprocess.run(["npm", "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+                            "--prefix", cls.base, "--cache", cls.scratch / "cache", ARCHIVE], check=True)
+        else:
+            for name in FILES:
+                path = package_tree(cls.base) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                payload = b"x" * (2 * CHUNK + 1) if name.endswith(".wasm") else b""
+                path.write_bytes(name.encode() + payload)
+            pack(cls.base, cls.archive)
+        (cls.base / "web").mkdir()
+        for name in WASM:
+            shutil.copyfile(package_tree(cls.base) / name, cls.base / name)
+        (cls.base / "web/app.js").write_text("unrelated application bundle")
+
+    def setUp(self):
+        work = self.enterContext(tempfile.TemporaryDirectory(dir=self.scratch))
+        self.work = Path(work)
+        self.package = package_tree(self.work)
+        shutil.copytree(package_tree(self.base), self.package)
+        shutil.copytree(self.base / "web", self.work / "web")
+
+    def refuse(self, path=None):
+        with self.assertRaisesRegex(ValueError, "^invalid SDK archive or installed files$"):
+            verify_archive(self.work, path or self.archive)
+
+    def test_closed_public_map(self):
+        pins = verify_archive(self.work, self.archive)
+        self.assertEqual(len(pins), 24)
+        self.assertEqual(len(WASM), 4)
+        self.assertEqual(pins.keys(), FILES)
+        for name in FILES:
+            with (self.package / name).open("rb") as stream:
+                self.assertEqual(pins[name], hashlib.file_digest(stream, "sha256").hexdigest())
+        for bad in (None, pins | {MARKER: "0" * 64}, {k: v for k, v in pins.items() if k != "LICENSE"},
+                    *(pins | {"LICENSE": v} for v in (False, "A" * 64, "0" * 63, MARKER))):
+            with self.assertRaises(ValueError):
+                validate_archive_pins(bad)
+
+    def test_each_install_and_served_copy_must_match(self):
+        for root, names in [(self.package, FILES), (self.work, WASM)]:
+            for name in names:
+                with self.subTest(name=name, installed=root == self.package), altered(root / name):
+                    self.refuse()
+        # Agreement between the two copies alone is insufficient.
+        name = "web/noctium_witness_bg.wasm"
+        with altered(self.package / name), altered(self.work / name):
+            self.refuse()
+
+    def test_missing_extra_and_linked_entries(self):
+        for path in [self.package / "node/index.mjs", self.work / "web/noctium_witness.js"]:
+            stored = path.rename(self.work / MARKER)
+            self.refuse()
+            path.symlink_to(stored)
+            self.refuse()
+            path.unlink()
+            path.hardlink_to(stored)
+            self.refuse()
+            path.unlink()
+            stored.rename(path)
+        for path in [self.package / MARKER, self.work / "web" / ("noctium_witness" + MARKER)]:
+            path.write_bytes(b"")
+            self.refuse()
+            path.unlink()
+        (self.package / "node" / MARKER).mkdir()
+        self.refuse()
+
+    def test_parent_links_are_not_installations(self):
+        for path in [self.package / "typescript/dist", self.package, self.work / "node_modules",
+                     self.work / "web"]:
+            saved = path.rename(self.work / MARKER)
+            path.symlink_to(saved, target_is_directory=True)
+            self.refuse()
+            path.unlink()
+            saved.rename(path)
+
+    def test_archive_must_match_the_same_ordinary_members(self):
+        tarball = self.work / "changed.tgz"
+        pack(self.work, tarball, omit="README.md")
+        self.refuse(tarball)
+        for name in ("package/README.md", "package/" + MARKER, "package/node/../README.md", "/README.md"):
+            pack(self.work, tarball, extra=tarfile.TarInfo(name))
+            self.refuse(tarball)
+        for kind in [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.DIRTYPE, tarfile.FIFOTYPE]:
+            entry = tarfile.TarInfo("package/README.md")
+            entry.type = kind
+            if kind in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+                entry.linkname = MARKER
+            pack(self.work, tarball, omit="README.md", extra=entry)
+            self.refuse(tarball)
+        with altered(self.package / "node/transaction.mjs"):
+            pack(self.work, tarball)
+        self.refuse(tarball)
+
+    def test_truncated_and_appended_streams(self):
+        tarball = self.work / "changed.tgz"
+        shutil.copyfile(self.archive, tarball)
+        with tarball.open("r+b") as stream:
+            stream.truncate(tarball.stat().st_size - 4)
+        self.refuse(tarball)
+        shutil.copyfile(self.archive, tarball)
+        with gzip.open(tarball, "ab") as more:
+            more.write(tarfile.TarInfo("package/" + MARKER).tobuf())
+        self.refuse(tarball)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--archive"]:
+        ARCHIVE = Path(sys.argv[2]).resolve(strict=True)
+        del sys.argv[1:3]
+    unittest.main()

@@ -27,6 +27,7 @@ function run(dir, args, env = {}) {
 
 test("Node replay only reports fixed stage codes for private assertions and uncaught worker failures", t => {
   const dir = scratch(t)
+  copyFileSync(new URL("../../node/tests/contract-request.mjs", import.meta.url), join(dir, "contract-request.mjs"))
   copyFileSync(new URL("../../node/tests/localnet-replay.mjs", import.meta.url), join(dir, "native.mjs"))
   const sdk = join(dir, "node_modules/@noctium/sdk/node")
   mkdirSync(sdk, {recursive: true})

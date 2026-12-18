@@ -24,6 +24,9 @@ print(replay([sys.executable, "-c", sys.argv[2]], **options)["passed"])
         for host, stdout, stderr, code, failure in [
             ("node", '{"passed":true}', sentinel, 0, None),
             ("browser", sentinel, sentinel, 0, "replay unavailable or malformed"),
+            ("node", '{"passed":false,"passed":true}', sentinel, 0, "replay unavailable or malformed"),
+            ("browser", '{"passed":true,"call":{"height":"1","height":"2"}}', sentinel, 0,
+             "replay unavailable or malformed"),
             ("node", sentinel, "node_signing_failed", 1, "signing failed"),
             ("browser", sentinel, "browser_retry_failed", 1, "retry failed"),
             ("node", sentinel, "node_retry_failed\n" + sentinel, 1, "worker failed"),

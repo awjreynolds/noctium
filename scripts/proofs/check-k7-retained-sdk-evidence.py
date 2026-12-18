@@ -455,7 +455,7 @@ def check_mutations(data: dict[str, Any], deploy_state: bytes, call_state: bytes
     return cases
 
 
-def main() -> int:
+def review() -> tuple[dict[str, Any], dict[str, Any]]:
     deploy_path = ROOT / "tests/witness62-public/states/321-deploy.bin"
     call_path = ROOT / "tests/witness62-public/states/321-call.bin"
     manifest_path = ROOT / "tests/witness62-public/bundles/321-scalar.manifest.json"
@@ -475,6 +475,11 @@ def main() -> int:
     }
     report = validate(data, deploy_state, call_state)
     report["mutationChecks"] = check_mutations(data, deploy_state, call_state)
+    return data, report
+
+
+def main() -> int:
+    _, report = review()
     print(json.dumps(report, sort_keys=True))
     return 0
 

@@ -97,3 +97,7 @@ required-features = ["localnet", "zkir-321"]
 [[example]]
 name = "browser_localnet_provider"
 required-features = ["localnet", "zkir-321"]
+
+[[example]]
+name = "sdk_scalar_receipt_audit"
+required-features = ["localnet", "zkir-321"]

@@ -1,0 +1,69 @@
+"""Review the public development corpus without starting a node or loading a native library."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+
+from installed.archive import validate_archive_pins
+from replay_versions import validate_versions
+
+ROOT = Path(__file__).resolve().parents[3]
+PROOFS = ROOT / "scripts/proofs"
+FINALITY = runpy.run_path(str(PROOFS / "check-sdk-scalar-finality.py"))
+EDITION = runpy.run_path(str(PROOFS / "check-sdk-scalar-edition.py"))
+PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
+PACKED = {
+    "nodeAdapter": "node/transaction.mjs", "nodeProofWorker": "node/proof-worker.mjs",
+    "browserProofWorker": "web/proof-worker.mjs", "transactionCore": "typescript/dist/transaction.js",
+    "nodeAddon": "node/noctium_node.node", "wasm": "web/noctium_witness_bg.wasm",
+    "wasmLoader": "web/noctium_witness.js",
+}
+PUBLIC = {
+    "archive", "application", "binding", "browserAdapter", "browserJournal", "browserProvider",
+    "browserWorker", "clientDescriptor", "fixture", "nativeRuntime", "nodeContractRequest", "nodeWorker",
+    "proofParameters", "receiptAuditor", "recovery", "scalarDevelopmentEdition", "sdkBoundaryReport",
+    "web/app.js", "web/recover.js", "web/TypedWitness.ScalarWitness.claim.js", *PACKED,
+}
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("invalid SDK audit corpus")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def audit_fields(summary):
+    heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
+    FINALITY["validate_fresh_corpus"](receipts, heads, starts)
+    versions = validate_versions(summary["toolVersions"])
+    protocols = summary["protocolVersions"]
+    require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
+    build = dict(summary["buildSha256"])
+    files = validate_archive_pins(build.pop("installedFiles"))
+    extras = build.keys() - PUBLIC
+    require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
+    require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
+    require(all(build[k] == files[name] for k, name in PACKED.items()))
+    require(build["proofParameters"] == FINALITY["SRS"] and
+            build["scalarDevelopmentEdition"] == EDITION["RECORD_PIN"] == digest(EDITION["RECORD"].read_bytes()) and
+            build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
+    return dict(publicReceipts=receipts, startHeads=starts, toolVersions=versions, protocolVersions=protocols)
+
+
+def retained_fields(summary):
+    """Archive-specific checks supplement the digest of the complete reviewed record."""
+    fields = audit_fields(summary)
+    build = summary["buildSha256"]
+    require(build["receiptAuditor"] == "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a")
+    require(build["archive"] == "7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951")
+    require(build["browserAdapter"] == "18b87993b412f2c61c4d7d18b91f1ef31e617e861c4eecd8c41962b6fc2d2b4f")
+    require(build["nodeWorker"] == "32b983384f0b8bdf998c1343692e25ecd545eaad4dee90876e25a519aa928247")
+    require(build["nodeContractRequest"] == "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36")
+    require(build["browserWorker"] == "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9")
+    encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
+    require(digest(encoded) == "ab24c51d660d94fc0572ee5513b7eec316dace13bb90c7be417b49b217ea03af")
+    return fields

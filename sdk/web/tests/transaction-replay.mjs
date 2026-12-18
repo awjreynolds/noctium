@@ -19,6 +19,43 @@ async function asset(path) {
 // Never forward provider errors or assertion details to the page or result server.
 let failure = "browser_setup_failed"
 
+// Retain only the public fields needed to look up the finalized extrinsic.
+function finalityReceipt(raw, expectedEvent) {
+  const {event, transactionId, contractAddress, height, blockHash, finalizedHeight,
+    finalizedHash, extrinsicHash, extrinsicIndex, contractStateSha256} = raw
+  check(raw.outcome === undefined && event === expectedEvent, "wrong finality event")
+  for (const field of [transactionId, contractAddress, blockHash, finalizedHash, extrinsicHash, contractStateSha256])
+    check(typeof field === "string" && /^[0-9a-f]{64}$/.test(field), "invalid finality digest")
+  for (const value of [height, finalizedHeight])
+    check(typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) < 1n << 64n,
+      "invalid finality height")
+  check(Number.isInteger(extrinsicIndex) && extrinsicIndex >= 0 && extrinsicIndex < 2 ** 32 &&
+    BigInt(height) <= BigInt(finalizedHeight) && (height === finalizedHeight) === (blockHash === finalizedHash),
+    "invalid finalized inclusion")
+  return {event, transactionId, contractAddress, height, blockHash, finalizedHeight,
+    finalizedHash, extrinsicHash, extrinsicIndex, contractStateSha256}
+}
+
+function confirmedFinality(raw, event, receipt) {
+  const row = finalityReceipt(raw, event)
+  // The SDK names the inclusion block, even if Rust observed a later finalized head.
+  check(row.transactionId === receipt.transactionId && row.contractAddress === receipt.contractAddress &&
+    BigInt(row.height) === receipt.finalizedHeight && row.blockHash === receipt.finalizedHash &&
+    row.contractStateSha256 === receipt.contractStateSha256, "changed finalized inclusion")
+  return row
+}
+
+async function loadDeployment(journal, record) {
+  const deployment = finalityReceipt(record.deployment, "Deploy")
+  const saved = await journal.read("deployment")
+  saved?.context.fill(0)
+  check(Object.keys(record.deployment).length === Object.keys(deployment).length &&
+    saved?.event === deployment.event && saved.transactionId === deployment.transactionId &&
+    saved.contractAddress === deployment.contractAddress && record.contractAddress === deployment.contractAddress &&
+    record.event === "Call" && record.transactionId !== deployment.transactionId, "crossed deployment")
+  return deployment
+}
+
 // Lose the first IndexedDB acknowledgement and the later network acknowledgement
 // in one call. Only Rust can request the second persist. Never retry submit here.
 function lostAcknowledgements(options) {
@@ -249,6 +286,7 @@ async function begin(descriptor, journal, dropAck) {
       failure = "browser_deployment_failed"
       const deployId = id()
       const deploy = deploymentClient(proved, descriptor, deployId)
+      let deployment
       const contractAddress = decode(deploy.status()).contractAddress
       const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
         approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
@@ -256,8 +294,10 @@ async function begin(descriptor, journal, dropAck) {
         async deploy(args) {
           check(Object.keys(args).length === 0, "unexpected constructor arguments")
           try {
-            return await browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
+            const receipt = await browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
               checkpoint: async record => journal.saveTransaction("deployment", record)}).submit()
+            deployment = confirmedFinality(decode(deploy.status()).receipt, "Deploy", receipt)
+            return receipt
           } finally { deploy.free() }
         },
         async submit(input) {
@@ -267,7 +307,7 @@ async function begin(descriptor, journal, dropAck) {
           const call = proved.startCallClient(descriptor)
           try {
             const options = {...common, client: call, event: "Call", attemptId,
-              checkpoint: async record => journal.saveTransaction("checkpoint", record)}
+              checkpoint: async record => journal.saveTransaction("checkpoint", {...record, deployment})}
             const refused = browserAttempt({...options, approve: async req => req.operation === "funding.native.v1"})
             await refused.submit().then(() => check(false, "approval bypass"), error =>
               check(error.code === "signing_refused", "wrong refusal"))
@@ -399,9 +439,10 @@ async function resume(descriptor, journal, dropAck) {
       }
       throw Error("finalized head did not advance")
     }}
-  let client, applied
+  let client, applied, deployment
   let stalePrivateRevisionRejected = false
   try {
+    deployment = await loadDeployment(journal, record)
     if (dropAck) {
       failure = "browser_conflict_failed"
       await journal.checkStalePrivateRevision(attemptId, async copy => {
@@ -439,7 +480,10 @@ async function resume(descriptor, journal, dropAck) {
     })
     failure = "browser_finality_failed"
     const status = decode(client.status())
-    const observedHead = status.receipt.finalizedHeight
+    const call = confirmedFinality(status.receipt, "Call", receipt)
+    check(call.contractAddress === deployment.contractAddress && call.transactionId === transactionId &&
+      BigInt(deployment.finalizedHeight) < BigInt(call.height), "crossed finalized call")
+    const observedHead = call.finalizedHeight
     check(dropAck || (acknowledged.identity === receiptIdentity(receipt) &&
       BigInt(observedHead) > BigInt(acknowledged.head)),
       "recovery changed acknowledged finality")
@@ -464,7 +508,7 @@ async function resume(descriptor, journal, dropAck) {
       ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
         preparedCancellationDurable: acknowledged.preparedCancellationDurable}),
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
-      finalizedHeight: String(receipt.finalizedHeight), digest,
+      finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,
       stalePrivateRevisionRejected, lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: cached, dropAck}

@@ -1,3 +1,4 @@
+import { checkedWitnessRequest } from './contract-request.mjs';
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -65,6 +66,17 @@ function jsonBytes(value) {
 
 function readJson(bytes) {
   return JSON.parse(bytes.toString('utf8'));
+}
+
+// Project only the public fields consumed by the independent ledger audit.
+function finalityReceipt({event, transactionId, contractAddress, height, blockHash,
+  finalizedHeight, finalizedHash, extrinsicHash, extrinsicIndex, contractStateSha256}) {
+  for (const value of [height, finalizedHeight]) {
+    assert.ok(typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) < 1n << 64n);
+  }
+  assert.ok(Number.isInteger(extrinsicIndex) && extrinsicIndex >= 0 && extrinsicIndex < 2 ** 32);
+  return {event, transactionId, contractAddress, height, blockHash,
+    finalizedHeight, finalizedHash, extrinsicHash, extrinsicIndex, contractStateSha256};
 }
 
 function attemptId() {
@@ -764,6 +776,7 @@ async function runQualification() {
         assert.deepEqual(args, {});
         const deployReceipt = await deploy.submit();
         deployed = {committed: readJson(deployment.advance())};
+        assert.equal(deployed.committed.phase, 'Committed');
         assert.equal(deployReceipt.transactionId, deployed.committed.transactionId);
         assert.equal(deployed.committed.receipt.event, 'Deploy');
         assert.equal(deployed.committed.receipt.contractAddress, targetMetadata.contractAddress);
@@ -808,18 +821,14 @@ async function runQualification() {
         let sourceCompleted = false;
         for (let step = 0; step < 64; step += 1) {
           const status = readJson(witness.advance());
+          assert.equal(status.abiVersion, 1);
           if (status.status === 'completed') {
             sourceCompleted = true;
             break;
           }
-          assert.equal(status.status, 'need_host', JSON.stringify(status));
+          assert.equal(status.status, 'need_host');
           const request = status.request;
-          assert.equal(request.attemptId, callAttempt);
-          const privateRequestBytes = witness.privateRequest();
-          const privateRequest = readJson(privateRequestBytes);
-          zero(privateRequestBytes);
-          assert.equal(privateRequest.requestId, request.requestId);
-          assert.equal(privateRequest.attemptId, callAttempt);
+          const privateRequest = checkedWitnessRequest(context, status, witness);
           providerCalls.push(privateRequest.name);
           assert.equal(privateRequest.invocationWrites[KEY].value, '1');
           if (privateRequest.name === 'cache') assert.equal(privateRequest.arguments.key, KEY);
@@ -929,6 +938,10 @@ async function runQualification() {
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
+      finality: {
+        deployment: finalityReceipt(deployed.committed.receipt),
+        call: finalityReceipt(recovered.receipt),
+      },
       finalizedStateBytes: recovered.finalizedStateBytes,
       finalizedStateSha256: recovered.finalizedStateSha256,
       privateCommitted: recovered.privateCommitted,

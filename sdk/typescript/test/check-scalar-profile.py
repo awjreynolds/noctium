@@ -17,6 +17,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "audit": "a7952cb72f4daeed117576c5859886a3c09381e23cb1c16f4c961f969c862e53",
     "approval": "3d94c38681bca0afa455ffc9445cf0779bfeaad6552e95ae5dda41c44cbfb332",
     "terminal": "52cdd2c5b7bc9817197478752be23789b6c646fed216c660283a318ce317da36",
     "commit": "31b6a20e6317d73bec1881d028d07b99bdc6bc061872aeaec4a40da8fbad1409",
@@ -111,10 +112,14 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name == "approval":
+    if name in {"approval", "audit"}:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
+    if name == "audit":
+        from replay_corpus import retained_fields
+        expected.update(retained_fields(summary))
+    if name == "approval":
         require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
                 build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and
                 build["browserWorker"] == "d08a651d93d7074d97d54ca17ea04d99603df70dcf6609aa66688874929c2ad9" and
