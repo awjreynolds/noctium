@@ -1,4 +1,5 @@
 import * as scalar from "./TypedWitness.ScalarWitness.claim.js"
+import * as callee from "./TypedWitness.PairCallArguments.claim.js"
 import * as pair from "./TypedWitness.PairWitness.claim.js"
 import * as inspect from "./ConstructorPreflight.inspect.js"
 import { recoveryTransport, SdkError, type HostInfo } from "@noctium/sdk"
@@ -41,10 +42,13 @@ const structured: pair.Input = {
   public: {expected: 9n}, private: {request: {amount: 9n, okay: true}},
   witnesses: {pair: async ({request}) => request}
 }
-const wire = {kind: "struct", id: "TypedWitness.Pair", fields: [
-  {name: "amount", value: {kind: "uint", maximum: "255", value: "9"}},
-  {name: "okay", value: {kind: "bool", value: true}}
-]}
+function pairWire(amount: string, okay: boolean) {
+  return {kind: "struct", id: "TypedWitness.Pair", fields: [
+    {name: "amount", value: {kind: "uint", maximum: "255", value: amount}},
+    {name: "okay", value: {kind: "bool", value: okay}}
+  ]}
+}
+const wire = pairWire("9", true)
 await pair.client({...host, binding: pair.binding}, ["prove"], {
   async prove(call) {
     check(JSON.stringify(call.private) === JSON.stringify({request: wire}))
@@ -56,6 +60,50 @@ await pair.client({...host, binding: pair.binding}, ["prove"], {
   }
 }).prove(structured)
 await invalid(() => pair.schema.private.decode({request: {...wire, id: "Other"}}))
+
+// Keep the reply fixed across the same 512 headers as SDKPairLinkedFrameControls.
+const response = pairWire("7", true)
+for (let amount = 0n; amount < 256n; amount++) {
+  for (const okay of [false, true]) {
+    const args = {request: pairWire(String(amount), okay)}
+    let callbacks = 0
+    const generated = callee.client({...host, binding: callee.binding}, ["prove"], {
+      async prove(call) {
+        check(JSON.stringify(call.public) === '{"expected":"7"}')
+        check(JSON.stringify(call.private) === JSON.stringify(args))
+        const reply = await call.respond("pair", args, {
+          operation: "noctium.pair.v1", capability: "pair", requestId: "p", attemptId: "a"
+        })
+        check(JSON.stringify(reply) === JSON.stringify(response))
+        return {result: {amount: "7"}, publicIntent: new Uint8Array()}
+      }
+    })
+    const proved = await generated.prove({
+      public: {expected: 7n}, private: {request: {amount, okay}},
+      witnesses: {pair: async ({request}) => {
+        callbacks++
+        check(request.amount === amount && request.okay === okay)
+        return {amount: 7n, okay: true}
+      }}
+    })
+    check(callbacks === 1 && proved.result.amount === 7n)
+  }
+}
+
+const [amountField, flagField] = response.fields
+check(!!amountField && !!flagField)
+for (const malformed of [
+  {...response, id: "Other"}, {...response, fields: [flagField, amountField]},
+  {...response, fields: [amountField]}, {...response, fields: [...response.fields, flagField]},
+  {...response, fields: [amountField, {...flagField, value: {kind: "bool", value: 1}}]},
+  {...response, fields: [{...amountField, value: {kind: "uint", maximum: "256", value: "7"}}, flagField]},
+  pairWire("07", true), pairWire("256", true)
+]) {
+  await invalid(() => callee.schema.private.decode({request: malformed}))
+  await invalid(() => callee.schema.witnesses.pair.args.decode({request: malformed}))
+  await invalid(() => callee.schema.witnesses.pair.reply.decode(malformed))
+}
+await invalid(() => callee.schema.result.decode({amount: "256"}))
 
 const codec = inspect.schema.constructor
 for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {

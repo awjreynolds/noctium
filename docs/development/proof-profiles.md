@@ -1108,6 +1108,14 @@ observation omits the opening. Recovering the full frame requires the
 opening as well. These proofs assume authenticated offer data and exclude
 dispatch, settlement and cryptographic hiding.
 
+Three [source correspondence proofs](../../proofs/SDKPairLinkedFrame.lean)
+connect a checked join to the callee's five input slots and ledger update.
+Replacing the header alone always fails the join, even under different hash
+functions. The [generated client test](../../sdk/typescript/test/generated/caller.ts)
+checks all 512 request encodings, callback arguments and fixed provider
+replies against a test transport. The transport supplies the result and
+does not perform the native join.
+
 Seven [pending progress proofs](../../proofs/SDKPendingProgress.lean)
 model a listener receiving an abort before its callback settles. After
 the winning reaction and cleanup, late success or failure has no effect.
