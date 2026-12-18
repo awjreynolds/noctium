@@ -635,3 +635,37 @@ The host initializes the two slots. The inspect proof covers the later
 call and uses diagnostic zero binding and opening. The profile gives
 no constructor credit. Processor agreement, policy review, cross-host
 execution and authenticated deployment stay open.
+
+## Caller and initializer obligations
+
+The [dedicated checker](../../scripts/proofs/AuditSDKDedicated.lean)
+compares each theorem type with its exact named proposition. Each operation
+has separate source and decoded models, with separate exports for the proofs.
+The checker rejects a swapped role, a weaker theorem and a different name
+for an equivalent proposition. Neither operation uses the generic
+`Entrypoint.run` progress obligation.
+
+[PairCaller.forward](../../proofs/SDKPairCallerPolicy.lean) reads a
+32-byte address and evaluates the operands of the cross-contract claim.
+The public claim includes a selector and digest. The
+[observer proof](../../proofs/SDKCallerObservers.lean) checks the selector
+against the actual callee name. Two different openings give identical
+transcripts under a constant test oracle. A selective oracle reveals a
+difference through failure alone. These examples distinguish a disclosure
+policy from a cryptographic secrecy claim.
+
+The [decoded caller](../../proofs/SDKPairCallerOperation.lean) covers
+84 instructions, four operations and twelve transcript groups. Both
+directions assume the source and native hashes agree on the opening,
+amount, flag and expected value in order. The specialized matcher requires
+the selected plan. The proof excludes runtime interpreter equivalence,
+route ownership, foreign dispatch and settlement.
+
+[ConstructorPreflight.constructor](../../proofs/SDKInitializerPolicy.lean)
+discloses the complete seed on success. Inputs above 65535 give a common
+error. The [decoded initializer](../../proofs/SDKInitializerOperation.lean)
+accepts a parsed map containing only the canonical decimal `seedValue`.
+The two slots hold the amount followed by zero. They match the starting
+state of inspect. The driver checks three valid initializations, 26 altered
+plans and 20 malformed arguments. The proof starts after parsing and
+excludes deployment encoding and on-chain identity.

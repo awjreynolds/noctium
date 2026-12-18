@@ -177,6 +177,8 @@ def sdk(directory, scratch):
         "TypedWitness.ScalarWitness.claim": directory,
         "TypedWitness.PairWitness.claim": directory / "pair-witness",
         "TypedWitness.PairCallArguments.claim": directory / "pair-arguments",
+        "TypedWitness.PairCaller.forward": directory / "pair-caller",
+        "ConstructorPreflight.constructor": directory / "initializer",
         "ConstructorPreflight.inspect": directory / "constructor-inspect",
     }
     for operation, path in reports.items():
@@ -185,14 +187,13 @@ def sdk(directory, scratch):
         for other in others[1:]:
             check(operation, other, 2, "--check-record")
         check(operation, path, 0, "--require-gate", "decoded-operation", "--require-gate", "fixture-identity")
-    check("ConstructorPreflight.constructor", reports["ConstructorPreflight.inspect"], 2, "--check-record")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--private", type=Path)
     parser.add_argument("--bounded", type=Path)
-    parser.add_argument("--scalar", type=Path, help="SDK replay directory including pair-witness/, pair-arguments/ and constructor-inspect/")
+    parser.add_argument("--scalar", type=Path, help="SDK replay directory containing all six operation reports")
     parser.add_argument("--sdk-only", action="store_true", help="check SDK profiles without Foundation reports")
     parser.add_argument("--fresh-strict-stderr", type=Path,
                         help="compare all diagnostics to a fresh Foundation strict replay log")

@@ -16,6 +16,8 @@ python3 -B scripts/proofs/check-sdk-scalar.py --snapshot "$scratch/sources.json"
 python3 -B scripts/proofs/check-sdk-pair.py --snapshot "$scratch/pair-sources.json"
 python3 -B scripts/proofs/check-sdk-pair-arguments.py --snapshot "$scratch/pair-arguments-sources.json"
 python3 -B scripts/proofs/check-sdk-constructor-inspect.py --snapshot "$scratch/constructor-inspect-sources.json"
+python3 -B scripts/proofs/check-sdk-dedicated.py --caller --snapshot "$scratch/caller-sources.json"
+python3 -B scripts/proofs/check-sdk-dedicated.py --initializer --snapshot "$scratch/initializer-sources.json"
 lake build noctium Noctium.Verification.SourceEffects Noctium.Frontend Noctium.Witness.Semantics Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -84,8 +86,34 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for driver in Verification Operation; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKConstructorInspect$driver.lean" "$scratch/ctor"
   done
+  export_dedicated() {
+    local stem="$1" prefix="$2" policy="Noctium.${1}Verification" module
+    shift 2
+    for module in "$@"; do
+      lean -D Elab.async=false -D warningAsError=true \
+        -o "$scratch/imports/proofs/$stem$module.olean" "proofs/$stem$module.lean"
+    done
+    "$exporter" "proofs.${stem}Policy" -- "$policy.Functional" "$policy.Privacy" \
+      propext Classical.choice Quot.sound > "$scratch/${prefix}model.ndjson"
+    "$exporter" "proofs.${stem}Verification" -- "$policy.functional" "$policy.privacy" \
+      > "$scratch/${prefix}proofs.ndjson"
+    "$exporter" "proofs.${stem}Bridge" -- "$policy.Soundness" "$policy.Completeness" \
+      propext Classical.choice Quot.sound > "$scratch/${prefix}native-model.ndjson"
+    "$exporter" "proofs.${stem}Operation" -- "$policy.soundness" "$policy.completeness" \
+      > "$scratch/${prefix}native-proofs.ndjson"
+  }
+  export_dedicated SDKPairCaller caller- Policy Verification Relation Impact Bridge Operation
+  export_dedicated SDKInitializer initializer- Policy Verification Relation Bridge Operation
+  lean -D Elab.async=false -D warningAsError=true \
+    -o "$scratch/imports/proofs/SDKCallerObservers.olean" proofs/SDKCallerObservers.lean
+  for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers; do
+    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
+  done
+  for driver in SDKInitializerVerification SDKInitializerOperation; do
+    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
+  done
 )
-# Kernels read separate pinned exports. Finish all four checks before copying any report.
+# Kernels read separate pinned exports. Limit concurrency to four while checking all six operations.
 python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$scratch/scalar-report" &
 scalar_pid=$!
 python3 -B scripts/proofs/check-sdk-pair.py "$scratch" "$scratch/pair-report" &
@@ -100,6 +128,15 @@ wait "$pair_pid" || status=$?
 wait "$arguments_pid" || status=$?
 wait "$inspect_pid" || status=$?
 if [[ $status != 0 ]]; then exit "$status"; fi
+python3 -B scripts/proofs/check-sdk-dedicated.py --caller "$scratch" "$scratch/caller-report" &
+caller_pid=$!
+python3 -B scripts/proofs/check-sdk-dedicated.py --initializer "$scratch" "$scratch/initializer-report" &
+initializer_pid=$!
+wait "$caller_pid" || status=$?
+wait "$initializer_pid" || status=$?
+if [[ $status != 0 ]]; then exit "$status"; fi
+mv "$scratch/caller-report" "$scratch/scalar-report/pair-caller"
+mv "$scratch/initializer-report" "$scratch/scalar-report/initializer"
 mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
 mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mv "$scratch/inspect-report" "$scratch/scalar-report/constructor-inspect"
