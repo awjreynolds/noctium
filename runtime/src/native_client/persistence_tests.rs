@@ -74,10 +74,12 @@ mod persistence_tests {
         driver.poll().unwrap();
     }
 
-    fn begin_private_cas() -> (Driver, Json) {
+    fn begin_private_cas(
+        mut persist: impl FnMut(&mut Driver, Phase, Option<u64>, u64),
+    ) -> (Driver, Json) {
         let mut driver = begin_submission();
-        acknowledge_persist(&mut driver, Phase::Prepared, None, 1);
-        acknowledge_persist(&mut driver, Phase::Submitted, Some(1), 2);
+        persist(&mut driver, Phase::Prepared, None, 1);
+        persist(&mut driver, Phase::Submitted, Some(1), 2);
         let submitting = driver.request().unwrap();
         assert!(matches!(submitting.data, RequestData::Submit(_)));
         driver
@@ -87,7 +89,7 @@ mod persistence_tests {
             )
             .unwrap();
         driver.poll().unwrap();
-        acknowledge_persist(&mut driver, Phase::Submitted, Some(2), 2);
+        persist(&mut driver, Phase::Submitted, Some(2), 2);
 
         driver.command(Command::Observe).unwrap();
         driver.poll().unwrap();
@@ -118,7 +120,7 @@ mod persistence_tests {
             )
             .unwrap();
         driver.poll().unwrap();
-        acknowledge_persist(&mut driver, Phase::AwaitingCas, Some(2), 3);
+        persist(&mut driver, Phase::AwaitingCas, Some(2), 3);
         let observed = driver.status();
         assert_eq!(observed["phase"], "AwaitingCas");
         assert_eq!(observed["durableAcknowledged"], true);
@@ -131,13 +133,13 @@ mod persistence_tests {
 
         driver.command(Command::Commit).unwrap();
         driver.poll().unwrap();
-        acknowledge_persist(&mut driver, Phase::AwaitingCas, Some(3), 3);
+        persist(&mut driver, Phase::AwaitingCas, Some(3), 3);
         (driver, observed)
     }
 
     #[test]
     fn rejected_cancel_keeps_the_outstanding_private_cas() {
-        let (mut driver, observed) = begin_private_cas();
+        let (mut driver, observed) = begin_private_cas(acknowledge_persist);
         let cas = driver.request().unwrap();
         let RequestData::Cas(record) = &cas.data else {
             panic!("expected outstanding private CAS");
@@ -189,7 +191,7 @@ mod persistence_tests {
 
     #[test]
     fn crossed_digest_reply_refuses_terminal_cas_and_retries_frozen_record() {
-        let (mut driver, observed) = begin_private_cas();
+        let (mut driver, observed) = begin_private_cas(acknowledge_persist);
         let first = driver.request().unwrap();
         let RequestData::Cas(record) = &first.data else {
             panic!("expected outstanding private CAS");
@@ -245,6 +247,175 @@ mod persistence_tests {
         assert_eq!(committed["receipt"], observed["receipt"]);
         assert!(driver.request().is_none());
         assert!(driver.detachable());
+    }
+
+    #[cfg(all(feature = "localnet", unix))]
+    fn terminal_persistence_row(
+        store: &crate::localnet::journal::DirectoryJournal,
+        scenario: &str,
+    ) -> String {
+        use futures::executor::block_on;
+
+        let write_first = scenario != "before-write";
+
+        let persist = |request: &Request| {
+            let RequestData::Persist {
+                record,
+                expected_revision,
+            } = &request.data
+            else {
+                panic!("expected only a journal persist");
+            };
+            block_on(store.persist(record, *expected_revision)).unwrap()
+        };
+        let (mut driver, observed) = begin_private_cas(|driver, phase, expected, revision| {
+            let request = driver.request().unwrap();
+            let expected = persist_ack(&request, phase, expected, revision);
+            let reply = persist(&request);
+            assert!(reply.identity == expected.identity);
+            assert_eq!(reply.record_sha256, expected.record_sha256);
+            assert_eq!(reply.revision, expected.revision);
+            driver
+                .complete(request.id, ServiceReply::Persisted(reply))
+                .unwrap();
+            driver.poll().unwrap();
+        });
+        let cas = driver.request().unwrap();
+        let RequestData::Cas(accepted) = &cas.data else {
+            panic!("expected one private CAS");
+        };
+        let attempt = accepted.identity().attempt_id.clone();
+        let load = || block_on(store.load(&attempt)).unwrap();
+        let accepted_record = load();
+        let receipt = block_on(store.compare_exchange(accepted)).unwrap();
+        assert!(receipt.committed);
+        assert_eq!(receipt.revision, "r1");
+        driver.complete(cas.id, ServiceReply::Cas(receipt)).unwrap();
+        driver.poll().unwrap();
+
+        let terminal = driver.request().unwrap();
+        let mut ack = persist_ack(&terminal, Phase::Committed, Some(3), 4);
+        let terminal_bytes = terminal.private_bytes().unwrap();
+        let lost_reply = write_first.then(|| persist(&terminal));
+        let (reply, error) = match scenario {
+            "before-write" | "after-write" => (ServiceReply::Failure, client::Error::Persistence),
+            "wrong-digest" => {
+                let different = if ack.record_sha256.starts_with('0') { "1" } else { "0" };
+                ack.record_sha256.replace_range(..1, different);
+                (ServiceReply::Persisted(ack), client::Error::Identity)
+            }
+            "stale-revision" => {
+                ack.revision = 3;
+                (ServiceReply::Persisted(ack), client::Error::Identity)
+            }
+            _ => panic!("unexpected terminal persistence scenario"),
+        };
+        driver.complete(terminal.id, reply).unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+        let failed = driver.status();
+        assert_eq!(failed["error"], error.to_string());
+        assert_eq!(failed["receipt"], observed["receipt"]);
+        assert_eq!(failed["privateRevision"], "r1");
+        let row_status = |driver: &Driver, status: &Json| {
+            format!(
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                status["status"].as_str().unwrap(),
+                status["phase"].as_str().unwrap(),
+                status["privateCommitted"],
+                status["privateAcknowledged"],
+                status["durableAcknowledged"],
+                driver.detachable(),
+            )
+        };
+        let failed_status = row_status(&driver, &failed);
+        let stored = load();
+        let expected_bytes = if write_first {
+            &terminal_bytes
+        } else {
+            &accepted_record.private_bytes
+        };
+        assert!(&stored.private_bytes == expected_bytes);
+
+        driver.command(Command::Commit).unwrap();
+        driver.poll().unwrap();
+        let retry = driver.request().unwrap();
+        assert_ne!(retry.id, terminal.id);
+        let _ = persist_ack(&retry, Phase::Committed, Some(3), 4);
+        assert!(retry.private_bytes().unwrap() == terminal_bytes);
+        if let Some(late) = lost_reply {
+            assert!(matches!(
+                driver.complete(terminal.id, ServiceReply::Persisted(late)),
+                Err(client::Error::Identity)
+            ));
+            assert!(Arc::ptr_eq(&retry, &driver.request().unwrap()));
+        }
+        let reply = persist(&retry);
+        let revision = reply.revision;
+        let kind = if revision == stored.revision {
+            "retained"
+        } else {
+            "written"
+        };
+        driver
+            .complete(retry.id, ServiceReply::Persisted(reply))
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(
+            driver.request().is_none(),
+            "terminal retry issued another service request"
+        );
+        let resumed = driver.status();
+        assert_eq!(resumed["receipt"], observed["receipt"]);
+        assert_eq!(resumed["privateRevision"], "r1");
+        let after = load();
+        assert_eq!(after.revision, revision);
+        assert!(after.private_bytes == terminal_bytes);
+        assert_eq!(store.revision("test").unwrap(), "r1");
+        format!(
+            "{}\t{failed_status}\t{kind}\t{revision}\t{}",
+            stored.revision,
+            row_status(&driver, &resumed)
+        )
+    }
+
+    #[cfg(all(feature = "localnet", unix))]
+    #[test]
+    #[ignore = "requires Lean-generated terminal persistence traces"]
+    fn lean_terminal_persistence() {
+        use crate::localnet::journal::DirectoryJournal;
+        use std::{fs, os::unix::fs::DirBuilderExt, path::PathBuf, time::Duration};
+
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let path = std::env::var_os("NOCTIUM_TERMINAL_PERSISTENCE_TRACES")
+            .expect("missing terminal trace file");
+        let path = fs::canonicalize(path).unwrap();
+        let traces = fs::read_to_string(&path).unwrap();
+        let mut rows = traces.lines();
+        let directory = path.parent().unwrap().join(format!(
+            "terminal-journal-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&directory)
+            .unwrap();
+        let scratch = Scratch(directory);
+        for label in ["before-write", "after-write", "wrong-digest", "stale-revision"] {
+            let (scenario, expected) = rows.next().unwrap().split_once('\t').unwrap();
+            assert_eq!(scenario, label);
+            let store =
+                DirectoryJournal::new(&scratch.0.join(label), Duration::from_secs(1)).unwrap();
+            assert_eq!(terminal_persistence_row(&store, scenario), expected);
+        }
+        assert!(rows.next().is_none(), "extra terminal persistence schedule");
     }
 
     fn respond(driver: &mut Driver, fault: &str, phase: Phase, previous: Option<u64>) {

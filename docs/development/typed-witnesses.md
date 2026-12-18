@@ -664,6 +664,17 @@ The Submitted record changes bytes, so an acknowledgement repeating
 revision 1 must stop the driver before broadcast. No trace contains a
 transaction, witness or wallet key.
 
+The [terminal schedules](../../scripts/proofs/SDKTerminalPersistenceDriver.lean)
+start after private state commits at r1. Rust compares four retry schedules
+with Lean using a directory journal. Failure before the terminal write leaves
+attempt revision 3. Retry writes revision 4. Losing the acknowledgement
+after the write leaves revision 4, which retry retains. Rust also rejects
+a wrong digest and a stale revision on the current acknowledgement. Both
+leave revision 4 in storage and block detachment until retry succeeds.
+All four paths preserve the original chain receipt and private revision. The driver refuses a late
+reply to the previous request and issues no further service request after
+the retry succeeds.
+
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)
 uses synthetic records and real IndexedDB. Both commit at r1, record a

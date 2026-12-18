@@ -19,6 +19,12 @@ NOCTIUM_PERSISTENCE_TRACES="$scratch/driver.tsv" cargo +1.100.0 test --locked --
   --no-default-features --features localnet,zkir-321 "$driver" -- --ignored --exact --color never \
   | tee "$scratch/driver.log"
 grep -Fxq "test $driver ... ok" "$scratch/driver.log"
+LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKTerminalPersistenceDriver.lean > "$scratch/terminal.tsv"
+terminal=native_client::tests::persistence_tests::lean_terminal_persistence
+NOCTIUM_TERMINAL_PERSISTENCE_TRACES="$scratch/terminal.tsv" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 "$terminal" -- --ignored --exact --color never \
+  | tee "$scratch/terminal.log"
+grep -Fxq "test $terminal ... ok" "$scratch/terminal.log"
 suite=client::tests::directory_journal_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$suite" -- --color never \
