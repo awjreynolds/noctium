@@ -115,9 +115,50 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
     execution_pin = hashlib.sha256(execution_raw).hexdigest()
     prefix = "Noctium.FoundationSourceExecution."
     first, second = prefix + "claim_execution", prefix + "bounded_execution"
+    raw_supplement = (ROOT / "docs/development/foundation-supplement.json").read_bytes()
+    supplement = json.loads(raw_supplement)["evidence"]
+    channels = {
+        "PrivateClaim.claim": {"foundation.private-claim-impact-lowering": 6,
+                               "foundation.private-claim-history": 4,
+                               "foundation.private-claim-native-history": 9},
+        "BoundedScalars.apply": {"foundation.bounded-scalars-abi": 7},
+    }
     read_bridge = review_cli["read_source_bridge"]
     with tempfile.TemporaryDirectory(prefix="foundation-source-bridge.", dir=ROOT / "build/experiments") as scratch:
         candidate = Path(scratch) / "bridge.json"
+        read_supplement = review_cli["read_supplement"]
+        with patch.dict(read_supplement.__globals__, SUPPLEMENT_RECORD=candidate):
+            for change in ({"channel": supplement[-1]["channel"]}, {"proposition": "True"}, {"axioms": []}):
+                changed = json.loads(raw_supplement)
+                changed["evidence"][0].update(change)
+                candidate.write_text(json.dumps(changed))
+                try:
+                    review_cli["review"]([claim, apply], "source-v1")
+                except ValueError as error:
+                    if "differs from reviewed evidence" not in str(error):
+                        raise
+                else:
+                    raise AssertionError("accepted changed Foundation supplement")
+            # A new digest alone must not move a theorem to another operation.
+            for defect in ("wrong channel", "duplicate", "missing group"):
+                changed = json.loads(raw_supplement)
+                rows = changed["evidence"]
+                if defect == "wrong channel":
+                    rows[0]["channel"] = rows[-1]["channel"]
+                elif defect == "duplicate":
+                    rows.append(rows[0])
+                else:
+                    changed["evidence"] = [r for r in rows if r["channel"] != rows[0]["channel"]]
+                raw = json.dumps(changed).encode()
+                candidate.write_bytes(raw)
+                with patch.dict(review_cli["SUPPLEMENT"], REPORT=hashlib.sha256(raw).hexdigest()):
+                    try:
+                        read_supplement()
+                    except ValueError as error:
+                        if "supplement" not in str(error):
+                            raise
+                    else:
+                        raise AssertionError("accepted supplement with " + defect)
         with patch.dict(read_bridge.__globals__, SOURCE_BRIDGE_RECORD=candidate):
             for data in (crossed, rewritten, changed_axioms):
                 candidate.write_text(json.dumps(data))
@@ -165,6 +206,24 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
             raise AssertionError("Markdown depends on submission order")
         for entry in result["records"]:
             operation = entry["operation"]
+            groups = entry["supportingChannels"]
+            if [g["channel"] for g in groups] != list(channels[operation]):
+                raise AssertionError("wrong supplement channels for " + operation)
+            if result["supplement"]["recordSha256"] != hashlib.sha256(raw_supplement).hexdigest():
+                raise AssertionError("unbound Foundation supplement")
+            if any(pin not in text for pin in result["supplement"].values()):
+                raise AssertionError("missing supplement provenance")
+            for group in groups:
+                channel = group["channel"]
+                expected = [r for r in supplement if r["channel"] == channel]
+                if group["evidence"] != expected or len(expected) != channels[operation][channel]:
+                    raise AssertionError("crossed or incomplete supplement for " + operation)
+                if group["scope"] not in text or channel not in text:
+                    raise AssertionError("missing supplementary scope")
+                for theorem in expected:
+                    if (theorem["declaration"] not in text or theorem["proposition"] not in text
+                            or ", ".join(theorem["axioms"]) not in text):
+                        raise AssertionError("missing supplementary theorem")
             directory = {"PrivateClaim.claim": private, "BoundedScalars.apply": bounded}[operation]
             if entry["evidence"] != VERIFY["verify"](operation, directory):
                 raise AssertionError("review changed the operation evidence")

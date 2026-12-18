@@ -35,6 +35,41 @@ EXECUTION_SCOPES = {
 SELECTION = "crossed_entrypoints"
 
 
+SUPPLEMENT = runpy.run_path(str(HERE / "check-foundation-supplement.py"))
+SUPPLEMENT_RECORD = HERE.parents[1] / "docs/development/foundation-supplement.json"
+CHANNELS = {
+    "foundation.bounded-scalars-abi": (
+        "BoundedScalars.apply", "BoundedScalarsABI",
+        "Parsed input map and observed prior cell, excluding the host parser"),
+    "foundation.private-claim-impact-lowering": (
+        "PrivateClaim.claim", "PrivateClaimImpactLowering",
+        "Selected claim entrypoint and Impact lowering mode"),
+    "foundation.private-claim-history": (
+        "PrivateClaim.claim", "PrivateClaimHistory",
+        "Source claim retries after intervening successful claims"),
+    "foundation.private-claim-native-history": (
+        "PrivateClaim.claim", "PrivateClaimNativeHistory",
+        "Linked steps and retries in the decoded VM model, excluding processor agreement"),
+}
+
+
+def read_supplement():
+    raw = RECORD["checked"](SUPPLEMENT_RECORD, SUPPLEMENT["REPORT"])
+    report = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_supplement")
+    groups = {channel: [] for channel in CHANNELS}
+    seen = set()
+    for theorem in report["evidence"]:
+        channel, root = theorem["channel"], theorem["declaration"]
+        if (channel not in CHANNELS or root in seen
+                or not root.startswith("Noctium." + CHANNELS[channel][1] + ".")):
+            raise ValueError("Foundation supplement declaration mismatch")
+        seen.add(root)
+        groups[channel].append(theorem)
+    if not all(groups.values()):
+        raise ValueError("missing Foundation supplement channel")
+    return groups
+
+
 def read_execution():
     raw = RECORD["checked"](EXECUTION_RECORD, EXECUTION_PIN)
     theorems = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_source_execution")
@@ -75,6 +110,7 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
     digest = hashlib.sha256(raw).hexdigest()
     syntax = read_source_bridge()
     execution = read_execution()
+    supplement = read_supplement()
     records = []
     for op in profile["operations"]:
         name = op["operation"]
@@ -170,7 +206,11 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
                 assurance, private_claim_ledger_record, private_claim_ledger_pin, profile, digest, op, target)
         unmet_gates = [g["name"] for g in report["gates"] if g["status"] != "checked"
                        and (policy == "strict-v1" or g["name"] in SOURCE)]
-        records.append({"operation": name, "gates": report["gates"], "unmetGates": unmet_gates,
+        # Keep these scoped statements separate from all gate discharges.
+        channels = [{"channel": channel, "scope": scope, "evidence": supplement[channel]}
+                    for channel, (operation, _, scope) in CHANNELS.items() if operation == name]
+        records.append({"operation": name, "supportingChannels": channels,
+                        "gates": report["gates"], "unmetGates": unmet_gates,
                         "assuranceRoles": assurance,
                         "proofs": [role["proofDeclaration"] for role in report["roles"]],
                         "evidence": report, "recordSha256": pin})
@@ -182,6 +222,8 @@ def review(values, policy, completeness_record=None, completeness_pin=None,
                            if policy == "strict-v1" else record["unmetGates"])
     return {"policy": policy, "profile": profile["name"], "target": target,
             "profileSha256": digest, "records": records, "findings": findings,
+            "supplement": {"recordSha256": SUPPLEMENT["REPORT"], "modelSha256": SUPPLEMENT["MODEL"],
+                           "proofExportSha256": SUPPLEMENT["PROOFS"]},
             "privacyObservation": profile["privacyObservation"],
             "admittedFragment": profile["admittedFragment"],
             "openRequirements": profile["openRequirements"], "excludedScope": profile["excludedScope"]}
@@ -223,6 +265,16 @@ def markdown(result):
                     lines.append(f"  Premise `{premise['origin']}` (`{premise['recordPointer']}`). "
                                  f"{premise['description']}")
                 lines.extend([f"  Scope {item['executionScope']}.", f"  {item['unmetCriterion']}"])
+        lines.extend(["", "Supporting propositions outside the gate decisions", ""])
+        for field, sha in result["supplement"].items():
+            lines.append(f"- {field} `{sha}`")
+        for group in record["supportingChannels"]:
+            lines.extend(["", f"### `{group['channel']}`", "", group["scope"] + "."])
+            for theorem in group["evidence"]:
+                lines.extend(["", f"Supporting theorem `{theorem['declaration']}`", "",
+                              "```lean", theorem["proposition"], "```", "",
+                              f"Axioms {', '.join(theorem['axioms']) or 'none'}."])
+        lines.append("")
         if record["unmetGates"]:
             lines.append("Unmet operation gates")
             lines.extend(f"- `{gate}`" for gate in record["unmetGates"])

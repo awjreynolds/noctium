@@ -172,7 +172,12 @@ The script compiles both contracts for Ledger 9, checks the emitted plans and
 relations, runs two linked claims and generates 27 scalar cases. The separate
 Rust replay checks those scalar cases against the runtime.
 The export pins bind the exact statements, proof dependencies and allowed
-axioms. This separate replay leaves the source and strict policies unchanged.
+axioms. The offline reviewer checks the retained report digest and groups
+the statements by operation in `supportingChannels`. The Markdown view
+shows the same statements, axioms and limits. The seven ABI statements
+start with a parsed input map. The nine VM history statements assume
+matched native steps. None of the 26 statements changes a gate decision.
+Only the separate replay rebuilds this evidence.
 
 The [source syntax replay](../../scripts/proofs/replay-foundation-syntax.sh)
 uses a parser check which leaves both fixtures’ Noctium commands unevaluated.
