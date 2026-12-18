@@ -841,10 +841,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares thirteen TypeScript reports, including the
+compares fourteen TypeScript reports, including the
 [cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 62 distinct
-deployment addresses and 124 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 66 distinct
+deployment addresses and 132 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1023,3 +1023,19 @@ crossed statement controls, plus the recorded counts for duplicate keys,
 crossed headers and altered intent envelopes. The
 [negative tests](../../tests/test_sdk_journal_rejection.py) change each
 result and recompute the candidate hash before checking rejection.
+
+## Repeat recovery audit
+
+The [second recovery run](sdk-scalar-recovery-repeat-2026-12-18.json)
+used the [recovery dispatch build](sdk-scalar-recovery-dispatch-2026-12-18.json)
+on macOS. All 31 build inputs matched, including the archive and 24 installed
+files. The two runs have separate report digests and share one offline K7
+comparison. The repeat used a previously verified proof profile.
+
+Node and Chrome each deployed and called the contract twice on separate
+development ledgers. All four calls entered block 8. Normal recovery waited
+for block 9. After a dropped acknowledgement both hosts recovered at block 8.
+Each call committed private state once. The live auditor checked eight new
+receipts before teardown. The publication checker subsequently reproduced
+both public rows from the audited heights and checked all nine recovery
+controls. This run gives no Linux timing or release approval.

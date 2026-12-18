@@ -19,6 +19,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "recovery-repeat": "4b83c0baf82eaebafbd8b53f3a44277e0a98cfd4db13ba5a6678d1e98aad4050",
     "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
     "wallet-cancel": "ae316d9212dc0459335c36815f9540ea27405f3dc9360b3acafc956af047e0cb",
     "cell-reply": "41c622723e4aec37af27e46ed077412c12d136509beeb376710e656187e8869d",
@@ -179,6 +180,10 @@ def check_qualification(directory, raw, name=None):
     pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS.get(name)
     require(sha(raw) == pin, "unreviewed SDK qualification")
     summary = json.loads(raw)
+    if name == "recovery-repeat":
+        # Separate ledger run, same reviewed build and offline proof comparison.
+        # Authenticate the run-specific bytes before selecting the shared policy.
+        name = "recovery-dispatch"
     build = summary["buildSha256"]
     if name in K7_REPORTS:
         check_k7_comparison(build, K7_REPORTS[name][0].read_bytes(), name)

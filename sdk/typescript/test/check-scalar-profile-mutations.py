@@ -160,6 +160,21 @@ class Profile(unittest.TestCase):
                 with patch.dict(checker["HEAD_REPORTS"], progress=checker["sha"](raw)):
                     checker["check_qualification"](directory, raw, "progress")
 
+    def test_repeat_requires_its_own_receipts_and_the_same_reviewed_build(self):
+        original, repeat = "recovery-dispatch", "recovery-repeat"
+        before, after = (checker["head_report"](name) for name in (original, repeat))
+        left, right = json.loads(before), json.loads(after)
+        self.assertEqual(left["buildSha256"], right["buildSha256"])
+        for name, other in ((original, after), (repeat, before)):
+            with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                checker["check_qualification"](directory, other, name)
+        checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
+        for field in ("contractAddress", "transactionId", "extrinsicHash"):
+            def values(report):
+                return {receipt[field] for hosts in report["publicReceipts"].values()
+                        for pair in hosts.values() for receipt in pair.values()}
+            self.assertTrue(values(left).isdisjoint(values(right)))
+
     def test_retained_heads(self):
         verify = checker["check_qualification"]
         for name, pin in checker["HEAD_REPORTS"].items():
