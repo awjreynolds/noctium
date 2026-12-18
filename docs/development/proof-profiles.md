@@ -816,6 +816,22 @@ use the real recorder with empty initial state, fixed grants and a concrete
 provider. The two bytes vary. The recording theorem assumes static compiler
 checks, and its replay corollary assumes a returned report.
 
+Six [replay proofs](../../proofs/SDKScalarReplay.lean) construct the report
+from the compiler checks for every pair of bytes. The driver evaluates
+preflight and admission, checks five event identities and seven typed
+inputs, and rejects 62 changed layouts. The kernel proof uses the result
+of those static checks as a premise. The model fixes fuel at 4096.
+
+Six [refusal proofs](../../proofs/SDKScalarRefusal.lean) use a pure provider
+which gives the same typed response to identical requests. A cache mismatch
+stops recording before the first event. The erased replay exhausts the empty
+tape and differs from the source. The checked control waits. A wrong lookup
+records five events and reproduces the assertion failure on replay.
+Neither recorded failure supplies complete circuit inputs. Both retain
+the first source stage for diagnosis. Neither authorizes a durable write.
+A tampered tape derived from a successful recording needs a separate
+success and source-match check even when all inputs are present.
+
 Read all [boundary](sdk-boundaries.json) and [supplemental](sdk-supplement.json)
 propositions offline, or select an exact channel or declaration.
 
@@ -867,3 +883,12 @@ The fixture registers no source proofs. Its [negative test](../../tests/modules/
 requires four missing functionality proofs and four missing privacy proofs.
 It rejects 20 changes to the inventory and evidence. This check adds no
 roles to the Foundation or SDK profiles.
+
+### Rebuild and compiler mode comparisons
+
+The [clean build](sdk-clean-build.md) reconstructs the compiler from
+a pinned Git tree, compares all 27 SDK files and reruns the four
+ScalarWitness proofs. A separate [compiler comparison](sdk-rewrite-measurements.md)
+checks both production modes and rejects 30 truncated products across
+five entrypoints. The transport theorem relies on byte equality. The
+separate BoundedScalars control has different bytes and its own proof.

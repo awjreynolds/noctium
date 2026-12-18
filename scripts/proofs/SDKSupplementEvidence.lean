@@ -5,6 +5,8 @@ import proofs.SDKPairCallerReconstruction
 import proofs.SDKTransactionSurface
 import proofs.SDKScalarControlElaboration
 import proofs.SDKScalarRecording
+import proofs.SDKScalarReplay
+import proofs.SDKScalarRefusal
 import Lean
 
 open Lean Noctium
@@ -53,7 +55,13 @@ run_cmd do
       ``SDKScalarControlElaboration.erased_iff]),
     ("sdk.scalar-recording", [
       ``SDKScalarRecording.recorded, ``SDKScalarRecording.projection, ``SDKScalarRecording.successful,
-      ``SDKScalarRecording.realizable, ``SDKScalarRecording.replayed])]
+      ``SDKScalarRecording.realizable, ``SDKScalarRecording.replayed]),
+    ("sdk.scalar-replay", [
+      ``SDKScalarReplay.bound, ``SDKScalarReplay.complete, ``SDKScalarReplay.slot_identity,
+      ``SDKScalarReplay.exact_replay, ``SDKScalarReplay.record_then_replay, ``SDKScalarReplay.realized]),
+    ("sdk.scalar-refusal", [
+      ``SDKScalarRefusal.cache_refusal, ``SDKScalarRefusal.lookup_refusal, ``SDKScalarRefusal.boundary_iff,
+      ``SDKScalarRefusal.success_iff, ``SDKScalarRefusal.cache_replay, ``SDKScalarRefusal.lookup_replay])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in groups do

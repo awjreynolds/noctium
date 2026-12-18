@@ -57,6 +57,15 @@ The [four-ledger audit](development/typescript-sdk-replay.md#independent-receipt
 
 The [SDK inventory](development/sdk-operation-coverage.md) lists six operations. [ConstructorPreflight.inspect](development/proof-profiles.md#constructorpreflightinspect-development-profile), ScalarWitness.claim, [PairWitness.claim](development/proof-profiles.md#pairwitnessclaim-development-profile) and [PairCallArguments.claim](development/proof-profiles.md#paircallargumentsclaim-development-profile) each have four development proofs. PairCallArguments requires the caller to authenticate the ordered argument header. [Two further reports](development/proof-profiles.md#caller-and-initializer-obligations) cover claim inspection and parsed constructor inputs. The six reports record 24 development proofs, 19 missing roles and 24 open gates. A K8 caller proof and a K7 callee proof verified for one assembled intent. The [independent specification review](development/sdk-scalar-policy-review.json) covers successful source calls. The provider sees the seed twice and a failure reveals callback validity. The [journal model](development/typed-witnesses.md#sdk-store-retries) covers commit and conflict retries under an explicit observer. The [pre-broadcast driver](../proofs/SDKPersistenceDriver.lean) matched Rust on 54 schedules, including stale revisions and cancelled attempts. [Transaction assurance](https://github.com/awjreynolds/noctium/issues/2673) still depends on the wider private-state work in [#98](https://github.com/awjreynolds/noctium/issues/98). [Qualification](https://github.com/awjreynolds/noctium/issues/2675) also requires an approved operation profile under [#95](https://github.com/awjreynolds/noctium/issues/95).
 
+The [SDK theorem reports](development/proof-profiles.md#elaboration-reconstruction-and-caller-outcomes)
+give exact statements for 46 boundary proofs and 60 supplementary proofs.
+The scalar replay constructs a report for every pair of input bytes under
+explicit compiler checks. The [clean build](development/sdk-clean-build.md)
+reproduced all 27 SDK outputs and four scalar proof roles on one host.
+The [paired compiler runs](development/sdk-rewrite-measurements.md) preserved
+five SDK circuits. A separate K7 control saved 12 rows without a measured
+proof speedup.
+
 ## Outstanding evidence
 
 - The [four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduced the finalized states. The original receipt in [#791](https://github.com/awjreynolds/noctium/issues/791) cannot be replayed because its signed transaction, bound prediction and matching node archive are unavailable; #791 is closed for that historical observation. The [replacement replay](development/native-client.md#fresh-funded-receipt-replay-for-2665) for [#2665](https://github.com/awjreynolds/noctium/issues/2665) restored the block database and Midnight ledger storage to a second node. All four sealed transactions, charged states, ordered Zswap outputs and the final root matched. The original node supplies historical proof and signature checks.

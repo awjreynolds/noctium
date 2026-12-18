@@ -37,6 +37,7 @@ private def exercise (x seed : Fin 256) : Except String RecordedInvocation := do
 
 private def rejectCrossed (inv : RecordedInvocation) : Except String Unit := do
   let obs := inv.observation
+  let original ← replayInvocation {} 4096 ctx inv inv.originalInputs
   for e in obs.tape do
     for changed in [{e with ordinal := e.ordinal + 1}, {e with path := []}, {e with site := "other"},
         {e with name := "other"}, {e with operation := "other"}, {e with capability := "other"},
@@ -52,6 +53,10 @@ private def rejectCrossed (inv : RecordedInvocation) : Except String Unit := do
       let report ← replayInvocation {} 4096 ctx modified inv.originalInputs
       let .failure _ := report.execution.result | throw "accepted a crossed lookup argument"
       if report.matchesRecordedSource then throw "matched a crossed lookup argument"
+      -- The original success binds all seven slots before erased evaluation
+      -- checks the lookup argument. A complete input map alone proves no match.
+      unless report.completeInputs.length == 7 && report.completeInputs == original.completeInputs do
+        throw "crossed lookup changed the bound inputs"
 
 private def rejected (p : Provider) (cursor : Nat) : Except String Unit := do
   let inv ← recordInvocation {} 4096 ctx TypedWitness.scalarProgram "scalar" (inputs 14 7) [] grants p
