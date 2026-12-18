@@ -31,13 +31,9 @@ npm install --offline --ignore-scripts --no-audit --no-fund --cache "$work/cache
 package="$work/node_modules/@noctium/sdk"
 mkdir "$web"
 cp "$package"/web/noctium_witness* "$web/"
-# Check installed files before importing the SDK or bundling the browser adapter.
-python3 -B - "$work" "${tarball[0]}" <<'PYTHON'
-import sys
-sys.path.insert(0, "sdk/typescript/test")
-from installed.archive import verify_archive
-verify_archive(sys.argv[1], sys.argv[2])
-PYTHON
+# Check the archive and join its executable binding to the reviewed source
+# before importing the SDK or bundling the browser adapter.
+python3 -B "$sdk/test/check-replay-package.py" "$work" "${tarball[0]}"
 shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_witness_bg.wasm"
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \

@@ -96,6 +96,31 @@ class InstalledArchive(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_archive_pins(bad)
 
+    def test_replay_package_must_match_reviewed_binding(self):
+        sdk = ROOT / "sdk/typescript"
+        emitted = self.work / "emitted"
+        subprocess.run([sdk / "node_modules/.bin/tsc", "-p", sdk / "tsconfig.json",
+                        "--outDir", emitted], check=True)
+        binding = self.package / "typescript/dist/binding.js"
+        current = (emitted / "binding.js").read_bytes()
+        tarball = self.work / "binding.tgz"
+
+        for payload, code, stderr in (
+            (current, 0, b""),
+            (current + b"\n// Earlier binding bytes.\n", 1,
+             b"installed SDK binding differs from the reviewed edition build\n"),
+        ):
+            with self.subTest(code=code):
+                case = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.work)))
+                binding.write_bytes(payload)
+                pack(self.work, tarball)
+                shutil.copytree(self.package, package_tree(case))
+                shutil.copytree(self.work / "web", case / "web")
+                verify_archive(case, tarball)
+                result = subprocess.run([sys.executable, "-B", sdk / "test/check-replay-package.py",
+                                         case, tarball], capture_output=True)
+                self.assertEqual((result.returncode, result.stderr), (code, stderr))
+
     def test_each_install_and_served_copy_must_match(self):
         for root, names in [(self.package, FILES), (self.work, WASM)]:
             for name in names:
