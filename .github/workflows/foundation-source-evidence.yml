@@ -86,6 +86,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify retained public mint evidence against recorded Git revisions
+        run: |
+          mkdir -p build/experiments
+          python3 -B tests/test_confidential_token_funded_public.py
+          python3 -B tests/test_confidential_token_mint_case.py
+          python3 -B tests/test_funded_mint_evidence_join.py
+          python3 -B scripts/proofs/check-funded-mint-evidence-join.py
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false

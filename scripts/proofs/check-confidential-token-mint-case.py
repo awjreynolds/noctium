@@ -538,8 +538,8 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     }
 
 
-def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
-    """Validate the runner's bounded, sanitized same-HEAD result."""
+def validate_nonfunded_record(evidence: dict[str, Any]) -> dict[str, Any]:
+    """Check the sanitized proof, history and compiler record without asserting live HEAD."""
     expected_top = {
         "schemaVersion", "status", "revision", "runs", "fundedObserver",
         "freshArtifactSha256", "worktreeCleanAtEnd",
@@ -557,7 +557,7 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
             "same_head_nonfunded_evidence_incomplete")
     require(evidence["fundedObserver"] == {
         "status": "pending", "sameHeadResultSupplied": False,
-    }, "funded_observer_must_remain_pending")
+    } and evidence["fundedObserver"]["sameHeadResultSupplied"] is False, "funded_observer_must_remain_pending")
 
     runs = evidence["runs"]
     require(isinstance(runs, dict) and set(runs) == {
@@ -581,7 +581,8 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
             "processorMutationControls": 8,
             "casePayloadsRetained": False,
         },
-    }, "same_head_history_marker_mismatch")
+    } and runs["processorHistory"]["stdoutMarkers"]["casePayloadsRetained"] is False,
+            "same_head_history_marker_mismatch")
     require(runs["freshArtifacts"] == {"exitCode": 0},
             "same_head_artifact_emission_failed")
     require(runs["artifactChecker"] == {
@@ -594,6 +595,24 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     require(evidence["freshArtifactSha256"] == ARTIFACT_SHA256,
             "same_head_fresh_artifact_bytes_mismatch")
 
+    return {
+        "status": "pending_funded_observer",
+        "caseStatus": "pending_exact_head_replay",
+        "revision": revision,
+        "processorProofExitCode": runs["processorProof"]["exitCode"],
+        "processorHistoryExitCode": runs["processorHistory"]["exitCode"],
+        "artifactEmissionExitCode": runs["freshArtifacts"]["exitCode"],
+        "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
+        "freshArtifactSha256": evidence["freshArtifactSha256"],
+        "fundedObserver": "pending",
+        "rawHistoryPayloadsRetained": False,
+    }
+
+
+def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
+    """Validate the runner's bounded, sanitized same-HEAD result."""
+    reviewed = validate_nonfunded_record(evidence)
+    revision = reviewed["revision"]
     try:
         head = subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD"], cwd=root, check=True,
@@ -607,18 +626,7 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
         raise CaseError("same_head_snapshot_unavailable") from error
     require(head == revision, "same_head_revision_changed_after_replay")
     require(status == "", "same_head_worktree_dirty_after_replay")
-    return {
-        "status": "pending_funded_observer",
-        "caseStatus": "pending_exact_head_replay",
-        "revision": revision,
-        "processorProofExitCode": runs["processorProof"]["exitCode"],
-        "processorHistoryExitCode": runs["processorHistory"]["exitCode"],
-        "artifactEmissionExitCode": runs["freshArtifacts"]["exitCode"],
-        "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
-        "freshArtifactSha256": evidence["freshArtifactSha256"],
-        "fundedObserver": "pending",
-        "rawHistoryPayloadsRetained": False,
-    }
+    return reviewed
 
 
 def validate_funded_public_report(report: dict[str, Any], revision: str,

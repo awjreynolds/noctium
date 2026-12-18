@@ -732,6 +732,29 @@ margin means the amount spent might exceed the minimum required fee.
 This observation does not identify the payer. Earlier receipts have no
 retained spend breakdown.
 
+#### Retained mint replays from 18 December 2026
+
+The [public records](mint-replays-2026-12-18.json) cover two separate
+runs on clean revision `1c5f6cc0e2db3860641800f6cb70df0f5c334c57`.
+The funded run finalized token deployment, caller deployment, registration
+and mint at heights 7, 10, 14 and 19. The mint spent 176731749680422
+specks in one DUST contribution. The other run checked the proof, four
+processor histories and five freshly emitted files.
+
+Run the offline comparison from a checkout with the recorded Git history.
+
+```sh
+python3 -B scripts/proofs/check-funded-mint-evidence-join.py
+```
+
+The checker reconstructs both outputs, checks their SHA-256 digests and
+verifies 73 source and tool files plus the historical case against Git.
+It compares operation identities, receipt fields, DUST linkage and mint
+artifact digests. Add `--artifacts DIR` to check all five emitted files
+byte for byte. The offline check relies on the live producer for canonical
+chain membership and extraction from the sealed transaction. It grants no
+release approval. The combined replay stays pending.
+
 On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
 at `82cfcfb409a9ead2b73ae643ab26ebd822284804` verified four finalized receipts.
 The inclusion and finalization heights were 6 for token deployment, 9 for

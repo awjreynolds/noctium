@@ -15,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = runpy.run_path(str(ROOT / "scripts/proofs/replay-confidential-token-funded-public.py"))
+DUST_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-funded-mint-dust.py"))
 
 
 def h(value):
@@ -358,6 +359,82 @@ class FundedPublicAdapterTest(unittest.TestCase):
                     mock.patch("builtins.print") as output:
                 self.assertEqual(main(), 0)
                 self.assertEqual(output.call_args_list, [mock.call(line) for line in expected])
+
+    def test_offline_dust_check_requires_both_lines_and_the_complete_capture_pin(self):
+        public, _, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        dust = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 1,
+            "dustSpentSpecks": "10",
+            "reportSha256": public["canonicalReportSha256"],
+        }
+        funded_line = b"NOCTIUM_MINT_FUNDED_PUBLIC=" + ADAPTER["canonical_bytes"](public) + b"\n"
+        dust_line = b"NOCTIUM_MINT_DUST_PUBLIC=" + ADAPTER["canonical_bytes"](dust) + b"\n"
+        check = DUST_CHECKER["check_capture"]
+        failure = DUST_CHECKER["ReplayError"]
+        capture = dust_line + funded_line
+        pin = hashlib.sha256(capture).hexdigest()
+        self.assertEqual(DUST_CHECKER["read_capture"](capture, pin), (public, dust))
+        self.assertEqual(check(capture, pin), {
+            "status": "passed", "captureSha256": pin, "reportSha256": public["canonicalReportSha256"],
+            "scope": "DUST capture and receipt linkage only", "releaseApproved": False,
+        })
+        with self.assertRaisesRegex(failure, "capture pin mismatch"):
+            check(capture + b"\n", pin)
+        for changed in (funded_line, dust_line, dust_line + capture, capture + funded_line):
+            with self.subTest(changed=changed.count(b"\n")), self.assertRaisesRegex(
+                    failure, "expected one funded report and one DUST observation"):
+                check(changed, hashlib.sha256(changed).hexdigest())
+
+        changed = dust_line[:-2] + b',"reportSha256":"duplicate"}\n' + funded_line
+        with self.assertRaisesRegex(failure, "duplicate public mint JSON key"):
+            check(changed, hashlib.sha256(changed).hexdigest())
+
+    def test_offline_dust_check_rejects_crossed_reports_and_receipts(self):
+        public, source, _, _, _ = self.validate()
+        mint = public["receipts"]["claimMintAndMint"]
+        dust = {
+            "transactionId": mint["transactionId"],
+            "extrinsicBlake2b256": mint["extrinsicBlake2b256"],
+            "fundingSegment": 2,
+            "dustSpendCount": 2,
+            "dustSpentSpecks": "10",
+            "reportSha256": public["canonicalReportSha256"],
+        }
+        source["receipts"]["claimMintAndMint"].update(transactionId=h(901), extrinsicBlake2b256=h(902))
+        other, _, _, _, _ = self.validate(source)
+        other_mint = other["receipts"]["claimMintAndMint"]
+        check = DUST_CHECKER["check_capture"]
+        failure = DUST_CHECKER["ReplayError"]
+
+        def paired(report, observation):
+            raw = (b"NOCTIUM_MINT_DUST_PUBLIC=" + ADAPTER["canonical_bytes"](observation) + b"\n"
+                   + b"NOCTIUM_MINT_FUNDED_PUBLIC=" + ADAPTER["canonical_bytes"](report) + b"\n")
+            return check(raw, hashlib.sha256(raw).hexdigest())
+
+        other_dust = dict(dust, transactionId=other_mint["transactionId"],
+                          extrinsicBlake2b256=other_mint["extrinsicBlake2b256"],
+                          reportSha256=other["canonicalReportSha256"])
+        self.assertEqual(paired(other, other_dust)["status"], "passed")
+        with self.assertRaisesRegex(failure, "different funded report"):
+            paired(public, other_dust)
+        with self.assertRaisesRegex(failure, "canonical digest mismatch"):
+            paired(dict(public, metadataFingerprintSha256=h(999)), dust)
+        for field, value, reason in (
+            ("transactionId", other_dust["transactionId"], "transaction differs"),
+            ("extrinsicBlake2b256", other_dust["extrinsicBlake2b256"], "extrinsic differs"),
+            ("fundingSegment", 2.0, "wrong DUST funding segment"),
+            ("dustSpendCount", True, "invalid DUST spend count"),
+            ("dustSpentSpecks", "01", "invalid DUST spend total"),
+            ("payer", h(999), "schema mismatch"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(failure, reason):
+                paired(public, dict(dust, **{field: value}))
+        with self.assertRaisesRegex(failure, "schema mismatch"):
+            paired(public, {key: value for key, value in dust.items() if key != "reportSha256"})
 
     def test_dust_observation_rejects_missing_duplicate_or_malformed_records(self):
         public, _, _, _, _ = self.validate()
