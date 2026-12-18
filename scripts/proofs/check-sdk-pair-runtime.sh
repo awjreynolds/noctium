@@ -74,5 +74,6 @@ run_pair_tests() {
 run_pair_tests witness_checker "${checker_tests[@]}"
 run_pair_tests witness_control "${control_tests[@]}"
 if [[ -n "${NOCTIUM_CONSTRUCTOR_PROOF_SRS:-}" ]]; then
+  run_pair_tests sdk_scalar_key emitted_scalar_key_matches_both_retained_states
   run_pair_tests constructor_preflight constructor_preflight_proves_inspect_from_initialized_state
 fi

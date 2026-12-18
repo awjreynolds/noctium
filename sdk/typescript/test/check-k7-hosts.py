@@ -54,6 +54,10 @@ def join(history, data, operation, edition, current):
 def main(directory):
     data, history = HISTORY["review"]()
     edition = json.loads(EDITION["checked"](EDITION["RECORD"], EDITION["RECORD_PIN"]))
+    coverage = EDITION["COVERAGE"]["review"](directory)
+    REQUIRE(coverage["registrySha256"] == edition["registrySha256"] and
+            coverage["reports"][HISTORY["ENTRYPOINT"]]["sha256"] == edition["profileSha256"],
+            "SDK registry or profile mismatch")
     raw = SDK["head_report"]("audit")
     SDK["check_qualification"](directory, raw, "audit")
     current = json.loads(raw)

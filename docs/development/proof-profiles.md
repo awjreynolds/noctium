@@ -812,3 +812,21 @@ model and 67 Lean schedules. With the SDK boundary report configured, the
 replay compiles a fresh copy of the TypeScript driver and compares every row.
 This independent check leaves the earlier 46 declarations and the reviewed
 development edition unchanged.
+
+### Regenerating the ScalarWitness verifier
+
+The K7 branch of `bash scripts/proofs/replay-sdk-scalar.sh NEW_DIRECTORY`
+runs the [key check](../../runtime/tests/sdk_scalar_key.rs) against freshly
+emitted ZKIR and Impact files. Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the
+K7 parameter file. The source, target, metadata, operation bytes and public
+parameters have separate pins.
+
+Two fresh emissions reproduced the tagged verifier digest
+`68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482`.
+Rebuilding the complete state with this key and totals 0 and 14 matched
+both retained 1,482-byte states. The test rejects a valid PairWitness key,
+swapped totals, trailing state bytes, the 3.2.0 profile and the wrong K.
+The [public audit](typescript-sdk-replay.md#independent-receipt-audit-18-december-2026)
+separately checked the same state digests against four development ledgers.
+The key test does not establish parameter provenance, reproduce randomized
+proofs or qualify other operations.
