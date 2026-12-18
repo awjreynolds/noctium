@@ -19,6 +19,7 @@ try:
     from replay_corpus import (
         EDITION, FINALITY, JOURNAL_REJECTION_ARCHIVE, READ_ARCHIVE, journal_rejection_fields,
         progress_fields, read_guard_fields, retained_fields, terminal_loss_fields, TERMINAL_LOSS_CLAIM,
+        terminal_crossed_fields, TERMINAL_CROSSED_WORKERS,
     )
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
@@ -108,7 +109,12 @@ def sdk_pairs(record, auditor, profile, rows):
         if archive == READ_ARCHIVE:
             fields = read_guard_fields(record)
         elif archive == JOURNAL_REJECTION_ARCHIVE:
-            fields = terminal_loss_fields(record) if TERMINAL_LOSS_CLAIM in record else journal_rejection_fields(record)
+            if TERMINAL_LOSS_CLAIM not in record:
+                fields = journal_rejection_fields(record)
+            elif record["buildSha256"].get("browserWorker") == TERMINAL_CROSSED_WORKERS["browserWorker"]:
+                fields = terminal_crossed_fields(record)
+            else:
+                fields = terminal_loss_fields(record)
         else:
             fields = progress_fields(record, bootstrap="browserBootstrap" in record["buildSha256"])
     else:

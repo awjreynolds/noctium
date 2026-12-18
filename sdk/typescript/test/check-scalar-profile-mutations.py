@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import sys
 import unittest
+from unittest.mock import patch
 
 checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
 
@@ -136,7 +137,6 @@ class Profile(unittest.TestCase):
                     "preparedCancellationDurableOnBothHosts", "releaseApproved"):
             raw = json.dumps({**current, key: int(current[key])}).encode()
             with self.subTest(nonboolean=key), self.assertRaisesRegex(ValueError, "wrong SDK qualification"):
-                from unittest.mock import patch
                 with patch.dict(checker["HEAD_REPORTS"], progress=checker["sha"](raw)):
                     checker["check_qualification"](directory, raw, "progress")
 
@@ -149,6 +149,32 @@ class Profile(unittest.TestCase):
             changed["buildSha256"]["archive"] = json.loads(checker["QUALIFICATION"].read_bytes())["buildSha256"]["archive"]
             with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
                 verify(directory, (json.dumps(changed, indent=2, sort_keys=True) + "\n").encode(), name)
+
+    def test_terminal_crossed_record_requires_its_reviewed_workers(self):
+        from replay_corpus import REPLAY_WORKERS
+
+        verify = checker["check_qualification"]
+        pins = checker["HEAD_REPORTS"]
+        retained = checker["head_report"]("terminal-loss")
+        crossed = checker["head_report"]("terminal-crossed")
+        candidate = json.loads(crossed)
+        with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+            verify(directory, retained, "terminal-crossed")
+        with patch.dict(REPLAY_WORKERS, {"browserWorker": "0" * 64}):
+            self.assertEqual(verify(directory, crossed, "terminal-crossed"), pins["terminal-crossed"])
+            self.assertEqual(verify(directory, retained, "terminal-loss"), pins["terminal-loss"])
+
+        journal_workers = json.loads(checker["head_report"]("journal-rejection"))["buildSha256"]
+        candidate["buildSha256"]["nodeWorker"] = journal_workers["nodeWorker"]
+        mixed = json.dumps(candidate).encode()
+        for kind, raw in (
+            ("terminal-crossed", retained),
+            ("terminal-crossed", mixed),
+            ("terminal-loss", crossed),
+        ):
+            with (self.subTest(kind=kind), patch.dict(pins, {kind: checker["sha"](raw)}),
+                  self.assertRaisesRegex(ValueError, "invalid SDK audit corpus")):
+                verify(directory, raw, kind)
 
     def test_retained_qualification(self):
         raw = checker["QUALIFICATION"].read_bytes()

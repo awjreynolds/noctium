@@ -116,6 +116,25 @@ class JournalRejectionReport(unittest.TestCase):
 
 
 class TerminalLossReport(unittest.TestCase):
+    def test_terminal_crossed_requires_the_new_browser_and_same_node_worker(self):
+        old = report("terminal-loss")
+        new = report("terminal-crossed")
+        field = corpus.TERMINAL_LOSS_CLAIM
+        self.assertIs(corpus.terminal_crossed_fields(new)[field], True)
+        for key in ("archive", "installedFiles", "nodeWorker"):
+            self.assertEqual(old["buildSha256"][key], new["buildSha256"][key])
+        for invalid in (False, 1, "true", None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                corpus.terminal_crossed_fields({**new, field: invalid})
+        for validate, original, other in (
+            (corpus.terminal_crossed_fields, new, old),
+            (corpus.terminal_loss_fields, old, new),
+        ):
+            crossed = deepcopy(original)
+            crossed["buildSha256"]["browserWorker"] = other["buildSha256"]["browserWorker"]
+            with self.subTest(check=validate.__name__), self.assertRaises(ValueError):
+                validate(crossed)
+
     def test_one_package_but_distinct_drivers(self):
         before = report("journal-rejection")
         after = report("terminal-loss")

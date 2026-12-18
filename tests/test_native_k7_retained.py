@@ -65,7 +65,7 @@ class RegisteredNativeK7(unittest.TestCase):
 
 
     def test_journal_receipts_join_without_reusing_native_identities(self):
-        for name in ("journal-rejection", "terminal-loss"):
+        for name in ("journal-rejection", "terminal-loss", "terminal-crossed"):
             with self.subTest(report=name):
                 self.check_journal_receipts(name)
 

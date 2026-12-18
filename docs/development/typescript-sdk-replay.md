@@ -707,10 +707,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares seven TypeScript reports, including the
+compares eight TypeScript reports, including the
 [journal rejection replay](sdk-scalar-journal-rejection-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 38 distinct
-deployment addresses and 76 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 42 distinct
+deployment addresses and 84 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -745,3 +745,23 @@ write or broadcast. Node recovered inclusion at height 7 and Chrome at 8.
 Both normal runs observed inclusion at 8 and a later finalized head at 9.
 The journal checks run inside the workers. The public report records
 their digests and the eight audited public receipts.
+
+## Crossed terminal acknowledgements
+
+The [crossed reply replay](sdk-scalar-terminal-crossed-2026-12-18.json)
+kept the previous SDK archive and Node worker. On four fresh ledgers, both
+normal calls entered block 8 and reached finalized head 9. After dropped
+acknowledgements, Node recovered the call at block 7 and Chrome at block 8.
+
+After IndexedDB saved the terminal record, the
+[browser worker](../../sdk/web/tests/transaction-replay.mjs) retried twice.
+First the worker returned a stale revision, then a wrong record digest.
+WASM rejected each reply on the current request. The observed receipt
+stayed visible and the private revision stayed at r1. Neither reply
+acknowledged durability or allowed detachment. Chrome reloaded the same
+record and completed recovery without a second write or broadcast.
+
+The public report pins the browser worker and records eight receipts
+checked by the Rust auditor. The crossed replies ran only in Chrome.
+The worker checked private state locally. This development replay grants
+no release approval.

@@ -32,6 +32,7 @@ HEAD_REPORTS = {
     "durable": "4dfb263286580b95bfa40e284b96bf5f426b92086daa340c93865eaee50087c1",
     "inclusion": "eb4b056ff4884994e19e4b4ea3f9f425063ec70162b52328b170e3749dc716d8",
     "journal-rejection": "af2484cfd708f430e91fe432436e6e9f191e831132ed8736c78bf4887b7c2e99",
+    "terminal-crossed": "0e9b45815124967b8f626b5b2b96a72fd748ca9956102b48e6056229d529a309",
 }
 VERIFY = runpy.run_path(str(ROOT / "scripts/proofs/verify-proof-profile.py"))
 REPORT_PIN = VERIFY["PINS"][SCALAR["OP"]][0]
@@ -89,7 +90,7 @@ def head_report(name):
 
 
 def check_qualification(directory, raw, name=None):
-    pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS[name]
+    pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS.get(name)
     require(sha(raw) == pin, "unreviewed SDK qualification")
     summary = json.loads(raw)
     build = summary["buildSha256"]
@@ -119,7 +120,8 @@ def check_qualification(directory, raw, name=None):
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
     if name in {
-        "approval", "audit", "delayed", "progress", "bootstrap", "read-guard", "journal-rejection", "terminal-loss",
+        "approval", "audit", "delayed", "progress", "bootstrap", "read-guard",
+        "journal-rejection", "terminal-loss", "terminal-crossed",
     }:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
@@ -136,9 +138,10 @@ def check_qualification(directory, raw, name=None):
     if name == "journal-rejection":
         from replay_corpus import journal_rejection_fields
         expected.update(journal_rejection_fields(summary))
-    if name == "terminal-loss":
-        from replay_corpus import terminal_loss_fields
-        expected.update(terminal_loss_fields(summary))
+    if name in {"terminal-loss", "terminal-crossed"}:
+        from replay_corpus import terminal_crossed_fields, terminal_loss_fields
+        terminal_fields = terminal_crossed_fields if name == "terminal-crossed" else terminal_loss_fields
+        expected.update(terminal_fields(summary))
     if name == "approval":
         require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
                 build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and

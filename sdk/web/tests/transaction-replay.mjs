@@ -570,6 +570,43 @@ async function checkRetainedCommit(journal, attemptId, applied) {
   } finally { stored?.bytes.fill(0) }
 }
 
+// The store already retained Committed. Cross only the reply, after the real
+// IndexedDB persist and before WASM consumes the current mailbox request.
+async function rejectCrossedTerminalAcknowledgements(client, journal, applied, terminalLoss, failed) {
+  const predecessor = String(applied.revision)
+  const differentDigest = (terminalLoss.digest[0] === "0" ? "1" : "0") + terminalLoss.digest.slice(1)
+  const used = new Set([terminalLoss.requestId])
+  for (const changed of [{revision: predecessor}, {recordSha256: differentDigest}]) {
+    check(!client.detachable(), "failed terminal command detached")
+    client.command("commit")
+    const request = decode(client.request())
+    check(request.operation === "journal.persist.v1" && request.hasPrivateArguments &&
+      request.expectedRevision === predecessor && request.immutableDigest === terminalLoss.body &&
+      !used.has(request.requestId), "unexpected terminal acknowledgement probe")
+    used.add(request.requestId)
+    const bytes = client.privateRequest()
+    try {
+      const reply = await journal.reply(request, bytes)
+      check(reply.kind === "persisted" && reply.revision === terminalLoss.revision &&
+        reply.recordSha256 === terminalLoss.digest &&
+        JSON.stringify(reply.identity) === JSON.stringify(applied.cas.identity), "probe changed terminal acknowledgement")
+      const wire = encode({...reply, ...changed})
+      try {
+        const refused = decode(client.complete(request.requestId, wire))
+        check(refused.status === "step_error" && refused.error === "noctium_client_Identity" &&
+          refused.phase === "Committed" && refused.attemptId === failed.attemptId &&
+          refused.transactionId === failed.transactionId && refused.privateCommitted === true &&
+          refused.privateRevision === failed.privateRevision && refused.privateAcknowledged === false &&
+          refused.durableAcknowledged === false && refused.receipt &&
+          JSON.stringify(refused.receipt) === JSON.stringify(failed.receipt) &&
+          !client.request().length && !client.detachable(), "crossed terminal acknowledgement escaped")
+      } finally { wire.fill(0) }
+    } finally { bytes.fill(0) }
+    check(await checkRetainedCommit(journal, failed.attemptId, applied) === terminalLoss.digest,
+      "crossed terminal acknowledgement changed durable state")
+  }
+}
+
 async function resume(descriptor, journal, dropAck) {
   failure = "browser_recovery_failed"
   const record = await journal.read("checkpoint")
@@ -669,6 +706,7 @@ async function resume(descriptor, journal, dropAck) {
         failed.privateAcknowledged === false && failed.durableAcknowledged === false,
         "terminal acknowledgement escaped before reload")
       terminalReceipt = failed.receipt
+      await rejectCrossedTerminalAcknowledgements(client, journal, applied, terminalLoss, failed)
       const restored = await reload(client, {async reply(request, key) {
         check(request.requestId !== terminalLoss.requestId &&
           new TextDecoder().decode(key) === attemptId, "crossed terminal reload")

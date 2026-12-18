@@ -49,7 +49,7 @@ PROGRESS_WORKERS = {
 
 REPLAY_WORKERS = {
     "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
-    "browserWorker": "87ee693b8ad0fb6f75692ca64ac2fc2cd92d1a95fbc3494ed5f93a872ef2a894"
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf"
 }
 
 
@@ -141,6 +141,11 @@ TERMINAL_LOSS_WORKERS = {
     "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
     "browserWorker": "87ee693b8ad0fb6f75692ca64ac2fc2cd92d1a95fbc3494ed5f93a872ef2a894"
 }
+# The crossed-acknowledgement replay is a separate retained worker pair.
+TERMINAL_CROSSED_WORKERS = {
+    "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
+}
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 
@@ -159,8 +164,17 @@ def journal_rejection_fields(summary):
 
 def terminal_loss_fields(summary):
     """Bind terminal persistence acknowledgement recovery to its own workers."""
+    return _terminal_recovery_fields(summary, TERMINAL_LOSS_WORKERS)
+
+
+def terminal_crossed_fields(summary):
+    """Keep the crossed acknowledgement worker identity separate from terminal loss."""
+    return _terminal_recovery_fields(summary, TERMINAL_CROSSED_WORKERS)
+
+
+def _terminal_recovery_fields(summary, workers):
     require(summary.get(TERMINAL_LOSS_CLAIM) is True)
-    fields = _journal_recovery_fields(summary, TERMINAL_LOSS_WORKERS)
+    fields = _journal_recovery_fields(summary, workers)
     fields[TERMINAL_LOSS_CLAIM] = True
     return fields
 
