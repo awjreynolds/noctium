@@ -188,7 +188,6 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
     assert!(invalid_constructor_argument.stdout.is_empty());
 }
 
-// Each of the eleven unguarded Impact groups follows the two statement headers.
 // Compare the actual initializer with the source layout, without deriving the
 // expected slots from the emitted plan. No installed key or address is implied.
 #[test]
@@ -207,12 +206,50 @@ fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
         "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let initialize = |seed: u64| {
-        deployment_state(
-            &plan,
-            &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
-        )
+    let parse = |state: &str| {
+        let raw = format!(r#"{{"inputs":{{}},"state":{state}}}"#);
+        noctium_runtime::parse_private_config(raw.as_bytes())
     };
+    let initialize = |seed: u64| {
+        let config = parse(&format!(r#"{{"seedValue":"{seed}"}}"#))?;
+        deployment_state(&plan, &config.state)
+    };
+    // Match the parsed-map refusals in scripts/proofs/SDKInitializerOperation.lean.
+    // Duplicate names must fail before collection into a BTreeMap loses a member.
+    for state in [
+        r#"{"seedValue":"19","seedValue":"20"}"#,
+        r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
+    ] {
+        assert!(parse(state).is_err());
+    }
+    for state in [
+        r#"{}"#,
+        r#"{"initialAmount":"19"}"#,
+        r#"{"seedValue":"19","spent":false}"#,
+    ] {
+        assert!(deployment_state(&plan, &parse(state)?.state).is_err());
+    }
+    for value in [
+        Json::Null,
+        json!(true),
+        json!(19),
+        json!([]),
+        json!({}),
+        json!(""),
+        json!("-1"),
+        json!("+1"),
+        json!("01"),
+        json!(" 19"),
+        json!("19 "),
+        json!("19.0"),
+        json!("1e1"),
+        json!("0xff"),
+        json!("65536"),
+        json!("9".repeat(78)),
+    ] {
+        let state = json!({"seedValue": value}).to_string();
+        assert!(deployment_state(&plan, &parse(&state)?.state).is_err());
+    }
     let bytes = |data| {
         let mut state = ContractState::<Db>::default();
         state.data = data;
@@ -239,10 +276,12 @@ fn constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
     assert_ne!(actual, reference(18, 0));
     assert_ne!(actual, reference(19, 1));
     assert_ne!(actual, reference(0, 19));
-    assert!(initialize(65536).is_err());
+    let escaped = parse(r#"{"seed\u0056alue":"1\u0039"}"#)?;
+    assert_eq!(bytes(deployment_state(&plan, &escaped.state)?), actual);
     Ok(())
 }
 
+// Each of the eleven unguarded Impact groups follows the two statement headers.
 // The constructor initializes host state. Only inspect has a native circuit.
 #[test]
 #[ignore = "requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K7 NOCTIUM_CONSTRUCTOR_PROOF_SRS"]

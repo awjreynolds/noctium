@@ -747,8 +747,14 @@ excludes deployment encoding and on-chain identity.
 
 The [SDK runtime replay](../../scripts/proofs/check-sdk-pair-runtime.sh)
 also checks the [serialized initial state](../../runtime/tests/constructor_preflight.rs)
-for all 65,536 UInt16 seeds against the pinned inspect plan. For each seed,
-the test builds an independent two-cell array containing the seed and a
+for all 65,536 UInt16 seeds against the pinned inspect plan. Each seed
+passes through the private JSON configuration parser. The native test
+replays all 20 malformed argument cases from the Lean driver. A second
+duplicate with an escaped name fails during parsing, even when both values
+agree. Escaping the name and digits of a single valid member preserves
+the bytes for seed 19.
+
+For each seed, the test builds an independent two-cell array containing the seed and a
 zero spent flag. Both paths use the Ledger 9 tagged serializer with default
 contract metadata. At seed 19, changing either value or reversing the cells
 changes the bytes. The initializer rejects 65536.
