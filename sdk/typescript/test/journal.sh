@@ -31,7 +31,8 @@ suite=client::tests::directory_journal_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$suite" -- --color never \
   | tee "$scratch/rust.log"
-for test_name in restart_stale_writer_conflict_and_private_permissions retries_lost_initial_persist_acknowledgement; do
+for test_name in restart_stale_writer_conflict_and_private_permissions retries_lost_initial_persist_acknowledgement \
+    only_one_fresh_attempt_dispatches_identical_bytes; do
   grep -Fxq "test ${suite}${test_name} ... ok" "$scratch/rust.log"
 done
 race=client::tests::competing_attempts::concurrent_distinct_attempts_recover_after_lost_cas_replies

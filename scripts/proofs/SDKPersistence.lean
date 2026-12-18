@@ -7,7 +7,7 @@ run_cmd do
   let env ← getEnv
   for root in [``first_write_iff, ``predecessor_iff, ``retry_iff, ``first_retry, ``zero_refused,
       ``stale_changed_refused, ``advance_iff, ``lost_ack_retry, ``written_in_range,
-      ``exhausted_refused] do
+      ``exhausted_refused, ``submitted_race] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing SDK journal persistence theorem {root}"
     for ax in ← Lean.collectAxioms root do
@@ -23,6 +23,8 @@ private def verify : Except String Unit := do
   let last : Entry := ⟨maxRevision, bytes⟩
   let before : Entry := ⟨maxRevision - 1, changed⟩
   for (actual, wanted) in [
+      (persistSubmitted true first (some 1) changed, Decision.written next),
+      (persistSubmitted true next (some 2) changed, .retained 2),
       (persist true none none bytes, Decision.written first),
       (persist true (some first) none bytes, .retained 1),
       (persist true (some first) (some 1) bytes, .retained 1),
@@ -34,6 +36,8 @@ private def verify : Except String Unit := do
     unless decide (actual = wanted) do
       throw "incorrect journal revision after write or retry"
   for actual in [
+      persistSubmitted true next (some 1) changed,
+      persistSubmitted true first none bytes,
       persist false none none bytes,
       persist false (some first) none bytes,
       persist true none (some 0) bytes,
@@ -49,4 +53,4 @@ private def verify : Except String Unit := do
 
 def main : IO Unit := do
   IO.ofExcept verify
-  IO.println "SDK journal persistence checked 10 theorems, 8 writes or retries and 10 refusals."
+  IO.println "SDK journal persistence checked 11 theorems, 10 writes or retries and 12 refusals."

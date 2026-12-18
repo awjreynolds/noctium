@@ -148,4 +148,20 @@ theorem exhausted_refused (old : Entry) (full : old.revision = maxRevision)
     persist true (some old) expected bytes = .refused := by
   simp [persist, changed, full]
 
+/-- The pre-broadcast phase requires a current revision even for identical bytes.
+An acknowledgement at the prior revision would let a second writer dispatch. -/
+def persistSubmitted (admitted : Bool) (old : Entry) (expected : Option Nat)
+    (bytes : Bytes) : Decision :=
+  persist (admitted && decide (expected = some old.revision)) (some old) expected bytes
+
+/-- Serialize two writers with the same snapshot. Only the first advances.
+A later acknowledgement using the updated token keeps the stored revision. -/
+theorem submitted_race (old : Entry) (bytes : Bytes) (changed : bytes ≠ old.bytes)
+    (room : old.revision < maxRevision) :
+    let next : Entry := ⟨old.revision + 1, bytes⟩
+    persistSubmitted true old (some old.revision) bytes = .written next ∧
+    persistSubmitted true next (some old.revision) bytes = .refused ∧
+    persistSubmitted true next (some next.revision) bytes = .retained next.revision := by
+  simp [persistSubmitted, persist, changed, room]
+
 end Noctium.SDKPersistence

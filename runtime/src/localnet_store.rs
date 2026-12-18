@@ -310,8 +310,11 @@ impl JournalStore for DirectoryJournal {
                 }
                 // A lost first acknowledgement retries with no revision. Zero is never a token.
                 let predecessor = (old.revision > 1).then(|| old.revision - 1);
+                // The pre-broadcast Submitted write grants one writer permission to dispatch.
+                let predecessor_retry =
+                    expected_revision == predecessor && record.phase() != Phase::Submitted;
                 if old.digest == digest
-                    && (expected_revision == Some(old.revision) || expected_revision == predecessor)
+                    && (expected_revision == Some(old.revision) || predecessor_retry)
                 {
                     old.revision
                 } else {

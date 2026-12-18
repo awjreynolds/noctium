@@ -2017,7 +2017,9 @@ pub trait JournalStore {
     async fn load(&self, attempt_id: &str) -> std::result::Result<StoredRecord, HostFailure>;
     /// Durably retain exact bytes before acknowledging. Existing attempt bodies are immutable.
     /// Start with a positive revision, retain it for identical bytes and increment it
-    /// by one for changed bytes.
+    /// by one for changed bytes. Serialize the comparison and write. For Submitted,
+    /// require the current revision even for identical bytes. A predecessor retry
+    /// would authorize a second fresh client to broadcast the same transaction.
     async fn persist(
         &self,
         record: &RecoveryRecord,
@@ -3872,12 +3874,97 @@ pub(crate) mod tests {
                 .unwrap();
             assert_eq!(chain.sent.borrow().len(), 1);
             assert!(store.persist(attempt.record(), None).await.is_err());
-            let replay = store.persist(attempt.record(), Some(1)).await.unwrap();
+            assert!(store.persist(attempt.record(), Some(1)).await.is_err());
+            let replay = store.persist(attempt.record(), Some(2)).await.unwrap();
             assert_eq!(replay.revision, 2);
             let loaded = store.load(&id).await.unwrap();
             assert_eq!(loaded.revision, 2);
             assert!(loaded.private_bytes == attempt.record().private_bytes().unwrap());
             assert_eq!(store.revision("test").unwrap(), "r0");
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(all(feature = "localnet", unix))]
+    #[test]
+    fn directory_journal_only_one_fresh_attempt_dispatches_identical_bytes() {
+        use crate::localnet::journal::DirectoryJournal;
+        use futures::{channel::oneshot, pin_mut, poll};
+        use std::time::Duration;
+
+        struct HoldFirstAcknowledgement<'a> {
+            store: &'a DirectoryJournal,
+            release: Cell<Option<oneshot::Receiver<()>>>,
+        }
+
+        impl JournalStore for HoldFirstAcknowledgement<'_> {
+            async fn load(&self, attempt_id: &str) -> std::result::Result<StoredRecord, HostFailure> {
+                self.store.load(attempt_id).await
+            }
+
+            async fn persist(
+                &self,
+                record: &RecoveryRecord,
+                expected_revision: Option<u64>,
+            ) -> std::result::Result<StoreAcknowledgement, HostFailure> {
+                let acknowledgement = self.store.persist(record, expected_revision).await?;
+                if let Some(release) = self.release.take() {
+                    assert_eq!(expected_revision, None);
+                    assert_eq!(acknowledgement.revision, 1);
+                    release.await.map_err(|_| HostFailure)?;
+                }
+                Ok(acknowledgement)
+            }
+
+            async fn compare_exchange(
+                &self,
+                record: &RecoveryRecord,
+            ) -> std::result::Result<CasReceipt, HostFailure> {
+                self.store.compare_exchange(record).await
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!(
+            "noctium-journal-identical-attempts-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        block_on(async {
+            let open = || DirectoryJournal::new(&root, Duration::from_millis(100)).unwrap();
+            let first_store = open();
+            let second_store = open();
+            let (release, held) = oneshot::channel();
+            let paused_store = HoldFirstAcknowledgement {
+                store: &first_store,
+                release: Cell::new(Some(held)),
+            };
+            let (mut first, mut first_host) = prepared_driver_fixture();
+            let (mut second, mut second_host) = prepared_driver_fixture();
+            assert!(
+                first.record().private_bytes().unwrap() == second.record().private_bytes().unwrap()
+            );
+            let id = first.record().identity().attempt_id.clone();
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+
+            let first_submit = first.submit_once(&mut first_host, &chain, &paused_store);
+            pin_mut!(first_submit);
+            assert!(poll!(&mut first_submit).is_pending());
+            assert_eq!(second_store.load(&id).await.unwrap().revision, 1);
+            assert_eq!(
+                second
+                    .submit_once(&mut second_host, &chain, &second_store)
+                    .await
+                    .unwrap(),
+                Submission::Broadcast
+            );
+
+            release.send(()).unwrap();
+            assert_eq!(first_submit.await.err(), Some(Error::Persistence));
+            assert_eq!(chain.sent.borrow().len(), 1);
+            let saved = second_store.load(&id).await.unwrap();
+            assert_eq!(saved.revision, 2);
+            assert!(saved.private_bytes == second.record().private_bytes().unwrap());
         });
         std::fs::remove_dir_all(root).unwrap();
     }

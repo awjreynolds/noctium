@@ -36,7 +36,7 @@ def report(name):
 class BrowserJournalVerdict(unittest.TestCase):
     def test_requires_every_observed_counter_and_no_extra_fields(self):
         result = {
-            "passed": True, "firstPersistRetries": 3, "revisionRefusals": 17,
+            "passed": True, "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17,
             "retained": 2, "crossedRejected": 6, "competingRetries": 4,
             "competingRefusals": 6, "terminalRefusals": 12,
         }

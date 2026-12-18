@@ -650,7 +650,11 @@ The host tests check restart behavior independently.
 The [persistence model](../../proofs/SDKPersistence.lean) distinguishes
 an absent revision from revision zero. A lost first acknowledgement leaves
 the caller without a token. Replaying identical bytes with no token retains
-revision 1. Changed bytes require the current positive revision, and a
+revision 1. The Submitted phase requires the current token. Two fresh
+writers starting from revision 1 compete for revision 2. Only one succeeds.
+The Rust test delays the first acknowledgement through the other writer’s
+broadcast. The browser test races two IndexedDB connections and checks the
+single successful write. Changed bytes require the current positive revision, and a
 new write at the maximum revision fails. The model assumes a serialized
 store, byte-binding digests and separate phase and receipt checks.
 These revisions track journal records, independently of private state.

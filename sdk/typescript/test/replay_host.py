@@ -37,7 +37,7 @@ def proof_passed(result, mode):
 def journal_passed(result):
     """Only publish a complete synthetic IndexedDB replay with exact JSON types."""
     counts = {
-        "firstPersistRetries": 3, "revisionRefusals": 17, "retained": 2,
+        "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17, "retained": 2,
         "crossedRejected": 6, "competingRetries": 4, "competingRefusals": 6,
         "terminalRefusals": 12,
     }

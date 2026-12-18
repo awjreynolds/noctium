@@ -144,8 +144,9 @@ export class Journal {
                         "Changed immutable journal or illegal phase")
                     // A lost first acknowledgement leaves the caller with null, never revision zero.
                     const predecessor = previous.revision === 1n ? null : previous.revision - 1n
-                    if (previous.digest === digest &&
-                        (expected === previous.revision || expected === predecessor)) {
+                    // Only the writer advancing to Submitted receives permission to broadcast.
+                    const retry = record.phase !== "Submitted" && expected === predecessor
+                    if (previous.digest === digest && (expected === previous.revision || retry)) {
                         check(previous.bytes.length === bytes.length &&
                             previous.bytes.every((byte, i) => byte === bytes[i]), "Changed journal bytes")
                         revision = previous.revision

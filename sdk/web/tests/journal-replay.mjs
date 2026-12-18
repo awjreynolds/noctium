@@ -119,6 +119,28 @@ async function replay() {
       return {competingRetries, competingRefusals, terminalRefusals}
     } finally { peer.close() }
   }
+  async function simultaneousSubmit() {
+    const peer = await Journal.open(id)
+    try {
+      const record = request("5", "r0", "same", "submit")
+      const key = "attempt/" + record.identity.attemptId
+      const persist = (writer, phase, expectedRevision) => writer.reply({
+        ...cas, operation: "journal.persist.v1", immutableDigest: record.identity.journalDigest, expectedRevision
+      }, encode({...record, phase}))
+      // Both writers receive the initial acknowledgement, as after a lost response.
+      for (const writer of [db, peer]) check((await persist(writer, "Persisted", null)).revision === "1")
+      const attempts = await Promise.allSettled([db, peer].map(writer => persist(writer, "Submitted", "1")))
+      const success = attempts.filter(result => result.status === "fulfilled")
+      const failure = attempts.filter(result => result.status === "rejected")
+      check(success.length === 1 && success[0].value.revision === "2")
+      check(failure.length === 1 && failure[0].reason.message === "Stale journal revision")
+      // A current-token acknowledgement after submission must still be idempotent.
+      check((await persist(peer, "Submitted", "2")).revision === "2")
+      const stored = await db.read(key)
+      check(stored.phase === "Submitted" && stored.revision === 2n && stored.digest === success[0].value.recordSha256)
+      return success.length
+    } finally { peer.close() }
+  }
   async function revisionLimits() {
     const record = request("1", "r0", "boundary")
     const {attemptId, journalDigest} = record.identity
@@ -186,6 +208,7 @@ async function replay() {
       }
       firstPersistRetries++
     }
+    const submittedWriters = await simultaneousSubmit()
     const revisionRefusals = await revisionLimits()
     check(!await db.read("state/fixture"))
     const first = request("a", "r0", "first")
@@ -220,7 +243,7 @@ async function replay() {
     check(db.casCounts.cached === 2 && db.casCounts.created === 0)
     check(state.revision === 2n && state.values.key.value === "later")
     const competition = await competingAttempts()
-    return {passed: true, firstPersistRetries, revisionRefusals, retained, crossedRejected, ...competition}
+    return {passed: true, submittedWriters, firstPersistRetries, revisionRefusals, retained, crossedRejected, ...competition}
   } finally {
     db.close()
     indexedDB.deleteDatabase("noctium-localnet-" + id)

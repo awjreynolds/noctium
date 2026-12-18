@@ -280,6 +280,9 @@ Attempt revisions track one durable record independently of the private
 state revision. The first write has no expected revision and creates
 revision 1. An admitted retry with identical bytes retains the revision
 when the caller supplies the current revision or its immediate predecessor.
+The pre-broadcast Submitted write requires the current token even for
+identical bytes. If two clients share the initial acknowledgement, the
+first advances the revision and the second fails before broadcast.
 Only revision 1 accepts a missing predecessor. Zero always fails. Changed
 bytes require the current revision and room to advance within UInt64.
 
