@@ -61,6 +61,7 @@ fn replay_step(
     store: &DirectoryJournal,
     name: &str,
     row: &Value,
+    fresh: &Value,
     previous: &[u8],
     previous_height: u64,
 ) -> Result<FinalizedReceipt> {
@@ -92,7 +93,8 @@ fn replay_step(
         "retained transaction or prediction differs from recovered attempt"
     );
     let receipt = node
-        .finalized_receipt(&bound)?
+        .finalized_receipt(&bound)
+        .context("ordinary restored receipt RPC")?
         .context("missing finalized transaction")?;
     let (runtime, metadata) = node.runtime_fingerprint();
     ensure!(
@@ -167,6 +169,26 @@ fn replay_step(
         "sealed transaction missing or unsuccessful during native replay"
     );
     check_state(&included, &address, &post).context("post-state at inclusion")?;
+    if matches!(name, "first-call" | "second-call") {
+        let which = if name == "first-call" {
+            "first"
+        } else {
+            "second"
+        };
+        let index = fresh[format!("{which}OutputIndex")]
+            .as_u64()
+            .context("missing leaf")?;
+        let commitment = hash(&fresh[format!("{which}OutputCommitment")])?;
+        let offer = offer_from_bound(&bound)?;
+        let output = offer.outputs.get(0).context("missing sealed output")?;
+        ensure!(
+            offer.outputs.len() == 1
+                && output.coin_com.0.0 == commitment
+                && output.contract_address.as_deref() == Some(&address),
+            "leaf differs from sealed call output"
+        );
+        assert_zswap_leaf(&included, index, &commitment, &address)?;
+    }
     node.replay_to(&receipt.block_hash, &mut control_cache, Some(&mut negative))
         .context("changed-transaction replay control")?;
     ensure!(
@@ -216,8 +238,17 @@ fn replay_retained_fork() -> Result<()> {
     let mut previous = Vec::new();
     let mut previous_height = 0;
     for (name, row) in STEPS.into_iter().zip(rows) {
-        let receipt = replay_step(&root, &node, &store, name, row, &previous, previous_height)
-            .with_context(|| format!("restored replay failed at {name}"))?;
+        let receipt = replay_step(
+            &root,
+            &node,
+            &store,
+            name,
+            row,
+            &fresh,
+            &previous,
+            previous_height,
+        )
+        .with_context(|| format!("restored replay failed at {name}"))?;
         ensure!(
             fresh["contractAddress"] == receipt.contract_address,
             "contract address changed"

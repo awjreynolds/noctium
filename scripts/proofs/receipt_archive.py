@@ -15,19 +15,25 @@ def save_database(node, path):
     if len(matches) != 1:
         raise RuntimeError("Expected one development database path in node log")
     base = matches.pop()
-    # Docker streams a single 'full' directory. Add the missing parents for
-    # import to a new container before its entrypoint first opens the database.
+    # The Substrate archive contains headers and extrinsics. Midnight
+    # stores ledger-root objects separately. Both must come from one stop.
+    with path.open("xb") as raw, tarfile.open(fileobj=raw, mode="w|") as target:
+        copy_database(node, base, target)
+        copy_database(node, "noctium-dev/ledger_storage", target)
+
+
+def copy_database(node, base, target):
+    leaf = PurePosixPath(base).name
     with subprocess.Popen(["docker", "cp", f"{node}:/tmp/{base}", "-"],
-                          stdout=subprocess.PIPE) as copy, path.open("xb") as raw:
-        with tarfile.open(fileobj=copy.stdout, mode="r|") as source, \
-                tarfile.open(fileobj=raw, mode="w|") as target:
+                          stdout=subprocess.PIPE) as copy:
+        with tarfile.open(fileobj=copy.stdout, mode="r|") as source:
             for entry in source:
                 name = PurePosixPath(entry.name)
-                if not name.parts or name.parts[0] != "full" or ".." in name.parts:
+                if not name.parts or name.parts[0] != leaf or ".." in name.parts:
                     raise ValueError("Unexpected database path")
                 if not (entry.isdir() or entry.isreg()):
                     raise ValueError("Expected regular database entries")
-                if entry.name.rstrip("/") == "full":
+                if leaf == "full" and entry.name.rstrip("/") == leaf:
                     for parent in reversed(PurePosixPath(base).parents):
                         if parent.parts:
                             folder = tarfile.TarInfo(str(parent))

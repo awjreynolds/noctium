@@ -116,6 +116,10 @@ def main():
             subprocess.run([*CARGO, TEST, "--", "--ignored", "--exact"], cwd=ROOT,
                            env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=2400)
         archive_pin = digest(archive)
+        require(head == revision(), "Capture revision changed before restoration")
+        with (output / "inputs.json").open("x") as file:
+            json.dump({"revision": head, "archiveSha256": archive_pin,
+                       "runManifestSha256": digest(output / "run-manifest.json")}, file)
         replay_archive(output, archive_pin, log)
     require(head == revision(), "Capture revision changed during replay")
     require(log_path.read_bytes().count(b"test result: ok. 1 passed;") == 2, "Expected both tests")

@@ -56,9 +56,10 @@ def rpc(method, params=None):
     with urllib.request.urlopen(request, timeout=3) as response:
         return json.load(response)["result"]
 
-def cleanup(relay, node, network):
+def cleanup(relay, node, network, stopped):
     first = None
-    for args in (("stop","--time","2",relay),("stop","--time","10",node),
+    for args in (("stop","--time","2",relay),("stop","--time","10",None if stopped else node),
+                 ("rm", "-v", node),
                  ("network","rm",network)):
         if args[-1] is None:
             continue
@@ -163,6 +164,7 @@ def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=
     name = prefix + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
     node = relay = None
+    stopped = False
     try:
         node = docker("create","--pull","never","--network",name,
             "--name",name,"--cap-drop","ALL","--security-opt","no-new-privileges",
@@ -193,15 +195,12 @@ def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=
         yield URL
         if after_stop:
             docker("stop", "--time", "25", node)
+            stopped = True
             after_stop(node)
     finally:
         active=sys.exc_info()[1]
         try:
-            try:
-                cleanup(relay,node,network)
-            finally:
-                if node:
-                    docker("rm", node)
+            cleanup(relay, node, network, stopped)
         except Exception as error:
             if active is None:
                 raise
