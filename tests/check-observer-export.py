@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline observer controls. Optional read-only inputs: REPORT MODEL PROOFS SCHEDULES."""
+"""Offline observer controls. Optional read-only inputs: [--current] REPORT MODEL PROOFS SCHEDULES."""
 
 import hashlib
 import json
@@ -37,9 +37,9 @@ def report(rows):
     return json.dumps({"schemaVersion": 1, "evidence": rows}).encode()
 
 
-def export(exporter, path, names):
+def export(exporter, path, names, module="ObserverEvidence"):
     with path.open("xb") as stream:
-        subprocess.run([exporter, "ObserverEvidence", "--", *names, *AXIOMS], stdout=stream,
+        subprocess.run([exporter, module, "--", *names, *AXIOMS], stdout=stream,
                        timeout=60, check=True)
 
 
@@ -60,27 +60,41 @@ def controls(work, exporter):
     model, proofs = work / "model.ndjson", work / "proofs.ndjson"
     export(exporter, model, [])
     export(exporter, proofs, [item["declaration"] for item in ROWS])
+    current = work / "ObserverCurrentEvidence.lean"
+    current.write_text("import ObserverEvidence\ntheorem ObserverControls.third : True := True.intro\n")
+    subprocess.run(["lean", "-o", "ObserverCurrentEvidence.olean", current.name],
+                   cwd=work, check=True, timeout=60)
+    expanded = ROWS + [row("third")]
+    current_proofs = work / "expanded.ndjson"
+    export(exporter, current_proofs, [item["declaration"] for item in expanded], "ObserverCurrentEvidence")
     schedules = b"prepared\tretained\n"
     inputs = {"REPORT": report(ROWS), "SCHEDULES": schedules,
-              "MODEL": model.read_bytes(), "PROOFS": proofs.read_bytes()}
+              "MODEL": model.read_bytes(), "PROOFS": proofs.read_bytes(),
+              "CURRENT_REPORT": report(expanded), "CURRENT_PROOFS": current_proofs.read_bytes()}
     pins = {name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()}
     if pins["MODEL"] != CHECKER["MODEL"]:
         raise AssertionError("fixture exported a different trusted axiom model")
 
     # Scope the synthetic pins to this process. Exercise the production replay,
     # including its exporter calls and the unmodified Lean verifier.
-    def replay(label, rows=ROWS, traces=schedules, **changed):
+    def replay(label, rows=ROWS, traces=schedules, current=False, **changed):
         directory = work / label
         directory.mkdir()
         (directory / "report.json").write_bytes(report(rows))
         (directory / "driver.tsv").write_bytes(traces)
         with patch.dict(CHECKER["replay"].__globals__, pins | changed):
-            CHECKER["replay"](directory, exporter)
+            CHECKER["replay"](directory, exporter, current=current)
 
     replay("valid")
+    replay("expanded", rows=expanded, current=True)
     # A nonempty subset would still have well-typed roots. The outer report
     # pin supplies completeness and also authenticates channel assignments.
     for label, path, mutation in [
+        ("historical-as-current", "report.json", {"current": True}),
+        ("current-as-historical", "report.json", {"rows": expanded}),
+        ("historical-proof-pin", "observer-current-proofs.ndjson",
+         {"current": True, "rows": expanded, "CURRENT_PROOFS": pins["PROOFS"]}),
+        ("current-proof-pin", "observer-proofs.ndjson", {"PROOFS": pins["CURRENT_PROOFS"]}),
         ("removed-row", "report.json", {"rows": ROWS[:-1]}),
         ("changed-channel", "report.json", {"rows": [ROWS[0] | {"channel": "other"}, ROWS[1]]}),
         ("removed-schedule", "driver.tsv", {"traces": b""}),
@@ -111,16 +125,20 @@ def controls(work, exporter):
     export(exporter, contaminated, ["ObserverControls.contaminated"])
     audit(work, model, contaminated, [row("contaminated", "ObserverControls.unchecked")],
           "forbidden_axiom: ObserverControls.unchecked")
-    print("Observer controls passed one replay, five pin refusals and seven kernel checker refusals.")
+    print("Observer controls passed two replays, nine pin refusals and seven kernel checker refusals.")
 
 
 def main(args):
     if args:
+        current = args[0] == "--current"
+        if current:
+            args = args[1:]
         if len(args) != 4:
-            raise SystemExit("usage: check-observer-export.py [REPORT MODEL PROOFS SCHEDULES]")
-        for path, key in zip(args, ["REPORT", "MODEL", "PROOFS", "SCHEDULES"], strict=True):
+            raise SystemExit("usage: check-observer-export.py [--current] REPORT MODEL PROOFS SCHEDULES")
+        prefix = "CURRENT_" if current else ""
+        for path, key in zip(args, [prefix + "REPORT", "MODEL", prefix + "PROOFS", "SCHEDULES"], strict=True):
             CHECKER["check"](Path(path), CHECKER[key])
-        print("All four supplied production files match the reviewed pins.")
+        print("All four supplied files match the selected observer profile.")
     os.chdir(ROOT)
     parent = ROOT / "build/experiments"
     parent.mkdir(parents=True, exist_ok=True)

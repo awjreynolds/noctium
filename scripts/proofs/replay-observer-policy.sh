@@ -2,6 +2,14 @@
 # Fresh source replay. Keep the evidence stream separate from build logs.
 set -euo pipefail
 umask 077
+case "$#" in
+  0) historical=0 ;;
+  1)
+    [[ $1 == --historical ]] || { echo 'usage: replay-observer-policy.sh [--historical]' >&2; exit 2; }
+    historical=1
+    ;;
+  *) echo 'usage: replay-observer-policy.sh [--historical]' >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/../.."
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/observer-policy.XXXXXX")
@@ -17,9 +25,11 @@ lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCas
   Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
-for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects; do
-  isolated_lean -DElab.async=false -DwarningAsError=true "proofs/$module.lean"
-done
+if [[ $historical == 0 ]]; then
+  for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects; do
+    isolated_lean -DElab.async=false -DwarningAsError=true -o "$scratch/oleans/proofs/$module.olean" "proofs/$module.lean"
+  done
+fi
 for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
     proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery proofs/SDKFinality \
     proofs/SDKReceiptIdentity proofs/SDKPersistence{,Driver,Observer} tests/WitnessSource \
@@ -50,6 +60,13 @@ isolated_lean -DwarningAsError=true -o "$scratch/oleans/ObserverEvidence.olean" 
 export LEAN_PATH
 LEAN_PATH="$scratch/oleans:$base_lean_path"
 python3 -B tests/test_observer_policy.py "$scratch/oleans" "$scratch/report.json"
-python3 -B scripts/proofs/check-observer-export.py "$scratch" "$(lake env which leanexport)"
+exporter=$(lake env which leanexport)
+if [[ $historical == 1 ]]; then
+  python3 -B scripts/proofs/check-observer-export.py "$scratch" "$exporter"
+else
+  isolated_lean -DwarningAsError=true -o "$scratch/oleans/ObserverCurrentEvidence.olean" \
+    scripts/proofs/ObserverCurrentEvidence.lean > "$scratch/report.json"
+  python3 -B scripts/proofs/check-observer-export.py "$scratch" "$exporter" --current
+fi
 } >&2
 cat "$scratch/report.json"

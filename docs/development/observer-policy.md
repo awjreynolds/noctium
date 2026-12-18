@@ -32,7 +32,7 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 152 declarations across 33 channels. The driver checks
+list for each of 157 declarations across 35 channels. The driver checks
 separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
 
@@ -47,13 +47,20 @@ consume this fresh emission. They need no wallet, node or browser.
 The [export checker](../../scripts/proofs/check-observer-export.py) pins
 the complete report, then exports its exact theorem list and all dependencies.
 A [separate process](../../scripts/proofs/AuditObserverExport.lean) replays
-the 159,224,206-byte closure in an empty Lean kernel. The trusted model
+the 159,376,862-byte closure in an empty Lean kernel. The trusted model
 contains the three allowed axioms and their dependencies. The checker
 walks each proof body and compares the actual axioms with its report row.
 Both export hashes and the report must still match after replay.
 
+The [current report](../../scripts/proofs/ObserverCurrentEvidence.lean)
+adds one token accounting theorem and four processor activity theorems.
+Use `bash scripts/proofs/replay-observer-policy.sh --historical` for the
+earlier 152 declarations across 33 channels. The historical and current
+reports share the trusted model and use separate report and proof hashes.
+
 Run `python3 -B tests/check-observer-export.py` for a small independent
-fixture. The controls reject a dropped report row, crossed pins, an ordinary
+fixture. To check saved files first, pass `--current REPORT MODEL PROOFS SCHEDULES`
+or omit `--current` for the historical pins. The controls reject a dropped report row, crossed pins, an ordinary
 definition offered as a theorem, a missing proof and an unapproved axiom.
 
 The report pin covers the printed propositions, channel assignments and
@@ -65,7 +72,7 @@ release approval.
 
 A source policy, decoded execution and host journal expose different data.
 Use the row matching the observation under review. The escrow checks run
-separately from the 152-declaration export.
+separately from the 157-declaration export.
 
 | Subject | What the theorem compares | Scope and replay |
 | --- | --- | --- |
@@ -101,7 +108,7 @@ The [linked vault report](escrow-linked-evidence.json) lists 17 declarations
 across three channels. Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh`
 to rebuild the [report](../../scripts/proofs/EscrowLinkedEvidence.lean), check
 its pinned bytes and replay the full theorem dependencies in a fresh kernel.
-The 152-declaration observer export runs separately.
+The 157-declaration observer export runs separately.
 
 | Channel | Observation and refusal | Theorems |
 | --- | --- | --- |
@@ -400,7 +407,7 @@ comparisons and reject 19 link changes and two invalid widths. The driver also
 checks a separate two-run theorem. Minimal views agree exactly when both
 decisions agree and, on commitment, the destinations and commitments match.
 Three controls vary the destination, the commitment and the cause of refusal.
-This driver theorem sits outside the 152 exported declarations.
+This driver theorem sits outside the 157 exported declarations.
 
 Run the following command with the official parameters already cached
 for the [proof-backed comparison](../../scripts/proofs/ConfidentialTokenMintLinkedObservers.lean).

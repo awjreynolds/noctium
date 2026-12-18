@@ -22,8 +22,9 @@ set_option pp.funBinderTypes true
 set_option pp.universes true
 set_option pp.maxSteps 1000000
 
-run_cmd do
-  let channels : List (String × List Name) := [
+namespace ObserverEvidence
+
+def historical : List (String × List Name) := [
     ("claim.successful-public-transcript", [
       ``PrivateClaimNativePrivacy.privacy, ``PrivateClaimNativePrivacy.no_private_release,
       ``PrivateClaimNativePrivacy.decoded_bound_privacy, ``PrivateClaimNativePrivacy.wrong_scope_rejected]),
@@ -154,6 +155,8 @@ run_cmd do
       ``PrivateClaimRetryObserver.linked_diagnostics_distinguish,
       ``PrivateClaimRetryObserver.raw_all_outcomes_fails,
       ``PrivateClaimRetryObserver.fresh_decision_distinguishes])]
+
+def emit (channels : List (String × List Name)) : Elab.Command.CommandElabM Unit := do
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do
@@ -170,3 +173,7 @@ run_cmd do
       rows := rows.push (Json.mkObj [("channel", toJson channel), ("declaration", toJson root.toString),
         ("proposition", toJson proposition), ("axioms", toJson (axioms.map Name.toString))])
   IO.println (Json.mkObj [("schemaVersion", toJson (1 : Nat)), ("evidence", Json.arr rows)]).compress
+
+run_cmd emit historical
+
+end ObserverEvidence
