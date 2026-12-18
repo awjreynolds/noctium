@@ -21,13 +21,16 @@ bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 (
   export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarObserver SDKScalarControl; do
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarObserver SDKScalarControl \
+    SDKJournal SDKRecovery SDKFinality SDKScalarFinality SDKReceiptIdentity; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
   cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
     runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarFinality.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptIdentity.lean
   policy=Noctium.SDKScalarVerification
   exporter=$(lake env which leanexport)
   "$exporter" proofs.SDKScalarPolicy -- Noctium.Verification.FunctionalObligation \
@@ -44,3 +47,5 @@ bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$1"
 python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
+cp "$scratch/sdk-registry.json" "$1/sdk-registry.json"
+python3 -B tests/check-sdk-operation-coverage.py "$1"

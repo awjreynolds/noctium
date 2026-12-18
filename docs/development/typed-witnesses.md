@@ -626,6 +626,27 @@ refusal, timing, logs and network traffic. The model assumes digest binding,
 atomic storage and retained receipts. It does not establish a refinement
 from Rust or IndexedDB to Lean.
 
+The [ScalarWitness finality proof](../../proofs/SDKScalarFinality.lean)
+links the completed control program to the store request. A waiting or
+failed invocation authorizes no write. A successful invocation freezes
+one entry, `cache/last`, with the expected UInt8 in decimal. A changed
+key, value or extra entry fails the equality check. Given native model
+acceptance, a correlated request, authenticated finality and a fresh
+matching revision with room to advance, the store applies this write
+once. A lost acknowledgement followed by other requests still yields
+the original cached receipt on retry. A competing writer produces a
+retained conflict. The host must authenticate the request and bind the
+typed journal to its digest. These Lean checks run alongside the four
+profile roles and grant no additional release approval.
+
+The [decoded receipt model](../../proofs/SDKReceiptIdentity.lean)
+distinguishes the inclusion block from the observed finalized head.
+Within one commit, both must match the observation. On a later recovery,
+the head may advance. The pinned inclusion height, block hash and state
+digest must still match. The model assumes authenticated ancestry,
+decoded fields, successful progress callbacks and an uncancelled call.
+The host tests check restart behavior independently.
+
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)
 uses synthetic records and real IndexedDB. Both commit at r1, record a

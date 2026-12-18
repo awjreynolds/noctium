@@ -363,6 +363,10 @@ five Impact operations. It rebuilds the proof modules and exports declaration
 data. Two fresh Lean kernels replay the proofs against separate model pins.
 The command rejects exchanged source roles and rechecks the source and
 artifact hashes before writing proof-profile.json and proof-profile.md.
+The same directory holds sdk-registry.json. The [SDK coverage report](sdk-operation-coverage.md)
+checks all six operations against this registry. Only ScalarWitness.claim
+has the four development proofs below. The Foundation release check
+evaluates a separate set of operations.
 
 | Role | What the kernel checks |
 | --- | --- |
