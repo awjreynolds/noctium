@@ -39,6 +39,14 @@ credential to satisfy the test oracle. The ledger records payee 8. The two
 accepted private credentials use a test double with a deliberate alias,
 which supplies a witness pair without asserting a collision in Poseidon.
 
+[The bounded source refusal observer](../../proofs/EligibilityEscrowSourceRefusal.lean)
+releases one decision bit on every canonical call and includes the payout
+only on success. For a fixed public request, entering ledger, and oracle,
+its observations differ exactly when the decision changes. In the test
+fixture, credentials 8 and 10 both refuse. The source returns a circuit
+mismatch for 8 and the oracle's error for 10. Lean proves that publishing
+those errors violates the decision-bit policy.
+
 ```sh
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification Noctium.Verification.SourceEffects
 bash scripts/proofs/check-eligibility-escrow-authoring.sh
@@ -46,6 +54,7 @@ bash scripts/proofs/check-eligibility-escrow-authoring.sh
 
 The replay checks both registered proofs for the exact source entrypoint
 and rejects reuse under the credential-only progress and all-outcomes
-privacy policies. The exercise provides local source evidence. Native
+privacy policies. It also checks the refusal observer, the raw source
+failure cases, and their proof dependencies. The exercise provides local source evidence. Native
 execution and its observable effects, model pin review and deployment
 verification fall outside this exercise.

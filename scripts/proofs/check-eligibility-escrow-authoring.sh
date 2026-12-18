@@ -9,7 +9,8 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{examples,proofs}
 export LEAN_PATH="$work:$(lake env printenv LEAN_PATH)"
 
-for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification; do
+for module in examples/EligibilityEscrow proofs/EligibilityEscrow \
+    proofs/EligibilityEscrowVerification proofs/EligibilityEscrowSourceRefusal; do
   lean -o "$work/$module.olean" "$module.lean"
 done
 
@@ -39,3 +40,18 @@ reject_policy() {
 
 reject_policy credentialOnlyPolicy functional
 reject_policy allOutcomesPolicy privacy
+
+cat >"$work/CheckRefusal.lean" <<'LEAN'
+import Noctium.Verification
+import proofs.EligibilityEscrowSourceRefusal
+
+open Lean Noctium.EligibilityEscrowSourceRefusal
+
+run_cmd do
+  for root in [``decision_exact, ``observe_exact, ``observe_eq_iff_same_decision,
+      ``raw_outcome_exact, ``failure_reason_exceeds_decision, ``raw_error_policy_rejected] do
+    match Noctium.Verification.Audit.axiomsIn (← getEnv) root with
+    | .ok axioms => logInfo m!"Checked source refusal theorem {root} with axioms {axioms}"
+    | .error problem => throwError "{root}: {problem}"
+LEAN
+lean -D warningAsError=true "$work/CheckRefusal.lean"
