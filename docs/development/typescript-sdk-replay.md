@@ -440,3 +440,19 @@ every terminal attempt. The browser adapter now builds from the install
 directory so esbuild omits random directory names from module comments.
 Two separate installations reproduced the new adapter hash. The browser
 worker and all other recorded build inputs matched the previous run.
+
+### Wallet correlation and cancellation, 18 December 2026
+
+The [approval replay](sdk-scalar-approval-2026-12-18.json) used private archive
+`ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225`.
+On each normal ledger, a separate deployment handle rejected three
+funding requests before a wallet callback. Each request disagreed with
+the handle on one field, the attempt, event or address. A valid preparation
+then funded and signed. Aborting at Prepared left one durable Cancelled
+record at revision 1. No checkpoint, submission or private write followed.
+
+Both normal claims retained the inclusion at height 8 when the head advanced
+to 9. The calls with lost acknowledgements entered block 7 on Node and
+block 8 in Chrome. Each host committed once. The signing refusal and retry
+used a correctly identified call. The adapter tests cover mismatched signing
+identities and cancellation during a pending decision.

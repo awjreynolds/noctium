@@ -47,6 +47,7 @@ class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
+            "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
             "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
             "fixture": {"manifestSha256": op["manifestSha256"]}, "profile": PROFILE,
@@ -57,6 +58,7 @@ class Projection(unittest.TestCase):
             "retryCommit": {"privateRevision": "r2", "privateCommitted": True, "phase": "Committed"},
         }
         self.browser = {
+            "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
             "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
             "manifestSha256": op["manifestSha256"], "planSha256": op["planSha256"],
@@ -112,8 +114,21 @@ class Projection(unittest.TestCase):
                     self.project()
             host["finalizedHeight"] = original
 
+    def test_approval_controls(self):
+        for host in (self.node, self.browser):
+            for key in ("crossedApprovalsRefused", "preparedCancellationDurable"):
+                host.pop(key)
+                with self.assertRaises(ValueError):
+                    self.project()
+                for bad in (False, 1, "true", None):
+                    host[key] = bad
+                    with self.assertRaises(ValueError):
+                        self.project()
+                host[key] = True
+
     def test_stale_revision_on_both_hosts(self):
         for host in (self.node, self.browser):
+            del host["crossedApprovalsRefused"], host["preparedCancellationDurable"]
             host["lostInitialPersistAcknowledgementRecovered"] = True
             host["lostPrivateCommitAcknowledgementRecovered"] = True
         self.node.update(acknowledgedHead=None, lostSubmissionAcknowledgementRecovered=True, stalePrivateRevisionRejected=True)

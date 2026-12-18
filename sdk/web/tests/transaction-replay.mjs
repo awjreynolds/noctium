@@ -81,12 +81,160 @@ function lostAcknowledgements(options) {
   }
 }
 
+function deploymentClient(proved, descriptor, attemptId) {
+  const setup = encode({hostContext: {
+    protocolVersion: 1, namespace: "deployment", baseRevision: "r0", attemptId,
+    capabilities: [{id: "setup", namespace: "deployment", keyPrefix: "cache/",
+      operations: ["private_state.compare_exchange.v1"]}],
+    operations: [], providers: [], commitCapability: "setup"
+  }, stages: []})
+  try { return proved.startDeploymentClient(descriptor, setup) }
+  finally { setup.fill(0) }
+}
+
+// Keep the WASM request intact. Cross one expected identity at a time and
+// require a real pending funding request before counting a rejection.
+async function crossedApprovals(options) {
+  const {client, attemptId, contractAddress, journal} = options
+  const different = hex => (hex[0] === "0" ? "1" : "0") + hex.slice(1)
+  const refused = new Set()
+  for (const wrong of [{attemptId: different(attemptId)}, {event: "Call"},
+    {contractAddress: different(contractAddress)}]) {
+    let pending = 0, approvals = 0, snapshots = 0, privateReads = 0
+    const guarded = browserAttempt({...options, ...wrong,
+      client: {
+        command: command => client.command(command),
+        poll: () => client.poll(),
+        request() {
+          const bytes = client.request()
+          if (bytes.length) {
+            const req = decode(bytes)
+            if (req.operation === "funding.native.v1") {
+              check(!refused.has(req.requestId) && req.attemptId === attemptId && req.event === "Deploy" &&
+                req.contractAddress === contractAddress && req.hasPrivateArguments, "wrong pending identity")
+              refused.add(req.requestId)
+              ++pending
+            }
+          }
+          return bytes
+        },
+        complete: (requestId, bytes) => client.complete(requestId, bytes),
+        privateRequest() { ++privateReads; throw Error("private request before approval") },
+        transactionRequest: () => client.transactionRequest()
+      },
+      async approve() { ++approvals; return false },
+      async provider(operation, ...args) {
+        check(operation === "chain.snapshot.v1", "unexpected wallet effect")
+        ++snapshots
+        return providerReply(operation, ...args)
+      }
+    })
+    await guarded.submit().then(() => check(false, "accepted crossed approval"),
+      error => check(error.code === "invalid_reply", "wrong identity refusal"))
+    const failed = decode(client.status())
+    check(pending === 1 && snapshots === 1 && approvals === 0 && privateReads === 0 &&
+      !client.request().length && failed.status === "step_error" &&
+      failed.error === "noctium_client_Funding" && !failed.transactionId &&
+      !await journal.read("attempt/" + attemptId), "crossed approval escaped")
+  }
+}
+
+// A proved call starts only one deployment client. Use a separate proof and
+// database so cancelling this attempt cannot advance the real call's journal.
+async function preflight(descriptor, config) {
+  const runId = crypto.randomUUID().replaceAll("-", "")
+  const attemptId = id()
+  const controller = new AbortController()
+  let journal = await Journal.open(runId)
+  let proved, client, contractAddress, prepared, checkpoints = 0, writes = 0
+  const decisions = [], effects = []
+  try {
+    await runFresh(async prepare => {
+      await prepare({async prove(call) {
+        proved = await proveTransaction(AuthenticatedWitness, config, call)
+        return {publicIntent: proved.publicIntent(), result: null}
+      }})
+      client = deploymentClient(proved, descriptor, attemptId)
+      contractAddress = decode(client.status()).contractAddress
+      const options = {client, attemptId, contractAddress, event: "Deploy", profile: binding.profile, journal}
+      await crossedApprovals(options)
+      const attempt = browserAttempt({...options,
+        async approve(request) {
+          decisions.push(request.operation)
+          return request.attemptId === attemptId
+        },
+        async provider(operation, ...args) {
+          effects.push(operation)
+          check(["chain.snapshot.v1", "funding.native.v1", "approval.sign.v1"].includes(operation),
+            "unexpected broadcast")
+          return providerReply(operation, ...args)
+        },
+        async checkpoint() { ++checkpoints; throw Error("unexpected checkpoint") },
+        journal: {async reply(request, bytes) {
+          ++writes
+          check(request.operation === "journal.persist.v1" && request.expectedRevision === null &&
+            decode(bytes).phase === "Cancelled", "unexpected cancellation operation")
+          return journal.reply(request, bytes)
+        }}
+      })
+      return {
+        deploy: () => attempt.submit({signal: controller.signal, onProgress(event) {
+          check(!prepared && event.phase === "Prepared" && event.attemptId === attemptId,
+            "unexpected deployment progress")
+          prepared = decode(client.status())
+          controller.abort()
+        }}),
+        async submit() { throw Error("unexpected call after cancellation") }
+      }
+    }, config.hostContext.attemptId, false).then(() => check(false, "accepted aborted deployment"),
+      error => check(error.code === "cancelled" && error.attemptId === undefined, "wrong cancellation"))
+    const status = decode(client.status())
+    check(prepared?.phase === "Prepared" && prepared.durableAcknowledged === false &&
+      prepared.transactionId === status.transactionId && status.privateRevision === undefined &&
+      status.attemptId === attemptId && status.contractAddress === contractAddress && status.event === "Deploy" &&
+      status.status === "step_done" && status.phase === "Cancelled" && status.durableAcknowledged === true &&
+      status.privateCommitted === undefined && status.privateAcknowledged === undefined && !status.receipt &&
+      decisions.join() === "funding.native.v1,approval.sign.v1" &&
+      effects.join() === "chain.snapshot.v1,funding.native.v1,approval.sign.v1" &&
+      checkpoints === 0 && writes === 1 && !journal.casCounts.created && !journal.casCounts.cached,
+      "wrong cancellation effects")
+    journal.close()
+    journal = await Journal.open(runId)
+    const stored = await journal.read("attempt/" + attemptId)
+    try {
+      const record = decode(stored.bytes)
+      const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", stored.bytes)))
+      check(stored.digest === digest && stored.revision === 1n &&
+        stored.phase === "Cancelled" && record.phase === "Cancelled" &&
+        record.identity.attemptId === attemptId && record.identity.transactionId === prepared.transactionId &&
+        record.identity.baseRevision === "r0" && record.bound.event === "Deploy" &&
+        record.bound.contractAddress === contractAddress &&
+        record.cas === null && !await journal.read("cas/" + attemptId) &&
+        !await journal.read("state/deployment") && !await journal.read("state/noctium"),
+        "wrong durable cancellation")
+    } finally { stored?.bytes.fill(0) }
+    return {crossedApprovalsRefused: true, preparedCancellationDurable: true}
+  } finally {
+    client?.free()
+    proved?.free()
+    journal.close()
+    await new Promise((resolve, reject) => {
+      const removal = indexedDB.deleteDatabase("noctium-localnet-" + runId)
+      removal.onsuccess = resolve
+      removal.onerror = removal.onblocked = () => reject(Error("cannot dispose cancellation journal"))
+    })
+  }
+}
+
 async function begin(descriptor, journal, dropAck) {
   const manifest = await asset("./bundle/manifest.json")
   const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
   const attemptId = id()
   const config = {...k7, manifest, payloads, srs: await asset("./srs"), binding,
     ttl: Math.floor(Date.now() / 1000) + 1800, hostContext: {...k7.hostContext, attemptId}}
+  failure = "browser_preflight_failed"
+  const controls = dropAck ? undefined :
+    await preflight(descriptor, {...config, hostContext: {...config.hostContext, attemptId: id()}})
   let proved
   try {
     let preparedInputs, head
@@ -100,13 +248,7 @@ async function begin(descriptor, journal, dropAck) {
       }})
       failure = "browser_deployment_failed"
       const deployId = id()
-      const setup = encode({hostContext: {
-        protocolVersion: 1, namespace: "deployment", baseRevision: "r0", attemptId: deployId,
-        capabilities: [{id: "setup", namespace: "deployment", keyPrefix: "cache/",
-          operations: ["private_state.compare_exchange.v1"]}],
-        operations: [], providers: [], commitCapability: "setup"
-      }, stages: []})
-      const deploy = proved.startDeploymentClient(descriptor, setup)
+      const deploy = deploymentClient(proved, descriptor, deployId)
       const contractAddress = decode(deploy.status()).contractAddress
       const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
         approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
@@ -145,7 +287,7 @@ async function begin(descriptor, journal, dropAck) {
         }
       }
     }, attemptId, dropAck)
-    if (!dropAck) await journal.saveTransaction("acknowledged", {head, identity: receiptIdentity(scenario.receipt)})
+    if (!dropAck) await journal.saveTransaction("acknowledged", {head, identity: receiptIdentity(scenario.receipt), ...controls})
     return {restart: true}
   } finally { proved?.free() }
 }
@@ -244,7 +386,8 @@ async function resume(descriptor, journal, dropAck) {
     retryMarker?.transactionId === transactionId
   check(dropAck ? lostInitialPersistAcknowledgementRecovered : retryMarker === undefined, "wrong retry marker")
   const acknowledged = await journal.read("acknowledged")
-  check(dropAck ? acknowledged === undefined : !!acknowledged, "wrong acknowledgement record")
+  check(dropAck ? acknowledged === undefined : acknowledged?.crossedApprovalsRefused === true &&
+    acknowledged.preparedCancellationDurable === true, "wrong acknowledgement record")
   const recovery = {profile: binding.profile, attemptId, contractAddress, event,
     approve: async () => false, async provider(...args) {
       for (let i = 0; i < 60; i++) {
@@ -318,6 +461,8 @@ async function resume(descriptor, journal, dropAck) {
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")
     return {passed: true, manifestSha256: k7.trustedManifestSha256, planSha256,
+      ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
+        preparedCancellationDurable: acknowledged.preparedCancellationDurable}),
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest,
       recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,

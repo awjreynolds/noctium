@@ -138,6 +138,125 @@ function developmentAttempt(client, localnet, attemptId, contractAddress, event,
   });
 }
 
+// The C ABI permits one deployment per target. Give the cancelled deployment
+// its own target and private store, leaving the main deployment untouched.
+async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfiguration,
+  clientDescriptorBytes, localnetConfig, seed, scratch}) {
+  const journalDirectory = join(scratch, 'cancelled-client');
+  const targetDirectory = join(scratch, 'cancelled-target');
+  await mkdir(journalDirectory, {mode: 0o700});
+  await mkdir(targetDirectory, {mode: 0o700});
+  const statePath = join(journalDirectory, 'state.json');
+  const id = attemptId();
+  const namespace = `cancel-${id.slice(0, 24)}`;
+  const entropy = randomBytes(32);
+  const walletSeed = Buffer.from(seed);
+  let localnet, target, client;
+  try {
+    localnet = Localnet.open(jsonBytes({...localnetConfig, journalDirectory}), walletSeed);
+    target = Target.begin(jsonBytes({...targetDescriptor, journalDirectory: targetDirectory}),
+      stateConfiguration, entropy);
+    const {contractAddress} = readJson(target.metadata);
+    const setup = {hostContext: hostContext(namespace, id, false), stages: []};
+    client = target.startDeployment(Buffer.from('claim'), clientDescriptorBytes, jsonBytes(setup));
+    const identity = {attemptId: id, contractAddress, event: 'Deploy'};
+    const commands = [], approvals = [], resolved = [], refused = new Set();
+    let checkpoints = 0;
+    const guarded = {
+      command(name) {
+        commands.push(name);
+        assert.ok(name === 'prepare' || name === 'cancel');
+        return client.command(name);
+      },
+      resolve(pending, host, options) {
+        const {operation} = readJson(pending);
+        resolved.push(operation);
+        // A crossed identity may reach the read-only snapshot only.
+        if (refused.size < 3) assert.equal(operation, 'chain.snapshot.v1');
+        assert.ok(['chain.snapshot.v1', 'funding.native.v1', 'approval.sign.v1', 'journal.persist.v1']
+          .includes(operation));
+        return client.resolve(pending, host, options);
+      },
+      reportServiceFailure(pending) {
+        const request = readJson(pending);
+        assert.ok(request.operation === 'funding.native.v1' && request.attemptId === id &&
+          request.contractAddress === contractAddress && request.event === 'Deploy' &&
+          !refused.has(request.requestId));
+        refused.add(request.requestId);
+        return client.reportServiceFailure(pending);
+      },
+      recoveryContext() { return client.recoveryContext(); },
+    };
+    const attempt = overrides => developmentAttempt(guarded, localnet, id, contractAddress, 'Deploy', scratch, {
+      ...overrides,
+      approve: async request => {
+        approvals.push(request.operation);
+        return true;
+      },
+      checkpoint: async () => { ++checkpoints; throw Error('unexpected checkpoint'); },
+    });
+    // Cross the expected identity one field at a time. Rust supplies the
+    // original funding request and consumes the failure on each retry.
+    const different = hex => (hex[0] === '0' ? '1' : '0') + hex.slice(1);
+    for (const crossed of [{attemptId: different(id)}, {event: 'Call'},
+      {contractAddress: different(contractAddress)}]) {
+      await assert.rejects(attempt(crossed).submit(), {code: 'invalid_reply'});
+      const failed = readJson(client.advance());
+      assert.ok(failed.status === 'step_error' && failed.error === 'noctium_client_Funding' &&
+        !failed.transactionId && refused.size === commands.length && approvals.length === 0 && checkpoints === 0);
+      await assert.rejects(readFile(statePath), {code: 'ENOENT'});
+    }
+    assert.equal(refused.size, 3);
+    assert.deepEqual(resolved, Array(3).fill('chain.snapshot.v1'));
+    resolved.length = 0;
+    const controller = new AbortController();
+    let prepared;
+    await assert.rejects(attempt(identity).submit({
+      signal: controller.signal,
+      onProgress(event) {
+        assert.ok(!prepared && event.phase === 'Prepared' && event.attemptId === id);
+        prepared = readJson(client.advance());
+        controller.abort();
+      },
+    }), {code: 'cancelled'});
+    assert.deepEqual(commands, ['prepare', 'prepare', 'prepare', 'prepare', 'cancel']);
+    assert.deepEqual(approvals, ['funding.native.v1', 'approval.sign.v1']);
+    assert.deepEqual(resolved, ['chain.snapshot.v1', ...approvals, 'journal.persist.v1']);
+    assert.equal(checkpoints, 0);
+    const cancelled = readJson(client.advance());
+    assert.ok(prepared.phase === 'Prepared' && prepared.durableAcknowledged === false &&
+      cancelled.status === 'step_done' && cancelled.phase === 'Cancelled' && cancelled.durableAcknowledged === true &&
+      cancelled.attemptId === id && cancelled.contractAddress === contractAddress && cancelled.event === 'Deploy' &&
+      cancelled.transactionId === prepared.transactionId && !cancelled.receipt && !('privateRevision' in cancelled));
+    assert.equal(privateValue(localnet, namespace, KEY), null);
+    client.close();
+    const bytes = await readFile(statePath);
+    let stored;
+    try {
+      const state = readJson(bytes);
+      const entry = state.attempts[id];
+      assert.ok(Object.keys(state.attempts).length === 1 && entry.phase === 'Cancelled' && entry.revision === 1 &&
+        !Object.keys(state.namespaces).length && !Object.keys(state.receipts).length);
+      stored = Buffer.from(entry.bytes);
+      const record = readJson(stored);
+      assert.ok(digest(stored) === entry.digest && record.phase === 'Cancelled' && record.cas === null &&
+        record.identity.attemptId === id && record.identity.transactionId === prepared.transactionId &&
+        record.identity.baseRevision === 'r0' && record.bound.contractAddress === contractAddress &&
+        record.bound.event === 'Deploy');
+    } finally {
+      zero(stored);
+      zero(bytes);
+    }
+    return {crossedApprovalsRefused: true, preparedCancellationDurable: true};
+  } finally {
+    zero(entropy);
+    zero(walletSeed);
+    try { client?.close(); } finally {
+      try { target?.close(); } finally { localnet?.close(); }
+    }
+  }
+}
+
 // Only the installed development worker sees opaque service handles. Apply the
 // real operation in Rust, discard its reply and leave the client pending.
 function discardReply(addon, client, pending, localnet) {
@@ -625,6 +744,9 @@ async function runQualification() {
     assert.equal(targetMetadata.profile, PROFILE);
     assert.ok(targetMetadata.contractAddress);
     failure = 'node_deployment_failed';
+    const dropAck = process.env.NOCTIUM_ACK_MODE === 'lost';
+    const preSubmit = dropAck ? {} : await checkPreSubmit({Target, Localnet, targetDescriptor,
+      stateConfiguration, clientDescriptorBytes, localnetConfig, seed, scratch});
     const deployId = attemptId();
     const deploySetup = {
       hostContext: hostContext(namespace, deployId, false),
@@ -634,7 +756,6 @@ async function runQualification() {
     const deploy = developmentAttempt(deployment, localnet, deployId, targetMetadata.contractAddress,
       'Deploy', scratch);
     const {runFresh} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
-    const dropAck = process.env.NOCTIUM_ACK_MODE === 'lost';
     const callAttempt = attemptId();
     const providerCalls = [];
     let deployed, initialState, callBaseRevision, loss;
@@ -788,6 +909,7 @@ async function runQualification() {
     return {
       profile: PROFILE,
       genesis: GENESIS,
+      ...preSubmit,
       fixture: {
         manifestSha256: BUNDLE_SHA256,
         srsSha256: SRS_SHA256,

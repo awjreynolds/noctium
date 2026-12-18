@@ -21,6 +21,8 @@ def build_identity():
     package = work / "node_modules/@noctium/sdk"
     files = {
         "archive": work / "sdk.tgz" if (work / "sdk.tgz").exists() else next(work.glob("*.tgz")),
+        "nodeAdapter": package / "node/transaction.mjs",
+        "transactionCore": package / "typescript/dist/transaction.js",
         "nodeAddon": package / "node/noctium_node.node",
         "browserProvider": target / "examples/browser_localnet_provider",
         "nativeRuntime": target / f"libnoctium_runtime.{suffix}",
@@ -42,7 +44,7 @@ def build_identity():
         with file.open("rb") as stream:
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
-            or pins["browserAdapter"] != "1e97ebb5c9a3030f9f8cd86a971d1e5a2dad154815d141bcb60d87700de59840"
+            or pins["browserAdapter"] != "24f8169b2a610f2945678f3c7a0610a7054ad0933b653d077fa40faf90e6cd62"
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
             or pins["proofParameters"] != "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"):
         raise ValueError("changed K7 client or proving inputs")
@@ -93,6 +95,8 @@ summary = checker["check_live"](work / "scalar-profile", results)
 if pins != build_identity() or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]:
     raise ValueError("SDK build changed during replay")
 summary.update(buildSha256=pins, finalizedHeads=heads,
+               crossedApprovalsRefusedOnBothHosts=True,
+               preparedCancellationDurableOnBothHosts=True,
                lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
                stalePrivateRevisionRejectedOnBothHosts=True)

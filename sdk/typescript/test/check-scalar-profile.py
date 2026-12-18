@@ -17,6 +17,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "approval": "3d94c38681bca0afa455ffc9445cf0779bfeaad6552e95ae5dda41c44cbfb332",
     "terminal": "52cdd2c5b7bc9817197478752be23789b6c646fed216c660283a318ce317da36",
     "commit": "31b6a20e6317d73bec1881d028d07b99bdc6bc061872aeaec4a40da8fbad1409",
     "digest": "df1a0766bab87e73fce5af05b20291409f54d5a66fcca2e74ffd75a744891525",
@@ -104,14 +105,24 @@ def check_qualification(directory, raw, name=None):
             require(build["nodeWorker"] == "81e9ce07813febe344e488447b1fdf56e535986ce3512a11d2a1610087d07d5f",
                     "changed private commit driver")
         else:
-            require(build["nodeWorker"] == sha((ROOT / "sdk/node/tests/localnet-replay.mjs").read_bytes()) and
+            require(build["nodeWorker"] == "b177ba79c84360fd31fac6a5f46a2723e2d82ecb263a6ab2b02b46faab724916" and
                     build["browserAdapter"] == "1e97ebb5c9a3030f9f8cd86a971d1e5a2dad154815d141bcb60d87700de59840",
                     "changed terminal replay inputs")
-        for key, path in {
-            "fixture": "sdk/typescript/test/proof/k7.mjs",
-            "browserWorker": "sdk/web/tests/transaction-replay.mjs",
-        }.items():
-            require(build[key] == sha((ROOT / path).read_bytes()), "changed retry driver")
+        require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
+                build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
+                "changed historical private commit driver")
+    if name == "approval":
+        expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
+                        lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
+                        lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
+        require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
+                build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and
+                build["browserWorker"] == "d08a651d93d7074d97d54ca17ea04d99603df70dcf6609aa66688874929c2ad9" and
+                build["nodeAdapter"] == "e966473fd65620494b41a13022a24caf71e625decd5a6337ea0ed6e07fb47ac4" and
+                build["transactionCore"] == "54ef28a356db5d22bb9800a33e0c900ffec04fcff2f3255bee679ca5e5dceeb4" and
+                build["browserAdapter"] == "24f8169b2a610f2945678f3c7a0610a7054ad0933b653d077fa40faf90e6cd62" and
+                build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
+                "changed approval replay inputs")
     require(build["binding"] == rows[0]["operationProfile"]["bindingSha256"] and
             build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
             build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
