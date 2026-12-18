@@ -78,6 +78,7 @@ jobs:
           node --test sdk/node/tests/contract-request.test.mjs
           python3 -B tests/test_mint_sequence.py
           python3 -B tests/test_sdk_scalar_finality.py
+          python3 -B tests/test_sdk_module_quotation_rebuild.py
           python3 -B tests/test_sdk_bootstrap.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_read_guard_crossed_tuples.py
