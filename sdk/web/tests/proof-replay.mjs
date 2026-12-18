@@ -93,11 +93,25 @@ async function run() {
     } catch (error) {
       check(error.code === "cancelled" && trace.join() === "witness,entered", "pending cancellation failed")
     } finally { clearTimeout(timeout); release() }
+    const refusedTrace = []
+    const diagnostic = new Error("private cache diagnostic", {cause: "private callback detail"})
+    try {
+      await app.prove({public: {expected: 14n}, private: {seed: 7n}, witnesses: {
+        cache: async () => { refusedTrace.push("cache"); throw diagnostic },
+        lookup: async () => { refusedTrace.push("lookup"); return 14n }
+      }}, {onProgress: e => refusedTrace.push(e.kind)})
+      throw Error("accepted failed callback")
+    } catch (error) {
+      check(error !== diagnostic && error.code === "provider_failed" &&
+        error.message === "provider_failed" && error.cause === undefined &&
+        !error.stack?.includes(diagnostic.message), "callback refusal was not sanitized")
+    }
     const {verified, calls} = await runClaim(adapter.host, adapter.transport, {
       onProgress: e => events.push(e.kind)
     })
     check(calls.join(",") === "cache,cache,lookup,cache,lookup", "callback order")
     check(trace.join() === "witness,entered,returned", "late reply advanced cancelled proof")
+    check(refusedTrace.join() === "witness,cache", "failed callback advanced proof")
     check(events.slice(-2).join(",") === "proving,verified", "proof events")
     check(verified.publicIntent.length > 0 && verified.result === undefined, "invalid result")
     const verdict = {passed: true, calls, publicBytes: verified.publicIntent.length,

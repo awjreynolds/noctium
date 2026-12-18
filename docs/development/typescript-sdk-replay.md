@@ -140,6 +140,13 @@ selected provider route, then matches the protected name, namespace, key,
 argument names and protocol version before dispatch. The checks depend on
 the startup policy, trusted manifest and authentic runtime.
 
+The [Chrome K7 proof replay](../../sdk/web/tests/proof-replay.mjs)
+also throws a private diagnostic from the first cache callback. The
+client must return the fixed `provider_failed` code and message without
+the original cause or diagnostic. The failed call stops before lookup
+or proving. A new call on the same host must complete and verify a proof.
+This check covers the proof adapter before transaction submission.
+
 The worker checks the public input projection and dispatches five typed
 witness requests. The development provider refuses the first signing request.
 The next preparation receives approval. Each host submits normally and on a
