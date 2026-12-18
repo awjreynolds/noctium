@@ -76,11 +76,12 @@ jobs:
             "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
           npm test --prefix sdk/typescript
           node --test sdk/node/tests/contract-request.test.mjs
+          python3 -B tests/test_mint_sequence.py
           python3 -B tests/test_sdk_scalar_finality.py
           python3 -B tests/test_sdk_bootstrap.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_read_guard_crossed_tuples.py
-          for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_batches receipt_retention evidence_join receipt_diagnostics advanced_head; do
+          for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_batches sequence_boundary receipt_retention evidence_join receipt_diagnostics advanced_head; do
             python3 -B "tests/test_private_claim_${suite}.py"
           done
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \

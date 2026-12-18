@@ -171,3 +171,35 @@ The [driver](../../scripts/proofs/PrivateClaimHistory.lean) checks a
 successful state change and 21 ordered failures. This result concerns
 the source entrypoint. Host rollback and transaction finality require
 separate evidence.
+
+## Compare the synthetic state transition
+
+The [sequence checker](../../scripts/proofs/check-private-claim-sequence.py)
+compares five steps, the supplied nullifier and the projected state. It
+checks the two Native cells and the spent map's key and value types before
+using the native fixture. Changing the map value from Bool to Native fails
+at slot three. A missing checker API or a process killed by a signal counts
+as an infrastructure failure.
+
+Use the unpacked official checker release from the
+[3.2.1 profile](../../profiles/midnight-ledger-9-zkir-3.2.1.json) and the
+Ledger 9 package from the [lockfile](../../scripts/zkir/package-lock.json).
+Point each package variable at the directory containing package.json.
+The replay checks the archive and all extracted members.
+
+```sh
+python3 -B scripts/proofs/check-private-claim-sequence.py \
+  --lake-cache-root "$PWD" --noctium "$PWD/.lake/build/bin/noctium" \
+  --native-zkir "$native_zkir" \
+  --checker-package "$checker_package" --checker-tarball "$checker_tarball" \
+  --ledger-package "$ledger_package" --ledger-tarball "$ledger_tarball"
+```
+
+The default requires the historical CLI digest. For the separately pinned
+macOS build used in the funded mint replay, supply its executable and add
+`--native-build-manifest "$native_build_manifest"`. This mode checks both
+build-manifest and executable digests. The 18 December development replay
+used this second build. The CLI accepted mock compilation and the official
+checker accepted the assignment and rejected an incorrect expected read.
+The native call has no output fields. The comparison uses the supplied
+nullifier as an echo and provides no finality evidence.
