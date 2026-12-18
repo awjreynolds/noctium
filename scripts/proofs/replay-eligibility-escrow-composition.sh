@@ -106,12 +106,18 @@ lean --run NoctiumMain.lean compile "$scratch/EligibilityEscrowCompositionMutati
   --emit ledger --emit witness --output "$scratch/mutant"
 export NOCTIUM_ELIGIBILITY_PAIR_DIR="$scratch/artifacts"
 export NOCTIUM_ELIGIBILITY_MUTANT_DIR="$scratch/mutant"
-export NOCTIUM_REGISTRY_FIELDS="$scratch/registry-fields.json"
-export NOCTIUM_VAULT_FIELDS="$scratch/vault-fields.json"
+export NOCTIUM_ASSEMBLED_REGISTRY_FIELDS="$scratch/assembled-registry-fields.json"
+export NOCTIUM_ASSEMBLED_VAULT_FIELDS="$scratch/assembled-vault-fields.json"
+export NOCTIUM_REGISTRY_FIELDS="$scratch/proved-registry-fields.json"
+export NOCTIUM_VAULT_FIELDS="$scratch/proved-vault-fields.json"
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 "${tests[@]}" \
   -- --ignored --exact --nocapture
+echo "Comparing checked assembly statements against Lean"
+lean -D warningAsError=true --run scripts/proofs/EligibilityRegistryFields.lean \
+  "$NOCTIUM_ASSEMBLED_REGISTRY_FIELDS" "$NOCTIUM_ASSEMBLED_VAULT_FIELDS"
 if [[ ${1:-} == --with-proofs ]]; then
+  echo "Comparing the proved intent statements against Lean"
   lean -D warningAsError=true --run scripts/proofs/EligibilityRegistryFields.lean \
     "$NOCTIUM_REGISTRY_FIELDS" "$NOCTIUM_VAULT_FIELDS"
 fi

@@ -39,6 +39,12 @@ The [ledger proof](../../proofs/EligibilityRegistryImpact.lean) checks the
 operations, reads and final stack. The replay rejects reversed arguments,
 each of four missing assertions, a false write, a changed slot and a missing insert.
 
+The default assembly test compares each call's public transcript with its
+checked preimage. Vault field 29 must equal the registry commitment. Lean
+reconstructs all 87 vault and 40 registry fields for the assembled intent.
+The proof run writes a separate pair of statements and repeats the comparison
+using the proved intent. The policy-only run skips native execution.
+
 With `--with-proofs`, the [native pair test](../../runtime/tests/eligibility_escrow_proof_pair.rs)
 checks the registry inputs, commitment and all 38 transcript fields against
 the verified statement. Changing the commitment, old spent flag or new flag
