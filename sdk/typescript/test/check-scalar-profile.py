@@ -18,6 +18,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "unique-config": "828f5b39a759336854ce936c67bea50728bc6495a5fec68ad7c54eab6135747c",
     "terminal-node-crossed": "b1033e27c46d79833a71a4512ea073aad85080348af8595c11ceb2ce92aa105f",
     "read-guard": "c2ebaf906f038ddad932e42817fef2b757a2f1343d6f0711dbc75aa85931ef87",
     "bootstrap": "71a4160bd62d17fe49f831c72a23d817099bc09a396caf9288d22a1a9215ec55",

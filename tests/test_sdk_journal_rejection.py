@@ -144,6 +144,31 @@ class TerminalLossReport(unittest.TestCase):
             with self.subTest(expected=expected), self.assertRaises(ValueError):
                 corpus.retained_receipt_fields(mixed, expected=expected)
 
+    def test_coherent_terminal_downgrade_cannot_rebind_the_retained_report(self):
+        terminal_name = "terminal-node-crossed"
+        older_name = "journal-rejection"
+        terminal = report(terminal_name)
+        older = report(older_name)
+        downgraded = deepcopy(terminal)
+        for name in WORKERS:
+            downgraded["buildSha256"][name] = older["buildSha256"][name]
+        del downgraded[corpus.TERMINAL_LOSS_CLAIM]
+
+        # A complete older worker pair plus its own claim set reaches the older
+        # structural validator. The terminal receipts do not acquire that history.
+        self.assertIs(corpus.retained_receipt_fields(terminal, expected=terminal_name)[corpus.TERMINAL_LOSS_CLAIM],
+                      True)
+        projection = corpus.retained_receipt_fields(downgraded, expected=older_name)
+        self.assertEqual(projection["publicReceipts"], terminal["publicReceipts"])
+        self.assertNotIn(corpus.TERMINAL_LOSS_CLAIM, projection)
+        with self.assertRaises(ValueError):
+            corpus.retained_receipt_fields(downgraded, expected=terminal_name)
+
+        raw = json.dumps(downgraded, sort_keys=True).encode()
+        for name in (terminal_name, older_name):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                SDK["check_qualification"](Path("unused-for-pin-check"), raw, name)
+
     def test_terminal_crossed_requires_the_new_browser_and_same_node_worker(self):
         old = report("terminal-loss")
         new = report("terminal-crossed")
@@ -191,6 +216,65 @@ class TerminalLossReport(unittest.TestCase):
                 corpus.terminal_loss_fields({**terminal, field: invalid})
         with self.assertRaises(ValueError):
             corpus.journal_rejection_fields({**report("journal-rejection"), field: True})
+
+
+class UniqueConfigReport(unittest.TestCase):
+    def setUp(self):
+        self.current = report("unique-config")
+        self.historical = report("terminal-node-crossed")
+
+    def check(self, summary):
+        return corpus.retained_receipt_fields(summary, expected="unique-config")
+
+    def test_retained_record_survives_a_new_live_edition(self):
+        with patch.dict(corpus.EDITION, RECORD=corpus.EDITION["READ_GUARD_RECORD"],
+                        RECORD_PIN=corpus.EDITION["READ_GUARD_RECORD_PIN"]):
+            self.check(self.current)
+            with self.assertRaises(ValueError):
+                corpus.audit_fields(self.current, bootstrap=True, current_edition=True)
+
+    def test_selected_current_report_rejects_crossed_provenance(self):
+        self.assertEqual(self.check(self.current)["publicReceipts"], self.current["publicReceipts"])
+        self.assertEqual(self.current["buildSha256"]["scalarDevelopmentEdition"], corpus.EDITION["RECORD_PIN"])
+
+        for label, changes in (
+            ("preceding edition", {"scalarDevelopmentEdition": self.historical["buildSha256"]["scalarDevelopmentEdition"]}),
+            ("historical archive", {"archive": self.historical["buildSha256"]["archive"]}),
+            ("foreign native runtime", {"nativeRuntime": sha256(b"different runtime").hexdigest()}),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                crossed = deepcopy(self.current)
+                crossed["buildSha256"].update(changes)
+                self.check(crossed)
+
+        crossed = deepcopy(self.current)
+        crossed["buildSha256"]["installedFiles"]["README.md"] = sha256(b"different installed member").hexdigest()
+        # An otherwise valid member map still has the wrong reviewed identity.
+        corpus.audit_fields(crossed, bootstrap=True, current_edition=True)
+        with self.assertRaises(ValueError):
+            self.check(crossed)
+
+        corpus.retained_receipt_fields(self.historical, expected="terminal-node-crossed")
+        with self.assertRaises(ValueError):
+            self.check(self.historical)
+        with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+            SDK["check_qualification"](Path("unused-for-pin-check"), SDK["head_report"]("terminal-node-crossed"),
+                                       "unique-config")
+
+    def test_selected_current_report_requires_exact_terminal_and_conflict_claims(self):
+        for field in (
+            corpus.TERMINAL_LOSS_CLAIM,
+            "staleJournalRevisionRejectedOnBothHosts",
+            "stalePrivateRevisionRejectedOnBothHosts",
+        ):
+            self.assertIs(self.check(self.current)[field], True)
+            without = self.current.copy()
+            del without[field]
+            with self.subTest(field=field, missing=True), self.assertRaises(ValueError):
+                self.check(without)
+            for invalid in (False, 1, "true"):
+                with self.subTest(field=field, value=invalid), self.assertRaises(ValueError):
+                    self.check({**self.current, field: invalid})
 
 
 if __name__ == "__main__":

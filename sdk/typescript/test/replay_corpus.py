@@ -81,6 +81,17 @@ def verify_replay_browser_adapter(path):
 
 
 def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_edition=False):
+    require(all(type(flag) is bool for flag in (bootstrap, current_edition, read_guard_edition))
+            and not (current_edition and read_guard_edition))
+    edition = ""
+    if read_guard_edition:
+        edition = "READ_GUARD_"
+    elif not current_edition:
+        edition = "PREVIOUS_"
+    return _audit_fields(summary, bootstrap=bootstrap, edition=edition)
+
+
+def _audit_fields(summary, *, bootstrap, edition):
     heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
@@ -88,8 +99,6 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
     require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
     build = dict(summary["buildSha256"])
     files = validate_archive_pins(build.pop("installedFiles"))
-    require(all(type(flag) is bool for flag in (bootstrap, current_edition, read_guard_edition))
-            and not (current_edition and read_guard_edition))
     if bootstrap:
         for field, expected in BOOTSTRAP.items():
             require(build.pop(field, None) == expected)
@@ -97,14 +106,9 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
     require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
     require(all(build[k] == files[name] for k, name in PACKED.items()))
-    if current_edition or read_guard_edition:
+    if edition != "PREVIOUS_":
         # Native binaries vary by host. The reviewed TypeScript output is common.
         require(files["typescript/dist/binding.js"] == "df5c24ac06d2c8e2e577d5da2339a390e9d874c834e29f750b728b50c8f643c6")
-    edition = ""
-    if read_guard_edition:
-        edition = "READ_GUARD_"
-    elif not current_edition:
-        edition = "PREVIOUS_"
     require(build["proofParameters"] == FINALITY["SRS"] and
             build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
             build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
@@ -166,6 +170,47 @@ TERMINAL_NODE_CROSSED_WORKERS = {
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
+
+# Keep the new archive separate from the earlier run with identical worker scripts.
+UNIQUE_CONFIG_ARCHIVE = "f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a"
+UNIQUE_CONFIG_INVENTORY = "1c771e280039f391ac5234f0f6fa4251e548716a449514e952f4e7ecba00eae8"
+UNIQUE_CONFIG_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+UNIQUE_CONFIG_WORKERS = {
+    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
+}
+
+
+def unique_config_fields(summary):
+    """Bind the first SDK replay against the unique configuration source edition."""
+    fields = _audit_fields(summary, bootstrap=True, edition="UNIQUE_CONFIG_")
+    build = summary["buildSha256"]
+    pins = {
+        "archive": UNIQUE_CONFIG_ARCHIVE,
+        "browserAdapter": "b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
+        "clientDescriptor": "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd",
+        "fixture": "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d",
+        "nodeContractRequest": "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36",
+        "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
+        "nativeRuntime": "1cff4fe143771274a8f3fffda46aa0940ad78274acb3abfadf5f39751372bec5",
+        "receiptAuditor": "a4b2d67428af4591cec2d28a8d1621a8919f3cc342704028d9893f8dca4ed9e5",
+        **UNIQUE_CONFIG_WORKERS,
+    }
+    require(all(build[name] == expected for name, expected in pins.items()))
+    installed = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
+    require(digest(installed) == UNIQUE_CONFIG_INVENTORY)
+    require(summary.get("sdkSupplementSha256") == UNIQUE_CONFIG_SUPPLEMENT)
+    fields["sdkSupplementSha256"] = UNIQUE_CONFIG_SUPPLEMENT
+    for flag in (
+        "crossedApprovalsRefusedOnBothHosts", "preparedCancellationDurableOnBothHosts",
+        "preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+        "lostInitialPersistAcknowledgementRecoveredOnBothHosts",
+        "lostPrivateCommitAcknowledgementRecoveredOnBothHosts", TERMINAL_LOSS_CLAIM,
+        "staleJournalRevisionRejectedOnBothHosts", "stalePrivateRevisionRejectedOnBothHosts",
+    ):
+        require(summary.get(flag) is True)
+        fields[flag] = True
+    return fields
 
 
 def read_guard_fields(summary):
@@ -254,6 +299,7 @@ RETAINED_SCENARIOS = {
         ("terminal-crossed", terminal_crossed_fields),
     _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_NODE_CROSSED_WORKERS, True):
         ("terminal-node-crossed", partial(_terminal_recovery_fields, workers=TERMINAL_NODE_CROSSED_WORKERS)),
+    _retained_build(UNIQUE_CONFIG_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): ("unique-config", unique_config_fields),
 }
 RETAINED_SCENARIO_NAMES = frozenset(name for name, _ in RETAINED_SCENARIOS.values())
 

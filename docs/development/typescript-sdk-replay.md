@@ -707,10 +707,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares nine TypeScript reports, including the
-[journal rejection replay](sdk-scalar-journal-rejection-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 46 distinct
-deployment addresses and 92 distinct transaction IDs and extrinsic hashes.
+compares ten TypeScript reports, including the
+[unique configuration replay](sdk-scalar-unique-config-2026-12-18.json), and three native
+reports for the same K7 operation. The checker verifies 50 distinct
+deployment addresses and 100 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -785,3 +785,25 @@ the correct ID. The private revision stayed at r2. No second private
 commit or broadcast followed. The digest substitution still runs in
 Chrome and the Rust tests. Node computes its digest inside the addon.
 The public record pins the workers. Private journal contents stay local.
+
+## Replay with the updated runtime source
+
+The [four-run record](sdk-scalar-unique-config-2026-12-18.json) uses the
+[unique configuration edition](sdk-scalar-edition-unique-config.json).
+The private archive built from revision `8b0b4cf4` has SHA-256
+`f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a`.
+Of the 24 installed files, only the WASM binary differs from the previous
+Node retry archive. The native runtime, browser provider and receipt
+auditor were built separately and have their own digests.
+
+Node 24.14.1 and Chrome 159.0.8154.110 used the same application,
+generated binding and recovery source on macOS arm64. Each host used
+two disposable ledgers. Both normal calls retained their inclusion at
+block 8 after the finalized head advanced to 9. Both lost-reply calls
+recovered at block 8. Each call committed private state once. The
+independent auditor checked all eight receipts before teardown.
+
+The edition pins the runtime source used for this replay. The K7 witness
+driver has a separate input decoder. The [bounded scalar replay](bounded-scalars-policy.md#from-raw-configuration-bytes-to-a-source-call)
+checks duplicate private configuration names through the native parser.
+The existing operation policy review covers development only.

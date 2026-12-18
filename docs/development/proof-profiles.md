@@ -844,6 +844,7 @@ and `NOCTIUM_PAIR_CALLER_PROOF_SRS` to the K8 SRS for the caller proof.
 Use a new output directory.
 
 ```sh
+mkdir -p build/experiments
 export NOCTIUM_SDK_BOUNDARY_REPORT="$PWD/build/experiments/sdk-boundaries.json"
 bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
 bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-profile
