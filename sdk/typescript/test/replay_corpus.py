@@ -41,9 +41,15 @@ BOOTSTRAP = {
     "browserController": "869982e6428194775547dfa34ab081a8c6a09576674af7202361675330f1c550",
 }
 
-REPLAY_WORKERS = {
+PROGRESS_WORKERS = {
     "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
     "browserWorker": "19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a",
+}
+
+
+REPLAY_WORKERS = {
+    **PROGRESS_WORKERS,
+    "browserWorker": "edb5bf6a7e78eb7160d22d9808ea884040a6b739e69f216ac0ae0922b39f84fb",
 }
 
 
@@ -111,28 +117,50 @@ def progress_fields(summary, *, bootstrap=False):
 
 
 READ_ARCHIVE = "e11222f8fed18765ac6ebad5377b46077773c46de22702670aa8b90ce46d46f6"
+READ_GUARD_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+PROGRESS_BROWSER_ADAPTER = "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7"
+
+# Keep this retained worker pair independent of the workers for a new live replay.
+JOURNAL_REJECTION_WORKERS = {
+    "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
+    "browserWorker": "edb5bf6a7e78eb7160d22d9808ea884040a6b739e69f216ac0ae0922b39f84fb",
+}
 
 
 def read_guard_fields(summary):
     """The read revocation build used a new binding and 110 supplemental statements."""
     return _progress(summary, True, READ_ARCHIVE,
                      "03e5a7d8bcac8e76a3b5d72a401c8dfd9b88c220b9088ee542825ea7c2b3a0b7",
-                     "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398",
-                     current_edition=True)
+                     READ_GUARD_SUPPLEMENT, current_edition=True)
 
 
-def _progress(summary, bootstrap, archive, inventory, supplement, *, current_edition=False):
+def journal_rejection_fields(summary):
+    """Bind the journal rejection replay to its installed package and browser workers."""
+    build = summary["buildSha256"]
+    require(build.get("clientDescriptor") == "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
+            and build.get("fixture") == "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d")
+    return _progress(
+        summary, True, "2f37e1396556436db1615de6d2629be5f70bf58c98abbf5699ef4f25e636c212",
+        "b99d57c02788234b2bcfddf95abf5f39202d60e73527a4dc295f5f7ec4695d84",
+        READ_GUARD_SUPPLEMENT, current_edition=True,
+        browser_adapter="b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
+        workers=JOURNAL_REJECTION_WORKERS,
+    )
+
+
+def _progress(summary, bootstrap, archive, inventory, supplement, *, current_edition=False,
+              browser_adapter=PROGRESS_BROWSER_ADAPTER, workers=PROGRESS_WORKERS):
     fields = audit_fields(summary, bootstrap=bootstrap, current_edition=current_edition)
     build = summary["buildSha256"]
     pins = {
         "archive": archive,
         "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
-        "browserAdapter": "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7",
+        "browserAdapter": browser_adapter,
         "nodeContractRequest": "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36",
         "receiptAuditor": "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a",
     }
     require(all(build[name] == value for name, value in pins.items()))
-    verify_replay_workers(build)
+    require(all(build.get(name) == expected for name, expected in workers.items()))
     encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == inventory)
     require(summary.get("sdkSupplementSha256") == supplement)

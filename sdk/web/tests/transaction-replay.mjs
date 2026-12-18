@@ -480,7 +480,7 @@ async function losePrivateCommit(descriptor, context, journal, recovery, transac
           accepted.cas === null && stored.bytes.length === bytes.length &&
           stored.bytes.every((value, i) => value === bytes[i]), "wrong durable CAS before interruption")
         applied = {cas, revision: stored.revision, digest: stored.digest, values: JSON.stringify(state.values)}
-        return {kind: "failure"}
+        throw Error("lost private journal response")
       } finally { stored?.bytes.fill(0) }
     }}})
     await attempt.recover(transactionId, {onProgress: ({phase}) => progress.push(phase)}).then(
@@ -491,7 +491,9 @@ async function losePrivateCommit(descriptor, context, journal, recovery, transac
     stored?.bytes.fill(0)
     check(applied && requests === 1 && journal.casCounts.created === 1 && journal.casCounts.cached === 0 &&
       progress.length === 1 && progress[0] === "Accepted" && status.status === "step_error" &&
-      status.phase === "AwaitingCas" && status.durableAcknowledged === false &&
+      status.error === "noctium_client_Persistence" && status.attemptId === attemptId &&
+      status.transactionId === transactionId && status.phase === "AwaitingCas" &&
+      status.durableAcknowledged === false &&
       status.privateCommitted === undefined && status.privateAcknowledged === undefined &&
       stored?.phase === "Accepted" && stored.revision === applied.revision && stored.digest === applied.digest,
       "private acknowledgement escaped before recovery")

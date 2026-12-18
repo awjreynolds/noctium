@@ -45,9 +45,12 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
           try {
             reply = await journal.reply(request, privateBytes)
           } catch (error) {
-            // Rust must finish the pending persist before it decides whether a retry is safe.
-            // Never reissue a submit command or synthesize a successful acknowledgement here.
-            if (operation !== "journal.persist.v1" || (command !== "cancel" && command !== "submit")) throw error
+            // Only a journal operation issued by this command can report failure.
+            // Rust consumes the original request and decides whether to retry.
+            const expected = operation === "journal.load.v1" ? command === "restore"
+              : operation === "private_state.compare_exchange.v1" ? command === "commit"
+              : ["submit", "cancel", "observe", "commit"].includes(command)
+            if (!expected) throw error
             reply = {kind: "failure"}
           }
         } else {

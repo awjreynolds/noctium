@@ -200,8 +200,16 @@ drops the response from the single submission. The native client retries
 only the initial write on explicit service failure. The second request
 has a fresh request ID and carries the same record. A crossed reply,
 a second failure or a failure on the later Submitted write must stop
-the call before broadcast. A lost private CAS response is a separate
-case in the store model.
+the call before broadcast.
+
+Both hosts also lose a private compare-and-exchange response after the
+store applies the write. The browser test throws from the IndexedDB
+provider after checking the saved bytes. The adapter reports failure on
+the original Rust request. The client reports a persistence error for
+the same attempt and transaction in `AwaitingCas`. Recovery must use
+the cached receipt without another private write or broadcast. A rejected
+load during restore or a rejected journal write during observation or
+commit follows the same request completion rule.
 
 Rust derives the attempt ID, contract address and event from the prepared
 contract and host context. The adapters compare those fields against the
@@ -700,3 +708,17 @@ deployment addresses and 60 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
+
+## Browser journal rejection
+
+The [journal rejection replay](sdk-scalar-journal-rejection-2026-12-18.json)
+used four fresh development ledgers and a 24-file SDK archive. The browser
+provider threw after IndexedDB saved the private write. Recovery used the
+cached receipt. Each host recorded one private commit per call. The Rust
+auditor checked all eight public receipts.
+
+Both normal calls entered block 8 and retained their inclusion when the
+finalized head advanced to 9. After a dropped acknowledgement, the Node
+call entered block 7 and the Chrome call entered block 8. The report pins
+the installed package, browser adapter and both test workers separately
+from the earlier read-guard run.

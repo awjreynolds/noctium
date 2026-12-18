@@ -1,0 +1,119 @@
+"""Offline controls for current and retained SDK journal-rejection evidence."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = next(parent for parent in Path(__file__).resolve().parents
+            if (parent / "sdk/typescript/test/replay_corpus.py").is_file())
+with patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "sdk/typescript/test"), *sys.path]):
+    SDK = runpy.run_path(str(ROOT / "sdk/typescript/test/check-scalar-profile.py"))
+    import replay_corpus as corpus
+
+WORKERS = {
+    "nodeWorker": ROOT / "sdk/node/tests/localnet-replay.mjs",
+    "browserWorker": ROOT / "sdk/web/tests/transaction-replay.mjs",
+}
+PROGRESS_FLAGS = (
+    "preparedProgressInterruptedOnBothHosts",
+    "committedProgressInterruptedOnBothHosts",
+    "staleJournalRevisionRejectedOnBothHosts",
+)
+
+
+def report(name):
+    raw = SDK["head_report"](name)
+    if sha256(raw).hexdigest() != SDK["HEAD_REPORTS"][name]:
+        raise ValueError(f"unexpected retained {name} report")
+    return json.loads(raw)
+
+
+class WorkerPinSeparation(unittest.TestCase):
+    def test_live_worker_validation_rejects_the_historical_browser(self):
+        live = {name: sha256(path.read_bytes()).hexdigest() for name, path in WORKERS.items()}
+        corpus.verify_replay_workers(live)
+        old = report("read-guard")["buildSha256"]
+        self.assertNotEqual(live["browserWorker"], old["browserWorker"])
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            corpus.verify_replay_workers(dict(live, browserWorker=old["browserWorker"]))
+
+    def test_historical_reports_do_not_follow_a_live_worker_update(self):
+        cases = (
+            ("progress", corpus.progress_fields),
+            ("bootstrap", lambda summary: corpus.progress_fields(summary, bootstrap=True)),
+            ("read-guard", corpus.read_guard_fields),
+        )
+        live = dict(corpus.REPLAY_WORKERS, browserWorker="1" * 64, nodeWorker="2" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, live):
+            corpus.verify_replay_workers(live)
+            for name, validate in cases:
+                with self.subTest(report=name):
+                    summary = report(name)
+                    validate(summary)
+                    crossed = deepcopy(summary)
+                    crossed["buildSha256"]["browserWorker"] = live["browserWorker"]
+                    with self.assertRaises(ValueError):
+                        validate(crossed)
+
+
+class JournalRejectionReport(unittest.TestCase):
+    def setUp(self):
+        self.read_guard = report("read-guard")
+        self.journal = report("journal-rejection")
+
+    def test_projection_preserves_current_corpus_scope(self):
+        projection = corpus.audit_fields(self.journal, bootstrap=True, current_edition=True)
+        self.assertEqual(
+            corpus.journal_rejection_fields(self.journal),
+            dict(projection, sdkSupplementSha256=self.journal["sdkSupplementSha256"],
+                 **dict.fromkeys(PROGRESS_FLAGS, True)),
+        )
+        self.assertNotEqual(self.journal["publicReceipts"], self.read_guard["publicReceipts"])
+
+    def test_crossed_artifact_and_worker_pins_fail_on_both_reports(self):
+        for validate, summary, other in (
+            (corpus.journal_rejection_fields, self.journal, self.read_guard),
+            (corpus.read_guard_fields, self.read_guard, self.journal),
+        ):
+            for keys in (
+                ("browserWorker",),
+                ("browserAdapter",),
+                ("archive",),
+                ("installedFiles",),
+                ("browserWorker", "browserAdapter", "archive", "installedFiles"),
+            ):
+                with self.subTest(check=validate.__name__, keys=keys):
+                    original = summary["buildSha256"]
+                    substituted = other["buildSha256"]
+                    self.assertTrue(all(original[key] != substituted[key] for key in keys))
+                    crossed = deepcopy(summary)
+                    crossed["buildSha256"].update((key, substituted[key]) for key in keys)
+                    with self.assertRaises(ValueError):
+                        validate(crossed)
+
+    def test_retained_journal_report_does_not_follow_a_live_worker_update(self):
+        expected = corpus.journal_rejection_fields(self.journal)
+        live = dict(corpus.REPLAY_WORKERS, browserWorker="1" * 64, nodeWorker="2" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, live):
+            corpus.verify_replay_workers(live)
+            with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+                corpus.verify_replay_workers(self.journal["buildSha256"])
+            self.assertEqual(corpus.journal_rejection_fields(self.journal), expected)
+
+    def test_required_progress_claims_are_strict_booleans(self):
+        for field in PROGRESS_FLAGS:
+            missing = self.journal.copy()
+            del missing[field]
+            with self.subTest(field=field, mode="missing"), self.assertRaises(ValueError):
+                corpus.journal_rejection_fields(missing)
+            for invalid in (False, 1, "true"):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                    corpus.journal_rejection_fields(dict(self.journal, **{field: invalid}))
+
+
+if __name__ == "__main__":
+    unittest.main()

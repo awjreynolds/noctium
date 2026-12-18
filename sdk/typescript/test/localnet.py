@@ -74,7 +74,7 @@ def build_identity():
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     verify_replay_workers(pins)
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
-            or pins["browserAdapter"] != "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7"
+            or pins["browserAdapter"] != "b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f"
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
             or pins["proofParameters"] != "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"):
         raise ValueError("changed K7 client or proving inputs")
