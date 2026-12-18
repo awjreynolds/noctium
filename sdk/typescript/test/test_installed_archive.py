@@ -97,30 +97,37 @@ class InstalledArchive(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_archive_pins(bad)
 
-    def test_replay_package_must_match_reviewed_binding(self):
+    def test_replay_package_must_match_reviewed_javascript(self):
         sdk = ROOT / "sdk/typescript"
         emitted = self.work / "emitted"
         subprocess.run([sdk / "node_modules/.bin/tsc", "-p", sdk / "tsconfig.json",
                         "--outDir", emitted], check=True)
-        binding = self.package / "typescript/dist/binding.js"
-        current = (emitted / "binding.js").read_bytes()
-        tarball = self.work / "binding.tgz"
+        for name in ("index.mjs", "proof.mjs", "proof-worker.mjs", "transaction.mjs"):
+            shutil.copyfile(ROOT / "sdk/node" / name, self.package / "node" / name)
+        for name in ("binding.js", "index.js", "transaction.js"):
+            shutil.copyfile(emitted / name, self.package / "typescript/dist" / name)
+        # Native addons are host-specific and have no source-byte comparison.
+        (self.package / "node/noctium_node.node").write_bytes(b"synthetic native addon")
 
-        for payload, code, stderr in (
-            (current, 0, b""),
-            (current + b"\n// Earlier binding bytes.\n", 1,
-             b"installed SDK binding differs from the reviewed edition build\n"),
+        for member, stderr in (
+            (None, b""),
+            ("node/transaction.mjs", b"installed SDK node/transaction.mjs differs from the current source\n"),
+            ("typescript/dist/binding.js", b"installed SDK binding differs from the reviewed edition build\n"),
+            ("typescript/dist/transaction.js", b"installed SDK transaction differs from the reviewed edition build\n"),
         ):
-            with self.subTest(code=code):
+            with self.subTest(member=member):
                 case = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.work)))
-                binding.write_bytes(payload)
-                pack(self.work, tarball)
                 shutil.copytree(self.package, package_tree(case))
                 shutil.copytree(self.work / "web", case / "web")
+                if member is not None:
+                    candidate = package_tree(case) / member
+                    candidate.write_bytes(candidate.read_bytes() + b"\n// Alternate portable JavaScript.\n")
+                tarball = case / "portable.tgz"
+                pack(case, tarball)
                 verify_archive(case, tarball)
                 result = subprocess.run([sys.executable, "-B", sdk / "test/check-replay-package.py",
                                          case, tarball], capture_output=True)
-                self.assertEqual((result.returncode, result.stderr), (code, stderr))
+                self.assertEqual((result.returncode, result.stderr), (int(member is not None), stderr))
 
     def test_each_install_and_served_copy_must_match(self):
         for root, names in [(self.package, FILES), (self.work, WASM)]:

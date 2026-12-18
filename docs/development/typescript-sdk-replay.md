@@ -15,6 +15,12 @@ and retains the map in the native plan.
 
 ## Run the check
 
+Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
+compares four Node modules with their checkout sources. It compares
+`binding.js`, `index.js` and `transaction.js` with the isolated TypeScript
+build. The check permits platform-specific native binaries. Retained
+reports still identify the exact archive used by each run.
+
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
 Ubuntu 24.04. The job needs the historical ABI header from Git, Google Chrome,
