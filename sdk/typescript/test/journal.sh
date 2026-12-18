@@ -12,6 +12,13 @@ lean -DwarningAsError=true proofs/SDKRecovery.lean
 mkdir -p "$scratch/imports/proofs"
 lean -DwarningAsError=true -o "$scratch/imports/proofs/SDKPersistence.olean" proofs/SDKPersistence.lean
 LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKPersistence.lean
+LEAN_PATH="$scratch/imports" lean -DwarningAsError=true -o "$scratch/imports/proofs/SDKPersistenceDriver.olean" proofs/SDKPersistenceDriver.lean
+LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKPersistenceDriver.lean > "$scratch/driver.tsv"
+driver=native_client::tests::persistence_tests::lean_prebroadcast
+NOCTIUM_PERSISTENCE_TRACES="$scratch/driver.tsv" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 "$driver" -- --ignored --exact --color never \
+  | tee "$scratch/driver.log"
+grep -Fxq "test $driver ... ok" "$scratch/driver.log"
 suite=client::tests::directory_journal_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$suite" -- --color never \

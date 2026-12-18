@@ -655,6 +655,15 @@ new write at the maximum revision fails. The model assumes a serialized
 store, byte-binding digests and separate phase and receipt checks.
 These revisions track journal records, independently of private state.
 
+The [driver model](../../proofs/SDKPersistenceDriver.lean) follows the
+initial journal request after signing. It stops at refusal, cancellation
+or the first request to broadcast. The [Rust comparison](../../runtime/src/native_client/persistence_tests.rs)
+checks 54 schedules against Lean. A lost first acknowledgement permits
+one automatic retry for submission. Cancellation needs an explicit retry.
+The Submitted record changes bytes, so an acknowledgement repeating
+revision 1 must stop the driver before broadcast. No trace contains a
+transaction, witness or wallet key.
+
 The [native test](../../runtime/src/client.rs) uses a test chain and real
 directory storage. The [Chrome test](../../sdk/web/tests/journal-replay.mjs)
 uses synthetic records and real IndexedDB. Both commit at r1, record a

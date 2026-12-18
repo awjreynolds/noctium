@@ -1248,6 +1248,7 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    include!("native_client/persistence_tests.rs");
     use base_crypto::{hash::HashOutput, time::Timestamp};
     use rand::{Rng, SeedableRng, rngs::StdRng};
     use storage::arena::Sp;
