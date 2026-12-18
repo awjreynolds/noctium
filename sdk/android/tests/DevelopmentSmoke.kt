@@ -3,6 +3,7 @@ package org.noctium.sdk.tests
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import org.json.JSONArray
 import org.json.JSONObject
 import org.noctium.sdk.DevelopmentLocalnet
 import org.noctium.sdk.DevelopmentTransaction
@@ -31,7 +32,7 @@ class DevelopmentSmoke : WitnessSmoke() {
         if (claim.isFile) {
             return development.use { testClaim(directory, claim, descriptor, it) }
         }
-        val (deploymentReceipt, sealed) = development.use { localnet ->
+        val (deploymentReceipt, sealed, transactionId) = development.use { localnet ->
             val ttl = localnet.context().json().getString("blockTime").toLong() + 1800
             val begin = beginEnvelope(attempt, namespace, "r0").bytes()
             prepareProof(directory, begin, attempt, ttl).use { proof ->
@@ -62,12 +63,19 @@ class DevelopmentSmoke : WitnessSmoke() {
                     }
                     val transaction = it.sealedTransaction()
                     check(localnet.privateValue(namespace, "cache/last").contentEquals("null".toByteArray()))
-                    drive(it, localnet, it.send(Command.SUBMIT))
-                    receipt to transaction
+                    val submitted = drive(it, localnet, it.send(Command.SUBMIT))
+                    check(submitted.get("phase") == "Submitted" && submitted.get("durableAcknowledged") == true)
+                    Triple(receipt, transaction, submitted.get("transactionId") as String)
                 }
             }
         }
 
+        val trace = checkNotNull(proofCallbackRun)
+        check(trace.callbacks == listOf("cache", "cache", "lookup", "cache", "lookup"))
+        check(trace.malformedReplyRejected && trace.crossedReplyRejected && trace.staleReplyRejected)
+        val report = JSONObject().put("deployment", deploymentReceipt)
+            .put("callbacks", JSONArray(trace.callbacks))
+            .put("staleReplyRejected", trace.staleReplyRejected)
         for (key in listOf("parameterCache", "parameterSource", "dustSrsSha256")) settings.remove(key)
         val callReceipt = DevelopmentLocalnet(settings.bytes()).use { localnet ->
             val recovery = recoveryFile.readBytes()
@@ -77,23 +85,35 @@ class DevelopmentSmoke : WitnessSmoke() {
                 recovery.fill(0)
             }
             resumed.use {
-                drive(it, localnet, it.advance())
-                check(it.sealedTransaction().contentEquals(sealed))
+                val restored = drive(it, localnet, it.advance())
+                check(restored.get("phase") == "Submitted" && restored.get("durableAcknowledged") == true)
+                check(restored.get("transactionId") == transactionId)
+                val sameBytes = it.sealedTransaction().contentEquals(sealed)
+                check(sameBytes)
                 val receipt = observe(it, localnet)
                 check(receipt.getString("event") == "Call")
+                check(receipt.get("transactionId") == transactionId)
                 check(receipt.getString("contractAddress") == deploymentReceipt.getString("contractAddress"))
                 val digest = MessageDigest.getInstance("SHA-256").digest(it.finalizedState())
                     .joinToString("") { byte -> "%02x".format(byte) }
                 check(digest == "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600")
                 check(receipt.getString("contractStateSha256") == digest)
+                check(localnet.privateValue(namespace, "cache/last").contentEquals("null".toByteArray()))
                 val committed = drive(it, localnet, it.send(Command.COMMIT))
-                check(committed.getString("phase") == "Committed" && committed.getBoolean("privateAcknowledged"))
-                check(localnet.privateValue(namespace, "cache/last").json().getString("value") == "14")
+                check(committed.get("phase") == "Committed" && committed.get("transactionId") == transactionId)
+                check(committed.get("durableAcknowledged") == true && committed.get("privateAcknowledged") == true)
+                check(committed.get("privateCommitted") == true && committed.get("privateRevision") == "r1")
+                val matched = localnet.privateValue(namespace, "cache/last").json().get("value") == trace.result
+                check(matched)
+                report.put("recoveredTransactionId", restored.get("transactionId"))
+                    .put("sameTransactionBytes", sameBytes)
+                    .put("privateAcknowledged", committed.get("privateAcknowledged"))
+                    .put("sourcePrivateValueMatched", matched)
                 receipt
             }
         }
-        val receipts = JSONObject().put("deployment", deploymentReceipt).put("call", callReceipt)
-        return "Noctium Android localnet transaction and private recovery passed\n$receipts\n"
+        report.put("call", callReceipt)
+        return "Noctium Android localnet transaction and private recovery passed\n$report\n"
     }
 
     private fun testClaim(

@@ -1,0 +1,85 @@
+{
+  "binaries": {
+    "auditor": "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a",
+    "cpp": "8f2f7849d4bce0145740219cc7c2d37667b9d9e4885429c78d21b196078227b5",
+    "runtime": "ac644af83a3f797a2434ed94ea1220c6466b26d77eb7ea290e67ae4183eb4f90",
+    "rust": "6d86ad4931dcf2dbf2fc1cf85717c64b2cfbb605ba7ff964bf219ab83bf90fff"
+  },
+  "callbacksPerHost": 5,
+  "circuitSha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+  "entrypoint": "TypedWitness.ScalarWitness.claim",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "impactSha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+  "k": 7,
+  "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+  "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "preflightOnly": false,
+  "privateValueMatchedAfterFinality": true,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "receipts": {
+    "cpp": {
+      "call": {
+        "blockHash": "5d0030abfcca428d8e14af8305b01774f7445fa5f3636e0b39822edb341c85fa",
+        "contractAddress": "e0d0322ae7b8f83718b3d5825b966df0b8466f276013ecf44d71ab988b06f438",
+        "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+        "event": "Call",
+        "extrinsicHash": "48b94318987011c6ce4b74225e0160a43913594be97c50c9471b4fcecc6f3d8b",
+        "extrinsicIndex": 4,
+        "finalizedHash": "5d0030abfcca428d8e14af8305b01774f7445fa5f3636e0b39822edb341c85fa",
+        "finalizedHeight": "8",
+        "height": "8",
+        "transactionId": "7dc70907809a147bc42a6a9e225112aaec6f91ddf4b7cf77b4933c954bf9b12f"
+      },
+      "deployment": {
+        "blockHash": "53265293a9f1a2b19faf35b325352c87da35f3311e7d9a0b17f1d956f28d8008",
+        "contractAddress": "e0d0322ae7b8f83718b3d5825b966df0b8466f276013ecf44d71ab988b06f438",
+        "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+        "event": "Deploy",
+        "extrinsicHash": "b411dc01fd837d66f7da01e96c1eb55b13d8216265665ce736dbd5f6ec33b4ce",
+        "extrinsicIndex": 4,
+        "finalizedHash": "53265293a9f1a2b19faf35b325352c87da35f3311e7d9a0b17f1d956f28d8008",
+        "finalizedHeight": "5",
+        "height": "5",
+        "transactionId": "e2fc23e0a1eb71c3e7c602a083b4ee40ee7ed7e2f42a697e91bc095b9d83a162"
+      }
+    },
+    "rust": {
+      "call": {
+        "blockHash": "5919774418362661294956a66169dbf259d32c52d59253dfdc4bca0faf142405",
+        "contractAddress": "7f876ec6a4e66d103690f3c6f704d49f6fb2339324b70cec024b4e058c8171ac",
+        "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+        "event": "Call",
+        "extrinsicHash": "dcb5328877c5335afd9242e654bc4ba758fb89d5a5bddb0a99fb9461e42ade8b",
+        "extrinsicIndex": 4,
+        "finalizedHash": "5919774418362661294956a66169dbf259d32c52d59253dfdc4bca0faf142405",
+        "finalizedHeight": "8",
+        "height": "8",
+        "transactionId": "ff0735e271c8c923bb6beceb74f98340ba1fe7041025ce2f21bb27cd774ee5b1"
+      },
+      "deployment": {
+        "blockHash": "954eb4240f991269d03050e5d7de744cc7a2c38bc372a62198d7116d770fb7f5",
+        "contractAddress": "7f876ec6a4e66d103690f3c6f704d49f6fb2339324b70cec024b4e058c8171ac",
+        "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+        "event": "Deploy",
+        "extrinsicHash": "35c341bfe2cc625f94494c460d5f230ff9c1a017760c90822c2312297d0c85a6",
+        "extrinsicIndex": 4,
+        "finalizedHash": "954eb4240f991269d03050e5d7de744cc7a2c38bc372a62198d7116d770fb7f5",
+        "finalizedHeight": "5",
+        "height": "5",
+        "transactionId": "f7ad53d5d2308ec78b248324768ba49462027ab25df698e0d1e354a45e1caae3"
+      }
+    }
+  },
+  "recoveredSameTransactionAfterLostAcknowledgement": true,
+  "starts": {
+    "cpp": {
+      "blockHash": "645b6d26e6d8d02a94fe02a50e3284e868c9a4680020559dbb3b4f8f410ab3fd",
+      "height": "1"
+    },
+    "rust": {
+      "blockHash": "cf308200ca80573d0d2744d9b2a63a228dd607d10a597a984694fb292cdf3755",
+      "height": "1"
+    }
+  },
+  "witnessControlSha256": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6"
+}

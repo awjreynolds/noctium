@@ -26,7 +26,8 @@ open class WitnessSmoke : Instrumentation() {
 
     private var selectedBegin: ByteArray? = null
     private var selectedAttempt = "d".repeat(64)
-    private var proofCallbackRun: CallbackRun? = null
+    protected var proofCallbackRun: CallbackRun? = null
+        private set
     private var wrongTargetRejected = false
 
     override fun onCreate(arguments: Bundle?) {

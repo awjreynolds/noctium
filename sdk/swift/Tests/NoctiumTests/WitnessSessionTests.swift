@@ -200,9 +200,13 @@ final class WitnessSessionTests: XCTestCase {
         )
         let chain = try decode(localnet.context())
         let chainTime = try XCTUnwrap(UInt64(try XCTUnwrap(chain["blockTime"] as? String)))
+        var captured: WitnessTrace?
         let proof = try prepareFixture(
-            root: root, attemptID: attemptID, namespace: namespace, revision: "r0", ttl: chainTime + 1800
+            root: root, attemptID: attemptID, namespace: namespace, revision: "r0", ttl: chainTime + 1800,
+            traceSink: { captured = $0 }
         )
+        let trace = try XCTUnwrap(captured)
+        XCTAssertTrue(trace.staleReplyRejected)
         XCTAssertEqual(try decode(proof.proveLocally())["status"] as? String, "proved")
 
         let deploy = try proof.startDevelopmentDeployment(
@@ -223,7 +227,10 @@ final class WitnessSessionTests: XCTestCase {
         let recovery = try call.recoveryContext()
         let sealed = try call.sealedTransaction()
         XCTAssertEqual(try localnet.privateValue(namespace: namespace, key: "cache/last"), Data("null".utf8))
-        try drive(call, on: localnet, from: call.send(.submit))
+        let submitted = try drive(call, on: localnet, from: call.send(.submit))
+        XCTAssertEqual(submitted["phase"] as? String, "Submitted")
+        XCTAssertEqual(submitted["durableAcknowledged"] as? Bool, true)
+        let transactionID = try XCTUnwrap(submitted["transactionId"] as? String)
         try call.close()
 
         for key in ["parameterCache", "parameterSource", "dustSrsSha256"] {
@@ -231,22 +238,39 @@ final class WitnessSessionTests: XCTestCase {
         }
         let recoveryHost = try DevelopmentLocalnet(configuration: encode(config))
         let resumed = try DevelopmentTransaction.recover(descriptor: descriptor, context: recovery)
-        try drive(resumed, on: recoveryHost, from: resumed.advance())
-        XCTAssertEqual(try resumed.sealedTransaction(), sealed)
+        let restored = try drive(resumed, on: recoveryHost, from: resumed.advance())
+        XCTAssertEqual(restored["phase"] as? String, "Submitted")
+        XCTAssertEqual(restored["durableAcknowledged"] as? Bool, true)
+        XCTAssertEqual(restored["transactionId"] as? String, transactionID)
+        let sameBytes = try resumed.sealedTransaction() == sealed
+        XCTAssertTrue(sameBytes)
         let callReceipt = try observe(resumed, on: recoveryHost)
         XCTAssertEqual(callReceipt["event"] as? String, "Call")
+        XCTAssertEqual(callReceipt["transactionId"] as? String, transactionID)
         XCTAssertEqual(callReceipt["contractAddress"] as? String, deploymentReceipt["contractAddress"] as? String)
         let finalState = try resumed.finalizedState()
         let digest = SHA256.hash(data: finalState).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(digest, "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600")
         XCTAssertEqual(callReceipt["contractStateSha256"] as? String, digest)
+        XCTAssertEqual(try recoveryHost.privateValue(namespace: namespace, key: "cache/last"), Data("null".utf8))
         let committed = try drive(resumed, on: recoveryHost, from: resumed.send(.commit))
         XCTAssertEqual(committed["phase"] as? String, "Committed")
+        XCTAssertEqual(committed["transactionId"] as? String, transactionID)
+        XCTAssertEqual(committed["durableAcknowledged"] as? Bool, true)
+        XCTAssertEqual(committed["privateCommitted"] as? Bool, true)
+        XCTAssertEqual(committed["privateRevision"] as? String, "r1")
         XCTAssertEqual(committed["privateAcknowledged"] as? Bool, true)
         let saved = try decode(recoveryHost.privateValue(namespace: namespace, key: "cache/last"))
-        XCTAssertEqual(saved["value"] as? String, "14")
+        let matched = saved["value"] as? String == trace.result
+        XCTAssertTrue(matched)
         try resumed.close()
-        let receipts = try encode(["deployment": deploymentReceipt, "call": callReceipt])
+        let receipts = try encode([
+            "deployment": deploymentReceipt, "call": callReceipt,
+            "callbacks": trace.callbacks, "staleReplyRejected": trace.staleReplyRejected,
+            "recoveredTransactionId": transactionID, "sameTransactionBytes": sameBytes,
+            "privateAcknowledged": try XCTUnwrap(committed["privateAcknowledged"] as? Bool),
+            "sourcePrivateValueMatched": matched,
+        ])
         print("NOCTIUM_SWIFT_RECEIPTS \(String(decoding: receipts, as: UTF8.self))")
     }
 

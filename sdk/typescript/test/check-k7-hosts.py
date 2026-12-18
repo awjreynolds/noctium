@@ -1,5 +1,6 @@
 """Compare retained public state and circuit identities, preserving each host's original scope."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -51,6 +52,52 @@ def join(history, data, operation, edition, current):
             "scope": "retained K7 circuit and public state comparison"}
 
 
+NATIVE_PIN = "82543efd477ff67da8665c41b74cf47c0962deb7d8324edc49e601f296d67e97"
+ALL_NATIVE_PIN = "b7c54f4a826c391dddfc2c1d164a63205953bc6d4bd8c833977095d01ff74316"
+
+
+def native_controls(sdk_raw, sdk_pin, *, base_only):
+    review = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))["review"]
+    name, pin, sdk_name = ("audit", NATIVE_PIN, "audit") if base_only else ("all", ALL_NATIVE_PIN, "delayed")
+    REQUIRE(sdk_pin == SDK["HEAD_REPORTS"][sdk_name], "unreviewed K7 report pairing")
+    raw = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
+    result = review(raw, pin, sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only)
+    native, current = json.loads(raw), json.loads(sdk_raw)
+    recovered = "recoveredSameTransactionAfterLostAcknowledgement" if base_only else "recoveredSameTransaction"
+    cases = [(("preflightOnly",), True), (("privateValueMatchedAfterFinality",), 1),
+             ((recovered,), False),
+             (("binaries", "auditor"), "0" * 64), (("circuitSha256",), "0" * 64),
+             (("binaries", "runtime"), "0" * 63)]
+    if not base_only:
+        for host in ("rust", "cpp"):
+            cases.append((("recovery", host, "boundary"), "acknowledgedSubmit"))
+        for host in ("android", "swift"):
+            cases.extend([(("recovery", host, "boundary"), "lostSubmitAcknowledgement"),
+                          (("recovery", host, "platform"), "physical device"),
+                          (("recovery", host, "seedless"), 1)])
+    for host in native["receipts"]:
+        cases.append((("starts", host, "height"), native["receipts"][host]["deployment"]["height"]))
+        for role in ("deployment", "call"):
+            cases.append((("receipts", host, role, "contractStateSha256"), "0" * 64))
+            for key in ("transactionId", "extrinsicHash"):
+                cases.append((("receipts", host, role, key), current["publicReceipts"]["normal"]["node"][role][key]))
+    for path, replacement in cases:
+        altered = deepcopy(native)
+        obj = altered
+        for key in path[:-1]:
+            obj = obj[key]
+        obj[path[-1]] = replacement
+        try:
+            # Recompute the test pin to exercise the semantic checks behind it.
+            changed = json.dumps(altered).encode()
+            review(changed, hashlib.sha256(changed).hexdigest(),
+                   sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted native change at {path}")
+    return dict(result, nativeRefusals=len(cases))
+
+
 def main(directory):
     data, history = HISTORY["review"]()
     edition = json.loads(EDITION["checked"](EDITION["RECORD"], EDITION["RECORD_PIN"]))
@@ -59,11 +106,19 @@ def main(directory):
             coverage["reports"][HISTORY["ENTRYPOINT"]]["sha256"] == edition["profileSha256"],
             "SDK registry or profile mismatch")
     raw = SDK["head_report"]("audit")
-    SDK["check_qualification"](directory, raw, "audit")
+    sdk_pin = SDK["check_qualification"](directory, raw, "audit")
     current = json.loads(raw)
     operation = SDK["replay_rows"](current["finalizedHeads"])[0]["operationProfile"]
     args = (history, data, operation, edition, current)
     result = join(*args)
+    delayed_raw = SDK["head_report"]("delayed")
+    delayed_pin = SDK["check_qualification"](directory, delayed_raw, "delayed")
+    delayed = json.loads(delayed_raw)
+    delayed_operation = SDK["replay_rows"](delayed["finalizedHeads"])[0]["operationProfile"]
+    REQUIRE(delayed_operation == operation and join(history, data, delayed_operation, edition, delayed) == result,
+            "different SDK operation, target or public state")
+    result.update(native_controls(raw, sdk_pin, base_only=True))
+    result["allNative"] = native_controls(delayed_raw, delayed_pin, base_only=False)
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")
                for name in history["hosts"]]
     changes += [(1, "rust", key) for key in ("impactSha256", "parametersSha256", "witnessControlSha256")]

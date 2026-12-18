@@ -77,10 +77,18 @@ jobs:
           npm test --prefix sdk/typescript
           node --test sdk/node/tests/contract-request.test.mjs
           python3 -B tests/test_sdk_scalar_finality.py
+          for suite in audit retained swift android; do
+            python3 -B "tests/test_native_k7_${suite}.py"
+          done
           python3 -B sdk/typescript/test/test_replay_versions.py
           python3 -B sdk/typescript/test/test_installed_archive.py
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
             --no-default-features --features localnet,zkir-321 --example sdk_scalar_receipt_audit
+          delayed=delayed_acceptance_distinguishes_stale_revision_from_terminal_phase
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --test delayed_acceptance \
+            --no-default-features --features localnet,zkir-321 "$delayed" -- --exact --color never \
+            | tee "$scratch/delayed.log"
+          grep -Fxq "test $delayed ... ok" "$scratch/delayed.log"
           bash scripts/proofs/check-sdk-approval.sh
           export NOCTIUM_SDK_BOUNDARY_REPORT="$scratch/sdk-boundaries.json"
           bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"

@@ -69,6 +69,12 @@ proof speedup.
 Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
 after losing an acknowledgement. Each host recovered one private commit.
 
+A [four-host replay](development/native-k7-audit.md) checked Rust and C++
+after lost submission acknowledgements, plus Swift on macOS and Android
+on an API 35 ARM64 emulator after acknowledged submissions. The comparison
+with four Node and Chrome deployments checked 16 receipts and the same
+two public states for ScalarWitness.claim.
+
 ## Outstanding evidence
 
 - The [four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduced the finalized states. The original receipt in [#791](https://github.com/awjreynolds/noctium/issues/791) cannot be replayed because its signed transaction, bound prediction and matching node archive are unavailable; #791 is closed for that historical observation. The [replacement replay](development/native-client.md#fresh-funded-receipt-replay-for-2665) for [#2665](https://github.com/awjreynolds/noctium/issues/2665) restored the block database and Midnight ledger storage to a second node. All four sealed transactions, charged states, ordered Zswap outputs and the final root matched. The original node supplies historical proof and signature checks.
