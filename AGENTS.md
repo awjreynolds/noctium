@@ -10,3 +10,9 @@
 - Look up capability status and evidence by exact ID with the [capability query](CONTRIBUTING.md#look-up-capability-evidence).
 - POC checks cover compilation, the changed execution boundary and essential rejection cases. Run broader checks for a concrete failure or an explicit qualification gate.
 - Historical backwards compatibility is not a delivery requirement. Avoid legacy artifact retention and compatibility campaigns.
+
+## Roadmap delegation
+
+- Keep six workers moving when six independent assignments are available. Give each worker a distinct scope and coordinate shared builds.
+- Choose each worker's model explicitly. Use Luna for routine checks, evidence collection and documentation. Use Sol for engineering, debugging and integration. Reserve Astra for difficult proofs or difficult reviews.
+- Start workers with a focused handoff when model selection requires a fresh context. Avoid inheriting Astra High by default. Reassess the model when an assignment ends or changes scope.
