@@ -13,6 +13,25 @@ python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw"
 
 Preflight stages both SDK fixture layouts and checks the Android asset inventory in an unsigned in-memory ZIP. It exercises both parsers with test streams assembled from retained public receipts and state. Preflight runs without SDK builds, signing, emulators, or a ledger.
 
+## Check the local inputs
+
+The reviewed deployment directory lives outside Git. A new deployment
+produces different transaction and receipt bytes. To separate the reviewed
+inputs from unrelated files, choose a new experiment name and run the
+[fixture checker](../../scripts/proofs/export-private-claim-fixture.py).
+
+```sh
+python3 -B scripts/proofs/export-private-claim-fixture.py --raw "$claim_raw" \
+  --funding-cache "$claim_raw/params" --export k9-replay-inputs
+python3 -B scripts/proofs/replay-private-claim-receipts.py \
+  --raw build/experiments/k9-replay-inputs --funding-cache "$claim_raw/params"
+```
+
+Omit `--export` for validation alone. The directory contains exactly 24
+digest-checked files, including the pinned synthetic claim. The four funding
+files stay in their separate cache. The checker excludes journals, wallet
+data and node storage.
+
 ## Disposable development run
 
 Use Xcode on Apple silicon for Swift, and the [Android SDK, NDK, Kotlin, JDK, and AVD configuration](../../scripts/proofs/native_k7_android.py) for Android. Build with Rust 1.100.0 and the checkout's existing offline dependencies. The runner uses the local Docker socket and the [pinned node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py) already present on the host. Keep loopback port 39944 free. The Android run also needs ports 5580, 5581, 5749, and 5751.
