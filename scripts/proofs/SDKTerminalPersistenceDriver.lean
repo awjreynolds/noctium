@@ -1,34 +1,27 @@
-import proofs.SDKPersistence
+import proofs.SDKTerminalPersistence
 
-open Noctium.SDKPersistence
+open Noctium.SDKPersistence Noctium.SDKTerminalPersistence
 
-/-! The private CAS has already supplied a matching receipt. This schedule
-models only the terminal attempt record and its acknowledgement. The Rust
-comparison checks the mailbox, private revision and original chain receipt. -/
+/-! Compare stopped same-driver steps after a successful private CAS.
+The Rust replay separately checks the real receipt, mailbox and private revision. -/
 
-private def terminalStatus (acknowledged : Bool) : List String :=
-  [if acknowledged then "step_done" else "step_error", "Committed", "true",
-    toString acknowledged, toString acknowledged, toString acknowledged]
+private def terminalStatus (terminal : Terminal) (state : State) : List String :=
+  let done := detachable terminal state
+  [if done then "step_done" else "step_error", "Committed", "true",
+    toString state.runtimeAcknowledged, toString done, toString done]
 
-private def terminalSchedule (scenario : String) (writeFirst : Bool) : Except String (List String) := do
-  let accepted : Entry := ⟨3, [3]⟩
-  let terminal : Bytes := [4]
-  let predecessor := some accepted.revision
-  let stored ← if writeFirst then
-    match persist true (some accepted) predecessor terminal with
-    | .written entry => pure entry
-    | _ => throw "terminal change must advance the attempt revision"
-  else pure accepted
-  let (kind, revision) ← match persist true (some stored) predecessor terminal with
+private def terminalSchedule (scenario : String) (fault : Fault) : Except String (List String) := do
+  let terminal : Terminal := ⟨1, [4], 7⟩
+  let trace := run terminal ⟨3, [3]⟩ fault 1 2 true
+  let (kind, revision) ← match trace.decision with
     | .retained revision => pure ("retained", revision)
     | .written entry => pure ("written", entry.revision)
     | .refused => throw "identical terminal retry was refused"
-  return [scenario, toString stored.revision] ++ terminalStatus false ++
-    [kind, toString revision] ++ terminalStatus true
+  return [scenario, toString trace.failed.stored.revision] ++ terminalStatus terminal trace.failed ++
+    [kind, toString revision] ++ terminalStatus terminal trace.done
 
 def main : IO Unit := do
-  -- All four responses leave the caller using the last acknowledged revision.
-  for (scenario, writeFirst) in [("before-write", false), ("after-write", true),
-      ("wrong-digest", true), ("stale-revision", true)] do
-    let row ← IO.ofExcept (terminalSchedule scenario writeFirst)
+  for (scenario, fault) in [("before-write", Fault.beforeWrite), ("after-write", Fault.afterWrite),
+      ("wrong-digest", Fault.wrongDigest), ("stale-revision", Fault.staleRevision)] do
+    let row ← IO.ofExcept (terminalSchedule scenario fault)
     IO.println (String.intercalate "\t" row)

@@ -664,6 +664,14 @@ The Submitted record changes bytes, so an acknowledgement repeating
 revision 1 must stop the driver before broadcast. No trace contains a
 transaction, witness or wallet key.
 
+The [terminal persistence proof](../../proofs/SDKTerminalPersistence.lean)
+starts with a validated private commit and a fixed chain receipt. A stale
+reply leaves the pending retry untouched. The matching retry writes or
+retains the terminal entry. Publishing the receipt through the model and
+detaching require the runtime acknowledgement. The model assumes serialized
+storage and digests bound to record bytes. It excludes reload and chain
+authentication.
+
 The [terminal schedules](../../scripts/proofs/SDKTerminalPersistenceDriver.lean)
 start after private state commits at r1. Rust compares four retry schedules
 with Lean using a directory journal. Failure before the terminal write leaves
