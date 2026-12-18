@@ -2,6 +2,27 @@
 
 The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exercises `PrivateClaim.claim` with the reviewed K9 bundle for `midnight-ledger-9-zkir-3.2.1`. The SDK targets are Swift on macOS arm64 and Kotlin on an AOSP Android 35 ARM64 emulator. Use the synthetic claim and the public development genesis.
 
+## Retained development evidence
+
+The [18 December replay](private-claim-receipts-2026-12-18.json) used separate
+disposable networks. Swift deployed at block 5 and called at block 8.
+Android deployed at block 9 and called at block 12. The live Rust auditor
+checked canonical inclusion, the submitted proof and both public states on
+each network. The four SDK binary hashes were measured separately before
+teardown.
+
+```sh
+bash tests/check-private-claim-retained-receipts.sh
+```
+
+The [offline comparison](../../scripts/proofs/check-private-claim-evidence-join.py)
+checks the exact report bytes against the recorded pins, the four-host proof
+record and the reviewed deployment. The records agree on the operation,
+manifest, K9 parameters and state digests. Offline comparison does not repeat
+proof verification or establish identical binaries or proof statements.
+This exercise covers macOS Swift and an Android emulator on a development network.
+It grants no release approval.
+
 ## Offline preflight
 
 Use Python 3.11 or later and the [reviewed deployment audit directory](private-claim-deployment-audit.md). In this worktree the directory is `build/experiments/bb9-claim-deploy`. The runner checks the reviewed record, native bundle, public K9 proving parameters, and pinned synthetic fixture. It also checks K13 funding parameters and the three `dust/10/spend.*` files under the audit directory's `params/`. Supply `--funding-cache` if the funding files live elsewhere.
