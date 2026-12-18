@@ -24,3 +24,33 @@ The checker matches the reviewed record and artifact identities, checks the publ
 The Rust replay reproduces the retained deployment and predicted states from the audited receipt data. It checks 21 operations, five private inputs, 75 public transcript inputs and six outputs. It rejects altered secret, path, direction, root and nullifier inputs, refuses trailing state bytes, confirms state remains unchanged after rejection, and runs without invoking Node for the runtime checks. Altered bundle payloads are rejected by digest before proving.
 
 Neither run compares statements across hosts, independently revalidates proofs, establishes new finality or approves a release. Each SDK verifies its own proof. The overall workflow also uses Node for fixture checks.
+
+## Public K9 archive replay
+
+The [Rust auditor](../../runtime/examples/sdk_private_claim_receipt_audit.rs)
+checked the original public deployment and claim. The archive test pins
+the deployment JSON by length and SHA-256, matches the receipts to the
+native transactions, checks both state digests and verifies the K9 proof.
+The original ledger supplied the finality records. This test submits no
+new transaction.
+
+Set `NOCTIUM_PUBLIC_PRIVATE_CLAIM_RAW` to the absolute path of the reviewed
+public audit directory before running the archive test.
+
+```sh
+cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
+  --no-default-features --features localnet,zkir-321 \
+  --example sdk_private_claim_receipt_audit archived_k9_proof_and_pinned_states -- --ignored
+```
+
+## Check the build inputs
+
+Run `python3 -B scripts/proofs/private-claim-host-conformance.py` to check
+the four-host report against the target and dependency locks. The source
+and tree IDs in the audited fixture identify the original deployment.
+They do not attest to the build of each SDK binary.
+
+The checkout comparison lists each file separately. The Rust manifest
+changed after the four-host run to declare the two K9 examples and their
+required features. The report keeps the original manifest digest. The
+selected Ledger and ZKIR revisions in the lockfile are unchanged.
