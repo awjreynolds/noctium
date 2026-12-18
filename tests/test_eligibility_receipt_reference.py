@@ -1,8 +1,10 @@
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +85,39 @@ class SourceCoverageTests(unittest.TestCase):
         ):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "vault_coverage_mismatch"):
                 self.check([self.registry, vault])
+
+    def test_linked_vault_reference_is_an_open_gate_with_no_added_role(self):
+        pin = "a1" * 32
+        policy = f"{REGISTRY_PROOFS}.policy"
+        roles = []
+        for role in ("functional", "privacy"):
+            obligation = f"Noctium.Verification.{role.title()}Obligation"
+            proposition = f"{obligation} {policy}"
+            roles.append(dict(schemaVersion=1, role=role, obligationDeclaration=obligation,
+                              policyDeclaration=policy, proofDeclaration=f"{REGISTRY_PROOFS}.{role}",
+                              proposition=proposition, policyNormalizedProposition=proposition, axioms=[]))
+        audit = dict(roleRecords=roles, proofExportSha256=pin,
+                     specification={"privacyScope": "successful-only-under-pinned-precondition"})
+        bound = dict(targetProfile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": pin},
+                     manifest={"file": "noctium.json", "sha256": pin}, artifacts=[])
+        build = REPORT["build"]
+        self.check([self.registry, self.vault])
+        output = b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 8 mutations rejected\n"
+        with (
+            patch.dict(build.__globals__, check_audit=lambda *_: (audit, b"fixture audit", roles),
+                       bind=lambda _: (bound, OPERATIONS, "fixture receipt", {})),
+            patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=output)),
+        ):
+            profile = build(self.work, pin)
+        self.assertEqual([role["proofDeclaration"] for role in profile["roles"]],
+                         [f"{REGISTRY_PROOFS}.functional", f"{REGISTRY_PROOFS}.privacy"])
+        gates = {gate["name"]: gate for gate in profile["gates"]}
+        self.assertEqual(gates["source-entrypoint-inventory"]["status"], "checked")
+        gate = gates["linked-vault-source-roles"]
+        self.assertEqual(gate["status"], "missing")
+        self.assertIn("Noctium.EligibilityEscrowCompositionProof.vault_cannot_run_alone", gate["evidence"])
+        self.assertIn("proofs/EligibilityEscrowComposition.lean", gate["evidence"])
+        self.assertIn("examples/EligibilityEscrowComposition.lean", gate["evidence"])
 
 
 class ReceiptReferenceTests(unittest.TestCase):

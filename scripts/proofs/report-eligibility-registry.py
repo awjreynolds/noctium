@@ -25,6 +25,22 @@ OP = "EligibilityRegistry.authorize"
 SELECTED = {"operation": OP, "contract": "EligibilityRegistry", "entrypoint": "authorize",
             "policy": f"{NS}.policy", "functionalProof": f"{NS}.functional", "privacyProof": f"{NS}.privacy"}
 OPERATIONS = [("EligibilityRegistry", 0, "authorize"), ("EscrowVault", 0, "release")]
+LINKED_VAULT_GATE = {
+    "name": "linked-vault-source-roles", "status": "missing",
+    "evidence": (
+        "In `examples/EligibilityEscrowComposition.lean`, `EscrowVault.release` claims "
+        "`EligibilityRegistry.authorize` before payout. "
+        "`Noctium.EligibilityEscrowCompositionProof.vault_cannot_run_alone` in "
+        "`proofs/EligibilityEscrowComposition.lean` rules out any successful `vault.run` result "
+        "in the single-contract evaluator. The standalone `EligibilityEscrow.release` source roles "
+        "cover a different contract. See `scripts/proofs/replay-eligibility-escrow-composition.sh` "
+        "for the separate composition replay."
+    ),
+    "repairAction": (
+        "Independently review and replay functional and privacy obligations for the "
+        "ordered registry and vault calls under host authentication and atomic settlement."
+    ),
+}
 FILES = ("examples/EligibilityEscrowComposition.lean", "proofs/EligibilityEscrowComposition.lean",
          "proofs/EligibilityRegistryVerification.lean", "proofs/EligibilityRegistryPrivacy.lean",
          "proofs/EligibilityRegistryIdentity.lean", "proofs/EligibilityRegistryRelation.lean",
@@ -167,7 +183,7 @@ def build(work: Path, pin: str) -> dict:
                                               "vaultCoverage": sha(GATE["stable_json"](
                                                   coverage["EscrowVault"]).encode())}},
         gates=[dict(name=name, status="checked", evidence=evidence, repairAction=None)
-               for name, evidence in checked.items()] +
+               for name, evidence in checked.items()] + [LINKED_VAULT_GATE] +
               [dict(name=name, status="missing", evidence="Outside the selected source audit.", repairAction=action)
                for name, action in missing.items()])
 
