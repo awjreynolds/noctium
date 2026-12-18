@@ -18,6 +18,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "cell-reply": "41c622723e4aec37af27e46ed077412c12d136509beeb376710e656187e8869d",
     "unique-config": "828f5b39a759336854ce936c67bea50728bc6495a5fec68ad7c54eab6135747c",
     "terminal-node-crossed": "b1033e27c46d79833a71a4512ea073aad85080348af8595c11ceb2ce92aa105f",
     "read-guard": "c2ebaf906f038ddad932e42817fef2b757a2f1343d6f0711dbc75aa85931ef87",
@@ -101,6 +102,11 @@ def check_qualification_inputs(build, binding_sha256):
 
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
+K7_REPORTS = {
+    "unique-config": (K7_COMPARISON, K7_COMPARISON_PIN),
+    "cell-reply": (ROOT / "docs/development/sdk-k7-cell-reply-2026-12-18.json",
+                   "ea22515d44c72104a40117e57d192d37c76bed7f05d9e38ddbf86f77683dc717"),
+}
 K7_SHARED_INPUTS = {
     "archiveSha256": "archive", "applicationSha256": "application", "bindingSha256": "binding",
     "fixtureSha256": "fixture", "nativeRuntimeSha256": "nativeRuntime", "addonSha256": "nodeAddon",
@@ -108,9 +114,9 @@ K7_SHARED_INPUTS = {
 }
 
 
-def check_k7_comparison(build, raw):
+def check_k7_comparison(build, raw, name="unique-config"):
     """Join only build inputs. The three offline intents are independent of ledger receipts."""
-    require(sha(raw) == K7_COMPARISON_PIN, "unreviewed K7 proof comparison")
+    require(sha(raw) == K7_REPORTS[name][1], "unreviewed K7 proof comparison")
     comparison = json.loads(raw)
     for field, key in K7_SHARED_INPUTS.items():
         require(comparison[field] == build.get(key), "different K7 comparison input: " + key)
@@ -121,8 +127,8 @@ def check_qualification(directory, raw, name=None):
     require(sha(raw) == pin, "unreviewed SDK qualification")
     summary = json.loads(raw)
     build = summary["buildSha256"]
-    if name == "unique-config":
-        check_k7_comparison(build, K7_COMPARISON.read_bytes())
+    if name in K7_REPORTS:
+        check_k7_comparison(build, K7_REPORTS[name][0].read_bytes(), name)
     rows = json.loads(RECORD.read_bytes()) if name is None else replay_rows(summary["finalizedHeads"])
     expected = check_live(directory, rows)
     if name is not None:

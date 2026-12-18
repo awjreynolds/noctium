@@ -237,6 +237,28 @@ class TerminalLossReport(unittest.TestCase):
             corpus.journal_rejection_fields({**report("journal-rejection"), field: True})
 
 
+class CellReplyReport(unittest.TestCase):
+    def test_reject_crossed_ledger_and_offline_records(self):
+        for name, other in (("cell-reply", "unique-config"), ("unique-config", "cell-reply")):
+            current, prior = report(name), report(other)
+            corpus.retained_receipt_fields(current, expected=name)
+            with self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(current, expected=other)
+            build = current["buildSha256"]
+            check = SDK["check_k7_comparison"]
+            raw = SDK["K7_REPORTS"][name][0].read_bytes()
+            check(build, raw, name)
+            with self.assertRaisesRegex(ValueError, "unreviewed K7 proof comparison"):
+                check(build, raw, other)
+            with self.assertRaisesRegex(ValueError, "different K7 comparison input"):
+                check(prior["buildSha256"], raw, name)
+            for key in ("archive", "installedFiles", "scalarDevelopmentEdition"):
+                crossed = deepcopy(current)
+                crossed["buildSha256"][key] = prior["buildSha256"][key]
+                with self.subTest(name=name, key=key), self.assertRaises(ValueError):
+                    corpus.retained_receipt_fields(crossed, expected=name)
+
+
 class UniqueConfigReport(unittest.TestCase):
     def setUp(self):
         self.current = report("unique-config")

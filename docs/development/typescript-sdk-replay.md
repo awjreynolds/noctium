@@ -762,10 +762,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares ten TypeScript reports, including the
-[unique configuration replay](sdk-scalar-unique-config-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 50 distinct
-deployment addresses and 100 distinct transaction IDs and extrinsic hashes.
+compares eleven TypeScript reports, including the
+[cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
+reports for the same K7 operation. The checker verifies 54 distinct
+deployment addresses and 108 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -862,3 +862,21 @@ The edition pins the runtime source used for this replay. The K7 witness
 driver has a separate input decoder. The [bounded scalar replay](bounded-scalars-policy.md#from-raw-configuration-bytes-to-a-source-call)
 checks duplicate private configuration names through the native parser.
 The existing operation policy review covers development only.
+
+## Recovery reads and cell replies
+
+The [four fresh ledger runs](sdk-scalar-cell-reply-2026-12-18.json) used the
+[cell reply edition](sdk-scalar-edition-cell-reply.json) with archive SHA-256
+`dc5cb56db6d689ac828fc8439c10b58a008442abfa3b507353e4767413baf56b`.
+Only `typescript/dist/binding.js` changed among the 24 installed files.
+Node and Chrome retained normal inclusion at height 8 as the head advanced
+to 9. Both recovered a dropped acknowledgement at height 8.
+
+The recovery tests cover errors thrown during property checks and reads.
+The SDK reports `provider_failed` without forwarding provider text.
+A missing field yields `invalid_reply`. Cancellation and a newer recovery
+take precedence and stop further access to the reply.
+
+The [offline Rust, Node and Chrome comparison](sdk-k7-cell-reply-2026-12-18.json)
+shares eight build inputs with this replay. Each proof has its own intent.
+The profile checker rejects a comparison from the previous archive.

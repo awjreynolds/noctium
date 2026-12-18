@@ -178,6 +178,8 @@ TERMINAL_NODE_CROSSED_WORKERS = {
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 # Keep the new archive separate from the earlier run with identical worker scripts.
+CELL_REPLY_ARCHIVE = "dc5cb56db6d689ac828fc8439c10b58a008442abfa3b507353e4767413baf56b"
+CELL_REPLY_INVENTORY = "51ca1646dbb573018968e13bfe6b7973c6408a0b620bb1b1e27835defbdadc01"
 UNIQUE_CONFIG_ARCHIVE = "f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a"
 UNIQUE_CONFIG_INVENTORY = "1c771e280039f391ac5234f0f6fa4251e548716a449514e952f4e7ecba00eae8"
 UNIQUE_CONFIG_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
@@ -187,12 +189,11 @@ UNIQUE_CONFIG_WORKERS = {
 }
 
 
-def unique_config_fields(summary):
-    """Bind the first SDK replay against the unique configuration source edition."""
-    fields = _audit_fields(summary, bootstrap=True, edition="UNIQUE_CONFIG_")
+def _configuration_fields(summary, *, edition, archive, inventory):
+    fields = _audit_fields(summary, bootstrap=True, edition=edition)
     build = summary["buildSha256"]
     pins = {
-        "archive": UNIQUE_CONFIG_ARCHIVE,
+        "archive": archive,
         "browserAdapter": "b4471fe0655a10a6f88666a153a56c5d96a98af2163044fcc4791edf1b7fe79f",
         "clientDescriptor": "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd",
         "fixture": "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d",
@@ -204,7 +205,7 @@ def unique_config_fields(summary):
     }
     require(all(build[name] == expected for name, expected in pins.items()))
     installed = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
-    require(digest(installed) == UNIQUE_CONFIG_INVENTORY)
+    require(digest(installed) == inventory)
     require(summary.get("sdkSupplementSha256") == UNIQUE_CONFIG_SUPPLEMENT)
     fields["sdkSupplementSha256"] = UNIQUE_CONFIG_SUPPLEMENT
     for flag in (
@@ -305,7 +306,12 @@ RETAINED_SCENARIOS = {
         ("terminal-crossed", terminal_crossed_fields),
     _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_NODE_CROSSED_WORKERS, True):
         ("terminal-node-crossed", partial(_terminal_recovery_fields, workers=TERMINAL_NODE_CROSSED_WORKERS)),
-    _retained_build(UNIQUE_CONFIG_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): ("unique-config", unique_config_fields),
+    _retained_build(UNIQUE_CONFIG_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "unique-config", partial(_configuration_fields, edition="UNIQUE_CONFIG_",
+                                 archive=UNIQUE_CONFIG_ARCHIVE, inventory=UNIQUE_CONFIG_INVENTORY)),
+    _retained_build(CELL_REPLY_ARCHIVE, UNIQUE_CONFIG_WORKERS, True): (
+        "cell-reply", partial(_configuration_fields, edition="CELL_REPLY_",
+                              archive=CELL_REPLY_ARCHIVE, inventory=CELL_REPLY_INVENTORY)),
 }
 RETAINED_SCENARIO_NAMES = frozenset(name for name, _ in RETAINED_SCENARIOS.values())
 

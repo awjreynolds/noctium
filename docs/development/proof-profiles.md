@@ -859,8 +859,12 @@ every exchange of records between hosts with overlapping block ranges.
 
 ### ScalarWitness development edition
 
-Fresh qualification uses the [unique configuration edition](sdk-scalar-edition-unique-config.json).
-Only the digest of `runtime/src/lib.rs` changed from the read guard edition.
+Fresh qualification uses the [cell reply edition](sdk-scalar-edition-cell-reply.json).
+Only the source digest of `sdk/typescript/src/binding.ts` changed from the
+[unique configuration edition](sdk-scalar-edition-unique-config.json).
+The audit checks the compiled binding against the selected source edition.
+
+For the unique configuration edition, only the digest of `runtime/src/lib.rs` changed from the read guard edition.
 The runtime now rejects duplicate input and state names during private
 configuration parsing. The five retained read guard, journal and terminal
 reports still require their original edition. The checker rejects exchanges
