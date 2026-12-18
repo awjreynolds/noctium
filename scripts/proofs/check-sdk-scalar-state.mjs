@@ -137,6 +137,17 @@ export function review({bundle, report, retained = false} = {}) {
         '--operation', op, '--report-dir', report, '--check-record']);
       checkReportIdentity(JSON.parse(pinned(join(report, 'proof-profile.json'), pin)), historical, subject);
       result.developmentProofProfileSha256 = pin;
+      if (retained) {
+        const comparison = JSON.parse(execFileSync('python3', ['-B',
+          join(root, 'sdk/typescript/test/check-k7-hosts.py'), report]));
+        assert.deepEqual(comparison.state, state, 'audited SDK state bytes');
+        assert.equal(comparison.operation, op);
+        assert.equal(comparison.profile, profile);
+        assert.equal(comparison.circuitSha256, historical.get('circuit').sha256);
+        assert.equal(comparison.historicalReceiptsAuthenticated, false);
+        assert.equal(comparison.releaseApproved, false);
+        result.auditedStateConsistency = true;
+      }
     }
   }
   return result;

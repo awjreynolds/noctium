@@ -87,7 +87,6 @@ jobs:
           bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
           python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
           python3 -B sdk/typescript/test/check-replay-evidence.py --retained
-          python3 -B sdk/typescript/test/check-k7-hosts.py "$scratch/report"
           npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
           node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
       - name: Verify a source-generated guarded-read proof

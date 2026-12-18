@@ -13,6 +13,7 @@ assert.equal(baseline.retainedReceiptConsistency, true);
 assert.equal(baseline.receiptsAuthenticated, false);
 assert.equal(baseline.currentDeploymentVerified, false);
 assert.equal(baseline.releaseApproved, false);
+assert.equal(baseline.auditedStateConsistency, values.report === undefined ? undefined : true);
 const fixture = path => readFileSync(new URL('./witness62-public/' + path, import.meta.url));
 const deploy = fixture('states/321-deploy.bin');
 const call = fixture('states/321-call.bin');
