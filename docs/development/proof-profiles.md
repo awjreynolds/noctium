@@ -794,3 +794,21 @@ Lean independently builds 12 ordered groups per preparation and checks the
 are explicit sample inputs. The comparison includes the binding and empty
 I/O commitment, rejects coherent digest swaps and deletes the temporary
 comparison file on exit.
+
+### Elaboration, reconstruction and caller outcomes
+
+The scalar replay checks a separate [36-theorem export](../../scripts/proofs/SDKSupplementEvidence.lean).
+Eight [ScalarWitness theorems](../../proofs/SDKScalarElaboration.lean)
+connect the two straight-line helper bodies, their stage erasure and the
+quoted circuit. Refusal means absence of a successful result. Four
+PairWitness theorems cover the quoted source environment. Seven
+[inspection theorems](../../proofs/SDKConstructorInspectReconstruction.lean)
+recover the bounded amount and permitted inspection from decoded cells,
+flags and tapes. Seven caller theorems cover route reconstruction. The
+remaining ten concern [caller outcomes](typescript-sdk-replay.md#caller-outcomes-after-interruption).
+
+The checker pins the ordered declaration report, dependency closure, axiom
+model and 67 Lean schedules. With the SDK boundary report configured, the
+replay compiles a fresh copy of the TypeScript driver and compares every row.
+This independent check leaves the earlier 46 declarations and the reviewed
+development edition unchanged.

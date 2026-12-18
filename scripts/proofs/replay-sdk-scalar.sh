@@ -40,11 +40,12 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
 (
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarABI \
-    SDKJournal SDKRecovery SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart; do
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarABI \
+    SDKJournal SDKRecovery SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaboration.lean
   cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
     runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
@@ -95,12 +96,12 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for driver in SDKPairComposition SDKPairObservers; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
   done
-  for module in Policy Verification Relation Impact Bridge Operation; do
+  for module in Policy Verification Relation Impact Bridge Operation Reconstruction; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/SDKConstructorInspect$module.olean" "proofs/SDKConstructorInspect$module.lean"
   done
   export_sdk_roles SDKConstructorInspect constructor-inspect-
-  for driver in Verification Operation; do
+  for driver in Verification Operation Reconstruction; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKConstructorInspect$driver.lean" "$scratch/ctor"
   done
   export_dedicated() {
@@ -130,6 +131,14 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for driver in SDKInitializerVerification SDKInitializerOperation; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
   done
+  mkdir "$scratch/supplement"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKTransactionSurface.lean > "$scratch/supplement/driver.tsv"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/SDKSupplementEvidence.olean" \
+    scripts/proofs/SDKSupplementEvidence.lean > "$scratch/supplement/report.json"
+  python3 -B scripts/proofs/check-sdk-supplement.py "$scratch/supplement" "$exporter"
+  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
+    bash sdk/typescript/test/transaction-surface.sh "$scratch/supplement/driver.tsv"
+  fi
 )
 # Kernels read separate pinned exports. Limit concurrency to four while checking all six operations.
 python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$scratch/scalar-report" &
