@@ -20,6 +20,8 @@ jq '.evidence[] | select(.channel == "sdk.attempt-journal")' build/experiments/o
 jq '.evidence[] | select(.channel == "sdk.persistence-driver")' build/experiments/observers.json
 jq '.evidence[] | select(.channel == "sdk.commit-recovery")' build/experiments/observers.json
 jq '.evidence[] | select(.channel | startswith("sdk.pair-"))' build/experiments/observers.json
+jq '.evidence[] | select(.channel | startswith("sdk.scalar-"))' build/experiments/observers.json
+jq '.evidence[] | select(.channel == "sdk.caller-transcript")' build/experiments/observers.json
 ```
 
 The [driver](../../scripts/proofs/replay-observer-policy.sh) builds the
@@ -30,20 +32,34 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 117 declarations across 24 channels. The driver checks
+list for each of 132 declarations across 30 channels. The driver checks
 separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
 
 The replay also compiles [WitnessSource](../../tests/WitnessSource.lean)
 for the ledger 9 ZKIR 3.2.1 target in the temporary directory. The
-[pair observer checks](../../scripts/proofs/SDKPairObservers.lean) and
-[commit recovery checks](../../scripts/proofs/SDKCommitRecovery.lean)
+[pair observer checks](../../scripts/proofs/SDKPairObservers.lean),
+[commit recovery checks](../../scripts/proofs/SDKCommitRecovery.lean),
+[scalar controls](../../scripts/proofs/SDKScalarControl.lean) and
+[caller comparisons](../../scripts/proofs/SDKCallerObservers.lean)
 consume this fresh emission. They need no wallet, node or browser.
 
+The [export checker](../../scripts/proofs/check-observer-export.py) pins
+the complete report, then exports its exact theorem list and all dependencies.
+A [separate process](../../scripts/proofs/AuditObserverExport.lean) replays
+the 151,145,013-byte closure in an empty Lean kernel. The trusted model
+contains the three allowed axioms and their dependencies. The checker
+walks each proof body and compares the actual axioms with its report row.
+Both export hashes and the report must still match after replay.
+
+Run `python3 -B tests/check-observer-export.py` for a small independent
+fixture. The controls reject a dropped report row, crossed pins, an ordinary
+definition offered as a theorem, a missing proof and an unapproved axiom.
+
 The report pin covers the printed propositions, channel assignments and
-axioms. Definitions referenced by name still require source review. This
-check uses the Lean kernel during elaboration. It supplies no independent
-kernel export, production artifact identity or release approval.
+axioms. Definitions referenced by name still require source review.
+The report alone establishes neither production artifact identity nor
+release approval.
 
 ## Who sees each result
 
@@ -78,6 +94,26 @@ channel imply no secrecy for the others.
 | sdk.pair-staged-writes | The PairWitness journal sees one pending `cache/last` write on success and an empty batch on refusal. | [Stage comparison](../../proofs/SDKPairObservers.lean) |
 | sdk.pair-provider | The PairWitness provider sees both private pairs, including a reply rejected by the subsequent assertions. | [Provider observation](../../proofs/SDKPairObservers.lean) |
 | sdk.pair-opened-header | An observer with the opened PairCallArguments header sees the ordered request amount and flag. This statement excludes an unopened commitment. | [Decoded argument comparison](../../proofs/SDKPairObservers.lean) |
+| sdk.scalar-caller | At fixed public input the ScalarWitness caller learns whether the five callback values pass their checks. Success returns the public result and updated ledger. | [Source and native signal](../../proofs/SDKScalarObserver.lean) |
+| sdk.scalar-provider | A provider observing all five successful ScalarWitness requests sees the lookup seed twice. Two such request traces agree exactly when the seeds agree. | [Provider requests](../../proofs/SDKScalarControl.lean) |
+| sdk.scalar-staged-writes | The completed ScalarWitness journal contains only the last `cache/last` write. Two successful batches agree exactly when the public expected values agree. | [Completed writes](../../proofs/SDKScalarControl.lean) |
+| sdk.caller-public-claim | The PairCaller observer sees the public route on every inspection. A successful inspection exposes the destination, claim selector and canonical digest. Refusal hides error text. | [Public observations](../../proofs/SDKCallerObservers.lean) |
+| sdk.caller-oracle-input | The transient hash provider sees the opening, request amount, request flag and expected amount in order. The input identifies the full typed invocation even on oracle failure. | [Oracle input equality](../../proofs/SDKCallerObservers.lean) |
+| sdk.caller-transcript | For two accepted PairCaller traces the 12 public groups agree exactly when the canonical routes and native hash results agree. | [Decoded transcript and source policy](../../proofs/SDKCallerObservers.lean) |
+
+## Scalar requests and results
+
+The ScalarWitness caller sees a single failure outcome. Changing the final
+lookup reply from 14 to 13 at public input 14 changes this decision. The
+native comparison uses existence of a satisfying execution for the checked
+plan and circuit. A successful proof or settlement lies outside this view.
+
+The provider comparison includes request names, sites and arguments. The
+three reads name `cache/last`. Both lookups carry the private seed. This
+projection omits request identifiers, the namespace and reply values.
+The journal comparison uses the completed
+batch after the second stage overwrites the initial value 1. It excludes
+intermediate reads and durable persistence.
 
 ## Pair requests and replies
 
@@ -100,6 +136,26 @@ The focused replay compares 768 ordered pairs of runs. For each public
 value 0, 7 and 255, four request pairs combine with four replies to give
 16 invocations. The controls vary the amount and flag independently and
 include the two well-typed permutations `(1, false)` and `(0, true)`.
+
+## PairCaller claim inspection
+
+PairCaller.forward reads a public Bytes32 route. The source comparison
+includes this route even when the oracle returns an error or a value
+outside the field. Both failures expose a refusal without a claim. The
+[source policy](../../proofs/SDKPairCallerPolicy.lean) covers successful
+inspections at a shared route. The [decoded comparison](../../proofs/SDKCallerObservers.lean)
+also allows different routes. It reconstructs the address from both limbs
+and checks the selector against the hash of the callee entrypoint name.
+Transferring the source policy requires the source and native digest to
+agree on each invocation.
+
+The driver compares 1,125 ordered pairs across three routes, five private
+input vectors and five synthetic hash functions. A constant result makes
+distinct openings agree in the public transcript. Selecting the first
+field exposes the opening. An oracle accepting only one input reveals a
+match through success alone. These examples establish no production hash
+property. Claim inspection excludes foreign dispatch, callee execution,
+proof verification and settlement.
 
 ## Chain and receipt observations
 

@@ -7,6 +7,8 @@ import proofs.SDKPersistence
 import proofs.SDKPersistenceObserver
 import proofs.SDKCommitRecovery
 import proofs.SDKPairObservers
+import proofs.SDKScalarObserver
+import proofs.SDKCallerObservers
 import Lean
 
 open Lean Noctium OpenZeppelinPort
@@ -112,7 +114,20 @@ run_cmd do
       ``SDKPairObservers.successful_sources, ``SDKPairObservers.all_outcomes_refuted]),
     ("sdk.pair-staged-writes", [``SDKPairObservers.stages_iff]),
     ("sdk.pair-provider", [``SDKPairObservers.provider_iff]),
-    ("sdk.pair-opened-header", [``SDKPairObservers.opened_iff, ``SDKPairObservers.successful_native])]
+    ("sdk.pair-opened-header", [``SDKPairObservers.opened_iff, ``SDKPairObservers.successful_native]),
+    ("sdk.scalar-caller", [
+      ``SDKScalarVerification.caller_iff, ``SDKScalarVerification.native_signal,
+      ``SDKScalarVerification.changed_lookup_visible]),
+    ("sdk.scalar-provider", [``SDKScalarControl.provider_iff]),
+    ("sdk.scalar-staged-writes", [``SDKScalarControl.writes_iff]),
+    ("sdk.caller-public-claim", [
+      ``SDKCallerObservers.publication, ``SDKCallerObservers.public_iff,
+      ``SDKCallerObservers.opening_visibility, ``SDKCallerObservers.selective_failure,
+      ``SDKCallerObservers.noncanonical_refusal]),
+    ("sdk.caller-oracle-input", [``SDKCallerObservers.oracle_input_iff]),
+    ("sdk.caller-transcript", [
+      ``SDKCallerObservers.claim_selector, ``SDKCallerObservers.transcript_iff,
+      ``SDKCallerObservers.native_iff, ``SDKCallerObservers.policy_transfer])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do
