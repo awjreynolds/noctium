@@ -146,7 +146,7 @@
                 "submitted proof accepted the registration binding at slot {slot}"
             );
             if check_settled_release {
-                settled_fields.push(fields);
+                settled_fields.push((fields, expected[0]));
             }
             deployments.push(json!({
                 "slot": slot,
@@ -159,7 +159,9 @@
             }));
         }
         let settled_release_report = if check_settled_release {
-            let [caller_fields, mint_fields] = settled_fields.as_slice() else {
+            let [(caller_fields, caller_binding), (mint_fields, mint_binding)] =
+                settled_fields.as_slice()
+            else {
                 anyhow::bail!("expected two receipt-verified mint statements");
             };
             let mut sealed_calls = linked.calls();
@@ -189,7 +191,8 @@
                                  recipient: &[u8; 32],
                                  state: &ChargedState<Db>| {
                 check_settled_mint_release(
-                    caller, callee, target, recipient, commitment, &mint.plan, state,
+                    caller, callee, [*caller_binding, *mint_binding], target, recipient,
+                    commitment, &mint.plan, state,
                 )
             };
             check_release(
@@ -220,6 +223,19 @@
                     &entering.data,
                 ),
                 "unexpected settled mint statement width",
+            )?;
+            let mut crossed_caller = caller_fields.clone();
+            let mut crossed_mint = mint_fields.clone();
+            std::mem::swap(&mut crossed_caller[0], &mut crossed_mint[0]);
+            refuses(
+                check_release(
+                    &crossed_caller,
+                    &crossed_mint,
+                    &target,
+                    &recipient,
+                    &entering.data,
+                ),
+                "settled mint binding differs from the frozen call",
             )?;
             let mut wrong_target = target;
             wrong_target[31] ^= 1;

@@ -3,6 +3,7 @@
 pub(super) fn check_settled_mint_release(
     caller_fields: &[Fr],
     mint_fields: &[Fr],
+    frozen_bindings: [Fr; 2],
     token_address: &[u8; 32],
     recipient: &[u8; 32],
     mint_commitment: Fr,
@@ -23,6 +24,13 @@ pub(super) fn check_settled_mint_release(
         "unexpected settled mint statement width"
     );
 
+    // Ledger binds the shared parent to each call's address, entry point and gas.
+    // Compare the two headers in the same order as the frozen draft.
+    anyhow::ensure!(
+        [caller_fields[0], mint_fields[0]] == frozen_bindings,
+        "settled mint binding differs from the frozen call"
+    );
+
     let f = Fr::from;
     let tag = -f(2u64);
     let [target_hi, target_lo] = bytes32_fields(token_address);
@@ -35,8 +43,7 @@ pub(super) fn check_settled_mint_release(
         mint_commitment,
     ];
     anyhow::ensure!(
-        caller_fields[0] == mint_fields[0]
-            && caller_fields[1] != mint_commitment
+        caller_fields[1] != mint_commitment
             && mint_fields[1] == mint_commitment
             && caller_fields[7..12] == route
             && caller_fields[19..30] == claim,

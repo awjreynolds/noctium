@@ -51,9 +51,9 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/dust_projection.rs":
         "2e6ace32372f5526f1eccb00b2ffa58cd2075e656674d636c31af743e99645e3",
     "scripts/proofs/native/settled_release.rs":
-        "5f18a5f8ae52b428726ef1ff784a156b5cc277433a9e535f81c0ffdb81e82fe3",
+        "7550d57513c07316c3199496e3c9ebb7bf384156e91bda263d7bd51edc4e11e9",
     "scripts/proofs/native/receipts.rs":
-        "0b9bff342d827a400b4b5e71bae70c5d7bfe65245739149500a0082c9f1df113",
+        "01c498914dd4ba01d7b7d9ed24220ab23bfca79175ff4e7d52c21ca98f52bc47",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
         "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
