@@ -1,4 +1,5 @@
 import proofs.ObserverPolicy
+import proofs.PrivateClaimRetryObserver
 import proofs.ConfidentialTokenMintNativeObservers
 import proofs.ConfidentialTokenMintSuccessor
 import proofs.ConfidentialTokenMintChainPrivacy
@@ -144,7 +145,12 @@ run_cmd do
       ``ConfidentialTokenMintSuccessor.inputs_unique,
       ``ConfidentialTokenMintSuccessor.committed_successor,
       ``ConfidentialTokenMintSuccessor.committed_of_streams,
-      ``ConfidentialTokenMintSuccessor.committed_ledger])]
+      ``ConfidentialTokenMintSuccessor.committed_ledger]),
+    ("claim.linked-retry", [
+      ``PrivateClaimRetryObserver.linked_retry_observation,
+      ``PrivateClaimRetryObserver.linked_diagnostics_distinguish,
+      ``PrivateClaimRetryObserver.raw_all_outcomes_fails,
+      ``PrivateClaimRetryObserver.fresh_decision_distinguishes])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in channels do

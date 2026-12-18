@@ -1,9 +1,13 @@
 mod common;
 use noctium_runtime::{Db, Plan, create_state, prepare};
+#[cfg(feature = "zkir-321")]
+use noctium_runtime::{Expr, Value, check, evaluate, field_decimal, zkir::IrSource};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
 use serde_json::{Value as Json, json};
 use serialize::{Serializable, Tagged, tagged_serialize};
+#[cfg(feature = "zkir-321")]
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
@@ -42,11 +46,9 @@ fn run(root: &Path, state: &str) -> Output {
         .unwrap()
 }
 
-#[test]
-fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
-    let root = Fixture(
-        std::env::temp_dir().join(format!("noctium-state-test-{}", OsRng.r#gen::<u64>())),
-    );
+fn fixture() -> Fixture {
+    let root =
+        Fixture(std::env::temp_dir().join(format!("noctium-state-test-{}", OsRng.r#gen::<u64>())));
     fs::create_dir(&root.0).unwrap();
     #[cfg(unix)]
     {
@@ -54,6 +56,12 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
         fs::set_permissions(&root.0, fs::Permissions::from_mode(0o700)).unwrap();
     }
     fs::create_dir(root.0.join("zkir")).unwrap();
+    root
+}
+
+#[test]
+fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
+    let root = fixture();
     let plan_bytes = serde_json::to_vec(&common::unsigned_json()).unwrap();
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
     let inputs: BTreeMap<String, Json> =
@@ -138,4 +146,114 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.contains("invalid private configuration"));
     assert!(!stderr.contains("SENTINEL_SECRET_PRIVATE_CONFIG"));
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+fn private_claim_spent_retries_have_the_same_public_refusal() {
+    let root = fixture();
+    let plan_json = common::plan_json(
+        serde_json::from_str(include_str!(
+            "fixtures/issue65/PrivateClaim.claim-321.impact.json"
+        ))
+        .unwrap(),
+    );
+    let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
+    let circuit_bytes = include_bytes!("fixtures/issue65/PrivateClaim.claim.zkir");
+    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let poseidon2 = |domain: &str, left: &str, right: &str| {
+        let expression: Expr = serde_json::from_value(json!({
+            "tag":"poseidon2", "domain":domain,
+            "left":{"tag":"constant", "value":left},
+            "right":{"tag":"constant", "value":right}
+        }))
+        .unwrap();
+        let Value::Native(value) = evaluate(&expression, &BTreeMap::new()).unwrap() else {
+            panic!("expected a Native hash");
+        };
+        field_decimal(value)
+    };
+    let campaign = "5";
+    let leaf = poseidon2("1", "3", campaign);
+    let node = poseidon2("2", &leaf, "7");
+    let accepted_root = poseidon2("2", &node, "11");
+    let nullifier = poseidon2("3", "3", campaign);
+    let inputs = BTreeMap::from([
+        ("root".into(), json!(accepted_root)),
+        ("campaign".into(), json!(campaign)),
+        ("suppliedNullifier".into(), json!(nullifier)),
+        ("secret".into(), json!("3")),
+        ("sibling0".into(), json!("7")),
+        ("sibling1".into(), json!("11")),
+        ("direction0".into(), json!(false)),
+        ("direction1".into(), json!(false)),
+    ]);
+    let mut changed = inputs.clone();
+    changed.insert("secret".into(), json!("0"));
+    let state = BTreeMap::from([
+        ("acceptedRoot".into(), json!(accepted_root)),
+        ("campaignId".into(), json!(campaign)),
+        ("spent".into(), json!([])),
+    ]);
+    let initial = create_state(&plan, &state).unwrap();
+    let parameters = &ledger::structure::INITIAL_PARAMETERS;
+    let execute = |inputs, state| prepare(&plan, inputs, state, parameters, Default::default());
+    let accepted = execute(&inputs, &initial).unwrap();
+    assert!(check(&accepted, &circuit).is_ok());
+    let fresh_bad = execute(&changed, &initial).unwrap();
+    assert!(check(&fresh_bad, &circuit).is_err());
+
+    let mut spent = ContractState::<Db>::default();
+    spent.data = accepted.after.state;
+    let spent_bytes = encoded(&spent);
+    assert!(execute(&inputs, &spent.data).is_err());
+    assert!(execute(&changed, &spent.data).is_err());
+    assert!(encoded(&spent) == spent_bytes);
+    write(&root.0, "spent.bin", &spent_bytes);
+    write(&root.0, "zkir/claim.zkir", circuit_bytes);
+    write(&root.0, "ledger.params", &encoded(parameters));
+    write(
+        &root.0,
+        "source-plan.json",
+        &serde_json::to_vec(&plan_json).unwrap(),
+    );
+    write(
+        &root.0,
+        "native-contract.json",
+        &serde_json::to_vec(&json!({"address":"00".repeat(32)})).unwrap(),
+    );
+    let replay = |inputs| {
+        write(
+            &root.0,
+            "runtime-config.json",
+            &serde_json::to_vec(&json!({"inputs":inputs, "state":{}})).unwrap(),
+        );
+        let output = run(&root.0, "spent.bin");
+        assert!(
+            output.status.success(),
+            "spent retry did not return a refusal result"
+        );
+        assert!(output.stderr.is_empty(), "spent retry exposed a diagnostic");
+        output.stdout
+    };
+    let first = replay(inputs);
+    let second = replay(changed);
+    assert!(
+        first == second,
+        "spent retries exposed different public results"
+    );
+    let result: Json = serde_json::from_slice(&first).unwrap();
+    assert!(
+        result
+            == json!({
+                "runtime":"native Rust",
+                "nodeInvoked":false,
+                "rejected":true,
+                "scope":"execution and official circuit checking against supplied state",
+                "stateSha256":hex::encode(Sha256::digest(&spent_bytes)),
+                "stateUnchangedOnRejection":true,
+            }),
+        "unexpected spent retry result"
+    );
+    assert!(fs::read(root.0.join("spent.bin")).unwrap() == spent_bytes);
 }

@@ -11,7 +11,8 @@ source scripts/noctium-dev-env.sh
 source scripts/proofs/mint-source-closure.sh --proof-only \
   proofs.PrivateClaimNativePrivacy proofs.ConfidentialTokenMintNativeRelease \
   proofs.ConfidentialTokenMintChainPrivacy proofs.ConfidentialTokenMintPairRollback \
-  proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintSuccessor
+  proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintSuccessor \
+  proofs.PrivateClaimRetryObserver
 lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
   Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 mkdir -p "$scratch/oleans/tests"
@@ -36,6 +37,11 @@ isolated_lean --run Main.lean compile tests/WitnessSource.lean \
 for driver in SDKCommitRecovery SDKPairObservers SDKScalarControl SDKCallerObservers; do
   isolated_lean -DwarningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/controls"
 done
+isolated_lean --run Main.lean compile examples/PrivateClaim.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/private-claim"
+isolated_lean -DElab.async=false -DwarningAsError=true --run \
+  scripts/proofs/PrivateClaimNativeHistory.lean "$scratch/private-claim"
 isolated_lean -DwarningAsError=true -o "$scratch/oleans/proofs/ObserverPolicy.olean" proofs/ObserverPolicy.lean
 isolated_lean -DwarningAsError=true -o "$scratch/oleans/ObserverEvidence.olean" scripts/proofs/ObserverEvidence.lean > "$scratch/report.json"
 export LEAN_PATH

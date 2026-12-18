@@ -32,7 +32,7 @@ command](../../scripts/proofs/ObserverEvidence.lean) requires each named
 declaration to be a theorem, rejects duplicate declarations and checks
 transitive axioms against `propext`, `Classical.choice` and `Quot.sound`.
 The JSON includes the proposition as printed by Lean and the actual axiom
-list for each of 145 declarations across 32 channels. The driver checks
+list for each of 149 declarations across 33 channels. The driver checks
 separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
 
@@ -47,7 +47,7 @@ consume this fresh emission. They need no wallet, node or browser.
 The [export checker](../../scripts/proofs/check-observer-export.py) pins
 the complete report, then exports its exact theorem list and all dependencies.
 A [separate process](../../scripts/proofs/AuditObserverExport.lean) replays
-the 152,406,835-byte closure in an empty Lean kernel. The trusted model
+the 159,175,020-byte closure in an empty Lean kernel. The trusted model
 contains the three allowed axioms and their dependencies. The checker
 walks each proof body and compares the actual axioms with its report row.
 Both export hashes and the report must still match after replay.
@@ -71,6 +71,7 @@ channel imply no secrecy for the others.
 | Report channel | Recipient and permitted observation | Main evidence |
 | --- | --- | --- |
 | claim.successful-public-transcript | Chain observer of successful PrivateClaim.claim. Equal root, campaign and nullifier under the same public state and host context. No additional private release. Refusals excluded. | [Decoded and bound native observations](../../proofs/PrivateClaimNativePrivacy.lean) |
+| claim.linked-retry | The source outcome projection exposes successful outputs and final state. A retry of a spent nullifier exposes only refusal, including when a private witness changes the raw diagnostic. A fresh nullifier still exposes the success or refusal decision. | [Linked retry and counterexamples](../../proofs/PrivateClaimRetryObserver.lean) |
 | mint.decision-and-membership | Public decision on every reviewed mint. Only success exposes the bound recipient and the memo and credit epoch presence bits through this projection. | [Source decisions](../../proofs/ConfidentialTokenMintFailureRelease.lean) and [accepted native fields](../../proofs/ConfidentialTokenMintNativeRelease.lean) |
 | mint.linked-native | The peer projection contains the preview. On commit, the chain observer also sees the mint membership release and ordered caller and token state pairs. | [Linked observations](../../proofs/ConfidentialTokenMintNativeObservers.lean) |
 | pair.committed-event | Public result of TokenMinter.claimMint and mint. A commit exposes the reviewed target, selector and disclosed commitment. A refusal exposes the decision alone. This event models the call claim, without an extra log. | [Commit guard](../../proofs/ConfidentialTokenMintPairRelease.lean) and [callee rollback](../../proofs/ConfidentialTokenMintPairRollback.lean) |
@@ -284,6 +285,21 @@ Payer identity, fees, cost, timing, logs, error text, proof bytes and proof
 metadata lie outside these projections. No claim covers indistinguishability
 of those signals. The public state view explicitly includes supply and
 ciphertext bytes, even when the narrower membership projection agrees.
+
+## PrivateClaim retries
+
+The replay emits fresh ledger artifacts for PrivateClaim.claim and
+checks two decoded VM steps and four refusal cases. After the two
+accepted links, retries for the first nullifier differ only in the secret.
+One reaches the spent map check and the other fails the circuit. Both
+produce the same projected refusal. The raw diagnostics distinguish the
+two admissible source invocations, so an all-outcomes policy for the
+original raw source observer fails. A fresh key produces success for one
+witness and refusal for the other.
+
+These controls use a synthetic hash oracle. The projection describes
+source outcomes following decoded histories. Native rejection transcripts,
+host diagnostics and proof verification are outside its scope.
 
 ## Linked native mint observations
 
