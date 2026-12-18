@@ -1,30 +1,90 @@
 """Exercise the shareable projection against a freshly checked operation."""
+import hashlib
 import json
+import subprocess
+import tempfile
 from pathlib import Path
 import sys
 import unittest
 
-from replay_evidence import PROFILE, STATE, evidence
+from replay_evidence import PROFILE, STATE, evidence, shared_graph
+
+
+class HostDiagnostics(unittest.TestCase):
+    def test_native_output_stays_private(self):
+        # Capture the runner at the OS boundary. Python stream redirection
+        # alone would miss inherited file descriptors in a native provider.
+        runner = """
+import sys
+from replay_host import replay
+options = {"NOCTIUM_ACK_MODE": "lost"} if sys.argv[1] == "node" else {}
+print(replay([sys.executable, "-c", sys.argv[2]], **options)["passed"])
+"""
+        sentinel = "private-native-sentinel"
+        for host, stdout, stderr, code, failure in [
+            ("node", '{"passed":true}', sentinel, 0, None),
+            ("browser", sentinel, sentinel, 0, "replay unavailable or malformed"),
+            ("node", sentinel, "node_signing_failed", 1, "signing failed"),
+            ("browser", sentinel, "browser_retry_failed", 1, "retry failed"),
+            ("node", sentinel, "node_retry_failed\n" + sentinel, 1, "worker failed"),
+            ("browser", sentinel, sentinel, 1, "worker failed"),
+        ]:
+            with self.subTest(host=host, failure=failure):
+                provider = (f"import os; os.write(1, {stdout.encode()!r}); "
+                            f"os.write(2, {stderr.encode()!r}); raise SystemExit({code})")
+                result = subprocess.run([sys.executable, "-B", "-c", runner, host, provider],
+                                        cwd=Path(__file__).resolve().parent,
+                                        capture_output=True, timeout=15)
+                self.assertNotIn(sentinel.encode(), result.stdout + result.stderr)
+                if failure is None:
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"True\n", b""))
+                else:
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertEqual(result.stderr.splitlines()[-1], f"RuntimeError: {host} {failure}".encode())
 
 
 class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
+            "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
             "fixture": {"manifestSha256": op["manifestSha256"]}, "profile": PROFILE,
             "finalizedStateSha256": STATE, "lostSubmissionAcknowledgementRecovered": False,
             "privateCommitted": True, "recoveredInFreshProcess": True,
-            "privateRevisionAfterCommit": "r2", "callReceipt": {"finalizedHeight": "7"},
+            "privateRevisionAfterCommit": "r2", "acknowledgedHead": "7",
+            "callReceipt": {"height": "7", "finalizedHeight": "9", "contractStateSha256": STATE},
             "retryCommit": {"privateRevision": "r2", "privateCommitted": True, "phase": "Committed"},
         }
         self.browser = {
+            "stalePrivateRevisionRejected": False, "lostInitialPersistAcknowledgementRecovered": False,
             "manifestSha256": op["manifestSha256"], "planSha256": op["planSha256"],
             "passed": True, "workerRestarted": True, "dropAck": False, "staleRejected": False,
-            "recovered": True, "privateCommits": 1, "digest": STATE, "finalizedHeight": "8",
+            "recovered": True, "privateCommits": 1, "digest": STATE,
+            "acknowledgedHead": "8", "observedHead": "10", "finalizedHeight": "8",
         }
 
     def project(self, profile=None):
         return evidence(raw if profile is None else profile, self.node, self.browser, False)
+
+    def test_complete_shared_graph(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            (work / "web").mkdir()
+            manifest = work / "shared-outputs.json"
+            pins = {}
+            chunk = "web/chunk-01234567.js"
+            for name in ("web/app.js", "web/recover.js", "web/TypedWitness.ScalarWitness.claim.js", chunk):
+                (work / name).write_text(name)
+                pins[name] = hashlib.sha256(name.encode()).hexdigest()
+            manifest.write_text(json.dumps(pins))
+            self.assertEqual(shared_graph(work), pins)
+            (work / chunk).write_text("changed")
+            with self.assertRaisesRegex(ValueError, "after bundling"):
+                shared_graph(work)
+            del pins[chunk]
+            manifest.write_text(json.dumps(pins))
+            with self.assertRaisesRegex(ValueError, "shared client graph"):
+                shared_graph(work)
 
     def test_hidden_fields(self):
         expected = self.project()
@@ -50,8 +110,31 @@ class Projection(unittest.TestCase):
                     self.project()
             host["finalizedHeight"] = original
 
+    def test_stale_revision_on_both_hosts(self):
+        for host in (self.node, self.browser):
+            host["lostInitialPersistAcknowledgementRecovered"] = True
+        self.node.update(acknowledgedHead=None, lostSubmissionAcknowledgementRecovered=True, stalePrivateRevisionRejected=True)
+        self.browser.update(acknowledgedHead=None, dropAck=True, staleRejected=True, stalePrivateRevisionRejected=True)
+        evidence(raw, self.node, self.browser, True)
+        for host in (self.node, self.browser):
+            for bad in (False, 1, "true", None):
+                host["stalePrivateRevisionRejected"] = bad
+                with self.assertRaises(ValueError):
+                    evidence(raw, self.node, self.browser, True)
+            host["stalePrivateRevisionRejected"] = True
+            for bad in (False, 1, "true", None):
+                host["lostInitialPersistAcknowledgementRecovered"] = bad
+                with self.assertRaises(ValueError):
+                    evidence(raw, self.node, self.browser, True)
+            host["lostInitialPersistAcknowledgementRecovered"] = True
+
     def test_incomplete_or_crossed(self):
         for obj, field, bad in (
+            (self.node["callReceipt"], "height", "8"),
+            (self.node["callReceipt"], "finalizedHeight", "7"),
+            (self.browser, "observedHead", "8"),
+            (self.browser, "acknowledgedHead", "7"),
+            (self.node["callReceipt"], "contractStateSha256", "wrong"),
             (self.node, "privateCommitted", "false"),
             (self.node, "lostSubmissionAcknowledgementRecovered", 0),
             (self.node["retryCommit"], "privateCommitted", False),
@@ -74,5 +157,10 @@ class Projection(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    raw = Path(sys.argv.pop(1)).read_bytes()
+    source = sys.argv.pop(1)
+    if source == "--retained":
+        record = Path(__file__).resolve().parents[3] / "docs/development/sdk-scalar-localnet-2026-12-17.json"
+        raw = json.dumps(json.loads(record.read_bytes())[0]["operationProfile"], separators=(",", ":")).encode()
+    else:
+        raw = Path(source).read_bytes()
     unittest.main()

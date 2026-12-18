@@ -6,7 +6,7 @@ import runpy
 import sys
 
 from scalar_review import REVIEW, verify_review
-from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height
+from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height, valid_heads
 
 ROOT = Path(__file__).resolve().parents[3]
 SCALAR = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar.py"))
@@ -14,6 +14,13 @@ RECORD = ROOT / "docs/development/sdk-scalar-localnet-2026-12-17.json"
 REPLAY_PIN = "4a5d65e4ff215597e214799d7febb32ee684f77e6fa90dfd56cd61ab2842a257"
 RECOVERY = ROOT / "docs/development/sdk-scalar-recovery-2026-12-17.json"
 RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef"
+QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
+QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
+HEAD_REPORTS = {
+    "retry": "a015b98ff782319b83c331bbc25b7aba5c1720450a36ab1ccec1bbc50d7bf835",
+    "durable": "4dfb263286580b95bfa40e284b96bf5f426b92086daa340c93865eaee50087c1",
+    "inclusion": "eb4b056ff4884994e19e4b4ea3f9f425063ec70162b52328b170e3749dc716d8",
+}
 VERIFY = runpy.run_path(str(ROOT / "scripts/proofs/verify-proof-profile.py"))
 REPORT_PIN = VERIFY["PINS"][SCALAR["OP"]][0]
 require = SCALAR["require"]
@@ -49,6 +56,50 @@ def check_live(directory, records):
             "developmentReviewSha256": reviewed_policy(report),
             "proofProfileSha256": REPORT_PIN, "releaseApproved": False,
             "localnetProjectionSha256": sha((json.dumps(records, indent=2) + "\n").encode())}
+
+
+def replay_rows(heads):
+    # Reconstruct only the variable fields of the pinned public projection.
+    rows = json.loads(RECORD.read_bytes())
+    require(set(heads) == {"normal", "dropped"}, "missing replay scenario")
+    for row, scenario in zip(rows, ("normal", "dropped"), strict=True):
+        hosts = heads[scenario]
+        require(set(hosts) == {"node", "browser"}, "missing replay host")
+        for host, values in hosts.items():
+            require(type(values) is list and len(values) == 3 and
+                    valid_heads(*values, scenario == "dropped"), "wrong receipt heights")
+            row[host + "FinalizedHeight"] = values[0]
+    return rows
+
+
+def head_report(name):
+    return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-18.json").read_bytes()
+
+
+def check_qualification(directory, raw, name=None):
+    pin = QUALIFICATION_PIN if name is None else HEAD_REPORTS[name]
+    require(sha(raw) == pin, "unreviewed SDK qualification")
+    summary = json.loads(raw)
+    build = summary["buildSha256"]
+    rows = json.loads(RECORD.read_bytes()) if name is None else replay_rows(summary["finalizedHeads"])
+    expected = check_live(directory, rows)
+    if name is not None:
+        expected["finalizedHeads"] = summary["finalizedHeads"]
+    if name in {"retry", "cancel"}:
+        expected["lostInitialPersistAcknowledgementRecoveredOnBothHosts"] = True
+        for key, path in {
+            "fixture": "sdk/typescript/test/proof/k7.mjs",
+            "nodeWorker": "sdk/node/tests/localnet-replay.mjs",
+            "browserWorker": "sdk/web/tests/transaction-replay.mjs",
+        }.items():
+            require(build[key] == sha((ROOT / path).read_bytes()), "changed retry driver")
+    require(build["binding"] == rows[0]["operationProfile"]["bindingSha256"] and
+            build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
+            build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
+            "changed qualification inputs")
+    require(summary == dict(expected, buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True),
+            "wrong SDK qualification")
+    return pin
 
 
 def compare(report, records, normal_height="8"):
@@ -87,6 +138,7 @@ def compare(report, records, normal_height="8"):
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
-    VERIFY["verify"](SCALAR["OP"], directory)
-    print(json.dumps(check((directory / "proof-profile.json").read_bytes(), RECORD.read_bytes(),
-                           RECOVERY.read_bytes()), sort_keys=True))
+    qualification = check_qualification(directory, QUALIFICATION.read_bytes())
+    reports = {name: check_qualification(directory, head_report(name), name) for name in HEAD_REPORTS}
+    result = check((directory / "proof-profile.json").read_bytes(), RECORD.read_bytes(), RECOVERY.read_bytes())
+    print(json.dumps(dict(result, qualificationSha256=qualification, headReports=reports), sort_keys=True))

@@ -15,6 +15,13 @@ def height(value):
     return value
 
 
+def valid_heads(included, acknowledged, observed, drop):
+    start, tip = int(height(included)), int(height(observed))
+    if drop:
+        return acknowledged is None and start <= tip
+    return start <= int(height(acknowledged)) < tip
+
+
 def evidence(raw, node, browser, drop):
     # Pin the exact public projection, including its scope and exclusions, before
     # decoding. Never include arbitrary metadata or host error strings in output.
@@ -25,7 +32,7 @@ def evidence(raw, node, browser, drop):
         retry = node["retryCommit"]
         valid = (
             type(drop) is bool
-            and node["finalizedStateSha256"] == browser["digest"] == STATE
+            and node["finalizedStateSha256"] == node["callReceipt"]["contractStateSha256"] == browser["digest"] == STATE
             and node["profile"] == PROFILE
             and node["fixture"]["manifestSha256"] == browser["manifestSha256"] == operation["manifestSha256"]
             and browser["planSha256"] == operation["planSha256"]
@@ -35,11 +42,17 @@ def evidence(raw, node, browser, drop):
             and retry["privateCommitted"] is True and retry["phase"] == "Committed"
             and browser["passed"] is True and browser["workerRestarted"] is True
             and browser["recovered"] is True and browser["staleRejected"] is drop
+            and node["lostInitialPersistAcknowledgementRecovered"] is drop
+            and browser["lostInitialPersistAcknowledgementRecovered"] is drop
+            and node["stalePrivateRevisionRejected"] is drop
+            and browser["stalePrivateRevisionRejected"] is drop
             and browser["dropAck"] is drop
             and type(browser["privateCommits"]) is int and browser["privateCommits"] == 1
         )
-        native_height = height(node["callReceipt"]["finalizedHeight"])
+        native_height = height(node["callReceipt"]["height"])
         browser_height = height(browser["finalizedHeight"])
+        valid &= valid_heads(native_height, node["acknowledgedHead"], node["callReceipt"]["finalizedHeight"], drop)
+        valid &= valid_heads(browser_height, browser["acknowledgedHead"], browser["observedHead"], drop)
     except (KeyError, TypeError):
         raise ValueError("malformed host recovery report") from None
     if not valid:
@@ -50,3 +63,17 @@ def evidence(raw, node, browser, drop):
         "contractStateSha256": STATE, "recovered": True, "privateCommitsPerCall": 1,
         "droppedAcknowledgement": drop,
     }
+
+
+def shared_graph(work):
+    graph = json.loads((work / "shared-outputs.json").read_bytes())
+    entries = {"web/app.js", "web/recover.js", "web/TypedWitness.ScalarWitness.claim.js"}
+    chunks = {path.relative_to(work).as_posix() for path in (work / "web").glob("chunk-*.js")}
+    if (not isinstance(graph, dict) or graph.keys() != entries | chunks
+            or any(not re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", name) for name in chunks)):
+        raise ValueError("unexpected shared client graph")
+    for name in sorted(graph):
+        actual = hashlib.sha256((work / name).read_bytes()).hexdigest()
+        if actual != graph[name]:
+            raise ValueError("shared client changed after bundling")
+    return graph

@@ -22,7 +22,19 @@ sdk/typescript/test/qualify.sh
 ```
 
 The command builds Lean, checks type errors, builds the package and runs
-proof and transaction tests. The installed transaction check generates one
+proof and transaction tests. Before the live runs, the command rebuilds the
+[ScalarWitness proof profile](proof-profiles.md#scalarwitnessclaim-development-profile)
+and checks four kernel proof roles. After both host pairs finish, the checker
+verifies the profile and source pins again. Each pair must match the same
+operation, plan, binding, registry, target and finalized contract state.
+Independent ledgers may finalize at different positive heights.
+
+The driver prints both public scenario records after all checks pass.
+Standard error includes a development summary with the profile digest and
+the SHA-256 of the two records rendered as one JSON array with two-space
+indentation and a final newline. The summary sets `releaseApproved` to false.
+
+The installed transaction check generates one
 [Lean contract](../../tests/WitnessSource.lean) module. The
 [shared build](../../sdk/typescript/test/shared-client.mjs) compiles the
 [client](../../sdk/typescript/test/proof/app.ts), [recovery code](../../sdk/typescript/test/proof/recover.ts)
@@ -112,8 +124,22 @@ The [finality model](../../proofs/SDKFinality.lean) separates a durable
 observation from the later commit response. The store checks the attempt,
 transaction, authenticated namespace and digest before applying a fresh
 write. A retry after a lost store acknowledgement returns the cached
-receipt. The live lost-acknowledgement run drops a submission response,
-a different failure point.
+receipt. The live replay exercises different failures. It withholds
+the first attempt-journal acknowledgement before broadcast and then
+drops the response from the single submission. The native client retries
+only the initial write on explicit service failure. The second request
+has a fresh request ID and carries the same record. A crossed reply,
+a second failure or a failure on the later Submitted write must stop
+the call before broadcast. A lost private CAS response is a separate
+case in the store model.
+
+The client awaits each progress callback. A callback failure before
+broadcast cancels preparation. The client checks the cancellation
+identity and durable acknowledgement before reporting cancellation.
+A failed journal write permits one cancellation retry. After submission or during recovery, a
+callback failure leaves the caller uncertain, even if the callback throws
+a public SDK rejection or conflict error. Only the correlated native
+status establishes either terminal decision.
 
 A commit response with changed finality leaves the exposed attempt
 uncertain. The caller has no evidence of rollback. The
@@ -164,8 +190,16 @@ The [replay reporter](../../sdk/typescript/test/replay_evidence.py) checks
 the exact development operation record before exposing any of its fields.
 It accepts canonical positive 64-bit decimal heights and checks the fixture's
 commit and recovery outcomes. Both scenarios must pass before the first
-result prints. Only the two JSON results are intended for sharing. Local
-build logs and subprocess diagnostics fall outside this projection.
+result prints. The public outputs are the two scenario records and the separately
+checked qualification summary. Keep local build logs and subprocess
+diagnostics private.
+For a dropped acknowledgement each host copies the uncommitted attempt
+to an isolated store and advances the private revision. Two recovery
+attempts on the copy must report a durable conflict, retain one conflict
+receipt and preserve the competing state. The original store must still
+commit once. The browser separately checks stale journal writes. The
+reporter requires both host results before emitting the public projection.
+
 The offline tests inject extra private fields, malformed heights, changed
 scope, wrong artifact digests and inconsistent commit evidence.
 
@@ -263,3 +297,77 @@ projection.
 Each ledger returned total 14 and the same state digest as the first set.
 The offline checker pins each set separately. Fresh ledgers need positive
 finalized heights and matching effects. Heights vary with block production.
+
+### Installed package and conflict recovery, 18 December 2026
+
+Two builds from the package sources at c6ff7d05 produced the same private
+archive, SHA-256 `34fcd02d237d91d6ea028db5900cf35e1df9ccadb48e17b1957560f54763a824`.
+The [development record](sdk-scalar-qualification-2026-12-18.json)
+pins the installed build, native provider and runtime, shared application,
+recovery module, generated binding and emitted JavaScript graph.
+
+Four fresh Ledger 9 localnets finalized at height 8. Both hosts returned
+total 14 and committed once in each scenario. On separate copies of the
+lost-acknowledgement journals, both hosts rejected the conflicting private
+revision twice. The [public scenario array](sdk-scalar-localnet-2026-12-17.json)
+matched the earlier bytes exactly, so the record references the same
+digest. The development review predates these runs and covers the
+operation policy only.
+
+The offline profile checker verifies this record against the pinned
+projection, current application and recovery sources, and replayed proof
+profile. Rebuilding the archive and checking live receipts require the
+installed and localnet tests above. No release approval follows from
+matching these digests.
+
+### Recovery after a later finalized block, 18 December 2026
+
+The [inclusion replay](sdk-scalar-inclusion-2026-12-18.json) used archive
+`339b464209b444f38693b29ee400c61b43d714f04ebf506a3e7df5dfaf016703`.
+On Node the call entered block 8. The finalized head advanced from 8 to 9
+before recovery. Chrome observed inclusion at 9 and a head change from
+9 to 10. The application receipt kept the inclusion height, hash and state
+digest across both restarts. Both dropped-acknowledgement calls entered
+block 8. Each of the four calls committed once.
+
+Each `finalizedHeads` array records the inclusion height, head on
+acknowledgement and head on recovery, in order. A dropped acknowledgement
+has a null middle entry. The offline check reconstructs both public rows
+from the pinned operation, verified effects and recorded inclusion heights,
+then checks the projection digest. The host checks require the observation
+and commit to agree on both blocks within one recovery. Rust authenticates
+the chain. A height comparison alone does not establish ancestry.
+
+The [durable acknowledgement replay](sdk-scalar-durable-2026-12-18.json)
+used archive `bc3bc65b167972c5fed7922a446d9e95713fa1e121a813e998b2a79e0f3865d2`.
+Both hosts observed inclusion at 8 and a later head at 9 in normal mode.
+The dropped submissions finalized at 8. This run tested durable status
+checks and cancellation handling in the package. The fault injection
+covered the submission acknowledgement only.
+
+The manual [proof smoke workflow](../../.github/workflows/zkir321-proof-smoke.yml)
+replays the Lean statements, checks the retained host evidence and runs
+the projection rejection tests. The full local qualification also needs
+the pinned K7 bundle, funding parameters, Docker and Chrome.
+
+### Lost journal and submission acknowledgements, 18 December 2026
+
+The [retry record](sdk-scalar-retry-2026-12-18.json) covers private archive
+`81a0b79f71bbb94b5a99605014682d586b4b02d480b3601ad6326fa1646954f5`.
+The Node worker discarded the native response after the filesystem write.
+The browser worker raised an error after IndexedDB completed its write.
+Both saw the same record again under a fresh request ID. The retry retained
+revision 1, the submitted record reached 2 before broadcast, and the lost
+broadcast acknowledgement left a durable uncertain record at 3. Each
+host broadcast once. No private commit preceded recovery.
+
+Normal recovery observed head 8 then 9 on Node and 9 then 10 in Chrome.
+Both dropped calls entered block 8. All four calls committed once.
+The record adds hashes for both test workers, the browser journal and
+adapter, the WASM loader, the fixture module, client descriptor and proof
+parameters. The native runtime loads separately from the private archive.
+
+This run used macOS arm64, Node 24.14.1, npm 11.11.0, TypeScript 5.9.3,
+esbuild 0.28.2, Chrome 159.0.8154.110, Lean 4.35.0, Rust 1.100.0 and
+wasm-bindgen 0.2.130. The target, ABI and witness protocol matched the
+earlier runs. The checks cover development wallets and disposable ledgers.

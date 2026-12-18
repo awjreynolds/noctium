@@ -53,6 +53,13 @@ jobs:
           lake build noctium
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
           tests/typescript-bindings.sh
+      - name: Replay SDK proof roles and check retained cross-host evidence offline
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-evidence.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
+          python3 -B sdk/typescript/test/check-replay-evidence.py --retained
       - name: Verify a source-generated guarded-read proof
         run: |
           set -euo pipefail

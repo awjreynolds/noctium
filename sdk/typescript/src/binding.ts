@@ -224,7 +224,7 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
           reply.contractAddress !== contractAddress) throw new SdkError("invalid_reply")
       const {finalizedHeight, finalizedHash, contractStateSha256} = reply
       if (!digest(contractStateSha256) || !digest(finalizedHash) || typeof finalizedHeight !== "bigint" ||
-          finalizedHeight < 0n || finalizedHeight >= 1n << 64n ||
+          finalizedHeight <= 0n || finalizedHeight >= 1n << 64n ||
           (finalized && (finalized.contractStateSha256 !== contractStateSha256 ||
             finalized.finalizedHash !== finalizedHash || finalized.finalizedHeight !== finalizedHeight)))
         throw new SdkError("invalid_reply")

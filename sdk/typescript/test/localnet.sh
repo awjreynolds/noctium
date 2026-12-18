@@ -11,6 +11,7 @@ trap 'rm -rf "$work"' EXIT
 web="$work/web"
 sdk="$PWD/sdk/typescript"
 fixture="$NOCTIUM_REPLAY_FIXTURE"
+bash scripts/proofs/replay-sdk-scalar.sh "$work/scalar-profile"
 npm test --prefix sdk/node
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 --crate-type cdylib

@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { SdkError } from "../dist/index.js"
 import { approvals, transact } from "../dist/transaction.js"
+import { receiptIdentity } from "./proof/k7.mjs"
 
 const profile = "midnight-ledger-9-zkir-3.2.1"
 const attemptId = "a".repeat(64)
@@ -9,6 +10,7 @@ const transactionId = "b".repeat(64)
 const contractAddress = "c".repeat(64)
 const event = "Call"
 const receipt = {
+  height: "9007199254740993", blockHash: "d".repeat(64),
   transactionId, contractAddress, event, finalizedHeight: "9007199254740993",
   finalizedHash: "d".repeat(64), contractStateSha256: "e".repeat(64)
 }
@@ -55,8 +57,42 @@ test("persist recovery identity before submit and return only acknowledged final
   assert.deepEqual(io.calls, ["prepare", "checkpoint", "submit", "observe", "commit"])
   assert.equal(verified.finalizedHeight, 9007199254740993n)
   assert.equal(verified.attemptId, attemptId)
-  for (const commit of [{privateAcknowledged: false}, {privateCommitted: false}, {durableAcknowledged: false}])
-    await assert.rejects(transact(driver({commit})), {code: "uncertain", attemptId})
+})
+
+test("only boolean true acknowledges submission, recovery, finality and private commit", async () => {
+  for (const recoveredId of [undefined, transactionId]) {
+    for (const command of [recoveredId ? "restore" : "submit", "observe", "commit"]) {
+      const fields = ["durableAcknowledged"]
+      if (command === "commit") fields.push("privateCommitted", "privateAcknowledged")
+      for (const field of fields) {
+        for (const value of [false, undefined, 1, "true", "false"]) {
+          const io = driver({[command]: {[field]: value}})
+          await assert.rejects(transact(io, recoveredId), {code: "uncertain", attemptId})
+          assert.equal(io.calls.at(-1), command)
+        }
+      }
+    }
+  }
+})
+
+test("later finalized heads preserve inclusion across recovery and stay fixed through commit", async () => {
+  const first = await transact(driver())
+  const later = {...receipt, finalizedHeight: "9007199254740995", finalizedHash: "f".repeat(64)}
+  const observe = {receipt: later}
+  const restored = await transact(driver({observe, commit: {receipt: later}}), transactionId)
+  assert.deepEqual(restored, first)
+  for (const patch of [{height: "9007199254740994"}, {blockHash: attemptId},
+    {finalizedHeight: "9007199254740996"}, {finalizedHash: attemptId}]) {
+    const commit = {receipt: {...later, ...patch}}
+    await assert.rejects(transact(driver({observe, commit}), transactionId), {code: "uncertain", attemptId})
+  }
+  for (const patch of [{height: undefined}, {height: "0"}, {height: "01"}, {height: "9007199254740996"},
+    {blockHash: undefined}, {blockHash: later.finalizedHash}, {height: later.finalizedHeight},
+    {finalizedHeight: "18446744073709551616"}, {finalizedHeight: "00"}]) {
+    const io = driver({observe: {receipt: {...later, ...patch}}})
+    await assert.rejects(transact(io, transactionId), {code: "uncertain", attemptId})
+    assert.equal(io.calls.includes("commit"), false)
+  }
 })
 
 test("lost acknowledgement reloads and observes without a second submit", async () => {
@@ -143,6 +179,103 @@ test("async progress failures settle before the next transaction step", async ()
   }
 })
 
+test("aborting prepared progress cancels before the recovery checkpoint or broadcast", async () => {
+  const io = driver()
+  const controller = new AbortController()
+  await assert.rejects(transact(io, undefined, {
+    signal: controller.signal,
+    async onProgress() { await Promise.resolve(); controller.abort() }
+  }), {code: "cancelled", attemptId: undefined})
+  assert.deepEqual(io.calls, ["prepare", "cancel"])
+})
+
+test("prepared cancellation requires a matching durable native acknowledgement", async () => {
+  const failed = {status: "step_error", phase: "Cancelled", durableAcknowledged: false}
+  for (const cancel of [{phase: "Prepared"}, {phase: "Rejected"}, {phase: "Conflicted"},
+    {status: "step_error"}, {attemptId: transactionId}, {transactionId: attemptId},
+    {contractAddress: "other"}, {profile: "other"}, {event: "Deploy"}, {abiVersion: 2},
+    {...failed, transactionId: attemptId}, {...failed, phase: "Prepared"},
+    ...[false, undefined, 1, "true", "false"].map(durableAcknowledged => ({durableAcknowledged}))]) {
+    const io = driver({cancel})
+    const controller = new AbortController()
+    await assert.rejects(transact(io, undefined, {
+      signal: controller.signal, onProgress() { controller.abort() }
+    }), {code: "provider_failed", message: "provider_failed", attemptId: undefined})
+    assert.deepEqual(io.calls, ["prepare", "cancel"])
+  }
+})
+
+test("a cancellation callback error cannot substitute for durable cancellation", async () => {
+  const io = driver()
+  const step = io.step
+  io.step = async command => {
+    const status = await step(command)
+    if (command === "cancel") throw new SdkError("cancelled", attemptId)
+    return status
+  }
+  const controller = new AbortController()
+  await assert.rejects(transact(io, undefined, {
+    signal: controller.signal, onProgress() { controller.abort() }
+  }), {code: "provider_failed", message: "provider_failed", attemptId: undefined})
+  assert.deepEqual(io.calls, ["prepare", "cancel"])
+})
+
+test("a failed cancellation write retries persistence once without broadcasting", async () => {
+  const failed = {status: "step_error", phase: "Cancelled", durableAcknowledged: false}
+  for (const [retry, code] of [[{}, "cancelled"], [failed, "provider_failed"],
+    [{transactionId: attemptId}, "provider_failed"], [{durableAcknowledged: "true"}, "provider_failed"]]) {
+    const io = driver()
+    const controller = new AbortController()
+    io.checkpoint = async () => { io.calls.push("checkpoint"); controller.abort() }
+    const step = io.step
+    let first = true
+    io.step = async command => {
+      const status = await step(command)
+      if (command !== "cancel") return status
+      const patch = first ? failed : retry
+      first = false
+      return {...status, ...patch}
+    }
+    await assert.rejects(transact(io, undefined, {signal: controller.signal}), {code, message: code})
+    assert.deepEqual(io.calls, ["prepare", "checkpoint", "cancel", "cancel"])
+  }
+})
+
+test("aborting observation or progress stops before commit and leaves late commits recoverable", async () => {
+  for (const recoveredId of [undefined, transactionId]) {
+    for (const at of ["observe", "Accepted", "commit", "Committed"]) {
+      const controller = new AbortController()
+      const io = driver()
+      const step = io.step
+      io.step = async command => {
+        const status = await step(command)
+        if (command === at) controller.abort()
+        return status
+      }
+      const phases = []
+      await assert.rejects(transact(io, recoveredId, {
+        signal: controller.signal,
+        async onProgress({phase}) {
+          phases.push(phase)
+          await Promise.resolve()
+          if (phase === at) controller.abort()
+        }
+      }), {code: "uncertain", attemptId})
+      const committed = at === "commit" || at === "Committed"
+      const prefix = recoveredId ? ["restore"] : ["prepare", "checkpoint", "submit"]
+      assert.deepEqual(io.calls, [...prefix, "observe", ...(committed ? ["commit"] : [])])
+      assert.equal(phases.includes("Accepted"), at !== "observe")
+      assert.equal(phases.includes("Committed"), at === "Committed")
+
+      const retry = driver(committed ? {restore: {phase: "Committed"}, observe: {phase: "Committed"}} : {})
+      const result = await transact(retry, transactionId)
+      assert.equal(result.attemptId, attemptId)
+      assert.equal(result.transactionId, transactionId)
+      assert.deepEqual(retry.calls, ["restore", "observe", "commit"])
+    }
+  }
+})
+
 test("a failed checkpoint cancels before broadcast and redacts provider details", async () => {
   const io = driver()
   for (const error of [Error("private state"), new SdkError("signing_refused"),
@@ -185,6 +318,22 @@ async function recoveryFixture(recover) {
 }
 const finalized = {attemptId, transactionId, contractAddress, finalizedHeight: 8n,
   finalizedHash: receipt.finalizedHash, contractStateSha256: receipt.contractStateSha256}
+
+test("first recovery requires a positive uint64 inclusion height before unlocking reads", async () => {
+  for (const finalizedHeight of [-1n, 0n, 1n << 64n]) {
+    const invalid = {...finalized, finalizedHeight}
+    const transport = await recoveryFixture(async () => invalid)
+    await assert.rejects(transport.recover(attemptId), {code: "invalid_reply"})
+    await assert.rejects(transport.read(), {code: "unavailable_capability"})
+    assert.throws(() => receiptIdentity(invalid), /invalid receipt identity/)
+  }
+  for (const finalizedHeight of [1n, (1n << 64n) - 1n]) {
+    const valid = {...finalized, finalizedHeight}
+    const transport = await recoveryFixture(async () => valid)
+    assert.deepEqual(await transport.recover(attemptId), valid)
+    assert.equal(JSON.parse(receiptIdentity(valid))[3], String(finalizedHeight))
+  }
+})
 
 test("a delayed completion cannot reopen reads after a newer failed recovery", async () => {
   const delayed = Promise.withResolvers()

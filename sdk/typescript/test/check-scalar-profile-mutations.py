@@ -39,6 +39,47 @@ class Profile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker["check_live"](directory, changed)
 
+    def test_head_advancement(self):
+        rows = checker["replay_rows"]
+        heads = {"normal": {"node": ["7", "8", "9"], "browser": ["6", "6", "10"]},
+                 "dropped": {"node": ["5", None, "5"], "browser": ["8", None, "9"]}}
+        self.assertEqual(rows(heads)[0]["browserFinalizedHeight"], "6")
+        for host in ("node", "browser"):
+            for scenario, values in (("normal", ["8", "8", "8"]), ("normal", ["8", "7", "9"]),
+                                     ("dropped", ["8", "8", "9"]), ("dropped", ["9", None, "8"])):
+                changed = deepcopy(heads)
+                changed[scenario][host] = values
+                with self.subTest(host=host, values=values), self.assertRaises(ValueError):
+                    rows(changed)
+
+    def test_retained_heads(self):
+        verify = checker["check_qualification"]
+        for name, pin in checker["HEAD_REPORTS"].items():
+            raw = checker["head_report"](name)
+            self.assertEqual(verify(directory, raw, name), pin)
+            changed = json.loads(raw)
+            changed["buildSha256"]["archive"] = json.loads(checker["QUALIFICATION"].read_bytes())["buildSha256"]["archive"]
+            with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                verify(directory, (json.dumps(changed, indent=2, sort_keys=True) + "\n").encode(), name)
+
+    def test_retained_qualification(self):
+        raw = checker["QUALIFICATION"].read_bytes()
+        verify = checker["check_qualification"]
+        self.assertEqual(verify(directory, raw), checker["QUALIFICATION_PIN"])
+        for key, value in (("releaseApproved", True), ("operation", "other"),
+                           ("stalePrivateRevisionRejectedOnBothHosts", False),
+                           ("archive", "0" * 64), ("chunk", None)):
+            changed = json.loads(raw)
+            build = changed["buildSha256"]
+            if key == "chunk":
+                del build[next(k for k in build if k.startswith("web/chunk-"))]
+            elif key == "archive":
+                build[key] = value
+            else:
+                changed[key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
+                verify(directory, (json.dumps(changed, indent=2) + "\n").encode())
+
     def test_development_review(self):
         review = json.loads(checker["REVIEW"].read_bytes())
         for field, value in (("releaseApproved", True), ("observer", "all outcomes"),

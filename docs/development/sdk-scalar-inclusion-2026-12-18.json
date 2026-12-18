@@ -1,0 +1,49 @@
+{
+  "buildSha256": {
+    "application": "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd",
+    "archive": "339b464209b444f38693b29ee400c61b43d714f04ebf506a3e7df5dfaf016703",
+    "binding": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+    "browserProvider": "c90be85e972b404da9fb7be1482c0b665377bad326eb3da51979a5441cf69884",
+    "nativeRuntime": "41ce82ee54da97b460ced05bccecc5ea236d79a9d130c37bb40dc7f0c0edceaa",
+    "nodeAddon": "98116824e7363683f4ad0be94d39e3f52a48d401f7ca1ae86998691f933eaa42",
+    "recovery": "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd",
+    "wasm": "ab29895c0b961fef15b43f98c095811ab93d0330eab71e70eea2949436db326e",
+    "web/TypedWitness.ScalarWitness.claim.js": "c30f3a1c544a104ae88ff247dd15b7ba31f8d6e68c43159e713db431a82ed429",
+    "web/app.js": "8ba19109a960040b88cf86b1eb6833e7a2ebbeb8e3df05a03fd059f8663c216d",
+    "web/chunk-FTH6OTEV.js": "1d4f6ff8f6582188272a55eea8eaa79cfc767ae2c1702a42bda6e1c5e64603c3",
+    "web/recover.js": "08e733cc5904b39fb634fb68a6416da2c8462c1a7c66ee4783a0d534f22ba163"
+  },
+  "developmentReviewSha256": "1c758fe78b031ce15e70583be40969f738149bff7b5b5b4916aed6632111378b",
+  "finalizedHeads": {
+    "dropped": {
+      "browser": [
+        "8",
+        null,
+        "8"
+      ],
+      "node": [
+        "8",
+        null,
+        "8"
+      ]
+    },
+    "normal": {
+      "browser": [
+        "9",
+        "9",
+        "10"
+      ],
+      "node": [
+        "8",
+        "8",
+        "9"
+      ]
+    }
+  },
+  "localnetProjectionSha256": "6e35cc12bd3e61caec4b8ac5c2dad6b432442be5e272dbf2f399b4121c55ea60",
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "proofProfileSha256": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
+  "releaseApproved": false,
+  "scope": "development-replay",
+  "stalePrivateRevisionRejectedOnBothHosts": true
+}

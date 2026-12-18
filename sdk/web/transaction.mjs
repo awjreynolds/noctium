@@ -26,7 +26,14 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
       try {
         let reply
         if (["journal.load.v1", "journal.persist.v1", "private_state.compare_exchange.v1"].includes(operation)) {
-          reply = await journal.reply(request, privateBytes)
+          try {
+            reply = await journal.reply(request, privateBytes)
+          } catch (error) {
+            // Rust must finish the pending persist before it decides whether a retry is safe.
+            // Never reissue a submit command or synthesize a successful acknowledgement here.
+            if (operation !== "journal.persist.v1" || (command !== "cancel" && command !== "submit")) throw error
+            reply = {kind: "failure"}
+          }
         } else {
           const approval = operation === "funding.native.v1" || operation === "approval.sign.v1"
           if (approval && (command !== "prepare" || !await decide(request))) {
