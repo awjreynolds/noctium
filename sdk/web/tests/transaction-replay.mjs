@@ -45,6 +45,18 @@ function confirmedFinality(raw, event, receipt) {
   return row
 }
 
+// Compare every raw receipt field, including the extrinsic index and hash.
+// Only the observed finalized head is allowed to advance between recoveries.
+function checkReobservation(previous, current, receipt) {
+  confirmedFinality(current, "Call", receipt)
+  const {finalizedHeight, finalizedHash, ...inclusion} = previous
+  const {finalizedHeight: later, finalizedHash: laterHash, ...retry} = current
+  check(Object.keys(retry).length === Object.keys(inclusion).length &&
+    Object.entries(inclusion).every(([key, value]) => Object.hasOwn(retry, key) && retry[key] === value) &&
+    BigInt(later) >= BigInt(finalizedHeight) && (later === finalizedHeight) === (laterHash === finalizedHash),
+    "changed retry inclusion or finalized head")
+}
+
 async function loadDeployment(journal, record) {
   const deployment = finalityReceipt(record.deployment, "Deploy")
   const saved = await journal.read("deployment")
@@ -179,17 +191,57 @@ async function crossedApprovals(options) {
   }
 }
 
+// Keep the progress callback pending until the worker checks the durable
+// outcome. Abort on another turn and fail if cancellation waits on the gate.
+function heldProgress(phase, attemptId, status) {
+  const controller = new AbortController()
+  const events = []
+  let release, expire, timer, abort, snapshot
+  const pending = new Promise(resolve => { release = resolve })
+  const deadline = new Promise((_, reject) => { expire = reject })
+  return {
+    options: {
+      signal: controller.signal,
+      onProgress(event) {
+        events.push([event.kind, event.phase, event.attemptId])
+        if (event.phase !== phase || snapshot) return
+        snapshot = status()
+        timer = setTimeout(() => expire(Error("progress interruption timed out")), 5000)
+        abort = setTimeout(() => controller.abort(), 0)
+        return pending
+      }
+    },
+    async interrupted(operation) {
+      const prepared = phase === "Prepared"
+      await Promise.race([operation, deadline]).then(
+        () => check(false, "aborted operation succeeded"),
+        error => check(prepared ? error.code === "cancelled" && error.attemptId === undefined :
+          error.code === "uncertain" && error.attemptId === attemptId, "wrong progress cancellation"))
+      const phases = prepared ? [phase] : ["Accepted", phase]
+      check(controller.signal.aborted && snapshot?.phase === phase &&
+        JSON.stringify(events) === JSON.stringify(phases.map(name => ["transaction", name, attemptId])),
+        "unexpected held progress")
+      return snapshot
+    },
+    close() {
+      clearTimeout(timer)
+      clearTimeout(abort)
+      release()
+    }
+  }
+}
+
 // A proved call starts only one deployment client. Use a separate proof and
 // database so cancelling this attempt cannot advance the real call's journal.
 async function preflight(descriptor, config) {
   const runId = crypto.randomUUID().replaceAll("-", "")
   const attemptId = id()
-  const controller = new AbortController()
   let journal = await Journal.open(runId)
-  let proved, client, contractAddress, prepared, checkpoints = 0, writes = 0
+  let proved, client, contractAddress, checkpoints = 0, writes = 0
+  const progress = heldProgress("Prepared", attemptId, () => decode(client.status()))
   const decisions = [], effects = []
   try {
-    await runFresh(async prepare => {
+    const prepared = await progress.interrupted(runFresh(async prepare => {
       await prepare({async prove(call) {
         proved = await proveTransaction(AuthenticatedWitness, config, call)
         return {publicIntent: proved.publicIntent(), result: null}
@@ -218,16 +270,10 @@ async function preflight(descriptor, config) {
         }}
       })
       return {
-        deploy: () => attempt.submit({signal: controller.signal, onProgress(event) {
-          check(!prepared && event.phase === "Prepared" && event.attemptId === attemptId,
-            "unexpected deployment progress")
-          prepared = decode(client.status())
-          controller.abort()
-        }}),
+        deploy: () => attempt.submit(progress.options),
         async submit() { throw Error("unexpected call after cancellation") }
       }
-    }, config.hostContext.attemptId, false).then(() => check(false, "accepted aborted deployment"),
-      error => check(error.code === "cancelled" && error.attemptId === undefined, "wrong cancellation"))
+    }, config.hostContext.attemptId, false))
     const status = decode(client.status())
     check(prepared?.phase === "Prepared" && prepared.durableAcknowledged === false &&
       prepared.transactionId === status.transactionId && status.privateRevision === undefined &&
@@ -253,8 +299,9 @@ async function preflight(descriptor, config) {
         !await journal.read("state/deployment") && !await journal.read("state/noctium"),
         "wrong durable cancellation")
     } finally { stored?.bytes.fill(0) }
-    return {crossedApprovalsRefused: true, preparedCancellationDurable: true}
+    return {crossedApprovalsRefused: true, preparedCancellationDurable: true, preparedProgressInterrupted: true}
   } finally {
+    progress.close()
     client?.free()
     proved?.free()
     journal.close()
@@ -488,7 +535,8 @@ async function resume(descriptor, journal, dropAck) {
   check(dropAck ? lostInitialPersistAcknowledgementRecovered : retryMarker === undefined, "wrong retry marker")
   const acknowledged = await journal.read("acknowledged")
   check(dropAck ? acknowledged === undefined : acknowledged?.crossedApprovalsRefused === true &&
-    acknowledged.preparedCancellationDurable === true, "wrong acknowledgement record")
+    acknowledged.preparedCancellationDurable === true && acknowledged.preparedProgressInterrupted === true,
+    "wrong acknowledgement record")
   const recovery = {profile: binding.profile, attemptId, contractAddress, event,
     approve: async () => false, async provider(...args) {
       for (let i = 0; i < 60; i++) {
@@ -564,17 +612,36 @@ async function resume(descriptor, journal, dropAck) {
     const terminalDigest = applied && await checkRetainedCommit(journal, attemptId, applied)
     await journal.rejectMismatchedReceipt(attemptId)
     failure = "browser_retry_failed"
+    const progress = heldProgress("Committed", attemptId, () => decode(client.status()))
+    let interrupted
+    try {
+      interrupted = await progress.interrupted(attempt.recover(transactionId, progress.options))
+      checkReobservation(status.receipt, interrupted.receipt, receipt)
+      check(interrupted.status === "step_done" && interrupted.attemptId === attemptId &&
+        interrupted.transactionId === transactionId && interrupted.durableAcknowledged === true &&
+        interrupted.privateCommitted === true && interrupted.privateAcknowledged === true &&
+        interrupted.privateRevision === "r1" && journal.casCounts.created === expected &&
+        journal.casCounts.cached === expected, "interrupted retry changed the commit")
+      if (applied) check(await checkRetainedCommit(journal, attemptId, applied) === terminalDigest,
+        "interrupted retry changed terminal record")
+    } finally { progress.close() }
     const retry = await attempt.recover(transactionId)
+    const repeated = decode(client.status())
+    checkReobservation(interrupted.receipt, repeated.receipt, retry)
+    checkReobservation(status.receipt, repeated.receipt, retry)
     const state = await journal.read("state/noctium")
     check(receiptIdentity(retry) === receiptIdentity(receipt) && state?.revision === 1n &&
-      state.values["cache/last"]?.value === "14" && journal.casCounts.created === expected, "duplicate commit")
+      state.values["cache/last"]?.value === "14" && journal.casCounts.created === expected &&
+      journal.casCounts.cached === expected, "duplicate commit")
     if (applied) check(await checkRetainedCommit(journal, attemptId, applied) === terminalDigest,
       "repeat recovery changed terminal record")
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")
     return {passed: true, manifestSha256: k7.trustedManifestSha256, planSha256,
       ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
-        preparedCancellationDurable: acknowledged.preparedCancellationDurable}),
+        preparedCancellationDurable: acknowledged.preparedCancellationDurable,
+        preparedProgressInterrupted: acknowledged.preparedProgressInterrupted}),
+      committedProgressInterrupted: true,
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,

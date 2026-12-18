@@ -34,7 +34,8 @@ def evidence(raw, node, browser, drop):
             type(drop) is bool
             and all((key not in host if drop else host.get(key) is True)
                     for host in (node, browser)
-                    for key in ("crossedApprovalsRefused", "preparedCancellationDurable"))
+                    for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
+            and all(host.get("committedProgressInterrupted") is True for host in (node, browser))
             and node["finalizedStateSha256"] == node["callReceipt"]["contractStateSha256"] == browser["digest"] == STATE
             and node["profile"] == PROFILE
             and node["fixture"]["manifestSha256"] == browser["manifestSha256"] == operation["manifestSha256"]

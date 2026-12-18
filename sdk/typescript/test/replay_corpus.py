@@ -36,7 +36,13 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def audit_fields(summary):
+BOOTSTRAP = {
+    "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
+    "browserController": "869982e6428194775547dfa34ab081a8c6a09576674af7202361675330f1c550",
+}
+
+
+def audit_fields(summary, *, bootstrap=False):
     heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
@@ -44,6 +50,10 @@ def audit_fields(summary):
     require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
     build = dict(summary["buildSha256"])
     files = validate_archive_pins(build.pop("installedFiles"))
+    require(type(bootstrap) is bool)
+    if bootstrap:
+        for field, expected in BOOTSTRAP.items():
+            require(build.pop(field, None) == expected)
     extras = build.keys() - PUBLIC
     require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
@@ -75,4 +85,31 @@ def retained_fields(summary, *, delayed=False):
         require(build["browserWorker"] == "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9")
     encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == "ab24c51d660d94fc0572ee5513b7eec316dace13bb90c7be417b49b217ea03af")
+    return fields
+
+
+def progress_fields(summary, *, bootstrap=False):
+    """Pin the independently rebuilt package, bundled adapter and interruption probes."""
+    fields = audit_fields(summary, bootstrap=bootstrap)
+    build = summary["buildSha256"]
+    pins = {
+        "archive": "b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61",
+        "transactionCore": "eee3411a09e64f6fb06b1d24d2c8a77eb6f133baf83c9748d2186f276d907a18",
+        "browserAdapter": "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7",
+        "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
+        "browserWorker": "19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a",
+        "nodeContractRequest": "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36",
+        "receiptAuditor": "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a",
+    }
+    require(all(build[name] == value for name, value in pins.items()))
+    encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
+    require(digest(encoded) == "b7c20cd1e3ee4e4f00cdad22590fd3d1e1480de5002b4387e0da3857665cd970")
+    supplement = ("dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81" if bootstrap else
+                  "91ddd2aabeb05b1db9d1210aafad406e7c3d5e6b5ef262761957f8f09e4f0e03")
+    require(summary.get("sdkSupplementSha256") == supplement)
+    fields["sdkSupplementSha256"] = supplement
+    for flag in ("preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+                 "staleJournalRevisionRejectedOnBothHosts"):
+        require(summary.get(flag) is True)
+        fields[flag] = True
     return fields

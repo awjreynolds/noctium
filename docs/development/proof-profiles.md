@@ -136,9 +136,20 @@ python3 -B scripts/proofs/review-foundation-records.py --policy source-v1 \
 
 `source-v1` requires the exact operation set, registered functional and privacy
 declarations, policy identities, target, and checked source and artifact gates.
+Both audit drivers read the fresh ledger manifest before matching the
+compiler inventory with the Lean registrations. Each admits one selected
+entrypoint. An unexpected constructor, alias, auxiliary plan or artifact
+fails the check. Each registration must name the selected proof and policy.
 Privacy covers the successful source executions specified in each report.
 Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
+
+Run `bash scripts/proofs/replay-foundation-supplement.sh` to check the
+[13 additional propositions](foundation-supplement.json) in a fresh kernel.
+Six cover [PrivateClaim Impact lowering](private-claim-native-state-proofs.md#production-impact-lowering).
+Seven cover [BoundedScalars inputs](bounded-scalars-policy.md#sorted-inputs-and-the-prior-cell).
+The export pins bind the exact statements, proof dependencies and allowed
+axioms. This separate replay leaves the source and strict policies unchanged.
 
 The manual Foundation workflow runs both policies on freshly generated
 inputs. It compares the aggregate JSON and text, then checks the JSON and
@@ -854,6 +865,14 @@ of 512 independently accepted headers matched the caller. The expanded
 observation omits the opening. Recovering the full frame requires the
 opening as well. These proofs assume authenticated offer data and exclude
 dispatch, settlement and cryptographic hiding.
+
+Seven [pending progress proofs](../../proofs/SDKPendingProgress.lean)
+model a listener receiving an abort before its callback settles. After
+the winning reaction and cleanup, late success or failure has no effect.
+The [comparison](../../sdk/typescript/test/pending-progress.sh) checks 14
+schedules across Prepared, Accepted and Committed. The proof assumes
+delivery and execution of cleanup. The Committed case requires an existing
+retained receipt and the model’s journal premises. No timing bound follows.
 
 Read all [boundary](sdk-boundaries.json) and [supplemental](sdk-supplement.json)
 propositions offline, or select an exact channel or declaration.

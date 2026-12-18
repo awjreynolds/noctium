@@ -51,6 +51,7 @@ class Projection(unittest.TestCase):
         op = json.loads(raw)
         self.node = {
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
+            "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
             "stalePrivateRevisionRejected": False, "staleJournalRevisionRejected": False,
             "lostInitialPersistAcknowledgementRecovered": False,
@@ -63,6 +64,7 @@ class Projection(unittest.TestCase):
         }
         self.browser = {
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
+            "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
             "stalePrivateRevisionRejected": False, "staleJournalRevisionRejected": False,
             "lostInitialPersistAcknowledgementRecovered": False,
@@ -121,7 +123,8 @@ class Projection(unittest.TestCase):
 
     def test_approval_controls(self):
         for host in (self.node, self.browser):
-            for key in ("crossedApprovalsRefused", "preparedCancellationDurable"):
+            for key in ("crossedApprovalsRefused", "preparedCancellationDurable",
+                        "preparedProgressInterrupted", "committedProgressInterrupted"):
                 host.pop(key)
                 with self.assertRaises(ValueError):
                     self.project()
@@ -141,7 +144,7 @@ class Projection(unittest.TestCase):
 
     def test_stale_revision_on_both_hosts(self):
         for host in (self.node, self.browser):
-            del host["crossedApprovalsRefused"], host["preparedCancellationDurable"]
+            del host["crossedApprovalsRefused"], host["preparedCancellationDurable"], host["preparedProgressInterrupted"]
             host["lostInitialPersistAcknowledgementRecovered"] = True
             host["lostPrivateCommitAcknowledgementRecovered"] = True
             host["staleJournalRevisionRejected"] = True
@@ -149,6 +152,15 @@ class Projection(unittest.TestCase):
         self.browser.update(acknowledgedHead=None, dropAck=True, staleRejected=True, stalePrivateRevisionRejected=True)
         evidence(raw, self.node, self.browser, True)
         for host in (self.node, self.browser):
+            host["preparedProgressInterrupted"] = True
+            with self.assertRaises(ValueError):
+                evidence(raw, self.node, self.browser, True)
+            del host["preparedProgressInterrupted"]
+            for bad in (False, 1, "true", None):
+                host["committedProgressInterrupted"] = bad
+                with self.assertRaises(ValueError):
+                    evidence(raw, self.node, self.browser, True)
+            host["committedProgressInterrupted"] = True
             for bad in (False, 1, "true", None):
                 host["stalePrivateRevisionRejected"] = bad
                 with self.assertRaises(ValueError):

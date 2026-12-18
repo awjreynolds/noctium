@@ -150,6 +150,44 @@ function developmentAttempt(client, localnet, attemptId, contractAddress, event,
   });
 }
 
+// Abort on a later turn. Keep the progress Promise pending while checking
+// the durable outcome, so awaiting the callback forever cannot pass.
+function heldProgress(phase, attemptId, status) {
+  const controller = new AbortController();
+  const events = [];
+  let release, expire, timer, abort, snapshot;
+  const pending = new Promise(resolve => { release = resolve; });
+  const deadline = new Promise((_, reject) => { expire = reject; });
+  return {
+    options: {
+      signal: controller.signal,
+      onProgress(event) {
+        events.push([event.kind, event.phase, event.attemptId]);
+        if (event.phase !== phase || snapshot) return;
+        snapshot = status();
+        timer = setTimeout(() => expire(Error('progress interruption timed out')), 5000);
+        abort = setTimeout(() => controller.abort(), 0);
+        return pending;
+      },
+    },
+    async interrupted(operation) {
+      const prepared = phase === 'Prepared';
+      await assert.rejects(Promise.race([operation, deadline]), error =>
+        prepared ? error.code === 'cancelled' && error.attemptId === undefined :
+          error.code === 'uncertain' && error.attemptId === attemptId);
+      assert.ok(controller.signal.aborted && snapshot?.phase === phase);
+      const phases = prepared ? [phase] : ['Accepted', phase];
+      assert.deepEqual(events, phases.map(name => ['transaction', name, attemptId]));
+      return snapshot;
+    },
+    close() {
+      clearTimeout(timer);
+      clearTimeout(abort);
+      release();
+    },
+  };
+}
+
 // The C ABI permits one deployment per target. Give the cancelled deployment
 // its own target and private store, leaving the main deployment untouched.
 async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfiguration,
@@ -164,6 +202,7 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
   const entropy = randomBytes(32);
   const walletSeed = Buffer.from(seed);
   let localnet, target, client;
+  const progress = heldProgress('Prepared', id, () => readJson(client.advance()));
   try {
     localnet = Localnet.open(jsonBytes({...localnetConfig, journalDirectory}), walletSeed);
     target = Target.begin(jsonBytes({...targetDescriptor, journalDirectory: targetDirectory}),
@@ -221,16 +260,7 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
     assert.equal(refused.size, 3);
     assert.deepEqual(resolved, Array(3).fill('chain.snapshot.v1'));
     resolved.length = 0;
-    const controller = new AbortController();
-    let prepared;
-    await assert.rejects(attempt(identity).submit({
-      signal: controller.signal,
-      onProgress(event) {
-        assert.ok(!prepared && event.phase === 'Prepared' && event.attemptId === id);
-        prepared = readJson(client.advance());
-        controller.abort();
-      },
-    }), {code: 'cancelled'});
+    const prepared = await progress.interrupted(attempt(identity).submit(progress.options));
     assert.deepEqual(commands, ['prepare', 'prepare', 'prepare', 'prepare', 'cancel']);
     assert.deepEqual(approvals, ['funding.native.v1', 'approval.sign.v1']);
     assert.deepEqual(resolved, ['chain.snapshot.v1', ...approvals, 'journal.persist.v1']);
@@ -259,8 +289,9 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
       zero(stored);
       zero(bytes);
     }
-    return {crossedApprovalsRefused: true, preparedCancellationDurable: true};
+    return {crossedApprovalsRefused: true, preparedCancellationDurable: true, preparedProgressInterrupted: true};
   } finally {
+    progress.close();
     zero(entropy);
     zero(walletSeed);
     try { client?.close(); } finally {
@@ -677,20 +708,36 @@ async function runRecovery(scratch) {
     zero(privateBytes);
     assert.ok(privateValue.value === '14', 'private write mismatch');
     failure = 'node_retry_failed';
+    let interruptedReceipt;
+    const progress = heldProgress('Committed', identity.attemptId, () => readJson(client.advance()));
+    try {
+      const interrupted = await progress.interrupted(restored.recover(identity.transactionId, progress.options));
+      interruptedReceipt = interrupted.receipt;
+      const {finalizedHeight, finalizedHash, ...inclusion} = interruptedReceipt;
+      const {finalizedHeight: head, finalizedHash: hash, ...original} = committed.receipt;
+      assert.ok(interrupted.status === 'step_done' && interrupted.attemptId === identity.attemptId &&
+        interrupted.transactionId === identity.transactionId && interrupted.privateCommitted === true &&
+        interrupted.privateAcknowledged === true && interrupted.privateRevision === 'r2' &&
+        interrupted.durableAcknowledged === true && isDeepStrictEqual(inclusion, original) &&
+        BigInt(finalizedHeight) >= BigInt(head) && (finalizedHeight === head) === (finalizedHash === hash));
+      const journal = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+      assert.ok(isDeepStrictEqual(journal, journalAfterCommit), 'interrupted retry changed the journal');
+      commitLoss?.verifyCommit(journal, interrupted);
+    } finally { progress.close(); }
     const repeated = await restored.recover(identity.transactionId);
     assert.deepEqual(repeated, receipt);
     const retriedCommit = readJson(client.advance());
     assert.equal(retriedCommit.phase, 'Committed');
     assert.equal(retriedCommit.privateCommitted, true);
     // Reobservation can advance the head. All inclusion and effect fields remain exact.
-    const {finalizedHeight, finalizedHash, ...included} = committed.receipt;
+    const {finalizedHeight, finalizedHash, ...included} = interruptedReceipt;
     const {finalizedHeight: later, finalizedHash: laterHash, ...retried} = retriedCommit.receipt;
     assert.deepEqual(retried, included);
     assert.ok(BigInt(later) >= BigInt(finalizedHeight));
     assert.equal(later === finalizedHeight, laterHash === finalizedHash);
     const journalAfterRetry = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
     const lostPrivateCommitAcknowledgementRecovered = commitLoss?.verifyCommit(journalAfterRetry, retriedCommit) ?? false;
-    assert.ok(isDeepStrictEqual(journalAfterRetry.attempts, journalAfterCommit.attempts),
+    assert.ok(isDeepStrictEqual(journalAfterRetry, journalAfterCommit),
       'repeat recovery changed a terminal journal record');
     const revisionAfterRetry = journalAfterRetry.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterRetry, revisionAfterCommit, 'retry changed the private namespace revision');
@@ -700,6 +747,7 @@ async function runRecovery(scratch) {
     assert.ok(retriedPrivateValue.value === '14', 'private retry mismatch');
     return {
       recoveredInFreshProcess: true,
+      committedProgressInterrupted: true,
       stalePrivateRevisionRejected, staleJournalRevisionRejected,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
@@ -972,6 +1020,7 @@ async function runQualification() {
     target.close();
     target = null;
     assert.equal(recovered.recoveredInFreshProcess, true);
+    assert.equal(recovered.committedProgressInterrupted, true);
     assert.equal(recovered.stalePrivateRevisionRejected, dropAck);
     assert.equal(recovered.staleJournalRevisionRejected, dropAck);
     assert.equal(recovered.lostPrivateCommitAcknowledgementRecovered, dropAck);
@@ -1005,6 +1054,7 @@ async function runQualification() {
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
       lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: recovered.lostPrivateCommitAcknowledgementRecovered,
+      committedProgressInterrupted: recovered.committedProgressInterrupted,
       recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       stalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
       staleJournalRevisionRejected: recovered.staleJournalRevisionRejected,

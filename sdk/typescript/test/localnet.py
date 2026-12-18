@@ -10,7 +10,7 @@ from installed.archive import verify_archive
 from replay_evidence import evidence, shared_graph
 from replay_host import replay
 from replay_versions import capture_versions
-from replay_corpus import PROTOCOLS, audit_fields
+from replay_corpus import BOOTSTRAP, PROTOCOLS, audit_fields
 
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve()
@@ -50,6 +50,8 @@ def build_identity():
         "nodeWorker": work / "native.mjs",
         "wasmLoader": work / "web/noctium_witness.js",
         "browserWorker": work / "web/witness-smoke.js",
+        "browserBootstrap": work / "web/witness-smoke.html",
+        "browserController": root / "sdk/web/tests/run-localnet.py",
         "browserAdapter": work / "web/transaction.mjs",
         "browserJournal": work / "web/browser-localnet.js",
         "clientDescriptor": work / "web/client.json",
@@ -71,10 +73,12 @@ def build_identity():
         with file.open("rb") as stream:
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
-            or pins["browserAdapter"] != "18b87993b412f2c61c4d7d18b91f1ef31e617e861c4eecd8c41962b6fc2d2b4f"
+            or pins["browserAdapter"] != "344ab7c65ea45e5ff5b095b2e20301b0175b06ad81d7834fe4c35bc254beb1b7"
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
             or pins["proofParameters"] != "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"):
         raise ValueError("changed K7 client or proving inputs")
+    if any(pins[key] != value for key, value in BOOTSTRAP.items()):
+        raise ValueError("unexpected browser restart controller")
     pins.update(shared_graph(work))
     return pins
 
@@ -146,10 +150,11 @@ if (versions != capture_versions() or pins != build_identity() or supplement != 
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
                sdkSupplementSha256=supplement, crossedApprovalsRefusedOnBothHosts=True,
                preparedCancellationDurableOnBothHosts=True,
+               preparedProgressInterruptedOnBothHosts=True, committedProgressInterruptedOnBothHosts=True,
                lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
                staleJournalRevisionRejectedOnBothHosts=True, stalePrivateRevisionRejectedOnBothHosts=True)
-audit_fields(summary)
+audit_fields(summary, bootstrap=True)
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:

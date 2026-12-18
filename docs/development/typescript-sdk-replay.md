@@ -569,3 +569,26 @@ in a copy of the journal. The original recovered with one private commit
 per call. The public record pins the 65 supplementary proofs used during
 this run separately from the 46 boundary proofs. The Rust auditor checked
 eight public receipts. Private commit counts come from worker observations.
+
+## Pending transaction progress
+
+The [progress replay](sdk-scalar-progress-2026-12-18.json) used a fresh
+24-file package with SHA-256
+`b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61`.
+Only the transaction implementation and README changed from the delayed
+replay package. A separate local build reproduced the same archive.
+
+On normal runs Node and Chrome held the Prepared callback open and
+aborted from a timer. Both checked durable cancellation before releasing
+the callback. The successful calls finalized at heights 8 and 9. Recovery
+observed heads 9 and 10. With the acknowledgement dropped, both calls
+finalized at height 8. In all four recoveries an additional retry held
+the Committed callback open. Aborting returned `uncertain` with the same
+attempt ID. A further retry returned the original receipt. Each call
+committed private state once.
+
+The workers compared inclusion fields across retries and checked the
+order of the observed heads. The independent ledger audit covers eight
+deployment and call receipts. The public report pins the workers and
+82 supplementary statements. This run predates capture of the browser
+bootstrap page and Python controller digests.

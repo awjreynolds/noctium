@@ -17,6 +17,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "progress": "50f113fc45828f544efe023e5b51d67a77ebc982404a3311fac2f8ff54b1137b",
     "delayed": "6ee886bd030b44d23b91311ab01d82009b68a70696cddde1b821730db298ed9d",
     "audit": "a7952cb72f4daeed117576c5859886a3c09381e23cb1c16f4c961f969c862e53",
     "approval": "3d94c38681bca0afa455ffc9445cf0779bfeaad6552e95ae5dda41c44cbfb332",
@@ -113,13 +114,16 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name in {"approval", "audit", "delayed"}:
+    if name in {"approval", "audit", "delayed", "progress", "bootstrap"}:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
     if name in {"audit", "delayed"}:
         from replay_corpus import retained_fields
         expected.update(retained_fields(summary, delayed=name == "delayed"))
+    if name in {"progress", "bootstrap"}:
+        from replay_corpus import progress_fields
+        expected.update(progress_fields(summary, bootstrap=name == "bootstrap"))
     if name == "approval":
         require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
                 build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and
@@ -133,7 +137,8 @@ def check_qualification(directory, raw, name=None):
             build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
             build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
             "changed qualification inputs")
-    require(summary == dict(expected, buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True),
+    expected.update(buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True)
+    require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "wrong SDK qualification")
     return pin
 

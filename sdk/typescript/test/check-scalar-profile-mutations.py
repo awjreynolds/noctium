@@ -106,6 +106,40 @@ class Profile(unittest.TestCase):
         with self.assertRaises(ValueError):
             retained_fields(dict(new, sdkSupplementSha256=new["buildSha256"]["sdkBoundaryReport"]), delayed=True)
 
+    def test_progress_interruptions(self):
+        from replay_corpus import progress_fields, retained_fields
+        current = json.loads(checker["head_report"]("progress"))
+        previous = json.loads(checker["head_report"]("delayed"))
+        progress_fields(current)
+        with self.assertRaises(ValueError):
+            progress_fields(previous)
+        with self.assertRaises(ValueError):
+            retained_fields(current, delayed=True)
+        for key in ("preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts",
+                    "staleJournalRevisionRejectedOnBothHosts"):
+            changed = deepcopy(current)
+            del changed[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                progress_fields(changed)
+            for bad in (False, 1, "true", None):
+                with self.subTest(field=key, value=bad), self.assertRaises(ValueError):
+                    progress_fields({**current, key: bad})
+        for key in ("archive", "nodeWorker", "browserWorker", "browserAdapter", "transactionCore", "installedFiles"):
+            changed = deepcopy(current)
+            changed["buildSha256"][key] = previous["buildSha256"][key]
+            with self.subTest(crossed=key), self.assertRaises(ValueError):
+                progress_fields(changed)
+        with self.assertRaises(ValueError):
+            progress_fields(dict(current, sdkSupplementSha256=previous["sdkSupplementSha256"]))
+        # Even a caller who recalculates the outer digest must not elevate an integer to a boolean.
+        for key in ("crossedApprovalsRefusedOnBothHosts", "stalePrivateRevisionRejectedOnBothHosts",
+                    "preparedCancellationDurableOnBothHosts", "releaseApproved"):
+            raw = json.dumps({**current, key: int(current[key])}).encode()
+            with self.subTest(nonboolean=key), self.assertRaisesRegex(ValueError, "wrong SDK qualification"):
+                from unittest.mock import patch
+                with patch.dict(checker["HEAD_REPORTS"], progress=checker["sha"](raw)):
+                    checker["check_qualification"](directory, raw, "progress")
+
     def test_retained_heads(self):
         verify = checker["check_qualification"]
         for name, pin in checker["HEAD_REPORTS"].items():
