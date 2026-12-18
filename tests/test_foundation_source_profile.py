@@ -419,6 +419,25 @@ class FoundationSourceProfileTests(unittest.TestCase):
                         PROFILE.run_profile(reports, artifacts)
             path.write_bytes(encoded(original))
 
+    def test_rejects_private_claim_report_with_superseded_reviewed_exports(self):
+        reports, artifacts = self.inputs()
+        name = "PrivateClaim.claim"
+        report_path = reports[name]
+        report = json.loads(report_path.read_bytes())
+        # The f70f7880 review records both exports under the same target and
+        # source policy in docs/development/private-claim-model-review-2026-12-15.md.
+        old_model = "a438a564143b83dd5b584a1c15fcae4060e2a8feefcc84cf12529afc9ddfab7e"
+        old_proof = "ea76d0be327ee20976b89d218e4468e14132c988f864652514991894ee8907ce"
+        for model, reason in (
+            (old_model, "fixture_model_pin_mismatch"),
+            (report["trustedModelSha256"], "unreviewed_proof_export"),
+        ):
+            changed = dict(report, trustedModelSha256=model, proofExportSha256=old_proof)
+            report_path.write_bytes(encoded(changed))
+            with (self.subTest(reason=reason),
+                  self.assertRaisesRegex(ValueError, rf"PrivateClaim\.claim: .*{reason}")):
+                PROFILE.run_profile(reports, artifacts)
+
     def test_rejects_bounded_scalars_report_with_superseded_model_pin(self):
         reports, artifacts = self.inputs()
         report_path = reports["BoundedScalars.apply"]
