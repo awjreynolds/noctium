@@ -38,11 +38,6 @@ class FactoryCiScopeTests(unittest.TestCase):
         for args in (["init", "-q"], ["config", "user.email", "test@example.com"],
                      ["config", "user.name", "Test"]):
             self.assertEqual(command(["git", *args], self.repo).returncode, 0)
-        for name in scope.SKILLS:
-            write(self.repo, f".agents/skills/{name}/SKILL.md", f"# {name}\n")
-            link = self.repo / ".claude/skills" / name
-            link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(f"../../.agents/skills/{name}")
         write(self.repo, "AGENTS.md", "# Agents\n")
         write(self.repo, "docs/agents/orchestrator.md", "# Orchestrator\n")
         write(self.repo, "src/code.py", "print('base')\n")
@@ -62,12 +57,12 @@ class FactoryCiScopeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_exact_factory_markdown_and_verified_links(self):
+    def test_exact_factory_markdown_without_skills(self):
         write(self.repo, "AGENTS.md", "# New agents\n")
-        write(self.repo, ".agents/skills/implementer/SKILL.md", "# New Implementer\n")
+        write(self.repo, "docs/agents/implementer.md", "# New Implementer\n")
         result = self.classify(self.base, self.commit("factory docs"))
         self.assertEqual(result["classification"], "factory-only")
-        self.assertEqual(result["paths"], [".agents/skills/implementer/SKILL.md", "AGENTS.md"])
+        self.assertEqual(result["paths"], ["AGENTS.md", "docs/agents/implementer.md"])
 
     def test_executable_settings_and_mixed_changes_are_full_ci(self):
         for kind in ("executable", "settings", "mixed"):
@@ -95,11 +90,17 @@ class FactoryCiScopeTests(unittest.TestCase):
 
         self.assertEqual(command(["git", "reset", "--hard", self.base], self.repo).returncode, 0)
         link = self.repo / ".claude/skills/implementer"
-        link.unlink()
+        link.parent.mkdir(parents=True)
         link.symlink_to("/tmp/outside")
         external = self.classify(self.base, self.commit("external link"))
         self.assertEqual(external["classification"], "full-ci")
-        self.assertIn("unverified skill link", external["reason"])
+        self.assertIn("path outside exact factory allowlist", external["reason"])
+
+    def test_reintroducing_repository_skills_is_full_ci(self):
+        write(self.repo, ".agents/skills/implementer/SKILL.md", "# Implementer\n")
+        result = self.classify(self.base, self.commit("add skill"))
+        self.assertEqual(result["classification"], "full-ci")
+        self.assertIn("path outside exact factory allowlist", result["reason"])
 
     def test_truncated_git_output_and_incomplete_refs_are_full_ci(self):
         raw = (b":000000 100644 " + b"0" * 40 + b" " + b"a" * 40

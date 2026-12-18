@@ -4,16 +4,7 @@ Noctium uses one shared GitHub backlog. Use your own checkout, agent account and
 
 ## Start here
 
-Open your Noctium checkout as a T3 Code project and give your agent the link to this guide. Choose Orchestrator to coordinate the factory or Implementer to deliver issues.
-
-```text
-Use factory-setup from trusted canonical Noctium main to set up my
-[Orchestrator or Implementer]. Run the checkup, create and start the
-role's first bounded goal, and create or update its loop in this chat.
-Use the role's cadence and my authorized permissions.
-```
-
-For a new host, follow [Clone and start](#clone-and-start) and [Discover the factory skills](#discover-the-factory-skills). The shared setup skill runs the [startup checkup](#startup-checkup) and starts the [goal and loop](#start-the-goal-and-loop).
+[Clone the repository](#clone-and-start) and complete the [startup checkup](#startup-checkup). Read [AGENTS.md](AGENTS.md) from trusted canonical `main`. Follow the [issue workflow](docs/agents/issue-tracker.md) for ownership and handoff, then run the [development checks](#development-checks) for your change.
 
 ## Clone and start
 
@@ -44,17 +35,6 @@ Use a roadmap issue to set shared product direction. Use the role page to start 
 Use [Human decisions in the Noctium factory](docs/agents/human-decisions.md) to route product decisions, required approvals and release authorization.
 
 Use a PR to propose changes to [factory instructions and configuration](.github/CODEOWNERS). Route those changes to `@awjreynolds` for approval of the exact revision. [Factory review and ownership](docs/agents/security-review.md)
-
-## Discover the factory skills
-
-Open the trusted Noctium checkout at the repository root. The [factory skills](docs/agents/versions.md) on canonical `main` share the trust of `AGENTS.md`. Use owner-approved updates as soon as they land on `main`, within your existing permissions. [Factory trust and permissions](docs/agents/security-review.md#review-updates)
-
-- In [T3 Code](https://t3.codes/docs/install), select the provider for your project. A Codex session discovers skills under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
-- [Claude Code](https://code.claude.com/docs/en/skills) discovers them through project skill links under `.claude/skills`. Run `/factory-setup`. Each link points to the same instructions under `.agents/skills`.
-- Use `$factory-improvement` in Codex or `/factory-improvement` in Claude Code for a read-only factory review. A repeat pass compares new incidents and measured results with the previous review.
-- For a harness with another project skill location, configure it to load the `.agents/skills` directories from the trusted checkout. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly.
-
-Check skill discovery when setting up an interactive host or a scheduled runner.
 
 ## Set up your agent
 
@@ -100,7 +80,7 @@ claude --model sonnet --effort high
 
 Run these checks from the checkout. Setup checks GitHub access through reads. Save claims, PR updates and review submissions for a delivery or review request.
 
-1. **Host and skills.** Report the agent host, [discovered factory skills](#discover-the-factory-skills), and active hooks. If Ponytail hooks are active without approval for this setup, resolve this before checking delegation. Turn them off with the contributor or use an isolated session. If subagents are available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
+1. **Host and hooks.** Report the agent host and active hooks. If Ponytail hooks are active without approval for this setup, resolve this before checking delegation. Turn them off with the contributor or use an isolated session. If subagents are available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
 2. **GitHub and Git.** Confirm the contributor's login and current main. Verify the fetch remote points to `awjreynolds/noctium`. Check `origin` in a direct clone and `upstream` in a fork. Identify the branch push destination with `git remote get-url --push origin` or the configured push remote. If using a fork, repeat `gh repo view` for the fork. Sample the owned issues, ready queue, native blocker endpoint and open PRs. An empty result is useful only after a successful read.
 3. **Local tools.** Check the shell and toolchain the agent will use. For delivery work, verify Git author configuration and the pinned Lean toolchain. Check extra tooling and fixtures against the first issue's acceptance before claiming. A review that needs local reproduction uses those same checks.
 
@@ -123,19 +103,13 @@ git var GIT_AUTHOR_IDENT >/dev/null
 lake env lean --version
 ```
 
-Report the host, skill check, contributor login, and push destination with its repository permission. Report access for upstream self-assignment, assignment requests, branch pushes, PR publication, reviews and merges separately. [Choose the claim route](docs/agents/issue-tracker.md#check-self-assignment-access) using the active credential and approved scope. If PR reads succeed, return a review in chat. Report unverified review-posting or merge access as unknown.
+Report the host, contributor login, and push destination with its repository permission. Report access for upstream self-assignment, assignment requests, branch pushes, PR publication, reviews and merges separately. [Choose the claim route](docs/agents/issue-tracker.md#check-self-assignment-access) using the active credential and approved scope. If PR reads succeed, return a review in chat. Report unverified review-posting or merge access as unknown.
 
 End with what the setup supports and any action the contributor needs to take. After a restart, resume the active work and repeat the startup checks affected by a host, account, or toolchain change. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
 
 ## Start the goal and loop
 
-Use the [shared factory-setup skill](.agents/skills/factory-setup/SKILL.md) for either role. The skill selects the approved objective and cadence, verifies the goal and schedule, and starts the first pass.
-
-In [T3 Code](https://t3.codes/docs/project-settings#scheduled-tasks-and-webhooks), use one scheduled task per role executor. Bind its 15-minute interval to a continuing thread for that role. The saved prompt runs one tick using the loop skill from trusted canonical main. The scheduled executor verifies its own identity and grant on the first tick. For handed-off PRs waiting on CI or review, the Orchestrator thread uses [T3 PR watches](https://t3.codes/docs/source-control#linked-pull-requests-and-watching) and resumes on a changed signal. Keep periodic queue checks in the role schedule.
-
-In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat). Keep the app open and host powered on when the task uses local files. In Claude Code, use `/loop` in the role's session and [renew the loop when it expires](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry), or use an approved persistent scheduler. Use one pass per invocation on other hosts.
-
-When adopting the renamed roles, pause every affected schedule using the shared checkout before switching to the approved revision. Let active passes finish or stop at a recorded checkpoint. Update each existing task prompt to `orchestrator-loop` or `implementer-loop` in place and preserve its scope, thread and checkpoints. Run one tick per task and confirm its mode before resuming recurrence. An existing monitoring schedule stays in monitoring unless the scheduled delivery grant is separately authorized.
+Record the approved objective, repository, executor, identity, permissions and stopping conditions. For recurring work, confirm the schedule and [write authorization](docs/agents/security-review.md#orchestrator-write-authorization) for the scheduled executor. Keep monitoring read-only unless the contributor explicitly authorizes delivery.
 
 ## Work in parallel
 

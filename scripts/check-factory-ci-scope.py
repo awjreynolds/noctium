@@ -26,19 +26,7 @@ FACTORY_MARKDOWN = frozenset({
     "docs/agents/pr-verifier-fixer.md",
     "docs/agents/security-review.md",
     "docs/agents/versions.md",
-    ".agents/skills/orchestrator-loop/SKILL.md",
-    ".agents/skills/orchestrator/SKILL.md",
-    ".agents/skills/factory-setup/SKILL.md",
-    ".agents/skills/factory-improvement/SKILL.md",
-    ".agents/skills/implementer-loop/SKILL.md",
-    ".agents/skills/implementer/SKILL.md",
-    ".agents/skills/verify-fix-merge/SKILL.md",
 })
-SKILLS = (
-    "orchestrator-loop", "orchestrator", "factory-setup",
-    "implementer-loop", "implementer", "verify-fix-merge", "factory-improvement",
-)
-SKILL_LINKS = {f".claude/skills/{name}": f"../../.agents/skills/{name}" for name in SKILLS}
 SHA = re.compile(r"[0-9a-fA-F]{40}\Z")
 RAW_HEADER = re.compile(rb":([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) ([A-Z][0-9]*)\Z")
 
@@ -142,25 +130,11 @@ def classify(base, head):
                 raise IncompleteInput(f"base tree mode or object differs: {path}")
             if not matches_tree(head_tree.get(path), new_mode, new_oid):
                 raise IncompleteInput(f"head tree mode or object differs: {path}")
-            if path in FACTORY_MARKDOWN:
-                if old_mode not in ("000000", "100644") or new_mode != "100644":
-                    return "full-ci", f"executable or non-Markdown mode: {path}", paths
-            elif path in SKILL_LINKS:
-                if old_mode not in ("000000", "120000") or new_mode != "120000":
-                    return "full-ci", f"skill link mode changed: {path}", paths
-            else:
+            if path not in FACTORY_MARKDOWN:
                 return "full-ci", f"path outside exact factory allowlist: {path}", paths
-        for path, expected in SKILL_LINKS.items():
-            entry = head_tree.get(path)
-            if entry is None or entry[0:2] != ("120000", "blob"):
-                return "full-ci", f"unverified skill link: {path}", paths
-            target_file = f".agents/skills/{path.rsplit('/', 1)[1]}/SKILL.md"
-            target = head_tree.get(target_file)
-            if target is None or target[0:2] != ("100644", "blob"):
-                return "full-ci", f"unverified skill target: {target_file}", paths
-            if git("cat-file", "blob", entry[2]) != expected.encode("utf-8"):
-                return "full-ci", f"unverified skill link: {path}", paths
-        return "factory-only", "all changed paths and in-repo skill links verified", sorted(paths)
+            if old_mode not in ("000000", "100644") or new_mode != "100644":
+                return "full-ci", f"executable or non-Markdown mode: {path}", paths
+        return "factory-only", "all changed paths are approved factory Markdown", sorted(paths)
     except (IncompleteInput, UnicodeError) as error:
         return "full-ci", str(error), []
 
