@@ -7,6 +7,14 @@ network access, authenticate an address or enforce a storage permission.
 
 ## Replay from source
 
+The current driver also checks two separate kernel exports. The
+[DUST report](mint-dust-evidence.json) covers eight theorems. The
+[membership report](mint-membership-evidence.json) covers two refusals
+for an admitted mint at the same entering state. The same recipient
+cannot have different reset activity. A different recipient cannot use
+the same observed groups. The main JSON output keeps its 157 declarations.
+Historical replay skips both supplements.
+
 Run from the repository root with the pinned Lean toolchain. The optional
 NOCTIUM_PROOF_JOBS setting accepts 1 through 4. The default uses one job.
 
@@ -391,6 +399,14 @@ successful pair, both source states preserve the shielded claims and
 shielded and unshielded mint records. The transaction-local unshielded
 inputs, outputs and spend claims end empty. Wallet funding, payer
 identity and DUST fees lie outside this source model.
+
+The [DUST observer](../../proofs/ConfidentialTokenMintDustObserver.lean)
+adds spend count and total for a committed pair with a matching receipt
+and funding transaction. A refused pair or crossed transaction yields no
+observation. The development fixture accepts one through eight positive
+contributions within the cap. A host assumption supplies the fee lower
+bound. The model identifies no payer. For the same source pair, spends
+of three and seven reveal a different count from one spend of ten.
 
 The narrower `reviewedClaim` projection releases the reviewed token address,
 mint selector and checked commitment only after both the link and settlement

@@ -9,7 +9,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 RECORDS = HERE.parents[1] / "docs/development"
-PROFILES = ("escrow-linked-evidence", "sdk-supplement", "foundation-supplement")
+PROFILES = ("escrow-linked-evidence", "sdk-supplement", "foundation-supplement",
+            "mint-dust-evidence", "mint-membership-evidence")
 FIELDS = ("channel", "proposition", "axioms")
 LIMIT = 2 * 1024 * 1024
 

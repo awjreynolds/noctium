@@ -26,7 +26,8 @@ lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCas
 mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
 if [[ $historical == 0 ]]; then
-  for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects; do
+  for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects \
+      ConfidentialTokenMintDustObserver; do
     isolated_lean -DElab.async=false -DwarningAsError=true -o "$scratch/oleans/proofs/$module.olean" "proofs/$module.lean"
   done
 fi
@@ -67,6 +68,15 @@ else
   isolated_lean -DwarningAsError=true -o "$scratch/oleans/ObserverCurrentEvidence.olean" \
     scripts/proofs/ObserverCurrentEvidence.lean > "$scratch/report.json"
   python3 -B scripts/proofs/check-observer-export.py "$scratch" "$exporter" --current
+  replay_mint_supplement() {
+    local module=$1 stem=$2
+    mkdir "$scratch/$stem"
+    isolated_lean -DwarningAsError=true -o "$scratch/oleans/$module.olean" \
+      "scripts/proofs/$module.lean" > "$scratch/$stem/report.json"
+    python3 -B "scripts/proofs/check-$stem-evidence.py" "$scratch/$stem" "$exporter"
+  }
+  replay_mint_supplement MintDustEvidence mint-dust
+  replay_mint_supplement MintMembershipEvidence mint-membership
 fi
 } >&2
 cat "$scratch/report.json"
