@@ -563,6 +563,92 @@ mod tests {
         assert!(native_bytes(&encoded).is_err());
     }
 
+    fn archive_envelope(native: &[u8], pallet: u8, call: u8) -> Vec<u8> {
+        let mut payload = vec![4, pallet, call];
+        Compact(u32::try_from(native.len()).unwrap()).encode_to(&mut payload);
+        payload.extend_from_slice(native);
+        let mut encoded = Compact(u32::try_from(payload.len()).unwrap()).encode();
+        encoded.extend(payload);
+        encoded
+    }
+
+    fn extrinsic_hash(encoded: &[u8]) -> String {
+        use blake2::{Blake2b, Digest, digest::consts::U32};
+        hex::encode(Blake2b::<U32>::digest(encoded))
+    }
+
+    fn submitted_call_fields(transaction: &SealedTransaction) -> Vec<Fr> {
+        let Transaction::Standard(standard) = transaction else {
+            panic!("archived standard transaction");
+        };
+        let intent = standard.intents.get(&CONTRACT_SEGMENT).unwrap();
+        let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
+            panic!("archived claim call");
+        };
+        let binding = <PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(
+            &intent.binding_commitment,
+        );
+        call.public_inputs(binding).unwrap()
+    }
+
+    fn reject_rebound_claims(
+        deployment: &[u8],
+        claim: &[u8],
+        claimed: &FinalizedReceipt,
+        before: &ContractState<Db>,
+        after: &ContractState<Db>,
+        params: &ParamsVerifier,
+    ) {
+        let Transaction::Standard(deployed) = decode::<SealedTransaction>(deployment).unwrap()
+        else {
+            panic!("archived deployment");
+        };
+        let other_intent = deployed.intents.get(&CONTRACT_SEGMENT).unwrap();
+        let original: SealedTransaction = decode(claim).unwrap();
+        let original_fields = submitted_call_fields(&original);
+        for expected_index in [0, 1] {
+            let mut altered = original.clone();
+            let Transaction::Standard(standard) = &mut altered else {
+                panic!("archived claim");
+            };
+            let mut intent = (*standard.intents.get(&CONTRACT_SEGMENT).unwrap()).clone();
+            if expected_index == 0 {
+                intent.binding_commitment = other_intent.binding_commitment.clone();
+            } else {
+                let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
+                    panic!("archived claim call");
+                };
+                let mut changed = (**call).clone();
+                changed.communication_commitment = call.communication_commitment + Fr::from(1u64);
+                intent.actions = vec![ContractAction::Call(Sp::new(changed))].into();
+            }
+            standard.intents = standard.intents.insert(CONTRACT_SEGMENT, intent);
+            let changed_fields = submitted_call_fields(&altered);
+            assert_eq!(changed_fields.len(), original_fields.len());
+            let changed: Vec<_> = original_fields
+                .iter()
+                .zip(&changed_fields)
+                .enumerate()
+                .filter_map(|(index, (original, altered))| (original != altered).then_some(index))
+                .collect();
+            assert_eq!(changed, [expected_index]);
+
+            let bytes = encode(&altered).unwrap();
+            let reference = PublicTransactionReference::from_bytes(
+                policy(),
+                &bytes,
+                claimed.height - 1,
+                &claimed.contract_state,
+            )
+            .unwrap();
+            assert_eq!(reference.contract_address(), claimed.contract_address);
+            assert_eq!(reference.event(), ContractEvent::Call);
+            assert_ne!(reference.transaction_id(), claimed.transaction_id);
+            assert!(reference.check_receipt(claimed).is_err());
+            assert!(verify_claim(&bytes, before, after, params).is_err());
+        }
+    }
+
     #[test]
     #[ignore = "requires NOCTIUM_PUBLIC_PRIVATE_CLAIM_RAW with the retained public audit files"]
     fn archived_k9_proof_and_pinned_states() {
@@ -588,9 +674,17 @@ mod tests {
                 serde_json::from_value(entry["receipt"].clone()).unwrap();
             assert_eq!(receipt.event, event);
             let native = hex_bytes(&entry["nativeTransactionHex"]).unwrap();
+            // These call indices reconstruct the exact envelopes in this pinned archive.
+            let encoded = archive_envelope(&native, 5, 0);
+            let decoded = native_bytes(&encoded).unwrap();
+            assert_eq!(decoded, native);
+            assert_eq!(extrinsic_hash(&encoded), receipt.extrinsic_hash);
+            let different_call = archive_envelope(&native, 5, 1);
+            assert_eq!(native_bytes(&different_call).unwrap(), decoded);
+            assert_ne!(extrinsic_hash(&different_call), receipt.extrinsic_hash);
             let reference = PublicTransactionReference::from_bytes(
                 policy(),
-                &native,
+                decoded,
                 receipt.height - 1,
                 &receipt.contract_state,
             )
@@ -607,14 +701,15 @@ mod tests {
         let mut altered_state = claimed.contract_state.clone();
         altered_state[90] ^= 1;
         assert!(state(&altered_state, ContractEvent::Call).is_err());
+        let params = read_parameters(&raw.join("params/bls_midnight_2p9")).unwrap();
+        assert!(verify_claim(&deployment, &before, &after, &params).is_err());
+        assert!(verify_claim(&proof_tx[..proof_tx.len() - 1], &before, &after, &params).is_err());
+        verify_claim(&proof_tx, &before, &after, &params).unwrap();
+        reject_rebound_claims(&deployment, &proof_tx, &claimed, &before, &after, &params);
         let normalized = Pair {
             deployment: project_receipt(deployed),
             call: project_receipt(claimed),
         };
         assert!(parse(&serde_json::to_vec(&normalized).unwrap()).is_ok());
-        let params = read_parameters(&raw.join("params/bls_midnight_2p9")).unwrap();
-        assert!(verify_claim(&deployment, &before, &after, &params).is_err());
-        assert!(verify_claim(&proof_tx[..proof_tx.len() - 1], &before, &after, &params).is_err());
-        verify_claim(&proof_tx, &before, &after, &params).unwrap();
     }
 }
