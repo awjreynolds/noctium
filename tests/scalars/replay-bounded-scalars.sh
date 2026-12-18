@@ -46,10 +46,12 @@ lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScala
 lean -D Elab.async=false -D warningAsError=true scripts/proofs/BoundedScalarsPolicyBridge.lean
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsReconstruction.olean" \
   proofs/BoundedScalarsReconstruction.lean
-lean -D Elab.async=false -D warningAsError=true --run \
-  scripts/proofs/BoundedScalarsReconstruction.lean "$generated"
 lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsABI.olean" \
   proofs/BoundedScalarsABI.lean
+lean -D Elab.async=false -D warningAsError=true -o "$imports/proofs/BoundedScalarsObservedSoundness.olean" \
+  proofs/BoundedScalarsObservedSoundness.lean
+lean -D Elab.async=false -D warningAsError=true --run \
+  scripts/proofs/BoundedScalarsReconstruction.lean "$generated"
 lean -D Elab.async=false -D warningAsError=true --run \
   scripts/proofs/BoundedScalarsABI.lean "$generated" "$scratch/abi.json"
 lean --run tests/scalars/BoundedScalarsIdentity.lean "$generated"

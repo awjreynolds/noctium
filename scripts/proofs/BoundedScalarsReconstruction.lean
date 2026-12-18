@@ -1,4 +1,4 @@
-import proofs.BoundedScalarsReconstruction
+import proofs.BoundedScalarsObservedSoundness
 
 open Lean Noctium Noctium.Verification Noctium.Verification.NativeRelation
 open Noctium.BoundedScalarsReconstruction
@@ -6,7 +6,8 @@ open BoundedScalarsRelation (streams)
 
 run_cmd do
   let env ← getEnv
-  for root in [``source_layout, ``unpack_iff, ``unique, ``recover, ``reconstruct, ``checkInputs_iff] do
+  for root in [``source_layout, ``unpack_iff, ``unique, ``recover, ``reconstruct, ``checkInputs_iff,
+      ``BoundedScalarsObservedSoundness.soundness, ``BoundedScalarsObservedSoundness.stale] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing BoundedScalars reconstruction theorem {root}"
     for ax in ← Lean.collectAxioms root do
@@ -56,4 +57,17 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError "BoundedScalars.apply artifact certificate failed")
   unless valid.all checkInputs && !(invalid.any checkInputs) do
     throw (IO.userError "BoundedScalars.apply field stream reconstruction failed")
+  let frame := BoundedScalarsABI.encode ⟨3, 1, 2⟩
+  let some projected := BoundedScalarsABI.project frame 0 |
+    throw (IO.userError "BoundedScalars.apply observed-state fixture cannot project")
+  let expected := streams 3 1 2 0
+  unless projected.publicValues == expected.publicValues &&
+      projected.privateValues == expected.privateValues && checkInputs projected do
+    throw (IO.userError "BoundedScalars.apply observed-state fixture streams differ")
+  let applying := BoundedScalarsObservedSoundness.applyPlan plan.data.toList frame 0
+  unless applying 0 == some (BoundedScalarsImpact.successor 3 0) do
+    throw (IO.userError "BoundedScalars.apply observed-state successor differs")
+  if (applying 1).isSome then
+    throw (IO.userError "BoundedScalars.apply accepted a stale predecessor")
   IO.println s!"BoundedScalars.apply checked 6 theorems, {valid.length} valid streams and {invalid.length} refusals."
+  IO.println "BoundedScalars.apply checked two observed-state theorems, exact successor and stale-read refusal."

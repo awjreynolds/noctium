@@ -82,6 +82,13 @@ produces the exact sum, state update and ordered Impact groups.
 `checkInputs_iff` proves the executable stream check accepts exactly when
 some assignment satisfies the decoded call.
 
+The [observed-state proof](../../proofs/BoundedScalarsObservedSoundness.lean)
+also takes a separate entering cell and a canonical call frame. Given
+satisfying streams and a successful decoded Impact step, the cell must
+match the observed value. The theorem recovers the source result and the
+exact successor. The replay accepts the frame for 1 + 2 = 3 from cell 0
+and rejects its unchanged read against cell 1.
+
 Host byte parsing and authentication of the initial cell stay outside this
 proof. A different observed cell fails the VM comparison. The kernel checks
 the Lean models under `propext`, `Classical.choice` and `Quot.sound`. The certificate
