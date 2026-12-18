@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
 PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
 TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
@@ -163,6 +164,10 @@ def linked_pair_trace(index, root):
     return pair_trace(index, root, CALLER_OP, LINKED_TRACE, "linked-pair-inputs")
 
 
+def pair_abi_trace(index, root):
+    return pair_trace(index, root, PAIR_OP, ABI_TRACE, "pair-abi")
+
+
 def pair_trace(index, root, first, checker, scope):
     """Keep distinct proof subjects and require a shared source build."""
     for operation in (first, ARGUMENT_OP):
@@ -232,7 +237,8 @@ def review(directory, inventory=None):
                         for op, report in reports.items()},
             "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
                                  pair_arguments_trace(index, SDK["ROOT"]),
-                                 linked_pair_trace(index, SDK["ROOT"])],
+                                 linked_pair_trace(index, SDK["ROOT"]),
+                                 pair_abi_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -252,6 +258,14 @@ TRACE_TITLES = {
     "decoded-operations": "Constructor and inspection proof",
     "elaborated-pair-inputs": "Pair argument elaboration",
     "linked-pair-inputs": "Linked pair inputs",
+    "pair-abi": "Pair ABI",
+}
+
+TRACE_SCOPES = {
+    "decoded-operations": "Retained evidence for decoded operations only.",
+    "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
+    "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
+    "pair-abi": "Projected codec fields only. Provider argument equality is checked separately.",
 }
 
 
@@ -286,14 +300,11 @@ def markdown(result):
         lines.extend([f"Proof record SHA-256 `{report['sha256']}`.", "",
                       VERIFY["RENDER"]["render_markdown"](report["evidence"])])
     for trace in result["supportingTraces"]:
+        scope = TRACE_SCOPES[trace["scope"]]
+        frame = []
         if "frameSource" in trace:
-            scope = "Quoted entries and decoded scalar inputs only. Caller authentication remains external."
-            if trace["scope"] == "linked-pair-inputs":
-                scope = "Decoded caller and callee inputs only. Offer authentication remains external."
             frame = [f"`{trace['frameSource']}` SHA-256 `{trace['frameSourceSha256']}`."]
             frame.extend(f"`{path}` SHA-256 `{digest}`." for path, digest in trace["supportSha256"].items())
-        else:
-            scope, frame = "Retained evidence for decoded operations only.", []
         lines.extend(["## " + TRACE_TITLES[trace["scope"]], "",
                       " → ".join(trace["operations"]), "",
                       scope + " No release role is discharged.", *frame,

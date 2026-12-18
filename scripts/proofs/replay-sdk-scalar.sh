@@ -169,6 +169,20 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     proofs/SDKPairLinkedFrame.lean > "$scratch/pair-linked/report.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairLinkedFrameControls.lean
   python3 -B scripts/proofs/check-sdk-pair-linked.py "$scratch/pair-linked" "$exporter"
+  mkdir "$scratch/pair-abi"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairABI.olean" \
+    proofs/SDKPairABI.lean > "$scratch/pair-abi/report.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairABI.lean > "$scratch/pair-abi/lean.jsonl"
+  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
+    bash sdk/typescript/test/pair-abi.sh "$scratch/first" "$scratch/pair-abi/lean.jsonl"
+  fi
+  NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS="$scratch/first" NOCTIUM_PAIR_ABI_VECTORS="$scratch/pair-abi/lean.jsonl" \
+    cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+      --no-default-features --features zkir-321 --test pair_callback_identity \
+      -- --ignored --exact --color never --format pretty emitted_pair_controls_forward_lean_requests \
+      | tee "$scratch/pair-abi/runtime.log"
+  grep -Fxq 'test emitted_pair_controls_forward_lean_requests ... ok' "$scratch/pair-abi/runtime.log"
+  python3 -B scripts/proofs/check-sdk-pair-abi.py "$scratch/pair-abi" "$exporter"
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"

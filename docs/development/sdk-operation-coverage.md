@@ -137,6 +137,34 @@ headers. Both local checks pass for every header. Rebuilding the caller
 for each header gives 512 successful links. Keeping the caller fixed at
 amount 1 and flag false gives one.
 
+The [pair ABI trace](sdk-pair-abi.json) checks the projected JSON fields
+of both generated pair codecs. The [Lean decoder](../../proofs/SDKPairABI.lean)
+requires the nominal structure identifier, ordered field names, integer
+tag and maximum, canonical decimal byte and Boolean flag. Extra object
+properties disappear during projection. A decoded frame keeps the provider
+reply independent of the private request. The source theorem covers
+`PairCallArguments.claim` and requires the reply amount to match the
+public amount and the reply flag to be true for success.
+
+The frame check requires the callback argument to equal the private
+request. The TypeScript dispatcher checks the name, operation, capability
+and argument shape. A test transport supplies a different well-typed
+argument to show why equality needs a separate check. The
+[generated client comparison](../../sdk/typescript/test/pair-abi.sh)
+runs during boundary replay with `NOCTIUM_SDK_BOUNDARY_REPORT` set.
+It compares all 512 pair encodings and 22 malformed wire values against
+Lean using fresh bindings and a source build of the SDK.
+
+The [Rust comparison](../../runtime/tests/pair_callback_identity.rs)
+feeds those 512 Lean encodings through each generated control plan.
+It checks the callback route and arguments before any staged write, then
+checks the private input slots and staged amount with a fixed valid reply.
+A separate test crosses request IDs between two pending calls with the
+same attempt and schema. Each call rejects the other reply without
+changing the pending request or journal, then completes with its own
+reply. These tests exclude archive installation, transport authentication
+and settlement.
+
 These traces leave the 24 operation proofs and 43 strict findings unchanged.
 They start from elaborated declarations. The frontend and authentication
 of a caller's intended request remain outside the comparison.
