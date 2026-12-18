@@ -6,6 +6,8 @@ The [Lean proof](../../proofs/EligibilityEscrow.lean) covers the actual source e
 
 The [standalone verification policies](../../proofs/EligibilityEscrowVerification.lean) check the payout and privacy of successful source executions. The [artifact proof](../../proofs/EligibilityEscrowArtifact.lean) starts from a satisfying circuit assignment and a successful modeled Impact execution. Assuming agreement between the native and source hashes, the proof links all three ledger reads and 22 transcript groups to the same source payout.
 
+In the other direction, [admitted_executes_artifacts](../../proofs/EligibilityEscrowArtifactProgress.lean) starts from the author’s invariant, precondition and enabled predicate. Under the same hash agreement, every such release has a satisfying witness for the decoded circuit. The decoded Impact program produces the paid state with the same 22 public groups.
+
 Run `bash scripts/proofs/replay-eligibility-escrow-artifact.sh` to compile the standalone operation, compare the decoded Impact and ZKIR programs and exercise rejection cases. The comparison accepts equivalent JSON encodings. The theorem covers the decoded programs. Rust processor agreement, proof verification and deployment identity require separate checks.
 
 Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` from the repository root with the pinned Lean and Rust toolchains and the official K8 parameters. The script uses the shared build caches, compiles both source files in a temporary directory and checks the native transition and proof against one set of emitted artifacts. The directory is removed on exit.

@@ -13,7 +13,9 @@ unset LEAN_PATH LEAN_SRC_PATH
 lean_path="$(lake env printenv LEAN_PATH)"
 export LEAN_PATH="$scratch/lean:$lean_path"
 
-for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowArtifact; do
+for module in examples/EligibilityEscrow proofs/EligibilityEscrow \
+    proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowVerification \
+    proofs/EligibilityEscrowArtifactProgress; do
   lean -D warningAsError=true -o "$scratch/lean/$module.olean" "$module.lean"
 done
 

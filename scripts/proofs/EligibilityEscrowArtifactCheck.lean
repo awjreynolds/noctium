@@ -1,9 +1,10 @@
-import proofs.EligibilityEscrowArtifact
+import proofs.EligibilityEscrowArtifactProgress
 
 open Lean Noctium.EligibilityEscrowArtifact
 
 run_cmd do
-  for root in [``artifacts_refine_source, ``checkedCircuit_decodes] do
+  for root in [``artifacts_refine_source, ``checkedCircuit_decodes,
+      ``source_executes_artifacts, ``admitted_executes_artifacts] do
     for name in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
         throwError "unapproved axiom {name} in {root}"

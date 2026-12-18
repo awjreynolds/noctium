@@ -94,6 +94,32 @@ theorem circuit_sound (hash : Hash) (beneficiary tag credential registered locke
     List.map_cons, List.map_nil, beneficiaryAt, tagAt, registeredAt, fundedAt, priorAt]
   rfl
 
+private def releaseWitness (beneficiary tag credential registered funded prior : Scalar) : Assignment
+  | "%input_beneficiary" => beneficiary
+  | "%input_tag" | "%v0" => tag
+  | "%input_credential" => credential
+  | "%input_registered" => registered
+  | "%input_funded" => funded
+  | "%input_previousCredit" => prior
+  | "%v1" | "%v2" | "%v4" | "%v5" => one
+  | _ => zero
+
+set_option maxHeartbeats 1000000 in
+theorem circuit_complete (hash : Hash) (beneficiary tag credential registered locked prior : Scalar)
+    (authorized : isAuthorized hash beneficiary tag credential registered locked prior) :
+    ∃ w, CircuitSatisfies hash program (streams beneficiary tag credential registered locked prior) w
+      (NativeState.groups (operations beneficiary tag registered locked prior)) := by
+  obtain ⟨eligible, registration, fundedWidth, nonempty, priorZero⟩ := authorized
+  let w := releaseWitness beneficiary tag credential registered locked prior
+  have sat : CircuitSatisfies hash program (streams beneficiary tag credential registered locked prior) w
+      (program.groups w) := by
+    refine ⟨?_, rfl, rfl, rfl⟩
+    simp [program, readRows, writeRows, pushRow, popRow, impact, Instruction.Holds, ref,
+      Operand.read, lit, w, releaseWitness, bit, eligible, registration, fundedWidth, nonempty,
+      priorZero, zero_ne_one.symm]
+    decide
+  exact ⟨w, (circuit_sound hash beneficiary tag credential registered locked prior w _ sat).2 ▸ sat⟩
+
 def decodeCircuit (bytes : ArtifactBytes.Bytes) :=
   (ArtifactBytes.parse bytes).bind NativeRelationJson.decode
 
@@ -459,5 +485,53 @@ theorem checkedCircuit_decodes {bytes : ArtifactBytes.Bytes}
     decodeCircuit bytes = .ok program := by
   unfold checkCircuit at checked
   cases found : decodeCircuit bytes <;> simp_all [Except.toOption]
+
+
+/-- A successful canonical source call supplies the inputs and ledger reads for
+both decoded artifacts. The source result fixes the exact resulting state. -/
+theorem source_executes_artifacts (planBytes callBytes : ArtifactBytes.Bytes)
+    (hash : Hash) (ctx : EvalContext) (hashes : HashAgreement ctx hash)
+    (beneficiary tag credential registered locked prior oldPayee : Scalar)
+    (outputs : EvalEnv) (after : LedgerState)
+    (fundedWidth : locked.val < 2 ^ 64) (priorWidth : prior.val < 2 ^ 64)
+    (planMatches : Impact.matchesPlan planBytes = Bool.true)
+    (callMatches : checkCircuit callBytes = Bool.true)
+    (sourceOk : EligibilityEscrowProof.release.run ctx
+      (EligibilityEscrowProof.inputs beneficiary.val tag.val credential.val)
+      (EligibilityEscrowProof.escrow registered.val locked.val prior.val oldPayee.val) =
+      .ok (outputs, after)) :
+    ∃ p w,
+      decodeCircuit callBytes = .ok p ∧
+      CircuitSatisfies hash p (streams beneficiary tag credential registered locked prior) w
+        (NativeState.groups (operations beneficiary tag registered locked prior)) ∧
+      ImpactPlanAgreement.runPlanBytes 2 Impact.context
+        (Impact.environment beneficiary tag registered locked prior) planBytes
+        (entering registered locked prior oldPayee) = some (paid beneficiary tag registered locked prior) ∧
+      outputs = [] ∧ after = EligibilityEscrowProof.escrow registered.val 0 locked.val beneficiary.val := by
+  have canonical : EligibilityEscrowProof.Canonical ctx beneficiary.val tag.val credential.val :=
+    ⟨hashes.modulus, by simpa only [hashes.modulus] using beneficiary.isLt,
+      by simpa only [hashes.modulus] using tag.isLt,
+      by simpa only [hashes.modulus] using credential.isLt⟩
+  have registeredOk : registered.val < ctx.modulus := by simpa only [hashes.modulus] using registered.isLt
+  have funds : locked.val ≤ EligibilityEscrowProof.maxAmount := by
+    unfold EligibilityEscrowProof.maxAmount
+    omega
+  have previous : prior.val ≤ EligibilityEscrowProof.maxAmount := by
+    unfold EligibilityEscrowProof.maxAmount
+    omega
+  obtain ⟨sourceHash, registration, positive, unspent, noOutputs, afterEq⟩ :=
+    (EligibilityEscrowProof.release_iff canonical registeredOk funds previous oldPayee.val outputs after).mp sourceOk
+  have modeledHash := hashes.calls (scalar 17) credential beneficiary
+  change ctx.poseidon2 17 credential.val beneficiary.val =
+    .ok (hash [scalar 17, credential, beneficiary]).val at modeledHash
+  have eligible : hash [scalar 17, credential, beneficiary] = tag :=
+    Fin.ext (Except.ok.inj (modeledHash.symm.trans sourceHash))
+  have authorized : isAuthorized hash beneficiary tag credential registered locked prior :=
+    ⟨eligible, Fin.ext registration, fundedWidth,
+      fun exhausted => positive (congrArg Fin.val exhausted), Fin.ext unspent⟩
+  obtain ⟨w, sat⟩ := circuit_complete hash beneficiary tag credential registered locked prior authorized
+  refine ⟨program, w, checkedCircuit_decodes callMatches, sat, ?_, noOutputs, afterEq⟩
+  rw [Impact.run_bytes planBytes planMatches beneficiary tag registered locked prior fundedWidth priorWidth,
+    impact_execution, ite_eq_left ⟨rfl, rfl, rfl⟩]
 
 end Noctium.EligibilityEscrowArtifact
