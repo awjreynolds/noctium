@@ -24,6 +24,30 @@ mod competing_attempts {
         attempt
     }
 
+    // A cached reply could mask a changed batch if the client skipped preflight.
+    struct NoJournalAccess;
+
+    impl JournalStore for NoJournalAccess {
+        async fn load(&self, _: &str) -> std::result::Result<StoredRecord, HostFailure> {
+            panic!("changed batch reached journal load")
+        }
+
+        async fn persist(
+            &self,
+            _: &RecoveryRecord,
+            _: Option<u64>,
+        ) -> std::result::Result<StoreAcknowledgement, HostFailure> {
+            panic!("changed batch reached journal persistence")
+        }
+
+        async fn compare_exchange(
+            &self,
+            _: &RecoveryRecord,
+        ) -> std::result::Result<CasReceipt, HostFailure> {
+            panic!("changed batch reached the private receipt cache")
+        }
+    }
+
     #[derive(Deserialize)]
     struct Cache {
         receipts: BTreeMap<String, CasReceipt>,
@@ -198,6 +222,30 @@ mod competing_attempts {
                         .observe_once(&mut host, &chain, &store)
                         .await
                         .unwrap();
+                    // Both the pending and terminal paths require the original writes.
+                    // Keep all other correlation fields fixed, including the base revision.
+                    let address = attempt.transaction().contract_address().to_owned();
+                    let original = attempt.record().private_bytes().unwrap();
+                    let mut changed = runtime(name, &address, WRITERS[1 - i].1);
+                    assert_eq!(attempt.restore_runtime(&mut changed), Err(Error::Identity));
+                    let journal = changed.private_journal().unwrap();
+                    let digest = journal["journalDigest"].as_str().unwrap();
+                    assert!(digest != id.journal_digest);
+                    assert!(changed.matches_journal(
+                        &id.attempt_id,
+                        &id.transaction_id,
+                        &id.base_revision,
+                        &address,
+                        digest,
+                    ));
+                    assert_eq!(
+                        attempt
+                            .commit_private(&mut changed, &NoJournalAccess, 1)
+                            .await
+                            .err(),
+                        Some(Error::Identity)
+                    );
+                    assert!(attempt.record().private_bytes().unwrap() == original);
                     let reply = attempt.commit_private(&mut host, &store, 1).await.unwrap();
                     assert!(reply.identity == *id);
                     assert_eq!(reply.revision, receipts[i].revision);

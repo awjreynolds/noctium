@@ -386,8 +386,17 @@ original receipts. Both stores also reject crossed terminal receipts.
 
 These synthetic tests check cached identity. A cache hit alone does not
 authorize a changed write batch. The retry proof requires the caller to
-revalidate the entry and writes before issuing the request. The live ledger
-tests below separately exercise recovery with competing private state.
+revalidate the entry and writes before issuing the request.
+
+The [native recovery test](../../runtime/src/client/competing_attempts.rs)
+changes the staged value while holding the attempt, transaction, contract
+and base revision fixed. The client rejects the changed journal on restore
+and again at commit after a fresh observation. A test store fails on any
+read, persistence or compare-and-swap. The original record stays byte-identical
+and the original host completes recovery. This covers the winner and loser
+before and after terminal persistence. The browser cache test does not
+exercise this native preflight. The live ledger tests below separately
+exercise recovery with competing private state.
 
 ## Tested inputs
 
