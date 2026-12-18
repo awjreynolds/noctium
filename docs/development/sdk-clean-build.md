@@ -90,3 +90,23 @@ files, Lean build products and randomized proofs. The run gives no fresh
 credit for the separate processor and SDK boundary checks. Reconstructing
 public states does not authenticate deployment, finality or a live receipt.
 The summary keeps `releaseApproved` false.
+
+## Compiler with module quotation
+
+The [18 December replay](sdk-module-rebuild-2026-12-18.json) starts from
+commit `02f45ebacab0b34c047d0dbb9dd7859859e22f75`. The option selects
+this tree and its fixed source inventory. The default command still
+selects the earlier tree used by the [Linux comparison](sdk-linux-key.md).
+
+```sh
+python3 -B scripts/proofs/rebuild-sdk-scalar.py "$before" --module-quotation \
+  --srs "$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+```
+
+The cold build reproduced 27 SDK outputs, all four ScalarWitness proof
+roles, the K7 verifier key and both ledger states. The generated
+ModuleLedger contract went from zero to six to eight registered roles
+as the test imported its policies. Its independent model matched all
+nine ledger files. A contract with the same entrypoints under a
+different name received no roles. These module results cover source
+registration and file equality. The run used one macOS host.

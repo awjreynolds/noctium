@@ -25,6 +25,15 @@ SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 require, digest = SDK["require"], SDK["digest"]
 COMMIT = "4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3"
 TREE = "29aad848ac8864411604376c0d847633397b3541"
+# The default source and report also anchor the separate Linux key comparison.
+QUOTATION_COMMIT = "02f45ebacab0b34c047d0dbb9dd7859859e22f75"
+QUOTATION_TREE = "db2902d3c56519674f23f6c47579577f5b002a03"
+QUOTATION_INVENTORY = "16fa613c6fe017042666b9237e9793a2000391f9e3d2f00b1432f380a5ecd7f1"
+QUOTATION_RESULT = (
+    b"ModuleLedger checked 0/8, 6/8, then 8/8 source roles. ModuleLedgerFixture.concrete checked 8/8. "
+    b"ModuleLedgerQuote.ScopedLedger has 0/8. Matched 4 operations and all ledger files. "
+    b"Rejected 4 mutations per covered declaration. No native or deployment claim."
+)
 LEAN = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
 OP = "TypedWitness.ScalarWitness.claim"
 SRS = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
@@ -93,12 +102,21 @@ def environment(work):
     return env
 
 
-def cold_lean(work):
+def check_source(identity, *, module_quotation):
+    commit, tree = (QUOTATION_COMMIT, QUOTATION_TREE) if module_quotation else (COMMIT, TREE)
+    require(identity["commit"] == commit and identity["tree"] == tree, "different SDK commit or tree")
+    if module_quotation:
+        require(not identity.get("symlinks") and identity["sha256"] == QUOTATION_INVENTORY
+                and digest(BUILD["canonical"](identity["files"])) == QUOTATION_INVENTORY,
+                "different module quotation source inventory")
+
+
+def cold_lean(work, *, module_quotation=False):
     require(__debug__, "run with Python assertions enabled")
     require(not any(work.iterdir()), "cold build requires an empty working directory")
     source = work / "source"
-    identity = BUILD["archive"](COMMIT, source)
-    require(identity["tree"] == TREE, "different SDK source tree")
+    identity = BUILD["archive"](QUOTATION_COMMIT if module_quotation else COMMIT, source)
+    check_source(identity, module_quotation=module_quotation)
     for name in ("home", "tmp"):
         (work / name).mkdir()
     env = environment(work)
@@ -194,9 +212,21 @@ def rebuild_profile(work):
     command([*checker, work, work / "report"], source, env)
 
 
-def compare(work, earlier, identity):
+def check_module_quotation(work):
+    """Exercise the closed module path separately from the SDK witness fixtures."""
+    output = command(["bash", "tests/modules/positive-coverage.sh"], work / "source", environment(work))
+    lines = [line for line in output.splitlines() if line.startswith(b"ModuleLedger checked ")]
+    require(lines == [QUOTATION_RESULT] and output.endswith(QUOTATION_RESULT + b"\n"),
+            "missing or changed ModuleLedger source coverage")
+    return {"contract": "ModuleLedger", "sourceRoles": [0, 6, 8], "modelSourceRoles": 8,
+            "scopedSourceRoles": 0, "operations": 4, "ledgerFilesCompared": 9,
+            "nativeVerification": False, "deployedVerification": False}
+
+
+def compare(work, earlier, identity, *, module_quotation=False):
     """Recheck earlier and regenerated reports against the verifier's pins."""
-    require(identity["commit"] == COMMIT and identity["tree"] == TREE, "different SDK commit or tree")
+    check_source(identity, module_quotation=module_quotation)
+    extra = {"moduleQuotation": check_module_quotation(work)} if module_quotation else {}
     source = work / "source"
     for name, pin in identity["files"].items():
         path = source / name
@@ -232,15 +262,17 @@ def compare(work, earlier, identity):
                 and exports[prefix + "model"] == pins["modelSha256"]
                 and exports[prefix + "proofs"] == pins["proofExportSha256"], f"different {role} export")
     return {"schemaVersion": 1, "scope": "local-sdk-cold-rebuild", "releaseApproved": False,
-            "operation": OP, "commit": COMMIT, "tree": TREE, "leanRevision": LEAN,
+            "operation": OP, "commit": identity["commit"], "tree": identity["tree"], "leanRevision": LEAN,
             "sourceInventorySha256": identity["sha256"], "registrySha256": digest(fresh),
             "editionSha256": digest(raw), "emissionSha256": files, "reportSha256": reports,
-            "exportSha256": exports, "proofRoles": list(roles)}
+            "exportSha256": exports, "proofRoles": list(roles), **extra}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("report", type=Path, help="earlier SDK replay directory")
+    parser.add_argument("--module-quotation", action="store_true",
+                        help="rebuild fixed tree 02f45eba and check the generated ModuleLedger source roles")
     parser.add_argument("--srs", type=Path, help="also regenerate K7 key and reconstruct both states offline")
     args = parser.parse_args()
     try:
@@ -252,10 +284,10 @@ def main():
         base.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base, prefix="sdk-cold.") as directory:
             work = Path(directory)
-            identity = cold_lean(work)
+            identity = cold_lean(work, module_quotation=args.module_quotation)
             rebuild_profile(work)
             key = check_key(work, cold_key_test(work, args.srs)) if args.srs else None
-            result = compare(work, args.report, identity)
+            result = compare(work, args.report, identity, module_quotation=args.module_quotation)
             result["keyRegeneration"] = key
         print(json.dumps(result, sort_keys=True, indent=2))
     except (AssertionError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
