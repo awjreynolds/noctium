@@ -293,3 +293,12 @@ The coordinator rejected the correctly ordered proofs on a second draft with the
 [EligibilityEscrowAtomicPair](../../proofs/EligibilityEscrowAtomicPair.lean) models the vault as caller and registry as callee. It stages the vault claim and payout against the entering vault ledger, then stages registry authorization against the entering registry ledger. The source success relation matches both successors. Errors stay outside the equivalence. `AtomicPair.commit` installs both successors and records the intent ID only after host acceptance.
 
 [Examples](../../proofs/EligibilityEscrowAtomicPairExamples.lean) show funded settlement, redirected-target rollback, and replay refusal. The model assumes the host authenticates calls, intent ID, and final decision against one snapshot, plus checked artifact evidence and hash agreement. It does not prove ledger implementation or host behavior.
+
+[Decoded execution](../../proofs/EligibilityEscrowAtomicDecoded.lean) connects
+a fresh host-accepted commit to a matching checked child and both native
+successors under the linked scope. [Refusal](../../proofs/EligibilityEscrowAtomicDecodedRefusal.lean)
+preserves the entering snapshot exactly when no matching execution exists.
+[Late failure](../../proofs/EligibilityEscrowAtomicPairNegative.lean) stages
+the 42-unit payout and admits the child. The registry then rejects stored
+beneficiary 8 for requested beneficiary 7. Neither ledger nor the spent list
+changes. A separate check changes only the spent list to block a payable intent.

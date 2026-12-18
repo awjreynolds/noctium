@@ -1,3 +1,6 @@
+import proofs.EligibilityEscrowAtomicPairNegative
+import proofs.EligibilityEscrowAtomicDecoded
+import proofs.EligibilityEscrowAtomicDecodedRefusal
 import proofs.EligibilityEscrowAtomicPairExamples
 import proofs.EligibilityEscrowLinkedAdequacy
 import proofs.EligibilityEscrowLinkedRefusal
@@ -18,6 +21,13 @@ run_cmd do
       ``EligibilityEscrowAtomicPairExamples.funded_transition,
       ``EligibilityEscrowAtomicPairExamples.crossed_target,
       ``EligibilityEscrowAtomicPairExamples.fresh_replay_refused,
+      ``EligibilityEscrowAtomicPairNegative.late_registry_failure,
+      ``EligibilityEscrowAtomicPairNegative.spent_intent_refused,
+      ``EligibilityEscrowAtomicDecoded.commit_iff_decoded,
+      ``EligibilityEscrowAtomicDecoded.committed_decoded_successors,
+      ``EligibilityEscrowAtomicDecodedRefusal.commit_none_iff_no_decoded,
+      ``EligibilityEscrowAtomicDecodedRefusal.settle_unchanged_iff_no_decoded,
+      ``EligibilityEscrowAtomicDecodedRefusal.redirected_child_rolls_back,
       ``EligibilityEscrowLinkedFunctional.functional,
       ``EligibilityEscrowLinkedFunctional.progress,
       ``EligibilityEscrowLinkedFunctional.preservation,

@@ -31,12 +31,17 @@ for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/Eligibi
     proofs/EligibilityEscrowLinkedFunctional proofs/EligibilityEscrowLinkedPrivacy \
     proofs/EligibilityEscrowAtomicPair proofs/EligibilityEscrowAtomicPairExamples \
     proofs/EligibilityEscrowLinkedAdequacy proofs/EligibilityEscrowLinkedRefusal \
-    proofs/EligibilityEscrowCommittedComparison; do
+    proofs/EligibilityEscrowAtomicPairNegative proofs/EligibilityEscrowAtomicDecoded \
+    proofs/EligibilityEscrowAtomicDecodedRefusal proofs/EligibilityEscrowCommittedComparison; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
 done
 lean -DwarningAsError=true -o "$scratch/EscrowLinkedEvidence.olean" \
   scripts/proofs/EscrowLinkedEvidence.lean > "$scratch/report.json"
 python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch" "$(lake env which leanexport)"
+mkdir "$scratch/atomic-pair"
+lean -DwarningAsError=true -o "$scratch/EscrowAtomicPairEvidence.olean" \
+  scripts/proofs/EscrowAtomicPairEvidence.lean > "$scratch/atomic-pair/report.json"
+python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch/atomic-pair" "$(lake env which leanexport)" --atomic-pair
 python3 -B tests/test_escrow_linked_evidence.py "$scratch/report.json"
 policy=docs/development/escrow-linked-policy-candidate.json
 policy_pin=b64ee47b69ab1b57dda8ac7d4346844865a8c4c7475f405a2eea8e30e88978ac
