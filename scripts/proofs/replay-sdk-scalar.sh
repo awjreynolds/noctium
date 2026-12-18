@@ -44,7 +44,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarRecording SDKScalarReplay \
     SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarABI \
     SDKJournal SDKRecovery SDKFinality SDKScalarFinality SDKPersistence SDKCommitRecovery SDKCompetingAttempts \
-    SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface; do
+    SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKDelayedAcceptance; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
@@ -60,6 +60,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarFinality.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCommitRecovery.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCompetingAttempts.lean
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDelayedAcceptance.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptIdentity.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDeploymentReceipt.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptStart.lean
@@ -179,6 +180,8 @@ cp -R "$scratch/scalar-report/." "$1/"
 python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 cp "$scratch/sdk-registry.json" "$1/sdk-registry.json"
+cmp "$scratch/supplement/report.json" docs/development/sdk-supplement.json
+cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
 python3 -B tests/check-sdk-operation-coverage.py "$1"
 if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" && -n "${NOCTIUM_SCALAR_STATEMENT_FIXTURE:-}" ]]; then
   python3 -B tests/check-sdk-scalar-edition.py "$1" "$scratch/first" \

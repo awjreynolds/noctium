@@ -832,6 +832,13 @@ the first source stage for diagnosis. Neither authorizes a durable write.
 A tampered tape derived from a successful recording needs a separate
 success and source-match check even when all inputs are present.
 
+Five [delayed acceptance theorems](../../proofs/SDKDelayedAcceptance.lean)
+separate stale revisions from illegal phase changes. A delayed acceptance
+write against a newer uncertain record fails before private commit.
+Reopening the attempt with a current revision permits a fresh write.
+The model assumes verified finality, authenticated records, atomic store
+operations and a retained receipt cache.
+
 Read all [boundary](sdk-boundaries.json) and [supplemental](sdk-supplement.json)
 propositions offline, or select an exact channel or declaration.
 
@@ -891,6 +898,11 @@ The reader checks the shared value without writing. Updates preserve the
 other cell. The test checks both cell orders and matches all nine emitted
 files. Four controls change an alias proof, an index, a policy or a native
 verification claim.
+
+A [bounded quotation check](module-quotation.md) also reconstructs a closed
+declaration directly from the registered source before importing the
+model. Lean proves equality with the model by reduction and checks all
+eight source roles for the quoted declaration.
 
 The generated declaration still has zero registered roles after import.
 The transfer theorem requires `ModuleLedger = ModuleLedgerFixture.concrete`.

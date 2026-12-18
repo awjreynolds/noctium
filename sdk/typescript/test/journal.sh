@@ -31,6 +31,11 @@ cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$race" -- --exact --color never \
   | tee "$scratch/race.log"
 grep -Fxq "test $race ... ok" "$scratch/race.log"
+delayed=delayed_acceptance_distinguishes_stale_revision_from_terminal_phase
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --test delayed_acceptance \
+  --no-default-features --features localnet,zkir-321 "$delayed" -- --exact --color never \
+  | tee "$scratch/delayed.log"
+grep -Fxq "test $delayed ... ok" "$scratch/delayed.log"
 mkdir "$scratch/web"
 for name in noctium_witness.js noctium_witness.d.ts; do
   tar -xOf "$package" "package/web/$name" > "$scratch/web/$name"

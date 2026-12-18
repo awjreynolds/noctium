@@ -7,6 +7,7 @@ import proofs.SDKScalarControlElaboration
 import proofs.SDKScalarRecording
 import proofs.SDKScalarReplay
 import proofs.SDKScalarRefusal
+import proofs.SDKDelayedAcceptance
 import Lean
 
 open Lean Noctium
@@ -61,7 +62,11 @@ run_cmd do
       ``SDKScalarReplay.exact_replay, ``SDKScalarReplay.record_then_replay, ``SDKScalarReplay.realized]),
     ("sdk.scalar-refusal", [
       ``SDKScalarRefusal.cache_refusal, ``SDKScalarRefusal.lookup_refusal, ``SDKScalarRefusal.boundary_iff,
-      ``SDKScalarRefusal.success_iff, ``SDKScalarRefusal.cache_replay, ``SDKScalarRefusal.lookup_replay])]
+      ``SDKScalarRefusal.success_iff, ``SDKScalarRefusal.cache_replay, ``SDKScalarRefusal.lookup_replay]),
+    ("sdk.delayed-acceptance", [
+      ``SDKDelayedAcceptance.handoff_iff, ``SDKDelayedAcceptance.delayed,
+      ``SDKDelayedAcceptance.terminal_absorbs, ``SDKDelayedAcceptance.refreshed,
+      ``SDKDelayedAcceptance.restored_conflict])]
   let mut seen := #[]
   let mut rows := #[]
   for (channel, roots) in groups do
