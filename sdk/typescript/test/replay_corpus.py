@@ -1,4 +1,5 @@
 """Review the public development corpus without starting a node or loading a native library."""
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -41,6 +42,16 @@ BOOTSTRAP = {
     "browserController": "869982e6428194775547dfa34ab081a8c6a09576674af7202361675330f1c550",
 }
 
+AUDIT_ARCHIVE = "7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951"
+AUDIT_WORKERS = {
+    "nodeWorker": "32b983384f0b8bdf998c1343692e25ecd545eaad4dee90876e25a519aa928247",
+    "browserWorker": "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9",
+}
+DELAYED_WORKERS = {
+    "nodeWorker": "3fcb133824b952b6892c577a372387552dfc025b94fb63c49b2f5235bbe99bbd",
+    "browserWorker": "8582128bf9606c45afd8f963980f1600e84547ee5a5f256be22e98c52e963767",
+}
+PROGRESS_ARCHIVE = "b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61"
 PROGRESS_WORKERS = {
     "nodeWorker": "3f5c8280f8eaf204ca90e98aec6f59debe79bab027197c405acdc39ebdf48eb8",
     "browserWorker": "19124b73f3b0e3cc351e27cb3fd7f78eff3b383346f7647b89fddbb4e9aa545a",
@@ -48,7 +59,7 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf"
 }
 
@@ -100,20 +111,18 @@ def retained_fields(summary, *, delayed=False):
     fields = audit_fields(summary)
     build = summary["buildSha256"]
     require(build["receiptAuditor"] == "2eaf9a02df7b2bd5b4d695d443d460d07b163e7e0781aec4a007bc69451f192a")
-    require(build["archive"] == "7671052d5a9376a0255b7137b74858b7cc951aba148514427adae4777f5cd951")
+    require(build["archive"] == AUDIT_ARCHIVE)
+    workers = DELAYED_WORKERS if delayed else AUDIT_WORKERS
+    require(all(build.get(name) == expected for name, expected in workers.items()))
     require(build["browserAdapter"] == "18b87993b412f2c61c4d7d18b91f1ef31e617e861c4eecd8c41962b6fc2d2b4f")
     require(build["nodeContractRequest"] == "682fee3f78a596a4a1641032f0552fe3a9af66a783e5d0faf4f9645961609e36")
     if delayed:
-        require(build["nodeWorker"] == "3fcb133824b952b6892c577a372387552dfc025b94fb63c49b2f5235bbe99bbd")
-        require(build["browserWorker"] == "8582128bf9606c45afd8f963980f1600e84547ee5a5f256be22e98c52e963767")
         supplement = "26c228792b82233b6cb79d7b4ca5fd8e3eda749a78a5f738c7fc1f85d2428a40"
         require(summary.get("sdkSupplementSha256") == supplement)
         require(summary.get("staleJournalRevisionRejectedOnBothHosts") is True)
         fields.update(sdkSupplementSha256=supplement, staleJournalRevisionRejectedOnBothHosts=True)
     else:
         require("sdkSupplementSha256" not in summary and "staleJournalRevisionRejectedOnBothHosts" not in summary)
-        require(build["nodeWorker"] == "32b983384f0b8bdf998c1343692e25ecd545eaad4dee90876e25a519aa928247")
-        require(build["browserWorker"] == "82945a5fb9a774b00abb309169bd72fbcba29a069bb9e156ac9fc0521b3bb2b9")
     encoded = json.dumps(build["installedFiles"], sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == "ab24c51d660d94fc0572ee5513b7eec316dace13bb90c7be417b49b217ea03af")
     return fields
@@ -121,7 +130,7 @@ def retained_fields(summary, *, delayed=False):
 
 def progress_fields(summary, *, bootstrap=False):
     """Pin the independently rebuilt package, bundled adapter and interruption probes."""
-    return _progress(summary, bootstrap, "b5d821ab40a19997e4337195e25aab432959ace33625c75dab3e3687043a5a61",
+    return _progress(summary, bootstrap, PROGRESS_ARCHIVE,
                      "b7c20cd1e3ee4e4f00cdad22590fd3d1e1480de5002b4387e0da3857665cd970",
                      "dab82e43bafc323be9a9390f340c4bcf502b7c482d4eee5a3f34b5cc81350f81" if bootstrap else
                      "91ddd2aabeb05b1db9d1210aafad406e7c3d5e6b5ef262761957f8f09e4f0e03")
@@ -144,6 +153,11 @@ TERMINAL_LOSS_WORKERS = {
 # The crossed-acknowledgement replay is a separate retained worker pair.
 TERMINAL_CROSSED_WORKERS = {
     "nodeWorker": "a3c950bdb6d73b0582949fbfebb5536270f4be186e97b9725d8e34109566489e",
+    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
+}
+# The Node crossed replay follows the browser crossed replay and retains its own pair.
+TERMINAL_NODE_CROSSED_WORKERS = {
+    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
@@ -214,3 +228,36 @@ def _progress(summary, bootstrap, archive, inventory, supplement, *, current_edi
         require(summary.get(flag) is True)
         fields[flag] = True
     return fields
+
+
+def _retained_build(archive, workers, bootstrap=False):
+    return archive, workers.get("nodeWorker"), workers.get("browserWorker"), bootstrap
+
+
+RETAINED_SCENARIOS = {
+    _retained_build(AUDIT_ARCHIVE, AUDIT_WORKERS): ("audit", retained_fields),
+    _retained_build(AUDIT_ARCHIVE, DELAYED_WORKERS): ("delayed", partial(retained_fields, delayed=True)),
+    _retained_build(PROGRESS_ARCHIVE, PROGRESS_WORKERS): ("progress", progress_fields),
+    _retained_build(PROGRESS_ARCHIVE, PROGRESS_WORKERS, True):
+        ("bootstrap", partial(progress_fields, bootstrap=True)),
+    _retained_build(READ_ARCHIVE, PROGRESS_WORKERS, True): ("read-guard", read_guard_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, JOURNAL_REJECTION_WORKERS, True):
+        ("journal-rejection", journal_rejection_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_LOSS_WORKERS, True):
+        ("terminal-loss", terminal_loss_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_CROSSED_WORKERS, True):
+        ("terminal-crossed", terminal_crossed_fields),
+    _retained_build(JOURNAL_REJECTION_ARCHIVE, TERMINAL_NODE_CROSSED_WORKERS, True):
+        ("terminal-node-crossed", partial(_terminal_recovery_fields, workers=TERMINAL_NODE_CROSSED_WORKERS)),
+}
+RETAINED_SCENARIO_NAMES = frozenset(name for name, _ in RETAINED_SCENARIOS.values())
+
+
+def retained_receipt_fields(summary, *, expected=None):
+    """Validate the complete build identity and any externally selected scenario name."""
+    build = summary["buildSha256"]
+    identity = _retained_build(build.get("archive"), build, "browserBootstrap" in build)
+    require(all(type(value) is str for value in identity[:3]) and identity in RETAINED_SCENARIOS)
+    name, validate = RETAINED_SCENARIOS[identity]
+    require(expected is None or name == expected)
+    return validate(summary)

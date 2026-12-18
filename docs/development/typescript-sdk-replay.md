@@ -707,10 +707,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares eight TypeScript reports, including the
+compares nine TypeScript reports, including the
 [journal rejection replay](sdk-scalar-journal-rejection-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 42 distinct
-deployment addresses and 84 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 46 distinct
+deployment addresses and 92 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -765,3 +765,23 @@ The public report pins the browser worker and records eight receipts
 checked by the Rust auditor. The crossed replies ran only in Chrome.
 The worker checked private state locally. This development replay grants
 no release approval.
+
+## Node terminal retry
+
+The [Node retry replay](sdk-scalar-terminal-node-crossed-2026-12-18.json)
+used the same installed package and Chrome worker as the preceding run.
+All four calls entered block 8. Both normal calls reached finalized head 9.
+The Rust auditor checked eight receipts on four disposable ledgers.
+
+After losing the terminal write reply, the [Node worker](../../sdk/node/tests/localnet-replay.mjs)
+supplied the real addon with an isolated journal copy containing the
+terminal bytes at the previous revision. The client refused the stale
+acknowledgement and kept the receipt and both journals unchanged.
+
+The worker then used the original journal and paired the new opaque
+reply with the preceding request ID. The addon refused the mismatch
+without consuming the pending request. The same reply completed with
+the correct ID. The private revision stayed at r2. No second private
+commit or broadcast followed. The digest substitution still runs in
+Chrome and the Rust tests. Node computes its digest inside the addon.
+The public record pins the workers. Private journal contents stay local.

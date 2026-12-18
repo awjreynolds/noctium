@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { constants, copyFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -490,14 +490,89 @@ async function delayedPersist(client, localnet, scratch, current, identity, cont
     restored.durableAcknowledged === true && snapshot() === expected);
 }
 
+function readJournal(path) {
+  const bytes = readFileSync(path);
+  try { return readJson(bytes); } finally { zero(bytes); }
+}
+
+// The addon binds an opaque reply to its request before Rust consumes it.
+function resolveTerminalRetry(addon, client, localnet, pending, crossedId) {
+  assert.ok(client.advance().equals(pending));
+  const {abiVersion, requestId, operation, capability, schema, profile} = readJson(pending);
+  const metadata = {abiVersion, requestId, operation, capability, schema, profile};
+  const honest = jsonBytes(metadata);
+  const crossed = jsonBytes({...metadata, requestId: crossedId});
+  let request, reply;
+  function release(token) {
+    if (token === undefined) return;
+    try { addon.serviceFree(token); } catch (error) {
+      // A successful resume already revoked both tokens.
+      if (error.status !== 2) throw error;
+    }
+  }
+  try {
+    request = addon.clientRequest(client.active());
+    reply = addon.localnetResolve(localnet.active(), request, false, Buffer.alloc(0));
+    assert.throws(() => addon.clientResume(client.active(), crossed, reply), {status: 4});
+    assert.ok(client.advance().equals(pending), 'crossed reply consumed the live request');
+    return readJson(addon.clientResume(client.active(), honest, reply));
+  } finally {
+    zero(honest);
+    zero(crossed);
+    try { release(reply); } finally { release(request); }
+  }
+}
+
+async function retryCrossedTerminal({addon, client, localnet, probe, failed, original, terminalWritten,
+  predecessor, journal}) {
+  const {attemptId, transactionId} = failed;
+  const used = new Set([original.requestId]);
+  function nextPersist() {
+    const pending = client.command('commit');
+    const request = readJson(pending);
+    assert.ok(request.status === 'need_host' && request.operation === 'journal.persist.v1' &&
+      request.abiVersion === original.abiVersion && request.profile === original.profile &&
+      request.schema === original.schema && request.capability === original.capability &&
+      !used.has(request.requestId));
+    used.add(request.requestId);
+    return {pending, requestId: request.requestId};
+  }
+
+  // Model a stale acknowledgement in the already-open, isolated journal. The
+  // native addon generates the typed reply from these exact terminal bytes.
+  const terminal = terminalWritten.attempts[attemptId];
+  assert.ok(terminal.phase === 'Committed' && terminal.revision === predecessor + 1);
+  const stale = {...terminalWritten, attempts: {
+    ...terminalWritten.attempts, [attemptId]: {...terminal, revision: predecessor}
+  }};
+  const shadow = join(probe.directory, 'state.json');
+  const staged = join(probe.directory, 'terminal-probe.json');
+  const bytes = jsonBytes(stale);
+  try {
+    await writePrivate(staged, bytes);
+    await rename(staged, shadow);
+  } finally { zero(bytes); }
+
+  const first = nextPersist();
+  const refused = readJson(client.resolve(first.pending, probe.localnet));
+  assert.ok(refused.status === 'step_error' && refused.error === 'noctium_client_Identity' &&
+    refused.phase === 'Committed' && refused.attemptId === attemptId && refused.transactionId === transactionId &&
+    refused.privateCommitted === true && refused.privateRevision === failed.privateRevision &&
+    refused.privateAcknowledged === false && refused.durableAcknowledged === false &&
+    isDeepStrictEqual(refused.receipt, failed.receipt), 'stale terminal acknowledgement escaped');
+  assert.throws(() => client.close(), {status: 3});
+  assert.ok(isDeepStrictEqual(readJournal(shadow), stale) && isDeepStrictEqual(journal(), terminalWritten),
+    'stale terminal acknowledgement changed a journal');
+
+  const retry = nextPersist();
+  return resolveTerminalRetry(addon, client, localnet, retry.pending, first.requestId);
+}
+
 function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, transactionId}) {
   const addon = createRequire(import.meta.url)(addonPath);
   const path = join(journalDirectory, 'state.json');
   let applied, inclusion, lostRequest, terminalRequest, terminalWritten, retries = 0;
-  function journal() {
-    const bytes = readFileSync(path);
-    try { return readJson(bytes); } finally { zero(bytes); }
-  }
+  const journal = () => readJournal(path);
   function record(state) {
     const stored = state.attempts[attemptId];
     const bytes = Buffer.from(stored.bytes);
@@ -589,7 +664,7 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
       assert.ok(loaded.status === 'step_done' && loaded.durableAcknowledged === true);
       unchanged();
     },
-    retryTerminal(client, localnet) {
+    async retryTerminal(client, localnet, probe) {
       assert.ok(terminalWritten && terminalRequest && retries === 1);
       const failed = readJson(client.advance());
       const {finalizedHeight, finalizedHash, ...included} = failed.receipt;
@@ -599,14 +674,10 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
         failed.privateAcknowledged === false && failed.durableAcknowledged === false &&
         failed.privateRevision === 'r2' && isDeepStrictEqual(included, inclusion));
       assert.ok(isDeepStrictEqual(journal(), terminalWritten));
-      const pending = client.command('commit');
-      const retry = readJson(pending);
-      assert.ok(retry.status === 'need_host' && retry.operation === 'journal.persist.v1' &&
-        retry.requestId !== terminalRequest.requestId && retry.schema === terminalRequest.schema &&
-        retry.capability === terminalRequest.capability);
-      // Resolve exactly this persist. A second CAS or broadcast would leave a
-      // request pending instead of acknowledging the original private commit.
-      const resumed = readJson(client.resolve(pending, localnet));
+      const resumed = await retryCrossedTerminal({
+        addon, client, localnet, probe, failed, original: terminalRequest, terminalWritten,
+        predecessor: applied.attempts[attemptId].revision, journal
+      });
       assert.ok(resumed.status === 'step_done' && resumed.phase === 'Committed' &&
         resumed.attemptId === attemptId && resumed.transactionId === transactionId &&
         resumed.privateCommitted === true && resumed.privateAcknowledged === true &&
@@ -685,6 +756,8 @@ async function runRecovery(scratch) {
   let client;
   let chain;
   let commitLoss;
+  let delayed;
+  const delayedDirectory = join(scratch, 'delayed-journal');
   let staleJournalRevisionRejected = false;
   let stalePrivateRevisionRejected = false;
   try {
@@ -694,16 +767,13 @@ async function runRecovery(scratch) {
       const state = readJson(await readFile(current));
       const original = state.attempts[identity.attemptId];
       assert.ok(original.phase === 'Uncertain' && original.revision === 3 && !state.receipts[identity.attemptId]);
-      const delayed = Localnet.open(jsonBytes({...localnetConfig, journalDirectory: join(scratch, 'delayed-journal')}),
-        Buffer.from(seed));
+      delayed = Localnet.open(jsonBytes({...localnetConfig, journalDirectory: delayedDirectory}), Buffer.from(seed));
       let earlier;
       try {
         earlier = Client.recover(descriptorBytes, Buffer.from(recoveryContext));
         await delayedPersist(earlier, delayed, scratch, current, identity, publicInfo.contractAddress);
         staleJournalRevisionRejected = true;
-      } finally {
-        try { earlier?.close(); } finally { delayed.close(); }
-      }
+      } finally { earlier?.close(); }
       // Model another writer on a copy. Leave the real recovery journal untouched.
       const journalDirectory = join(scratch, 'stale-journal');
       await mkdir(journalDirectory, { mode: 0o700 });
@@ -766,6 +836,7 @@ async function runRecovery(scratch) {
     client = Client.recover(descriptorBytes, recoveryContext);
   } catch (error) {
     try { localnet?.close(); } catch {}
+    try { delayed?.close(); } catch {}
     throw error;
   } finally {
     zero(seed);
@@ -781,7 +852,9 @@ async function runRecovery(scratch) {
         onProgress: event => progress.push(event.phase),
       }), {code: 'uncertain', attemptId: identity.attemptId});
       assert.deepEqual(progress, ['Accepted']);
-      commitLoss.retryTerminal(client, localnet);
+      await commitLoss.retryTerminal(client, localnet, {localnet: delayed, directory: delayedDirectory});
+      delayed.close();
+      delayed = undefined;
     }
     const { recoverClaim } = await import(requiredAbsolute('NOCTIUM_REPLAY_APP'));
     const plan = await readFile(join(requiredAbsolute('NOCTIUM_REPLAY_FIXTURE'), 'bundle/plan/entrypoint.impact.json'));
@@ -868,6 +941,7 @@ async function runRecovery(scratch) {
   } finally {
     try { client?.close(); } catch {}
     try { localnet?.close(); } catch {}
+    try { delayed?.close(); } catch {}
   }
 }
 

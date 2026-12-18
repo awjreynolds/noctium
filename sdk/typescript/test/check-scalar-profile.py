@@ -6,6 +6,7 @@ import runpy
 import sys
 
 from scalar_review import REVIEW, verify_review
+from replay_corpus import RETAINED_SCENARIO_NAMES, retained_receipt_fields
 from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height, valid_heads
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -17,6 +18,7 @@ RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HEAD_REPORTS = {
+    "terminal-node-crossed": "b1033e27c46d79833a71a4512ea073aad85080348af8595c11ceb2ce92aa105f",
     "read-guard": "c2ebaf906f038ddad932e42817fef2b757a2f1343d6f0711dbc75aa85931ef87",
     "bootstrap": "71a4160bd62d17fe49f831c72a23d817099bc09a396caf9288d22a1a9215ec55",
     "progress": "50f113fc45828f544efe023e5b51d67a77ebc982404a3311fac2f8ff54b1137b",
@@ -126,29 +128,12 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name in {
-        "approval", "audit", "delayed", "progress", "bootstrap", "read-guard",
-        "journal-rejection", "terminal-loss", "terminal-crossed",
-    }:
+    if name == "approval" or name in RETAINED_SCENARIO_NAMES:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
-    if name in {"audit", "delayed"}:
-        from replay_corpus import retained_fields
-        expected.update(retained_fields(summary, delayed=name == "delayed"))
-    if name in {"progress", "bootstrap"}:
-        from replay_corpus import progress_fields
-        expected.update(progress_fields(summary, bootstrap=name == "bootstrap"))
-    if name == "read-guard":
-        from replay_corpus import read_guard_fields
-        expected.update(read_guard_fields(summary))
-    if name == "journal-rejection":
-        from replay_corpus import journal_rejection_fields
-        expected.update(journal_rejection_fields(summary))
-    if name in {"terminal-loss", "terminal-crossed"}:
-        from replay_corpus import terminal_crossed_fields, terminal_loss_fields
-        terminal_fields = terminal_crossed_fields if name == "terminal-crossed" else terminal_loss_fields
-        expected.update(terminal_fields(summary))
+    if name in RETAINED_SCENARIO_NAMES:
+        expected.update(retained_receipt_fields(summary, expected=name))
     if name == "approval":
         require(build["archive"] == "ebcf0635a38d20bfc2ceda70bdca3cbd58b5d66c486169c40aded234ec7f5225" and
                 build["nodeWorker"] == "87e122ed8eef8d9cad24b9bc41ae5b57691ecaf3afdd0ed502ce6522e1d9b3f8" and

@@ -16,11 +16,7 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
-    from replay_corpus import (
-        EDITION, FINALITY, JOURNAL_REJECTION_ARCHIVE, READ_ARCHIVE, journal_rejection_fields,
-        progress_fields, read_guard_fields, retained_fields, terminal_loss_fields, TERMINAL_LOSS_CLAIM,
-        terminal_crossed_fields, TERMINAL_CROSSED_WORKERS,
-    )
+    from replay_corpus import EDITION, FINALITY, retained_receipt_fields
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
 finally:
@@ -104,21 +100,7 @@ def native_pairs(record, identity, base_only, drop_package_submit):
 
 def sdk_pairs(record, auditor, profile, rows):
     require(type(record) is dict)
-    if {"preparedProgressInterruptedOnBothHosts", "committedProgressInterruptedOnBothHosts"} & record.keys():
-        archive = record["buildSha256"]["archive"]
-        if archive == READ_ARCHIVE:
-            fields = read_guard_fields(record)
-        elif archive == JOURNAL_REJECTION_ARCHIVE:
-            if TERMINAL_LOSS_CLAIM not in record:
-                fields = journal_rejection_fields(record)
-            elif record["buildSha256"].get("browserWorker") == TERMINAL_CROSSED_WORKERS["browserWorker"]:
-                fields = terminal_crossed_fields(record)
-            else:
-                fields = terminal_loss_fields(record)
-        else:
-            fields = progress_fields(record, bootstrap="browserBootstrap" in record["buildSha256"])
-    else:
-        fields = retained_fields(record, delayed="sdkSupplementSha256" in record)
+    fields = retained_receipt_fields(record)
     build = record["buildSha256"]
     require(build["receiptAuditor"] == auditor)
     SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"])

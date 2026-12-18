@@ -171,6 +171,8 @@ class Profile(unittest.TestCase):
             ("terminal-crossed", retained),
             ("terminal-crossed", mixed),
             ("terminal-loss", crossed),
+            ("terminal-node-crossed", crossed),
+            ("terminal-node-crossed", retained),
         ):
             with (self.subTest(kind=kind), patch.dict(pins, {kind: checker["sha"](raw)}),
                   self.assertRaisesRegex(ValueError, "invalid SDK audit corpus")):

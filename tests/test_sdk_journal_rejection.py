@@ -116,6 +116,32 @@ class JournalRejectionReport(unittest.TestCase):
 
 
 class TerminalLossReport(unittest.TestCase):
+    def test_retained_terminal_family_dispatch_uses_both_workers(self):
+        names = ("journal-rejection", "terminal-loss", "terminal-crossed", "terminal-node-crossed")
+        node_crossed_name = "terminal-node-crossed"
+        records = {name: report(name) for name in names}
+        node_crossed = corpus.TERMINAL_NODE_CROSSED_WORKERS
+        chrome_crossed = records["terminal-crossed"]["buildSha256"]
+        self.assertIn(node_crossed_name, corpus.RETAINED_SCENARIO_NAMES)
+        self.assertEqual(node_crossed["browserWorker"], chrome_crossed["browserWorker"])
+        self.assertNotEqual(node_crossed["nodeWorker"], chrome_crossed["nodeWorker"])
+
+        with patch.dict(corpus.REPLAY_WORKERS, dict.fromkeys(WORKERS, "0" * 64)):
+            for name, summary in records.items():
+                self.assertEqual(corpus.retained_receipt_fields(summary),
+                                 corpus.retained_receipt_fields(summary, expected=name))
+                for other in names:
+                    if other != name:
+                        with self.subTest(report=name, expected=other), self.assertRaises(ValueError):
+                            corpus.retained_receipt_fields(summary, expected=other)
+
+        mixed = deepcopy(records["terminal-loss"])
+        # Neither report uses the new Node worker with the old terminal-loss browser worker.
+        mixed["buildSha256"]["nodeWorker"] = node_crossed["nodeWorker"]
+        for expected in (None, "terminal-loss", node_crossed_name):
+            with self.subTest(expected=expected), self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(mixed, expected=expected)
+
     def test_terminal_crossed_requires_the_new_browser_and_same_node_worker(self):
         old = report("terminal-loss")
         new = report("terminal-crossed")
