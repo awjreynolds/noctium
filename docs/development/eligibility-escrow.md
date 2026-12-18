@@ -4,6 +4,10 @@ The [source contract](../../examples/EligibilityEscrow.lean) holds one grant in 
 
 The [Lean proof](../../proofs/EligibilityEscrow.lean) covers the actual source entrypoint. `release_iff` characterizes successful execution for any canonical input and any supplied Poseidon oracle, including oracle failure. `release_once` proves the credit, frame and replay property. The kernel checks wrong credential, wrong registration and insufficient funding examples. These statements assume the supplied hash oracle and a canonical four-cell initial state. They do not assert collision resistance or transfer funds outside this contract.
 
+The [standalone verification policies](../../proofs/EligibilityEscrowVerification.lean) check the payout and privacy of successful source executions. The [artifact proof](../../proofs/EligibilityEscrowArtifact.lean) starts from a satisfying circuit assignment and a successful modeled Impact execution. Assuming agreement between the native and source hashes, the proof links all three ledger reads and 22 transcript groups to the same source payout.
+
+Run `bash scripts/proofs/replay-eligibility-escrow-artifact.sh` to compile the standalone operation, compare the decoded Impact and ZKIR programs and exercise rejection cases. The comparison accepts equivalent JSON encodings. The theorem covers the decoded programs. Rust processor agreement, proof verification and deployment identity require separate checks.
+
 Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` from the repository root with the pinned Lean and Rust toolchains and the official K8 parameters. The script uses the shared build caches, compiles both source files in a temporary directory and checks the native transition and proof against one set of emitted artifacts. The directory is removed on exit.
 
 The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit.
