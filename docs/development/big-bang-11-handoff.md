@@ -1,0 +1,53 @@
+# Big Bang 11 local handoff, 19 December 2026
+
+The integration branch is `codex/bigbang-11-sdk-lifecycle`, based on `9fb2919c`.
+The user requested local work only. No Big Bang 11 push, pull request,
+hosted build or publication has taken place. The last hosted Linux
+qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
+
+## Verified on macOS
+
+- The [transaction host replay](typescript-sdk-replay.md#pending-lookup-cancellation)
+  covered four fresh Ledger 9 networks. Both Node and Chrome cancelled a
+  pending lookup, refused a later lookup and retried from the same deployment.
+  Each accepted call committed private state once. Normal recovery preserved
+  inclusion after head advancement. Lost acknowledgements required no resubmission.
+- The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
+  [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
+  shared inputs. The retained corpus covers 78 deployments and 156 receipts.
+  The package built identically under two file creation masks. A fresh
+  local rebuild matched all 32 build inputs and all 26 installed files.
+- The [operation replay](sdk-operation-coverage.md) checked six operations
+  and 24 development proofs. Seven compiler agreement roots characterize the
+  checked circuit, including the reverse implication. The pending lookup
+  replay checks five additional propositions on an explicit interrupted
+  transcript. Runtime checks establish the separate cancellation behavior.
+- The constructor comparison matched all 65,536 Lean and TypeScript frames.
+  Both Rust builders produced the same [tagged deployment bytes](sdk-initializer-deployment.json)
+  for three seeds. This check ends before broadcast.
+- The [mutation record](big-bang-11-mutations.md) lists the rejected changes,
+  test gaps and restoration checks.
+
+## Local checkpoints
+
+| Revision | Scope |
+| --- | --- |
+| `e4a9f039` | Constructor wire comparison and compiler agreement |
+| `a5172bfb` | Worker-owned transaction hosts and cancellation |
+| `24ad5813` | Pending witness replay and tagged deployment actions |
+| `84fe594c` | Four-ledger cancellation replay, reproducible package and audit records |
+
+## Outstanding work
+
+The strict policy still reports 19 missing roles and 24 open gates. The
+supporting proofs and development receipts give no release approval.
+Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
+the native driver, generated code or worker inputs. Keep each receipt set
+with its original archive, application and worker digests.
+
+The next SDK step is to reopen an authenticated deployment after a worker
+restart and use its committed state to begin another witness. Check the
+expected call identity before observation or commit. Verify the state
+handle stays unavailable until durable commit and transfers once. A
+follow-up witness that stops before proof preparation establishes state
+handoff only. A second finalized transaction needs separate evidence.

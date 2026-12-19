@@ -2,7 +2,7 @@
 
 Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [compiler quick start](../README.md#try-the-compiler). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
 
-[Proof-first roadmap](ROADMAP.md) · [Big Bang 10 Linux qualification](development/big-bang-10-handoff.md) · [Replay the mint proof](development/mint-proof.md)
+[Proof-first roadmap](ROADMAP.md) · [Big Bang 11 local handoff](development/big-bang-11-handoff.md) · [Big Bang 10 Linux qualification](development/big-bang-10-handoff.md) · [Replay the mint proof](development/mint-proof.md)
 
 ## Choose a path
 

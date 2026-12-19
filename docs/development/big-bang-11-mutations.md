@@ -134,3 +134,27 @@ Native proof preparation consumes the checkpoint. A callback cancelled before pr
 ## Portable package comparisons
 
 The original checker accepted four changed members when both archive and installed copies agreed. The new cases replace the browser transaction adapter, each host's proof declaration and the generated binding declaration. All four failed the new expectations before the fix. The checker now compares the nine host modules and declarations with their sources and eight TypeScript outputs with a fresh compilation. Removing the browser branch, skipping proof declarations or skipping the generated binding declaration each failed `test_replay_package_must_match_reviewed_typescript_output`. All ten archive tests passed after restoration.
+
+## Pending lookup and retry
+
+The first attempt stops at lookup after two cache replies. The next attempt delivers an explicit provider failure. A third attempt succeeds. Both workers check separate attempt IDs and reuse the state returned by their own runtime.
+
+| Bugs tried separately | Detection |
+| --- | --- |
+| Omit abort, allow progress, cross the callback's attempt, expose an attempt ID or reuse the cancellation ID | Shared application schedules rejected each change. A watchdog released the stalled callback in the missing-abort case. |
+| Ignore callback order or resume lookup | Node cancellation tests required three callbacks and exactly two successful native replies. |
+| Skip either journal hash, transaction identity, recovery file or private-state check | Node staged-witness tests injected the corresponding unexpected write. |
+| Ignore missing state, skip qualification or drop the returned token | Node checked checkpoint handback before the refusal attempt. |
+| Allow early cancellation, substitute a checkpoint, permit durable CAS or skip the restart check | Browser staged-witness tests checked the exact trace, returned state, durable effects and replay record. |
+| Accept missing, numeric or dropped-path cancellation evidence, skip projection, omit the summary claim, accept a truthy claim or change historical scope | The host projection, publication and historical receipt tests rejected all seven changes. |
+| Permit an old inventory, reuse live worker pins, change either client digest, omit the native report digest, allow missing or truthy cancellation, skip the full build digest or K7 join, or compare the prior build | The retained journal and native audit suites detected ten mutations and passed all 46 tests after restoration. |
+
+The first Node early-abort test also changed the number of native replies. The reply-count check masked a missing callback-order check. The revised test aborts after two cache replies and before lookup. Removing the callback-order check then failed the test.
+
+The pending lookup Lean proofs rejected a fabricated third refusal event and a cancellation label replaced with the replay exhaustion message. A cursor change from two to three passed the unmatched replay theorem. The concrete snapshot audit rejected the changed cursor. Removing the control, report or driver pin separately failed the supporting evidence tests. The restored driver passed five theorem checks and four cases each of interruption, premature completion, refusal and success.
+
+## Deployment and archive bytes
+
+The K7 Rust check rejected a crossed parsed seed and a changed operation-map TTL. After restoration the three tagged deployment actions matched the originals byte for byte. Seven Python tests passed and detected skipped registry, artifact, frame or ordered address checks and incorrect release credit. The standalone controls also rejected a missing last seed, a changed seed, forced K7 execution without parameters and inherited output paths.
+
+The first independent SDK rebuild matched the contents of all 26 members but differed in tar permissions. The new mode test failed on the original archive. It also caught removing the archive check and accepting a changed manifest mode. After restoration all 11 archive tests passed. The package built identically under masks 022 and 077.

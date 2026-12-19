@@ -15,7 +15,7 @@ and retains the map in the native plan.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [recovery dispatch build](#recovery-dispatch),
+To check whether a checkout reproduces the [transaction host build](#pending-lookup-cancellation),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
@@ -25,7 +25,7 @@ bash sdk/typescript/test/compare-replay-build.sh
 ```
 
 This command builds a new archive and uses the same preparation steps as
-the live replay. It compares 31 inputs, including the inventory of 24
+the live replay. It compares 32 inputs, including the inventory of 26
 installed files, the generated binding, the application graph, the native
 runtime and the receipt auditor. It also compares the operation profile,
 protocol versions and tool versions. A changed tool version alone fails
@@ -39,10 +39,12 @@ for new receipt evidence.
 ## Run the check
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
-compares four Node modules with their checkout sources. It compares
-`binding.js`, `index.js` and `transaction.js` with the isolated TypeScript
-build. The check permits platform-specific native binaries. Retained
-reports still identify the exact archive used by each run.
+compares nine Node and browser files against the checkout, including both
+proof declarations. It checks the [edition](sdk-scalar-edition-transaction-host.json)
+pins for the binding and transaction host sources, then compiles a private
+copy. The JavaScript and declarations for all four TypeScript modules must
+match the installed package. Retained reports pin the native binaries
+separately for each build.
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
@@ -114,22 +116,70 @@ The installed transaction check generates one
 [client](../../sdk/typescript/test/proof/app.ts), [recovery code](../../sdk/typescript/test/proof/recover.ts)
 and generated binding once against one installation. Node imports the same
 JavaScript files the loopback server serves to Chrome. Each worker supplies
-its host setup and providers. The WASM driver retains
-a proved call to start its deployment. The stateful Node driver uses the
-finalized deployment state as the input to the call proof.
+its host setup and providers. Both workers take the state handle from the
+finalized deployment. Each subsequent attempt needs the handle returned by
+the previous attempt on the same target.
 
 The source workflow and installed transaction replay check the reviewed
 SHA-256 digests of all three TypeScript inputs before bundling. Changing a
 client requires reviewing its source and updating its pin. The check rejects
 a platform branch, a duplicate ABI type and a handwritten binding change.
-It also restricts the build inputs to those files and the two portable SDK
-modules, and rejects external imports. These checks cover the reviewed
-fixture. They do not classify arbitrary TypeScript programs.
+The only SDK modules in this graph are `index.js`, `binding.js` and
+`transaction-host.js`. The graph check requires the exact three entry
+outputs and both shared chunks. It rejects external imports. These checks
+cover this fixture.
 
 The two clean proof installs still check Node and browser module resolution
 separately. The shared `protocolVersions` object describes SDK support.
 It does not query a running native library. The proof workers check their
 own wire format separately.
+
+## Transaction host
+
+Use the [worker examples](../../sdk/typescript/README.md#use-the-transaction-host-inside-a-worker)
+to connect the generated client. The runtime authenticates the artifacts.
+The factory checks the versions, address format and generated binding
+before dispatch. A fresh client requires the generated unit result codec.
+A non-unit client fails to connect before any deployment.
+
+Each operation uses the signal selected at entry. The factory checks for
+cancellation again after the asynchronous open. An abort during a pending
+witness callback lets the worker cancel the unprepared witness and retrieve
+its original state. Proof preparation consumes that state. Chrome waits
+for a pending native proof to settle before freeing the result. Aborting
+at this point does not restore the old witness.
+
+A receipt must match the attempt and target and carry a valid inclusion
+height and state digest. If validation or detachment fails after submission,
+the host reports `uncertain` with the attempt ID. Close the fresh host and
+recover from the saved transaction. Starting another recovery revokes
+access to the previous reader, even during a pending read.
+
+## Pending lookup cancellation
+
+The [19 December transaction host replay](sdk-scalar-transaction-host-2026-12-19.json)
+used four fresh Ledger 9 development networks on macOS. Node and Chrome
+each ran the same generated submit sequence after deployment.
+
+1. Answer two cache requests. Abort the first lookup with the callback
+   still pending. Check the request IDs, absence of a lookup reply and
+   unchanged private journals. Recover the original state handle before
+   proof preparation.
+2. Use the returned handle on a distinct attempt. Refuse the lookup,
+   check the correlated failure and recover the state again.
+3. Submit the accepted call with a new attempt ID. Recover the original
+   receipt and verify a single private commit. The normal Node call entered
+   block 8 and recovered at head 9. Chrome advanced from 9 to 10. With the
+   submission acknowledgement withheld, Node recovered at 7 and Chrome at 8.
+
+Each worker reported both controls in both schedules. Offline tests
+separately held and released late callbacks to check native cleanup.
+The [paired K7 comparison](sdk-k7-transaction-host-2026-12-19.json)
+matched eight shared inputs. The archive SHA-256 was
+`f39498ba316b4e5a9c15b82a3bcef7013e4836fb4903e4e33352cf0761078541`.
+Two local builds with file creation masks 022 and 077 produced identical
+archive bytes. The packer assigns permissions to private staging copies
+before creating the archive. The installed checker rejects changed modes.
 
 ## Staged witness refusal
 
@@ -912,10 +962,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares sixteen TypeScript reports, including the
-[cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 74 distinct
-deployment addresses and 148 distinct transaction IDs and extrinsic hashes.
+compares seventeen TypeScript reports, including the
+[transaction host replay](sdk-scalar-transaction-host-2026-12-19.json), and three native
+reports for the same K7 operation. The checker verifies 78 distinct
+deployment addresses, 156 transaction IDs and 156 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
