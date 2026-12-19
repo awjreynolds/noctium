@@ -17,6 +17,7 @@ ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
 PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
 TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
+INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
@@ -159,6 +160,16 @@ def initializer_trace(index, root):
             "evidence": evidence["evidence"]}
 
 
+def initializer_abi_trace(index, root):
+    row = index[INIT_OP]
+    check_subject(INIT_OP, row)
+    checker = INITIALIZER_ABI_TRACE
+    require(row["sourceSha256"] == checker["FRAME_SHA256"] and
+            row["artifactSha256"].get(checker["PLAN"]) == checker["PLAN_SHA256"],
+            "wrong initializer ABI fixture")
+    return supporting_trace(root, [INIT_OP], checker, "initializer-abi")
+
+
 def pair_arguments_trace(index, root):
     return pair_trace(index, root, PAIR_OP, PAIR_TRACE, "elaborated-pair-inputs")
 
@@ -267,6 +278,7 @@ def review(directory, inventory=None):
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
                         for op, report in reports.items()},
             "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
+                                 initializer_abi_trace(index, SDK["ROOT"]),
                                  pair_arguments_trace(index, SDK["ROOT"]),
                                  linked_pair_trace(index, SDK["ROOT"]),
                                  pair_abi_trace(index, SDK["ROOT"]),
@@ -290,6 +302,7 @@ def gaps(result):
 
 TRACE_TITLES = {
     "decoded-operations": "Constructor and inspection proof",
+    "initializer-abi": "Constructor ABI",
     "elaborated-pair-inputs": "Pair argument elaboration",
     "linked-pair-inputs": "Linked pair inputs",
     "pair-abi": "Pair ABI",
@@ -300,6 +313,7 @@ TRACE_TITLES = {
 
 TRACE_SCOPES = {
     "decoded-operations": "Retained evidence for decoded operations only.",
+    "initializer-abi": "Canonical decimal decoding of the projected seedValue from parsed JSON and initialization of the modeled ConstructorPreflight slots.",
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
     "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
     "scalar-staged-refusal": "First lookup failure and modeled handoff only. Host and durable effects require replay.",

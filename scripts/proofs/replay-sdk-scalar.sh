@@ -158,6 +158,14 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for driver in SDKInitializerVerification SDKInitializerOperation; do
     lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
   done
+  mkdir "$scratch/initializer-abi"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerABI.olean" \
+    proofs/SDKInitializerABI.lean > "$scratch/initializer-abi/report.json"
+  local_initializer_plan="$scratch/ctor/ConstructorPreflight.inspect.impact.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKInitializerABI.lean \
+    "$local_initializer_plan" > "$scratch/initializer-abi/lean.jsonl"
+  python3 -B scripts/proofs/check-sdk-initializer-abi.py "$scratch/initializer-abi" "$exporter" "$local_initializer_plan"
+  python3 -B tests/check-sdk-initializer-abi.py
   mkdir "$scratch/initializer-inspection"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerInspection.olean" \
     proofs/SDKInitializerInspection.lean > "$scratch/initializer-inspection/report.json"

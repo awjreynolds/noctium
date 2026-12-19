@@ -226,19 +226,26 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         deployment_state(&plan, &config.state)
     };
     // Match the parsed-map refusals in scripts/proofs/SDKInitializerOperation.lean.
-    // Duplicate names must fail before collection into a BTreeMap loses a member.
     for state in [
+        r#"null"#,
+        r#"[]"#,
+        // Duplicate names must fail before a BTreeMap loses a member.
         r#"{"seedValue":"19","seedValue":"20"}"#,
         r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
     ] {
-        assert!(parse(state).is_err());
+        assert!(parse(state).is_err(), "parsed invalid raw state {state}");
     }
     for state in [
         r#"{}"#,
         r#"{"initialAmount":"19"}"#,
+        // The SDK projects this extra field from an object. Rust receives a
+        // raw map and requires an exact set of constructor arguments.
         r#"{"seedValue":"19","spent":false}"#,
     ] {
-        assert!(deployment_state(&plan, &parse(state)?.state).is_err());
+        assert!(
+            deployment_state(&plan, &parse(state)?.state).is_err(),
+            "accepted invalid constructor argument map {state}"
+        );
     }
     for value in [
         Json::Null,
@@ -259,7 +266,10 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         json!("9".repeat(78)),
     ] {
         let state = json!({"seedValue": value}).to_string();
-        assert!(deployment_state(&plan, &parse(&state)?.state).is_err());
+        assert!(
+            deployment_state(&plan, &parse(&state)?.state).is_err(),
+            "accepted invalid constructor argument value {value}"
+        );
     }
     let bytes = |data| {
         let mut state = ContractState::<Db>::default();

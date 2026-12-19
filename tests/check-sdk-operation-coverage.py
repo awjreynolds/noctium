@@ -105,7 +105,7 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    (trace, pair_trace, linked_trace, abi_trace, provider_trace,
+    (trace, init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
      staged_trace, agreement_trace) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
@@ -138,6 +138,24 @@ def check_reports():
     assert pair_trace["frameSource"] == "proofs/SDKPairArgumentsFrame.lean"
     check_framed_trace(pair_trace, COVERAGE["PAIR_TRACE"], "docs/development/sdk-pair-arguments-elaboration.json",
                        human.stdout)
+    assert init_abi_trace.keys() == pair_trace.keys()
+    assert init_abi_trace["operations"] == [CONSTRUCTOR]
+    assert init_abi_trace["scope"] == "initializer-abi"
+    assert init_abi_trace["source"] == "proofs/SDKInitializerABI.lean"
+    assert init_abi_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert [item["declaration"] for item in init_abi_trace["evidence"]] == [
+        "Noctium.SDKInitializerABI.decode_iff",
+        "Noctium.SDKInitializerABI.encode_roundtrip",
+        "Noctium.SDKInitializerABI.initialize_iff",
+        "Noctium.SDKInitializerABI.malformed_refused",
+        "Noctium.SDKInitializerABI.encoded_source_and_slots",
+    ]
+    heading = "\n## Constructor ABI\n"
+    assert human.stdout.count(heading) == 1
+    init_abi_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "No release role is discharged." in init_abi_section
+    check_framed_trace(init_abi_trace, COVERAGE["INITIALIZER_ABI_TRACE"],
+                       "docs/development/sdk-initializer-abi.json", init_abi_section)
     assert linked_trace.keys() == pair_trace.keys()
     assert linked_trace["operations"] == [CALLER, ARGUMENTS]
     assert linked_trace["scope"] == "linked-pair-inputs"
@@ -222,7 +240,10 @@ def check_reports():
     assert agreement_trace["frameSource"] == "tests/WitnessSource.lean"
     assert [item["declaration"] for item in agreement_trace["evidence"]] == [
         "Noctium.SDKScalarCompilerAgreement.circuit_eq",
+        "Noctium.SDKScalarCompilerAgreement.agrees_iff",
+        "Noctium.SDKScalarCompilerAgreement.eligible",
         "Noctium.SDKScalarCompilerAgreement.admission",
+        "Noctium.SDKScalarCompilerAgreement.checked_iff",
         "Noctium.SDKScalarCompilerAgreement.run_iff",
         "Noctium.SDKScalarCompilerAgreement.replay_iff",
     ]
@@ -250,6 +271,7 @@ def check_reports():
         assert ("(#pair-argument-elaboration)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
         assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#constructor-abi)" in section) == (name == CONSTRUCTOR)
         assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
         assert ("(#scalar-compiler-agreement)" in section) == (name == SCALAR)
@@ -284,7 +306,8 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace, staged_trace, agreement_trace):
+    for supporting in (init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
+                       staged_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
@@ -509,6 +532,14 @@ def check_trace_rejections(data):
         changed[CONSTRUCTOR]["artifactSha256"][name] = "0" * 64
         reject(initializer, changed, ROOT)
 
+    initializer_abi = COVERAGE["initializer_abi_trace"]
+    init = rows[CONSTRUCTOR]
+    for field in ("sourceSha256", "operation", "schemaSha256"):
+        reject(initializer_abi, {**rows, CONSTRUCTOR: {**init, field: "crossed"}}, ROOT)
+    changed = copy.deepcopy(rows)
+    changed[CONSTRUCTOR]["artifactSha256"][COVERAGE["INITIALIZER_ABI_TRACE"]["PLAN"]] = "0" * 64
+    reject(initializer_abi, changed, ROOT)
+
     pair_arguments = COVERAGE["pair_arguments_trace"]
     pair_abi = COVERAGE["pair_abi_trace"]
     pair_provider = COVERAGE["pair_provider_trace"]
@@ -550,6 +581,7 @@ def check_trace_rejections(data):
 
     checks = (
         (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
+        (initializer_abi, COVERAGE["INITIALIZER_ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),

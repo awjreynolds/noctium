@@ -118,6 +118,17 @@ for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {
 JS
   (
     cd "$root"
+    lake build Noctium.Verification
+    export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
+    for module in SDKConstructorInspectPolicy SDKConstructorInspectVerification \
+      SDKInitializerPolicy SDKInitializerVerification SDKInitializerRelation \
+      SDKInitializerBridge SDKInitializerOperation SDKInitializerABI; do
+      lean -D Elab.async=false -D warningAsError=true \
+        -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
+    done
+    lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKInitializerABI.lean \
+      "$scratch/ctor/ConstructorPreflight.inspect.impact.json" > "$scratch/constructor-lean.ndjson"
+    cmp "$scratch/constructor-lean.ndjson" "$scratch/constructor.ndjson"
     export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor"
     export NOCTIUM_CONSTRUCTOR_SDK_FRAMES="$scratch/constructor.ndjson"
     export NOCTIUM_INSPECTION_SDK_RESULTS="$scratch/inspection.json"

@@ -135,6 +135,33 @@ theorem circuit_eq (c : Circuit) (ok : agrees c = Bool.true) :
     exact Option.some.inj ((restore_circuit _ _ renamed).symm.trans (restore_circuit _ _ hq))
   next => contradiction
 
+/-- The quoted circuit agrees with itself. -/
+theorem quote_agrees : agrees subject.entry.circuit = Bool.true := by
+  rfl
+
+theorem rejects_extra_constraint :
+    agrees { subject.entry.circuit with constraints := [.bool Bool.false] } = Bool.false := by
+  rfl
+
+theorem rejects_reversed_inputs :
+    agrees { subject.entry.circuit with inputs := subject.entry.circuit.inputs.reverse } = Bool.false := by
+  rfl
+
+/-- The shape check characterizes circuit equality after normalizing the name. -/
+theorem agrees_iff (c : Circuit) : agrees c = Bool.true ↔
+    { c with name := subject.entry.circuit.name } = subject.entry.circuit := by
+  refine ⟨circuit_eq c, ?_⟩
+  intro same
+  have renamed : agrees { c with name := subject.entry.circuit.name } = agrees c := by
+    cases c
+    rfl
+  rw [← renamed, same]
+  exact quote_agrees
+
+/-- The typed fixture passes the initial native admission subset check. -/
+theorem eligible : nativeEligibleProgram TypedWitness.scalarProgram = Bool.true := by
+  rfl
+
 /-- Test the actual circuit obtained from replay admission. -/
 def checked : _root_.Bool :=
   match admitNativeReplay {} TypedWitness.scalarProgram "scalar" with
@@ -150,6 +177,13 @@ theorem admission (ok : checked = Bool.true) :
   next a h => exact ⟨a, h, circuit_eq _ ok⟩
   next => contradiction
 
+/-- The closed check characterizes successful admission with the quoted circuit. -/
+theorem checked_iff : checked = Bool.true ↔
+    ∃ a, admitNativeReplay {} TypedWitness.scalarProgram "scalar" = .ok a ∧
+      { a.host.circuit with name := subject.entry.circuit.name } = subject.entry.circuit := by
+  refine ⟨admission, ?_⟩
+  rintro ⟨admitted, admissionResult, same⟩
+  simpa only [checked, admissionResult] using (agrees_iff admitted.host.circuit).2 same
 
 /-- Execute the admitted circuit with the quoted entrypoint's ledger effects. -/
 def run (context : EvalContext) (r : Request) (old : Fin 256) :

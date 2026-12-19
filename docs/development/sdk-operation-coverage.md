@@ -109,7 +109,18 @@ two cells consumed by inspection. A mismatched seed or a second attempt
 on the spent state fails. The source history proofs cover denied prefixes,
 the first allowed call, arbitrary retries and the resulting ledger. A
 separate theorem checks the next decoded call from those cells.
-A second trace links `PairWitness.claim` and `PairCallArguments.claim` to
+
+The constructor row also has a separate [ABI trace](sdk-initializer-abi.json)
+with five retained propositions. The reviewer checks the constructor fixture
+and exact embedded Impact plan. After JSON parsing, the Lean projection takes
+only `seedValue`. It accepts precisely canonical decimal UInt16 strings.
+Under the checked plan, initialization succeeds exactly when the projected
+value decodes and the result has the seed and clear spent flag in order.
+The [native constructor check](proof-profiles.md#caller-and-initializer-obligations)
+compares all 65,536 Lean frames byte for byte with generated TypeScript
+frames before passing those TypeScript records unchanged to Rust.
+
+Another trace links `PairWitness.claim` and `PairCallArguments.claim` to
 [eight checked propositions](sdk-pair-arguments-elaboration.json).
 The two rows share a source, manifest and quoted circuit. The reviewer
 checks each binding, Impact plan and ZKIR path against its own operation.
@@ -119,7 +130,7 @@ checks which request fields came from the call header and which reply
 fields came from the private stream. Both rows link to the same Markdown
 section with the full statements and axiom lists.
 
-A third trace links `PairCaller.forward` and `PairCallArguments.claim` to
+The linked caller trace connects `PairCaller.forward` and `PairCallArguments.claim` to
 [three checked propositions](sdk-pair-linked.json). The entries share a
 compiler manifest and have distinct circuits. The
 [link check](../../proofs/SDKPairNativeJoin.lean) compares the caller's
@@ -220,7 +231,10 @@ replay theorem also assumes the replay and control checks. The
 [driver](../../scripts/proofs/SDKScalarCompilerAgreement.lean) runs the
 agreement check and rejects changes to input order, visibility, the result,
 constraints and private origins. The [export checker](../../scripts/proofs/check-sdk-scalar-compiler-agreement.py)
-checks the four conditional theorems in a fresh kernel.
+checks seven theorem roots in a fresh kernel. The circuit comparison and
+closed compiler check each characterize their result in both directions.
+The execution roots also give both directions for successful results and
+ledger updates under their stated premises.
 
 Both traces leave the 24 operation proofs and 43 strict findings unchanged.
 The checks start from elaborated declarations. Frontend correctness,
@@ -247,8 +261,9 @@ row lists each Impact plan containing the initializer and each generated
 binding containing the constructor input codec. For example,
 `ConstructorPreflight.inspect.ts` encodes the `seedValue` argument.
 The [initializer proof](../../proofs/SDKInitializerOperation.lean) starts with
-a parsed argument map. Elaboration, ABI conformance, deployment bytes and
-finalized identity stay open. The constructor has no separate call circuit.
+a parsed argument map. The supporting ABI trace covers the fixture's
+projected constructor codec. Broader ABI conformance, elaboration,
+deployment bytes and finalized identity stay open. The constructor has no separate call circuit.
 
 The [caller policy](../../proofs/SDKPairCallerPolicy.lean) exposes the route,
 operation selector and commitment digest. Successful calls with a common

@@ -7,7 +7,7 @@ set_option pp.funBinderTypes true
 
 run_cmd do
   let mut evidence := #[]
-  for root in [``circuit_eq, ``admission, ``run_iff, ``replay_iff] do
+  for root in [``circuit_eq, ``agrees_iff, ``eligible, ``admission, ``checked_iff, ``run_iff, ``replay_iff] do
     let .thmInfo info ← getConstInfo root | throwError "expected a theorem {root}"
     let axioms ← collectAxioms root
     for ax in axioms do

@@ -795,6 +795,23 @@ state of inspect. The driver checks three valid initializations, 26 altered
 plans and 20 malformed arguments. The proof starts after parsing and
 excludes deployment encoding and on-chain identity.
 
+The [constructor ABI profile](sdk-initializer-abi.json) checks five theorem
+roots. After JSON parsing, projection selects `seedValue` and emits a
+singleton argument map. Decoding returns a UInt16 seed exactly when the
+selected field holds its canonical decimal string. Every encoded seed
+round trips. Under the checked Impact plan, initialization succeeds exactly
+when decoding succeeds and the resulting machine holds the seed followed
+by zero. Failed decoding yields refusal. At the field modulus, the source
+constructor produces the matching ledger for each encoded seed. Projection
+ignores unrelated parsed fields. The native argument reader rejects a
+map containing those extra fields.
+
+The [Lean ABI driver](../../scripts/proofs/SDKInitializerABI.lean) exercises
+malformed inputs and field projection and emits 65,536 ordered JSON records
+under the exact generated Impact plan. For every seed it checks decoding,
+the modeled slots and the source ledger. The profile replay checks the
+complete canonical frame sequence.
+
 The [joined trace](../../proofs/SDKInitializerInspection.lean) passes the
 constructor's actual two-cell result to inspection. Under the checked
 initializer, Impact plan and CALL relation, a trace succeeds exactly for
@@ -855,10 +872,12 @@ the bytes for seed 19.
 Run `bash tests/typescript-bindings.sh --native-constructor` after installing
 the SDK dependencies, building the compiler and caching the locked Rust
 dependencies for ZKIR 3.2.1. This check compiles the generated TypeScript
-binding and sends one JSON record per seed to the Rust test in ascending
-order. Rust places each record unchanged in the private configuration's
-`state` field alongside empty `inputs`. The parser and initializer must
-produce the expected state at each position. Missing and extra records fail. The [native proof workflow](../../.github/workflows/zkir321-proof-smoke.yml)
+binding and compares its ordered JSON records byte for byte with the Lean
+driver output from the same generated Impact plan. The Rust test pins the
+plan digest and places each unchanged TypeScript record in the private
+configuration's `state` field alongside empty `inputs`. The parser and
+initializer must produce the expected state at each position. Missing and
+extra records fail. The [native proof workflow](../../.github/workflows/zkir321-proof-smoke.yml)
 runs this check. The standalone Rust replay builds its own inputs.
 
 The same command sends the generated records for seeds 0, 19 and 65535
@@ -901,6 +920,22 @@ both paths. The test prepares local actions only. It supplies no independent
 serialization proof, network submission or finalized receipt.
 
 ## ScalarWitness processor controls
+
+The [scalar compiler agreement profile](sdk-scalar-compiler-agreement.json)
+checks seven theorem roots for the typed fixture. The circuit shape check
+passes exactly when the circuit equals the quoted `ScalarWitness.claim`
+circuit after normalizing its generated name. The closed compiler check
+passes exactly when replay admission succeeds with that circuit. A separate
+theorem checks eligibility for the initial native subset.
+
+Both execution theorems assume the closed compiler check passes. At the
+field modulus, running the admitted circuit with the quoted ledger effects
+succeeds exactly when the typed helper schedule gives the same result and
+total update. The equivalence covers every canonical request, including
+independently supplied replies. Under the replay and control gates and the
+specified pure provider replies, recording and replay succeeds exactly
+when the admitted circuit succeeds with the same output and ledger. Both
+equivalences preserve refusal as absence of success.
 
 The [Rust checker](../../runtime/tests/witness_checker.rs) checks the
 six private slots, one public output and five ordered groups of the

@@ -9,7 +9,7 @@ MODEL = VERIFIER["MODEL"]
 OPERATION = "TypedWitness.ScalarWitness.claim"
 SCOPE = "scalar-compiler-agreement"
 SOURCE = "proofs/SDKScalarCompilerAgreement.lean"
-SOURCE_SHA256 = "bf2a6bcb5de91b38689dec8961703b03bebef6c2ff004a263c60de0e9784bee5"
+SOURCE_SHA256 = "4346ebe64c865e654a3c5ad7e647b666154d5697a59622c2b1460c07d35c1de4"
 FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
 EDITION = "docs/development/sdk-scalar-edition-cell-reply.json"
@@ -32,13 +32,13 @@ SUPPORT = {
     "scripts/proofs/SDKScalarCompilerAgreement.lean":
         "e43d892a1131dce5e5bb96a37312c5b2e56ca5f33320860d488dfa1f28036ad7",
     "scripts/proofs/SDKScalarCompilerAgreementEvidence.lean":
-        "87b1daee7108dc0e522a20af5504682ba22b3df9bdaacf96596d7970a007212d",
+        "26a7932b4467d3ee83bf0d5f78163f587d5095c30d8ff22893d36a70ee80f89d",
     "scripts/proofs/SDKScalarElaborationJoin.lean":
         "7f85206eba1eba0439e39b862c3782ee62e144d9f2797456b29e14e132bf56f5",
 }
 RETAINED = "docs/development/sdk-scalar-compiler-agreement.json"
-REPORT = "66b273f9abfac9644a3460bef31f589c0ccbcee4509efa808a1b2dfa3e09d1cc"
-PROOFS = "b6573fc3ea170973507fe07ce158023db73fb1d75f2c1133297ef0178262c0b7"
+REPORT = "7d607c6248987b73dfe401a125ee65c1ffef17f414c08984cdf99551d72ab43d"
+PROOFS = "6c45ba27efa920d8ba60e655694dab33de7c400e0c949b1022e0fb49483f260f"
 
 
 def check_inputs(root=None):

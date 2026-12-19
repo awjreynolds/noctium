@@ -112,8 +112,27 @@ for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {
   check(JSON.stringify(encoded) === JSON.stringify({seedValue: String(seedValue)}))
   check(codec.decode(encoded).seedValue === seedValue)
 }
-for (const seedValue of [-1n, 65536n]) await invalid(() => codec.encode({seedValue}))
-for (const seedValue of ["-1", "65536", "01", "1.0", 1, null]) {
+// The SDK projects declared fields before Rust sees a frame. The Rust suite
+// feeds the same extra field directly to the private config and rejects it.
+const inputWithExtra = {seedValue: 19n, spent: false}
+const frameWithExtra = {seedValue: "19", spent: false}
+check(JSON.stringify(codec.encode(inputWithExtra)) === '{"seedValue":"19"}')
+const decodedWithExtra = codec.decode(frameWithExtra)
+check(decodedWithExtra.seedValue === 19n && !Object.hasOwn(decodedWithExtra, "spent"))
+
+for (const malformed of [
+  null, [], {}, {initialAmount: 19n}, Object.create({seedValue: 19n}),
+  {seedValue: 19}, {seedValue: "19"}, {seedValue: -1n}, {seedValue: 65536n}
+]) {
+  await invalid(() => codec.encode(malformed as inspect.Constructor))
+}
+for (const malformed of [null, [], {}, {initialAmount: "19"}, Object.create({seedValue: "19"})]) {
+  await invalid(() => codec.decode(malformed))
+}
+for (const seedValue of [
+  null, true, 19, [], {}, "", "-1", "+1", "01", " 19", "19 ", "19.0", "1e1", "0xff",
+  "65536", "9".repeat(78)
+]) {
   await invalid(() => codec.decode({seedValue}))
 }
 const read: inspect.Input = {public: {allowCall: true}, private: {}, witnesses: {}}
