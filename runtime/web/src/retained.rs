@@ -1,16 +1,22 @@
-use js_sys::{Array, Uint8Array};
+use js_sys::{Array, Function, Promise, Uint8Array};
 use noctium_runtime::{
     artifacts::{self, ContractBundleSet, VerifiedBundle},
+    browser_transport::{MAX_REPLY_BYTES, decode_reply},
+    client::{
+        CasReceipt, HostFailure, JournalStore, RecoveryRecord, StoreAcknowledgement, StoredRecord,
+        SubmissionAttempt,
+    },
     control_ffi as ffi, profile,
     proof::{CurrentStateContext, WitnessContractTarget},
-    witness_execution::{Error, WitnessExecution},
+    witness_execution::{Error, WitnessClient, WitnessClientReply, WitnessExecution},
 };
 use serde::Deserialize;
 use wasm_bindgen::{JsCast, prelude::*};
+use wasm_bindgen_futures::JsFuture;
 
 use crate::{
     MAX_BYTES,
-    client::{BrowserClient, MAX_DESCRIPTOR},
+    client::{BrowserClient, MAX_DESCRIPTOR, MAX_RECOVERY_CONTEXT},
     input,
     proved::{
         AuthenticatedWitness, decode_begin, execution_failure, fresh_rng, trusted_parameters,
@@ -42,6 +48,70 @@ struct OperationDescriptor {
     k: u8,
     ttl: u64,
     proof_parameters_sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeploymentCheckpoint {
+    attempt_id: String,
+    transaction_id: String,
+    contract_address: String,
+}
+
+impl DeploymentCheckpoint {
+    fn validate(&self) -> Result<(), JsValue> {
+        [
+            &self.attempt_id,
+            &self.transaction_id,
+            &self.contract_address,
+        ]
+        .iter()
+        .all(|value| {
+            value.len() == 64
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+        .then_some(())
+        .ok_or_else(|| JsValue::from(ffi::INVALID_ARGUMENT))
+    }
+}
+
+/// The callback is supplied by the trusted host and reads its authoritative journal.
+/// Its response uses the same bounded wire format as a BrowserClient load reply.
+struct DeploymentJournal(Function);
+
+impl JournalStore for DeploymentJournal {
+    async fn load(&self, attempt_id: &str) -> Result<StoredRecord, HostFailure> {
+        let pending = self
+            .0
+            .call1(&JsValue::UNDEFINED, &JsValue::from_str(attempt_id))
+            .map_err(|_| HostFailure)?;
+        let wire: Uint8Array = JsFuture::from(Promise::resolve(&pending))
+            .await
+            .map_err(|_| HostFailure)?
+            .dyn_into()
+            .map_err(|_| HostFailure)?;
+        let bytes = input(&wire, MAX_REPLY_BYTES);
+        // The callback transfers this fresh response buffer to Rust.
+        wire.fill(0, 0, wire.length());
+        match decode_reply(&bytes.map_err(|_| HostFailure)?).map_err(|_| HostFailure)? {
+            WitnessClientReply::Loaded(record) => Ok(record),
+            _ => Err(HostFailure),
+        }
+    }
+
+    async fn persist(
+        &self,
+        _record: &RecoveryRecord,
+        _expected_revision: Option<u64>,
+    ) -> Result<StoreAcknowledgement, HostFailure> {
+        Err(HostFailure)
+    }
+
+    async fn compare_exchange(&self, _record: &RecoveryRecord) -> Result<CasReceipt, HostFailure> {
+        Err(HostFailure)
+    }
 }
 
 fn artifact_error(error: artifacts::BundleError) -> JsValue {
@@ -91,53 +161,75 @@ impl BrowserContractTarget {
         operation_payloads: &Array,
         state: &Uint8Array,
     ) -> Result<BrowserContractTarget, JsValue> {
-        let begin: ContractTargetDescriptor =
-            serde_json::from_slice(&input(descriptor, MAX_DESCRIPTOR)?)
-                .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
-        if begin.abi_version != 1
-            || begin.profile != profile::NAME
-            || begin.ttl == 0
-            || begin.operations.is_empty()
-            || begin.operations.len() > artifacts::MAX_ENTRIES
-            || begin.operations.len() != manifests.length() as usize
-            || begin.operations.len() != operation_payloads.length() as usize
-        {
-            return Err(JsValue::from(ffi::INVALID_ARGUMENT));
-        }
-
-        let mut remaining = MAX_BUNDLE_BYTES;
-        let mut bundles = Vec::with_capacity(begin.operations.len());
-        let invalid = |_| JsValue::from(ffi::INVALID_ARGUMENT);
-        for (index, operation) in begin.operations.iter().enumerate() {
-            let manifest = manifests.get(index as u32).dyn_into().map_err(invalid)?;
-            let payloads = operation_payloads
-                .get(index as u32)
-                .dyn_into()
-                .map_err(invalid)?;
-            let bundle = verify_browser_bundle(
-                &manifest,
-                &payloads,
-                &operation.trusted_manifest_sha256,
-                remaining,
-            )?;
-            // Bundle verification already checked the sum against the remaining budget.
-            remaining -= bundle
-                .manifest()
-                .entries
-                .iter()
-                .map(|entry| entry.size)
-                .sum::<u64>();
-            bundles.push(bundle);
-        }
-        let bundles = ContractBundleSet::new(bundles).map_err(artifact_error)?;
-        let state = input(state, MAX_BYTES)?;
-        let target =
-            WitnessContractTarget::from_state_config(bundles, &state, begin.ttl, &mut fresh_rng()?)
-                .map_err(|error| execution_failure(Error::Proof(error)))?;
+        let (target, _) =
+            Self::authenticated_target(descriptor, manifests, operation_payloads, state)?;
         Ok(Self {
             target,
             deployment_started: false,
         })
+    }
+
+    /// Restore the original deployment through the host's trusted journal.
+    /// The checkpoint contains public attempt, transaction and contract identifiers only.
+    /// The load callback receives the attempt ID and returns a fresh `journal.load.v1`
+    /// response buffer. Ownership of that buffer transfers to this method.
+    #[wasm_bindgen(js_name = restoreDeployment)]
+    pub async fn restore_deployment(
+        descriptor: Uint8Array,
+        manifests: Array,
+        operation_payloads: Array,
+        state: Uint8Array,
+        client_descriptor: Uint8Array,
+        checkpoint: Uint8Array,
+        load: Function,
+    ) -> Result<BrowserContractTarget, JsValue> {
+        let checkpoint: DeploymentCheckpoint =
+            serde_json::from_slice(&input(&checkpoint, MAX_DESCRIPTOR)?)
+                .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
+        checkpoint.validate()?;
+        let client_descriptor = input(&client_descriptor, MAX_DESCRIPTOR)?;
+        WitnessClient::validate_descriptor(&client_descriptor).map_err(execution_failure)?;
+        let (target, ttl) =
+            Self::authenticated_target(&descriptor, &manifests, &operation_payloads, &state)?;
+        let attempt = SubmissionAttempt::recover(&DeploymentJournal(load), &checkpoint.attempt_id)
+            .await
+            .map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
+        let transaction = attempt.transaction();
+        WitnessClient::validate_recovery_policy(&client_descriptor, transaction.policy())
+            .map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
+        if transaction.transaction_id() != checkpoint.transaction_id
+            || transaction.contract_address() != checkpoint.contract_address
+        {
+            return Err(JsValue::from(ffi::INVALID_RESPONSE));
+        }
+        let target = target
+            .restore_deployment(&attempt, ttl, &mut fresh_rng()?)
+            .map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
+        Ok(Self {
+            target,
+            deployment_started: true,
+        })
+    }
+
+    /// Reload the exact saved CALL for this deployment through the trusted journal service.
+    #[wasm_bindgen(js_name = recoverClient)]
+    pub fn recover_client(
+        &self,
+        transaction_id: &str,
+        descriptor: &Uint8Array,
+        context: &Uint8Array,
+    ) -> Result<BrowserClient, JsValue> {
+        if !self.deployment_started {
+            return Err(JsValue::from(ffi::INVALID_STATE));
+        }
+        let descriptor = input(descriptor, MAX_DESCRIPTOR)?;
+        let context = input(context, MAX_RECOVERY_CONTEXT)?;
+        let mut client = self
+            .target
+            .recover_client_via_service(transaction_id, &descriptor, &context)
+            .map_err(execution_failure)?;
+        client.poll().map_err(|_| JsValue::from(ffi::INVALID_STATE))?;
+        Ok(BrowserClient(client))
     }
 
     #[wasm_bindgen(js_name = contractAddress)]
@@ -201,6 +293,60 @@ impl BrowserContractTarget {
         Ok(AuthenticatedWitness::from_contract_operation(
             execution, parameters,
         ))
+    }
+}
+
+impl BrowserContractTarget {
+    fn authenticated_target(
+        descriptor: &Uint8Array,
+        manifests: &Array,
+        operation_payloads: &Array,
+        state: &Uint8Array,
+    ) -> Result<(WitnessContractTarget, u64), JsValue> {
+        let begin: ContractTargetDescriptor =
+            serde_json::from_slice(&input(descriptor, MAX_DESCRIPTOR)?)
+                .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
+        if begin.abi_version != 1
+            || begin.profile != profile::NAME
+            || begin.ttl == 0
+            || begin.operations.is_empty()
+            || begin.operations.len() > artifacts::MAX_ENTRIES
+            || begin.operations.len() != manifests.length() as usize
+            || begin.operations.len() != operation_payloads.length() as usize
+        {
+            return Err(JsValue::from(ffi::INVALID_ARGUMENT));
+        }
+
+        let mut remaining = MAX_BUNDLE_BYTES;
+        let mut bundles = Vec::with_capacity(begin.operations.len());
+        let invalid = |_| JsValue::from(ffi::INVALID_ARGUMENT);
+        for (index, operation) in begin.operations.iter().enumerate() {
+            let manifest = manifests.get(index as u32).dyn_into().map_err(invalid)?;
+            let payloads = operation_payloads
+                .get(index as u32)
+                .dyn_into()
+                .map_err(invalid)?;
+            let bundle = verify_browser_bundle(
+                &manifest,
+                &payloads,
+                &operation.trusted_manifest_sha256,
+                remaining,
+            )?;
+            // Bundle verification already checked the sum against the remaining budget.
+            remaining -= bundle
+                .manifest()
+                .entries
+                .iter()
+                .map(|entry| entry.size)
+                .sum::<u64>();
+            bundles.push(bundle);
+        }
+        let bundles = ContractBundleSet::new(bundles).map_err(artifact_error)?;
+        let state = input(state, MAX_BYTES)?;
+        let target =
+            WitnessContractTarget::from_state_config(bundles, &state, begin.ttl, &mut fresh_rng()?)
+                .map_err(|error| execution_failure(Error::Proof(error)))?;
+        Ok((target, begin.ttl))
     }
 }
 

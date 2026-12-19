@@ -85,6 +85,11 @@ export function openNoctium({ addonPath, runtimePath }) {
         buffer(operation, 'operation'), buffer(clientDescriptor, 'clientDescriptor'),
         buffer(setup, 'setup')));
     }
+    recoverCall(attemptId, transactionId, clientDescriptor, recoveryContext) {
+      return new Client(native.callRecover(this.active(), buffer(attemptId, 'attemptId'),
+        buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(recoveryContext, 'recoveryContext')));
+    }
   }
 
   class Witness extends Owned {

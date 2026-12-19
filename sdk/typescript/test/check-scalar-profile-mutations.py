@@ -62,7 +62,8 @@ class Profile(unittest.TestCase):
         previous = summary["buildSha256"]
         standalone = previous["nodeContractRequest"]
         build = summary["buildSha256"] = self.current_build(summary)
-        summary.update(stagedWitnessRefusedOnBothHosts=True, stagedWitnessCancelledOnBothHosts=True)
+        summary.update(stagedWitnessRefusedOnBothHosts=True, stagedWitnessCancelledOnBothHosts=True,
+                       recoveredTargetReusedOnBothHosts=True)
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
         stale = deepcopy(summary)
@@ -113,6 +114,8 @@ class Profile(unittest.TestCase):
                              ("stagedWitnessRefusedOnBothHosts", 1),
                              ("stagedWitnessCancelledOnBothHosts", 1),
                              ("stagedWitnessCancelledOnBothHosts", False),
+                             ("recoveredTargetReusedOnBothHosts", 1),
+                             ("recoveredTargetReusedOnBothHosts", False),
                              ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
                 verify(directory, {**summary, field: value}, rows)
@@ -120,7 +123,8 @@ class Profile(unittest.TestCase):
         crossed_worker["buildSha256"]["nodeWorker"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
             verify(directory, crossed_worker, rows)
-        for field in ("preparedCancellationDurableOnBothHosts", "stagedWitnessCancelledOnBothHosts"):
+        for field in ("preparedCancellationDurableOnBothHosts", "stagedWitnessCancelledOnBothHosts",
+                      "recoveredTargetReusedOnBothHosts"):
             excluded = dict(summary)
             del excluded[field]
             with self.subTest(missing=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
@@ -273,6 +277,20 @@ class Profile(unittest.TestCase):
             with (self.subTest(name=name), patch.dict(checker["HEAD_REPORTS"], {name: checker["sha"](raw)}),
                   self.assertRaisesRegex(ValueError, "wrong SDK qualification")):
                 checker["check_qualification"](directory, raw, name)
+
+    def test_historical_transaction_host_excludes_reuse_claim(self):
+        from replay_corpus import REPLAY_WORKERS, TRANSACTION_HOST_NAME
+
+        historical = checker["head_report"](TRANSACTION_HOST_NAME)
+        pins = checker["HEAD_REPORTS"]
+        with patch.dict(REPLAY_WORKERS, {"nodeWorker": "0" * 64, "browserWorker": "1" * 64}):
+            self.assertEqual(checker["check_qualification"](directory, historical, TRANSACTION_HOST_NAME),
+                             pins[TRANSACTION_HOST_NAME])
+        summary = json.loads(historical)
+        raw = json.dumps(dict(summary, recoveredTargetReusedOnBothHosts=True)).encode()
+        with (patch.dict(pins, {TRANSACTION_HOST_NAME: checker["sha"](raw)}),
+              self.assertRaisesRegex(ValueError, "wrong SDK qualification")):
+            checker["check_qualification"](directory, raw, TRANSACTION_HOST_NAME)
 
     def test_terminal_crossed_record_requires_its_reviewed_workers(self):
         from replay_corpus import REPLAY_WORKERS

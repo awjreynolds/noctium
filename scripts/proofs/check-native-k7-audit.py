@@ -16,7 +16,9 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
-    from replay_corpus import EDITION, FINALITY, TRANSACTION_HOST_NAME, retained_receipt_scenario
+    from replay_corpus import (
+        EDITION, FINALITY, TARGET_REUSE_NAME, TRANSACTION_HOST_NAME, retained_receipt_scenario,
+    )
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
 finally:
@@ -104,7 +106,7 @@ def native_pairs(record, identity, base_only, drop_package_submit, single_mobile
 def sdk_pairs(record, auditor, profile, rows, *, pin=None):
     require(type(record) is dict)
     name, fields = retained_receipt_scenario(record)
-    if name == TRANSACTION_HOST_NAME:
+    if name in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME}:
         require(pin == SDK["HEAD_REPORTS"][name])
     else:
         fields.update(lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,

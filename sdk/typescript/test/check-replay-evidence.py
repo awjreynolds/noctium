@@ -97,7 +97,7 @@ class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
-            "stagedWitnessRefused": True, "stagedWitnessCancelled": True,
+            "stagedWitnessRefused": True, "stagedWitnessCancelled": True, "recoveredTargetReused": True,
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
@@ -111,7 +111,7 @@ class Projection(unittest.TestCase):
             "retryCommit": {"privateRevision": "r2", "privateCommitted": True, "phase": "Committed"},
         }
         self.browser = {
-            "stagedWitnessRefused": True, "stagedWitnessCancelled": True,
+            "stagedWitnessRefused": True, "stagedWitnessCancelled": True, "recoveredTargetReused": True,
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
@@ -158,7 +158,7 @@ class Projection(unittest.TestCase):
                            (host, "observedHead", str(int(tip) + 1)), (host, "privateCommits", True)]
             self.assertEqual(check_live_host(raw, name, host, False, pins, validate), pair)
             for obj, key, value in changes + [(host, "finality", {}), (host, "committedProgressInterrupted", 1),
-                                                (host, "stagedWitnessCancelled", 1)]:
+                                                (host, "stagedWitnessCancelled", 1), (host, "recoveredTargetReused", 1)]:
                 with self.subTest(host=name, field=key):
                     saved, obj[key] = obj[key], value
                     with self.assertRaises(ValueError):
@@ -211,22 +211,22 @@ class Projection(unittest.TestCase):
                     self.project()
             host["stagedWitnessRefused"] = original
 
-    def test_staged_witness_cancellation_required_on_each_host_in_both_scenarios(self):
-        key = "stagedWitnessCancelled"
+    def test_staged_cancellation_and_reuse_required_on_each_host_in_both_scenarios(self):
         for drop in (False, True):
             if drop:
                 self.dropped()
             for name, host in (("node", self.node), ("browser", self.browser)):
-                with self.subTest(drop=drop, host=name, missing=key):
-                    host.pop(key)
-                    with self.assertRaises(ValueError):
-                        evidence(raw, self.node, self.browser, drop)
-                for bad in (False, 1, "true", None):
-                    with self.subTest(drop=drop, host=name, value=bad):
-                        host[key] = bad
+                for key in ("stagedWitnessCancelled", "recoveredTargetReused"):
+                    with self.subTest(drop=drop, host=name, missing=key):
+                        host.pop(key)
                         with self.assertRaises(ValueError):
                             evidence(raw, self.node, self.browser, drop)
-                host[key] = True
+                    for bad in (False, 1, "true", None):
+                        with self.subTest(drop=drop, host=name, field=key, value=bad):
+                            host[key] = bad
+                            with self.assertRaises(ValueError):
+                                evidence(raw, self.node, self.browser, drop)
+                    host[key] = True
 
     def test_modified_profile(self):
         for field in ("scope", "operation", "excludedOperations", "private", "registrySha256",
@@ -282,17 +282,22 @@ class Projection(unittest.TestCase):
         self.dropped()
         _, dropped = corpus.live_scenario(raw, self.node, self.browser, True, pins)
         self.assertIs(dropped[corpus.TERMINAL_LOSS_CLAIM], True)
-        self.assertTrue(normal.keys().isdisjoint(dropped))
+        reuse_claim = "recoveredTargetReusedOnBothHosts"
+        self.assertIs(normal[reuse_claim], True)
+        self.assertIs(dropped[reuse_claim], True)
+        self.assertEqual(normal.keys() & dropped.keys(), {reuse_claim})
         record = corpus.ROOT / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json"
         expected = {k: v for k, v in json.loads(record.read_bytes()).items() if k.endswith("OnBothHosts")}
         self.assertNotIn("stagedWitnessRefusedOnBothHosts", expected)
         self.assertEqual(normal | dropped, dict(expected, stagedWitnessRefusedOnBothHosts=True,
-                                                stagedWitnessCancelledOnBothHosts=True))
+                                                stagedWitnessCancelledOnBothHosts=True, recoveredTargetReusedOnBothHosts=True))
         for host in (self.node, self.browser):
             with self.subTest(dropped="staged refusal"), self.assertRaises(ValueError):
                 host["stagedWitnessRefused"] = False
                 corpus.live_scenario(raw, self.node, self.browser, True, pins)
             host["stagedWitnessRefused"] = True
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            corpus.verify_terminal_workers(corpus.RETAINED_TRANSACTION_HOST_WORKERS)
         for key in pins:
             changed = {**pins, key: "1" * 64}
             with self.subTest(worker=key), patch.dict(corpus.REPLAY_WORKERS, changed):

@@ -307,6 +307,12 @@ pub(crate) struct ContractStateBinding {
 }
 
 impl WitnessContractTarget {
+    pub(crate) fn shared_for_recovery(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+
     /// Authenticate every retained operation verifier and freeze one complete-map deployment.
     pub fn from_state_config(
         bundles: ContractBundleSet,

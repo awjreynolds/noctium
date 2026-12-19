@@ -66,8 +66,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "4718bac25a2606c2e813ecb571c04259555ce4db4a9c945021a06179540c16e3",
-    "browserWorker": "7bc4e5163f5807d1611e1fdf1d9029f210ec83bbcf2ab1a005ff25154ca58aab",
+    "nodeWorker": "597f4c6c82b44c96b126e869dc67f9ab15cefbe4a9eecec1ef1069fcb2158cf1",
+    "browserWorker": "ee28d3ae9e65af3f488e3d79cb889de7ebc1e2227ed76880262b56e8389f0992",
 }
 
 
@@ -203,8 +203,8 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "4718bac25a2606c2e813ecb571c04259555ce4db4a9c945021a06179540c16e3",
-    "browserWorker": "7bc4e5163f5807d1611e1fdf1d9029f210ec83bbcf2ab1a005ff25154ca58aab",
+    "nodeWorker": "597f4c6c82b44c96b126e869dc67f9ab15cefbe4a9eecec1ef1069fcb2158cf1",
+    "browserWorker": "ee28d3ae9e65af3f488e3d79cb889de7ebc1e2227ed76880262b56e8389f0992",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
@@ -228,7 +228,8 @@ def live_scenario(raw, node, browser, drop, pins):
     else:
         keys = ("stagedWitnessRefused", "stagedWitnessCancelled", "crossedApprovalsRefused",
                 "preparedCancellationDurable", "preparedProgressInterrupted", "committedProgressInterrupted")
-    claims = {key + "OnBothHosts": node[key] is True and browser[key] is True for key in keys}
+    claims = {key + "OnBothHosts": node[key] is True and browser[key] is True
+              for key in (*keys, "recoveredTargetReused")}
     require(all(claims.values()))
     if drop:
         # Only these reviewed workers complete the dropped path after the
@@ -268,6 +269,17 @@ TRANSACTION_HOST_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695
 RETAINED_TRANSACTION_HOST_WORKERS = {
     "nodeWorker": "4718bac25a2606c2e813ecb571c04259555ce4db4a9c945021a06179540c16e3",
     "browserWorker": "7bc4e5163f5807d1611e1fdf1d9029f210ec83bbcf2ab1a005ff25154ca58aab",
+}
+
+TARGET_REUSE_NAME = "target-reuse"
+TARGET_REUSE_APPLICATION = "3a363ed01da8bdb05a4b550dee002c3b3c3774d023d630c497bafd750c605ae8"
+TARGET_REUSE_RECOVERY = "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"
+TARGET_REUSE_ARCHIVE = "f35e5b1d0dbc17c8e5c06427c540fd31a8f75a414908f5f4652b66fe635ebb73"
+TARGET_REUSE_BUILD = "889ca1ae1d71897a743359a6299bf13dab082364e5f8ef9bbd2e21d427ad77ba"
+TARGET_REUSE_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+RETAINED_TARGET_REUSE_WORKERS = {
+    "nodeWorker": "597f4c6c82b44c96b126e869dc67f9ab15cefbe4a9eecec1ef1069fcb2158cf1",
+    "browserWorker": "ee28d3ae9e65af3f488e3d79cb889de7ebc1e2227ed76880262b56e8389f0992",
 }
 
 UNIQUE_CONFIG_WORKERS = {
@@ -323,17 +335,35 @@ def retained_target_fields(summary):
 
 def transaction_host_fields(summary):
     """Validate the reviewed transaction-host archive and observed replay controls."""
+    return _transaction_host_fields(
+        summary, archive=TRANSACTION_HOST_ARCHIVE, application=TRANSACTION_HOST_APPLICATION,
+        recovery=TRANSACTION_HOST_RECOVERY, workers=RETAINED_TRANSACTION_HOST_WORKERS,
+        build_pin=TRANSACTION_HOST_BUILD, supplement=TRANSACTION_HOST_SUPPLEMENT,
+    )
+
+
+def target_reuse_fields(summary):
+    """Validate the reviewed build and the observed reuse of recovered targets."""
+    fields = _transaction_host_fields(
+        summary, archive=TARGET_REUSE_ARCHIVE, application=TARGET_REUSE_APPLICATION,
+        recovery=TARGET_REUSE_RECOVERY, workers=RETAINED_TARGET_REUSE_WORKERS,
+        build_pin=TARGET_REUSE_BUILD, supplement=TARGET_REUSE_SUPPLEMENT,
+    )
+    require(summary.get("recoveredTargetReusedOnBothHosts") is True)
+    fields["recoveredTargetReusedOnBothHosts"] = True
+    return fields
+
+
+def _transaction_host_fields(summary, *, archive, application, recovery, workers, build_pin, supplement):
     fields = _audit_fields(summary, bootstrap=True, edition="TRANSACTION_HOST_", standalone_request=False,
                            transaction_host=True)
     build = summary["buildSha256"]
-    require(build["archive"] == TRANSACTION_HOST_ARCHIVE
-            and build["application"] == TRANSACTION_HOST_APPLICATION
-            and build["recovery"] == TRANSACTION_HOST_RECOVERY
-            and all(build[name] == expected for name, expected in RETAINED_TRANSACTION_HOST_WORKERS.items()))
+    require(build["archive"] == archive and build["application"] == application and build["recovery"] == recovery
+            and all(build[name] == expected for name, expected in workers.items()))
     encoded = json.dumps(build, sort_keys=True, separators=(",", ":")).encode()
-    require(digest(encoded) == TRANSACTION_HOST_BUILD)
-    require(summary.get("sdkSupplementSha256") == TRANSACTION_HOST_SUPPLEMENT)
-    fields["sdkSupplementSha256"] = TRANSACTION_HOST_SUPPLEMENT
+    require(digest(encoded) == build_pin)
+    require(summary.get("sdkSupplementSha256") == supplement)
+    fields["sdkSupplementSha256"] = supplement
     for flag in (
         "crossedApprovalsRefusedOnBothHosts",
         "preparedCancellationDurableOnBothHosts",
@@ -424,6 +454,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(TARGET_REUSE_ARCHIVE, RETAINED_TARGET_REUSE_WORKERS, True):
+        (TARGET_REUSE_NAME, target_reuse_fields),
     _retained_build(TRANSACTION_HOST_ARCHIVE, RETAINED_TRANSACTION_HOST_WORKERS, True):
         (TRANSACTION_HOST_NAME, transaction_host_fields),
     _retained_build(RETAINED_TARGET_ARCHIVE, RETAINED_TARGET_WORKERS, True):

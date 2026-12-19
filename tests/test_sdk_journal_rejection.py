@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.TRANSACTION_HOST_NAME)
+        current = report(corpus.TARGET_REUSE_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.TRANSACTION_HOST_NAME])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.TARGET_REUSE_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (32, 26))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -53,6 +53,7 @@ class RetainedBuild(unittest.TestCase):
         for changed in (report("recovery-dispatch")["buildSha256"], report("wallet-cancel")["buildSha256"],
                         report(corpus.STAGED_REFUSAL_NAME)["buildSha256"],
                         report(corpus.RETAINED_TARGET_NAME)["buildSha256"],
+                        report(corpus.TRANSACTION_HOST_NAME)["buildSha256"],
                         dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
@@ -458,6 +459,53 @@ class TransactionHostReport(unittest.TestCase):
             historical = report(name)
             self.assertNotIn(flag, historical)
             self.assertNotIn(flag, corpus.retained_receipt_fields(historical, expected=name))
+
+
+class TargetReuseReport(unittest.TestCase):
+    def setUp(self):
+        self.name = corpus.TARGET_REUSE_NAME
+        self.summary = report(self.name)
+
+    def test_recovered_target_reuse_requires_literal_true(self):
+        claim = "recoveredTargetReusedOnBothHosts"
+        validate = corpus.target_reuse_fields
+        self.assertIs(validate(self.summary)[claim], True)
+        missing = self.summary.copy()
+        del missing[claim]
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            validate(missing)
+        for value in (False, 1, "true", None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                validate({**self.summary, claim: value})
+        prior = report(corpus.TRANSACTION_HOST_NAME)
+        self.assertNotIn(claim, prior)
+        self.assertNotIn(claim, corpus.retained_receipt_fields(prior, expected=corpus.TRANSACTION_HOST_NAME))
+
+    def test_retained_worker_pair_is_independent_of_live_tools(self):
+        prior = report(corpus.TRANSACTION_HOST_NAME)
+        other_workers = dict.fromkeys(WORKERS, "0" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, other_workers), patch.dict(corpus.TRANSACTION_HOST_WORKERS, other_workers):
+            corpus.retained_receipt_fields(self.summary, expected=self.name)
+            corpus.retained_receipt_fields(prior, expected=corpus.TRANSACTION_HOST_NAME)
+        for key in WORKERS:
+            crossed = deepcopy(self.summary)
+            crossed["buildSha256"][key] = other_workers[key]
+            with self.subTest(worker=key), self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(crossed, expected=self.name)
+
+    def test_native_audit_requires_the_exact_receipt_report(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        _, profile, rows = native["subject"]()
+        auditor = self.summary["buildSha256"]["receiptAuditor"]
+        check = native["sdk_pairs"]
+        pin = SDK["HEAD_REPORTS"][self.name]
+        self.assertEqual(len(check(self.summary, auditor, profile, rows, pin=pin)), 4)
+        for wrong in (None, SDK["HEAD_REPORTS"][corpus.TRANSACTION_HOST_NAME]):
+            with self.subTest(pin=wrong), self.assertRaises(ValueError):
+                check(self.summary, auditor, profile, rows, pin=wrong)
+        for change in ({"scope": "release"}, {"releaseApproved": True}, {"releaseApproved": 0}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check({**self.summary, **change}, auditor, profile, rows, pin=pin)
 
 
 class CellReplyReport(unittest.TestCase):

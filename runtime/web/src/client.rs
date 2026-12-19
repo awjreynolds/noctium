@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 use crate::{MAX_BYTES, input};
 
 pub(crate) const MAX_DESCRIPTOR: usize = 65_536;
-const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
+pub(crate) const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
 const MAX_PRIVATE_REQUEST: usize = 32 * MAX_BYTES;
 const MAX_WIRE_MESSAGE: usize = 70 * MAX_BYTES;
 

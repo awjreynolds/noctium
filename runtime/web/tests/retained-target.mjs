@@ -25,6 +25,7 @@ const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const invalidArgument = error => error === 1
 const invalidState = error => error === 3
+const invalidResponse = error => error === 4
 
 function openTarget({descriptor = targetDescriptor, manifests = [manifest], bundles = [payloads]} = {}) {
   return new BrowserContractTarget(encode(descriptor), manifests, bundles, encode({state: k7.state}))
@@ -53,6 +54,11 @@ test("retained WASM target starts one deployment and withholds unverified state"
       "an invalid operation must leave the deployment available")
     assert.doesNotThrow(() => { deployment = target.startDeployment(operation, descriptor, setup) },
       "a rejected startup must not consume the deployment")
+    const context = deployment.recoveryContext()
+    try {
+      assert.throws(() => target.recoverClient("B".repeat(64), descriptor, context), invalidArgument)
+      assert.throws(() => target.recoverClient("b".repeat(64), encode({}), context), invalidArgument)
+    } finally { context.fill(0) }
     assert.match(target.contractAddress(), /^[a-f0-9]{64}$/)
     assert.equal(decode(deployment.status()).contractAddress, target.contractAddress())
     assert.throws(() => deployment.takeState(), invalidState)
@@ -77,4 +83,59 @@ test("a JavaScript object cannot supply an opaque WASM state checkpoint", () => 
   } finally {
     target.free()
   }
+})
+
+const deploymentCheckpoint = {
+  attemptId: "a".repeat(64), transactionId: "b".repeat(64), contractAddress: "c".repeat(64)
+}
+
+function restoreTarget(load, {checkpoint = deploymentCheckpoint, descriptor = targetDescriptor,
+  clientDescriptor = readFileSync(join(fixture, "client.json"))} = {}) {
+  return BrowserContractTarget.restoreDeployment(encode(descriptor), [manifest], [payloads],
+    encode({state: k7.state}), clientDescriptor, encode(checkpoint), load)
+}
+
+test("retained WASM validates artifacts, deployment identity and client policy before journal load", async () => {
+  let loads = 0
+  const load = () => { ++loads }
+  await assert.rejects(restoreTarget(load, {checkpoint: {...deploymentCheckpoint, attemptId: "A".repeat(64)}}),
+    invalidArgument)
+  await assert.rejects(restoreTarget(load, {checkpoint: {...deploymentCheckpoint, state: k7.state}}), invalidArgument)
+  const wrong = {...targetDescriptor, operations: [{trustedManifestSha256: "0".repeat(64)}]}
+  await assert.rejects(restoreTarget(load, {descriptor: wrong}), invalidArgument)
+  const client = decode(readFileSync(join(fixture, "client.json")))
+  const invalidPolicy = {...client, policy: {...client.policy, maxDust: "0"}}
+  await assert.rejects(restoreTarget(load, {clientDescriptor: encode(invalidPolicy)}), invalidArgument)
+  await assert.rejects(restoreTarget(load, {clientDescriptor: encode({...client, abiVersion: 0})}), invalidArgument)
+  await assert.rejects(restoreTarget(load, {clientDescriptor: encode({})}), invalidArgument)
+  assert.equal(loads, 0)
+})
+
+test("retained WASM validates and clears the authoritative deployment load reply", async () => {
+  const replies = [
+    {kind: "failure"},
+    {kind: "persisted"},
+    {kind: "loaded", revision: "0", record: "00"},
+    {kind: "loaded", revision: "1", record: "00"}
+  ]
+  for (const reply of replies) {
+    const buffer = encode(reply)
+    let loads = 0
+    await assert.rejects(restoreTarget(async attemptId => {
+      ++loads
+      assert.equal(attemptId, deploymentCheckpoint.attemptId)
+      return buffer
+    }), invalidResponse)
+    assert.equal(loads, 1)
+    assert.ok(buffer.every(byte => byte === 0))
+  }
+  await assert.rejects(restoreTarget(async () => { throw Error("missing journal row") }), invalidResponse)
+})
+
+test("a fresh retained WASM target cannot recover a client before deployment", () => {
+  const target = openTarget()
+  try {
+    const descriptor = readFileSync(join(fixture, "client.json"))
+    assert.throws(() => target.recoverClient("b".repeat(64), descriptor, encode({})), invalidState)
+  } finally { target.free() }
 })

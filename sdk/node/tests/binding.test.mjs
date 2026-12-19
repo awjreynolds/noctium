@@ -66,6 +66,60 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(client.recoveryContext().toString(), 'private-test');
     assert.equal(client.finalizedState().toString(), 'final-state');
 
+    const descriptor = Buffer.from('{}');
+    const callId = Buffer.from('call');
+    const deployId = Buffer.from('deploy');
+    const transactionId = Buffer.from('1'.repeat(64));
+    const deployTransactionId = Buffer.from('2'.repeat(64));
+    const deployContext = Buffer.from('private-deploy-test');
+    const recoveryContext = client.recoveryContext();
+    const restored = Target.restore(descriptor, descriptor, Buffer.alloc(32), deployId);
+    try {
+      assert.throws(() => target.recoverCall(callId, transactionId, descriptor, recoveryContext),
+        (error) => error.status === 3);
+      assert.throws(() => restored.recoverCall('call', transactionId, descriptor, recoveryContext), TypeError);
+      assert.throws(() => restored.recoverCall(deployId, transactionId, descriptor, recoveryContext),
+        (error) => error.status === 4);
+      assert.throws(() => restored.recoverCall(callId, deployTransactionId, descriptor, recoveryContext),
+        (error) => error.status === 4);
+      assert.throws(() => restored.recoverCall(deployId, deployTransactionId, descriptor, deployContext),
+        (error) => error.status === 4);
+      assert.throws(() => restored.recoverCall(callId, Buffer.alloc(0), descriptor, recoveryContext),
+        (error) => error.status === 1);
+      assert.throws(() => restored.recoverCall(callId, transactionId, recoveryContext, descriptor),
+        (error) => error.status === 4);
+      assert.throws(() => native.callRecover(restored.active(), callId, transactionId, descriptor,
+        Buffer.from(new SharedArrayBuffer(recoveryContext.length))), /nonshared ArrayBuffer/);
+      const recovered = restored.recoverCall(callId, transactionId, descriptor, recoveryContext);
+      try {
+        assert.throws(() => recovered.takeState(), (error) => error.status === 3);
+        assert.equal(JSON.parse(recovered.advance().toString()).status, 'accepted');
+        const state = recovered.takeState();
+        try {
+          assert.throws(() => recovered.takeState(), (error) => error.status === 3);
+          const begin = (target) => Witness.begin(target, state, descriptor, descriptor,
+            descriptor, Buffer.from('srs'), Buffer.alloc(32));
+          assert.throws(() => begin(target), (error) => error.status === 1);
+          const witness = begin(restored);
+          try {
+            assert.throws(() => state.active(), /closed or consumed/);
+            witness.cancel().close();
+          } finally {
+            witness.close();
+          }
+        } finally {
+          state.close();
+        }
+      } finally {
+        recovered.close();
+      }
+    } finally {
+      recoveryContext.fill(0);
+      deployContext.fill(0);
+      restored.close();
+    }
+    assert.throws(() => restored.recoverCall(callId, transactionId, descriptor, recoveryContext), /closed or consumed/);
+
     const state = client.takeState();
     const witness = Witness.begin(target, state, Buffer.from('{}'), Buffer.from('{}'),
       Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));

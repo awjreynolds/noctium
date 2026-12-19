@@ -70,8 +70,16 @@ int32_t noctium_native_contract_target_begin(const uint8_t *d, size_t dl, const 
   if (!dl || !sl || cl != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *target = 11; *result = 42; return 0;
 }
+int32_t noctium_native_contract_target_restore(const uint8_t *d, size_t dl, const uint8_t *s,
+  size_t sl, const uint8_t *c, size_t cl, const uint8_t *attempt, size_t al,
+  uint64_t *target, uint64_t *result) {
+  (void)d; (void)s; (void)c;
+  if (!dl || !sl || cl != 32 || al != 6 || memcmp(attempt, "deploy", 6) != 0)
+    return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *target = 21; *result = 42; return 0;
+}
 int32_t noctium_native_contract_target_free(uint64_t target) {
-  return target == 11 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+  return target == 11 || target == 21 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_client_contract_deployment_start(uint64_t target, const uint8_t *op, size_t ol,
   const uint8_t *d, size_t dl, const uint8_t *s, size_t sl, uint64_t *client) {
@@ -79,11 +87,46 @@ int32_t noctium_client_contract_deployment_start(uint64_t target, const uint8_t 
   if (target != 11 || !ol || !dl || !sl) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *client = 99; return 0;
 }
+static bool recovered_client_live = false;
+static bool recovered_observed = false;
+static bool recovered_state_issued = false;
+static const char call_transaction[] =
+  "1111111111111111111111111111111111111111111111111111111111111111";
+static const char deploy_transaction[] =
+  "2222222222222222222222222222222222222222222222222222222222222222";
+static const char deploy_context[] = "private-deploy-test";
+int32_t noctium_native_contract_call_recover_checked(uint64_t target,
+  const uint8_t *attempt, size_t al, const uint8_t *transaction, size_t tl,
+  const uint8_t *d, size_t dl, const uint8_t *ctx, size_t cl, uint64_t *client) {
+  if (target != 21 || recovered_client_live) return NOCTIUM_NATIVE_INVALID_STATE;
+  if (tl != sizeof(call_transaction) - 1) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  const bool matching_call = al == 4 && memcmp(attempt, "call", 4) == 0 &&
+    memcmp(transaction, call_transaction, tl) == 0 &&
+    cl == sizeof(private_bytes) - 1 && memcmp(ctx, private_bytes, cl) == 0;
+  const bool matching_deploy = al == 6 && memcmp(attempt, "deploy", 6) == 0 &&
+    memcmp(transaction, deploy_transaction, tl) == 0 &&
+    cl == sizeof(deploy_context) - 1 && memcmp(ctx, deploy_context, cl) == 0;
+  if ((!matching_call && !matching_deploy) || dl != 2 || memcmp(d, "{}", 2) != 0)
+    return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  if (matching_deploy) return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  recovered_client_live = true;
+  recovered_observed = false;
+  recovered_state_issued = false;
+  *client = 109; return 0;
+}
 int32_t noctium_client_detach(uint64_t client) {
+  if (client == 109 && recovered_client_live) {
+    recovered_client_live = false;
+    return 0;
+  }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   return ++detach_attempts == 1 ? NOCTIUM_NATIVE_INVALID_STATE : 0;
 }
 int32_t noctium_client_advance(uint64_t client, uint64_t *result) {
+  if (client == 109 && recovered_client_live) {
+    recovered_observed = true;
+    *result = 44; return 0;
+  }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *result = 43; return 0;
 }
@@ -124,18 +167,24 @@ int32_t noctium_client_receipt_state(uint64_t client, uint64_t *result) {
   *result = 51; return 0;
 }
 int32_t noctium_native_contract_state_take(uint64_t client, uint64_t *state) {
+  if (client == 109 && recovered_client_live) {
+    if (!recovered_observed || recovered_state_issued) return NOCTIUM_NATIVE_INVALID_STATE;
+    recovered_state_issued = true;
+    *state = 68; return 0;
+  }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *state = 66; return 0;
 }
 int32_t noctium_native_contract_state_free(uint64_t state) {
-  return state == 66 || state == 67 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+  return state == 66 || state == 67 || state == 68 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_native_contract_witness_begin(uint64_t target, uint64_t state,
   const uint8_t *d, size_t dl, const uint8_t *i, size_t il,
   const uint8_t *h, size_t hl, const uint8_t *s, size_t sl,
   const uint8_t *c, size_t cl, uint64_t *witness) {
   (void)d; (void)i; (void)h; (void)s; (void)c;
-  if (target != 11 || state != 66 || !dl || !il || !hl || !sl || cl != 32)
+  const bool bound = (target == 11 && state == 66) || (target == 21 && state == 68);
+  if (!bound || !dl || !il || !hl || !sl || cl != 32)
     return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *witness = 12; return 0;
 }

@@ -10,7 +10,7 @@ use crate::{
     funding::{SealedTransaction, UnsealedTransaction},
     host,
     lifecycle::Phase,
-    proof::{ContractStateBinding, CurrentStateContext, ProvedNativeIntent},
+    proof::{ContractStateBinding, CurrentStateContext, ProvedNativeIntent, WitnessContractTarget},
 };
 use futures::{Future, FutureExt, channel::oneshot, task::noop_waker};
 use serde::Deserialize;
@@ -645,10 +645,48 @@ fn check_maintenance_successor(
     require(expected == simulated, client::Error::Identity)
 }
 
+pub(crate) enum RecoveryScope {
+    Contract,
+    Call(Option<String>),
+}
+
+impl RecoveryScope {
+    pub(crate) fn call(transaction_id: Option<&str>) -> Result<Self, client::Error> {
+        require(
+            transaction_id.is_none_or(client::canonical_hash),
+            client::Error::Identity,
+        )?;
+        Ok(Self::Call(transaction_id.map(str::to_owned)))
+    }
+
+    pub(crate) fn validate_transaction(
+        &self,
+        transaction: &BoundTransaction,
+    ) -> Result<(), client::Error> {
+        if let Self::Call(transaction_id) = self {
+            require(
+                transaction.event() == client::ContractEvent::Call
+                    && transaction_id
+                        .as_deref()
+                        .is_none_or(|expected| transaction.transaction_id() == expected),
+                client::Error::Identity,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+struct Recovery {
+    target: Option<WitnessContractTarget>,
+    scope: RecoveryScope,
+    trusted_immutable_digest: Option<String>,
+}
+
 async fn step(
     mut state: State,
     command: Command,
     adapter: Adapter,
+    recovery: Option<Arc<Recovery>>,
 ) -> (State, Result<Json, client::Error>) {
     let result = async {
         match command {
@@ -700,10 +738,38 @@ async fn step(
             Command::Reload => {
                 let ctx = recovery_host_context(&state.context)?;
                 let attempt = SubmissionAttempt::recover(&adapter, &ctx.attempt_id).await?;
-                if attempt.transaction().policy() != &state.policy {
+                let transaction = attempt.transaction();
+                if transaction.policy() != &state.policy {
                     return Err(client::Error::Network);
                 }
-                state.runtime = Some(restored_runtime(&state.context, &attempt)?);
+                if let Some(recovery) = &recovery {
+                    recovery.scope.validate_transaction(&transaction)?;
+                }
+                let runtime = restored_runtime(&state.context, &attempt)?;
+                let pinned = recovery
+                    .as_ref()
+                    .and_then(|recovery| recovery.trusted_immutable_digest.as_ref());
+                let expected_digest = match (pinned, state.attempt.as_ref()) {
+                    (Some(digest), _) => Some(digest.clone()),
+                    (None, Some(previous)) => Some(previous.record().immutable_digest()?),
+                    (None, None) => None,
+                };
+                if let Some(expected_digest) = expected_digest {
+                    require(
+                        attempt.record().immutable_digest()? == expected_digest,
+                        client::Error::Identity,
+                    )?;
+                }
+                if let Some(target) = recovery
+                    .as_ref()
+                    .and_then(|recovery| recovery.target.as_ref())
+                {
+                    let binding = target
+                        .recovery_binding(&attempt)
+                        .map_err(|_| client::Error::Identity)?;
+                    state.state_binding = Some(binding);
+                }
+                state.runtime = Some(runtime);
                 state.receipt = None;
                 state.attempt = Some(attempt);
                 state.contract = None;
@@ -782,14 +848,14 @@ type Task = Pin<Box<dyn Future<Output = (State, Result<Json, client::Error>)> + 
 pub(crate) struct Driver {
     state: Option<State>,
     task: Option<Task>,
-    recovery_binding: Option<ContractStateBinding>,
+    recovery: Option<Arc<Recovery>>,
     adapter: Adapter,
     mode: Option<Command>,
     last: Json,
     cancel_prepare: bool,
 }
 impl Driver {
-    fn validate_descriptor(descriptor: &Descriptor) -> Result<(), client::Error> {
+    pub(crate) fn validate_descriptor(descriptor: &Descriptor) -> Result<(), client::Error> {
         descriptor.policy.validate()?;
         if descriptor.abi_version != 1 || !descriptor.capabilities.validate() {
             return Err(client::Error::Policy);
@@ -947,7 +1013,7 @@ impl Driver {
         Self {
             state: Some(state),
             task: None,
-            recovery_binding: None,
+            recovery: None,
             adapter: Adapter {
                 approval: None,
                 mailbox: Arc::new(Mutex::new(Mailbox {
@@ -963,10 +1029,33 @@ impl Driver {
         }
     }
     pub fn recover(descriptor: Descriptor, context: &[u8]) -> Result<Self, client::Error> {
-        descriptor.policy.validate()?;
-        if descriptor.abi_version != 1 || !descriptor.capabilities.validate() {
-            return Err(client::Error::Policy);
-        }
+        Self::recover_from_journal(descriptor, context, None)
+    }
+
+    pub(crate) fn recover_with_target(
+        descriptor: Descriptor,
+        context: &[u8],
+        target: &WitnessContractTarget,
+        scope: RecoveryScope,
+        trusted_immutable_digest: Option<String>,
+    ) -> Result<Self, client::Error> {
+        Self::recover_from_journal(
+            descriptor,
+            context,
+            Some(Arc::new(Recovery {
+                target: Some(target.shared_for_recovery()),
+                scope,
+                trusted_immutable_digest,
+            })),
+        )
+    }
+
+    fn recover_from_journal(
+        descriptor: Descriptor,
+        context: &[u8],
+        recovery: Option<Arc<Recovery>>,
+    ) -> Result<Self, client::Error> {
+        Self::validate_descriptor(&descriptor)?;
         recovery_host_context(context)?;
         let policy = descriptor.policy.clone();
         let mut driver = Self::new(
@@ -984,25 +1073,8 @@ impl Driver {
                 cancelled: false,
             },
         );
+        driver.recovery = recovery;
         driver.command(Command::Reload)?;
-        Ok(driver)
-    }
-
-    /// Recover the journaled attempt first, then restore its privately validated source binding.
-    /// Current-state admission still waits for the recovered attempt's receipt and journal CAS.
-    pub(crate) fn recover_with_state_binding(
-        descriptor: Descriptor,
-        context: &[u8],
-        binding: ContractStateBinding,
-    ) -> Result<Self, client::Error> {
-        let mut driver = Self::recover(descriptor, context)?;
-        require(
-            driver.mode == Some(Command::Reload)
-                && driver.task.is_some()
-                && driver.recovery_binding.is_none(),
-            client::Error::State,
-        )?;
-        driver.recovery_binding = Some(binding);
         Ok(driver)
     }
 
@@ -1080,7 +1152,12 @@ impl Driver {
         }
         let state = self.state.take().ok_or(client::Error::State)?;
         self.mode = Some(command);
-        self.task = Some(Box::pin(step(state, command, self.adapter.clone())));
+        self.task = Some(Box::pin(step(
+            state,
+            command,
+            self.adapter.clone(),
+            self.recovery.clone(),
+        )));
         Ok(())
     }
     pub fn poll(&mut self) -> Result<(), client::Error> {
@@ -1097,19 +1174,18 @@ impl Driver {
             let mut context = Context::from_waker(&waker);
             match task.as_mut().poll(&mut context) {
                 Poll::Ready((mut state, result)) => {
-                    if self.mode == Some(Command::Reload) {
-                        if let Some(binding) = self.recovery_binding.take() {
-                            state.state_binding = Some(binding);
-                        }
-                    }
                     if self.cancel_prepare {
                         self.cancel_prepare = false;
                         // The last signing reply can win the race with cancellation.
                         // A newly bound attempt must complete SDK cancellation durably.
                         if state.attempt.is_some() {
                             self.mode = Some(Command::Cancel);
-                            self.task =
-                                Some(Box::pin(step(state, Command::Cancel, self.adapter.clone())));
+                            self.task = Some(Box::pin(step(
+                                state,
+                                Command::Cancel,
+                                self.adapter.clone(),
+                                None,
+                            )));
                             continue;
                         }
                         if let Some(runtime) = state.runtime.as_mut() {
@@ -1586,6 +1662,172 @@ mod tests {
             assert!(serde_json::from_value::<Descriptor>(bad).is_err());
         }
     }
+    #[test]
+    fn checked_reload_requires_a_signed_call_and_the_expected_transaction() {
+        fn reload(
+            attempt: &SubmissionAttempt,
+            runtime: &host::Runtime,
+            expected_transaction: &str,
+            record: Zeroizing<Vec<u8>>,
+        ) -> Driver {
+            let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+            let mut driver = Driver::recover_from_journal(
+                Descriptor {
+                    policy: attempt.transaction().policy().clone(),
+                    ..witness_test_descriptor()
+                },
+                &context,
+                Some(Arc::new(Recovery {
+                    target: None,
+                    scope: RecoveryScope::call(Some(expected_transaction)).unwrap(),
+                    trusted_immutable_digest: None,
+                })),
+            )
+            .unwrap();
+            driver.poll().unwrap();
+            let request = driver.request().unwrap();
+            assert!(matches!(&request.data, RequestData::Load(id)
+                if id == &attempt.record().identity().attempt_id));
+            driver
+                .complete(
+                    request.id,
+                    ServiceReply::Loaded(StoredRecord {
+                        private_bytes: record,
+                        revision: 1,
+                    }),
+                )
+                .unwrap();
+            driver.poll().unwrap();
+            assert!(driver.request().is_none());
+            driver
+        }
+
+        fn check_refused(mut driver: Driver) {
+            let status = driver.status();
+            assert_eq!(status["error"], client::Error::Identity.to_string());
+            assert!(status.get("phase").is_none());
+            assert!(driver.transaction().is_err());
+            assert!(driver.current_state_context().is_err());
+            for command in [Command::Submit, Command::Observe, Command::Commit] {
+                assert_eq!(driver.command(command), Err(client::Error::State));
+            }
+        }
+
+        let (call, runtime) = crate::client::tests::prepared_call_driver_fixture();
+        let tx = &call.record().identity().transaction_id;
+        let record = || call.record().private_bytes().unwrap();
+        let recovered = reload(&call, &runtime, tx, record()).status();
+        assert_eq!(recovered["transactionId"], *tx);
+        assert_eq!(recovered["event"], "Call");
+        assert_eq!(recovered["phase"], "Prepared");
+        check_refused(reload(&call, &runtime, &"f".repeat(64), record()));
+
+        let (deployment, runtime) = crate::client::tests::prepared_driver_fixture();
+        let tx = &deployment.record().identity().transaction_id;
+        let record = deployment.record().private_bytes().unwrap();
+        let mut mislabelled: Json = serde_json::from_slice(&record).unwrap();
+        check_refused(reload(&deployment, &runtime, tx, record));
+
+        // The event label must agree with the actual signed action.
+        mislabelled["bound"]["event"] = json!("Call");
+        check_refused(reload(
+            &deployment,
+            &runtime,
+            tx,
+            Zeroizing::new(serde_json::to_vec(&mislabelled).unwrap()),
+        ));
+    }
+
+    #[test]
+    fn reload_rejects_crossed_policy_context_and_immutable_attempt() {
+        let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
+        let context = runtime.recovery_context().unwrap();
+        let identity = attempt.record().identity();
+        let record =
+            || serde_json::from_slice::<Json>(&attempt.record().private_bytes().unwrap()).unwrap();
+        let new_driver = |context: &Json| {
+            Driver::recover(
+                Descriptor {
+                    policy: attempt.transaction().policy().clone(),
+                    ..witness_test_descriptor()
+                },
+                &serde_json::to_vec(context).unwrap(),
+            )
+            .unwrap()
+        };
+        let load = |driver: &mut Driver, record: Json, revision| {
+            driver.poll().unwrap();
+            let request = driver.request().unwrap();
+            assert!(matches!(&request.data, RequestData::Load(id) if id == &identity.attempt_id));
+            driver
+                .complete(
+                    request.id,
+                    ServiceReply::Loaded(StoredRecord {
+                        private_bytes: Zeroizing::new(serde_json::to_vec(&record).unwrap()),
+                        revision,
+                    }),
+                )
+                .unwrap();
+            driver.poll().unwrap();
+            assert!(driver.request().is_none());
+            driver.status()
+        };
+
+        let mut wrong_policy = record();
+        wrong_policy["bound"]["policy"]["genesis"] = json!("b".repeat(64));
+        let mut driver = new_driver(&context);
+        let status = load(&mut driver, wrong_policy, 1);
+        assert_eq!(status["error"], client::Error::Network.to_string());
+        assert!(driver.transaction().is_err());
+
+        let mut wrong_context = context.clone();
+        wrong_context["context"]["namespace"] = json!("crossed");
+        let mut driver = new_driver(&wrong_context);
+        let status = load(&mut driver, record(), 1);
+        assert_eq!(status["error"], client::Error::Identity.to_string());
+        assert!(driver.transaction().is_err());
+
+        let mut driver = new_driver(&context);
+        assert_eq!(load(&mut driver, record(), 1)["phase"], "Prepared");
+        let mut submitted = record();
+        submitted["phase"] = json!("Submitted");
+        driver.command(Command::Reload).unwrap();
+        assert_eq!(
+            load(&mut driver, submitted.clone(), 2)["phase"],
+            "Submitted"
+        );
+
+        let pinned_driver = || {
+            Driver::recover_from_journal(
+                Descriptor {
+                    policy: attempt.transaction().policy().clone(),
+                    ..witness_test_descriptor()
+                },
+                &serde_json::to_vec(&context).unwrap(),
+                Some(Arc::new(Recovery {
+                    target: None,
+                    scope: RecoveryScope::Contract,
+                    trusted_immutable_digest: Some(attempt.record().immutable_digest().unwrap()),
+                })),
+            )
+            .unwrap()
+        };
+        let mut pinned = pinned_driver();
+        assert_eq!(load(&mut pinned, submitted.clone(), 2)["phase"], "Submitted");
+
+        // A different attempt body can have the same attempt ID and signed transaction.
+        submitted["bound"]["afterHeight"] = json!(21);
+        let mut pinned = pinned_driver();
+        let status = load(&mut pinned, submitted.clone(), 3);
+        assert_eq!(status["error"], client::Error::Identity.to_string());
+        assert!(pinned.transaction().is_err());
+
+        driver.command(Command::Reload).unwrap();
+        let status = load(&mut driver, submitted, 3);
+        assert_eq!(status["error"], client::Error::Identity.to_string());
+        assert_eq!(status["durableAcknowledged"], false);
+    }
+
     #[test]
     fn observed_rejection_requires_a_correlated_durable_acknowledgement() {
         let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();

@@ -65,7 +65,119 @@ async function loadDeployment(journal, record) {
     saved?.event === deployment.event && saved.transactionId === deployment.transactionId &&
     saved.contractAddress === deployment.contractAddress && record.contractAddress === deployment.contractAddress &&
     record.event === "Call" && record.transactionId !== deployment.transactionId, "crossed deployment")
-  return deployment
+  return {deployment, deploymentAttemptId: saved.attemptId}
+}
+
+async function restoreRetainedTarget(descriptor, journal, checkpoint, config) {
+  const {manifest, payloads, trustedManifestSha256, ttl} = config
+  const targetDescriptor = encode({abiVersion: 1, profile: binding.profile, ttl,
+    operations: [{trustedManifestSha256}]})
+  const initial = encode({state: config.state})
+  let loads = 0
+  try {
+    const target = await BrowserContractTarget.restoreDeployment(targetDescriptor, [manifest], [payloads],
+      initial, descriptor, encode(checkpoint), async attemptId => {
+        check(++loads === 1 && attemptId === checkpoint.attemptId, "crossed deployment journal load")
+        const key = new TextEncoder().encode(attemptId)
+        try { return encode(await journal.reply({operation: "journal.load.v1"}, key)) }
+        finally { key.fill(0) }
+      })
+    try {
+      check(loads === 1 && target.contractAddress() === checkpoint.contractAddress, "restored the wrong deployment")
+      let duplicate
+      const setup = deploymentSetup(id())
+      try { duplicate = target.startDeployment(binding.entrypoint, descriptor, setup) }
+      catch (error) { check(error === 3, "unexpected duplicate deployment response") }
+      finally { setup.fill(0) }
+      if (duplicate) {
+        duplicate.free()
+        throw Error("restored target allowed a duplicate deployment")
+      }
+      return target
+    } catch (error) {
+      target.free()
+      throw error
+    }
+  } finally { initial.fill(0) }
+}
+
+function checkStateUnavailable(client) {
+  let state
+  try { state = client.takeState() }
+  catch (error) {
+    check(error === 3, "unexpected recovered state response")
+    return
+  }
+  state?.free()
+  throw Error("recovered state escaped its admission gate")
+}
+
+// A genuine journal reply still needs to match the saved CALL identity and event.
+async function rejectCrossedRecovery(target, descriptor, journal, attemptId, transactionId, context) {
+  const client = target.recoverClient(transactionId, descriptor, context)
+  try {
+    const request = decode(client.request())
+    check(request.operation === "journal.load.v1", "missing crossed recovery load")
+    const key = client.privateRequest()
+    let status
+    try {
+      check(new TextDecoder().decode(key) === attemptId, "wrong crossed recovery key")
+      const wire = encode(await journal.reply(request, key))
+      try { status = decode(client.complete(request.requestId, wire)) }
+      finally { wire.fill(0) }
+    } finally { key.fill(0) }
+    check(status.status === "step_error" && status.error === "noctium_client_Identity" &&
+      !Object.hasOwn(status, "transactionId") && !Object.hasOwn(status, "phase") && client.request().length === 0,
+      "crossed record installed an attempt")
+    checkStateUnavailable(client)
+    for (const command of ["observe", "commit"]) {
+      let rejected = false
+      try { client.command(command) }
+      catch (error) { rejected = error === 3 }
+      check(rejected && client.request().length === 0, "crossed record requested a follow-up operation")
+    }
+  } finally { client.free() }
+}
+
+async function committedJournal(journal, attemptIds, namespace) {
+  const attempts = []
+  for (const attemptId of attemptIds) {
+    const stored = await journal.read("attempt/" + attemptId)
+    try {
+      const cas = await journal.read("cas/" + attemptId)
+      check(stored?.phase === "Committed" && cas?.committed === true, "missing committed journal entry")
+      attempts.push({revision: String(stored.revision), digest: stored.digest, body: stored.body, cas})
+    } finally { stored?.bytes.fill(0) }
+  }
+  const state = await journal.read("state/" + namespace)
+  check(state?.revision === 1n && state.values["cache/last"]?.value === "14", "missing recovered private state")
+  return JSON.stringify({attempts, revision: String(state.revision), values: state.values, counts: journal.casCounts})
+}
+
+async function reuseRecoveredTarget(target, client, config, journal, attemptIds) {
+  const attemptId = id()
+  check(!attemptIds.includes(attemptId), "reused continuation identity")
+  const invocation = {...config, hostContext: {...config.hostContext, attemptId, baseRevision: "r1"}}
+  const state = client.takeState()
+  let witness, cancelled
+  try {
+    checkStateUnavailable(client)
+    witness = beginRetainedWitness(target, state, invocation, {public: {expected: "14"}, private: {seed: "7"}})
+    const status = decode(witness.advance())
+    check(status.status === "need_host" && status.request?.attemptId === attemptId &&
+      status.request.operation === "private_state.read.v1" && status.request.capability === "private" &&
+      status.request.name === "cache", "recovered state did not reach the selected witness")
+    cancelled = witness.cancelToState()
+    check(cancelled, "cancellation lost the recovered state")
+    check(!await journal.read("attempt/" + attemptId) && !await journal.read("cas/" + attemptId),
+      "cancelled continuation changed the journal")
+  } finally {
+    try { cancelled?.free() }
+    finally {
+      try { witness?.free() }
+      finally { state.free() }
+    }
+  }
 }
 
 // Lose the first IndexedDB acknowledgement and the later network acknowledgement
@@ -829,10 +941,11 @@ async function resume(descriptor, journal, dropAck) {
       }
       throw Error("finalized head did not advance")
     }}
-  let client, opened, applied, deployment
+  let client, opened, applied, retainedTarget
+  let boundLoads = 0
   let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false
   try {
-    deployment = await loadDeployment(journal, record)
+    const {deployment, deploymentAttemptId} = await loadDeployment(journal, record)
     if (dropAck) {
       failure = "browser_conflict_failed"
       await journal.checkStalePrivateRevision(attemptId, async copy => {
@@ -932,9 +1045,18 @@ async function resume(descriptor, journal, dropAck) {
       async openRecovery() {
         // Reuse a client only when the terminal probe just reloaded it.
         // Every subsequent recovery reopens the checkpoint and reobserves finality.
-        const handle = client ?? BrowserClient.recover(descriptor, context)
+        const handle = client ?? (retainedTarget
+          ? retainedTarget.recoverClient(transactionId, descriptor, context)
+          : BrowserClient.recover(descriptor, context))
         client = handle
-        const attempt = browserAttempt({...recoveryOptions, client: handle})
+        const journal = retainedTarget ? {async reply(request, bytes) {
+          if (request.operation === "journal.load.v1") {
+            check(++boundLoads === 1 && new TextDecoder().decode(bytes) === attemptId, "crossed call journal load")
+          }
+          return recoveryOptions.journal.reply(request, bytes)
+        }} : recoveryOptions.journal
+        if (retainedTarget) checkStateUnavailable(handle)
+        const attempt = browserAttempt({...recoveryOptions, client: handle, journal})
         const recover = applied && !terminalReobserved ? (id, options) => attempt.recover(id, {
           ...options,
           onProgress(event) {
@@ -1000,8 +1122,35 @@ async function resume(descriptor, journal, dropAck) {
       if (applied) check(await checkRetainedCommit(journal, attemptId, applied) === terminalDigest,
         "interrupted retry changed terminal record")
     } finally { progress.close() }
-    const retry = await opened.transport.recover(attemptId)
+    const attemptIds = [deploymentAttemptId, attemptId]
+    const beforeContinuation = await committedJournal(journal, attemptIds, k7.hostContext.namespace)
+    const manifest = await asset("./bundle/manifest.json")
+    const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
+    const config = {...k7, manifest, payloads, srs: await asset("./srs"), binding,
+      ttl: Math.floor(Date.now() / 1000) + 1800}
+    retainedTarget = await restoreRetainedTarget(descriptor, journal,
+      {attemptId: deploymentAttemptId, transactionId: deployment.transactionId, contractAddress}, config)
+    const wrongTransactionId = (transactionId[0] === "0" ? "1" : "0") + transactionId.slice(1)
+    await rejectCrossedRecovery(retainedTarget, descriptor, journal, attemptId, wrongTransactionId, context)
+    const savedDeploy = await journal.read("deployment")
+    try {
+      check(savedDeploy.attemptId === deploymentAttemptId && savedDeploy.transactionId === deployment.transactionId,
+        "crossed deployment checkpoint")
+      await rejectCrossedRecovery(retainedTarget, descriptor, journal, deploymentAttemptId,
+        deployment.transactionId, savedDeploy.context)
+    } finally { savedDeploy?.context.fill(0) }
+    let accepted = false
+    const retry = await opened.transport.recover(attemptId, {onProgress(event) {
+      if (event.phase !== "Accepted") return
+      check(!accepted && boundLoads === 1 && decode(client.status()).privateAcknowledged === false,
+        "bound recovery skipped fresh finality or acknowledged CAS early")
+      checkStateUnavailable(client)
+      accepted = true
+    }})
     const repeated = decode(client.status())
+    check(accepted && boundLoads === 1 && repeated.status === "step_done" && repeated.phase === "Committed" &&
+      repeated.durableAcknowledged && repeated.privateAcknowledged && repeated.privateCommitted &&
+      repeated.privateRevision === "r1", "bound recovery did not commit the original CAS")
     checkReobservation(interrupted.receipt, repeated.receipt, retry)
     checkReobservation(status.receipt, repeated.receipt, retry)
     const state = await journal.read("state/noctium")
@@ -1010,6 +1159,9 @@ async function resume(descriptor, journal, dropAck) {
       journal.casCounts.cached === expected, "duplicate commit")
     if (applied) check(await checkRetainedCommit(journal, attemptId, applied) === terminalDigest,
       "repeat recovery changed terminal record")
+    await reuseRecoveredTarget(retainedTarget, client, config, journal, attemptIds)
+    check(await committedJournal(journal, attemptIds, k7.hostContext.namespace) === beforeContinuation,
+      "recovered continuation changed durable state")
     const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", client.receiptState())))
     check(digest === receipt.contractStateSha256, "wrong finalized state")
     return {passed: true, manifestSha256: k7.trustedManifestSha256, planSha256,
@@ -1020,14 +1172,17 @@ async function resume(descriptor, journal, dropAck) {
       stagedWitnessRefused: record.stagedWitnessRefused,
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
-      recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,
+      recovered: true, recoveredTargetReused: true, privateCommits: Number(state.revision), staleRejected: !!applied,
       stalePrivateRevisionRejected, staleJournalRevisionRejected, lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: cached, dropAck}
   } finally {
     try {
       if (opened) await opened.close()
       else client?.free()
-    } finally { context.fill(0) }
+    } finally {
+      try { retainedTarget?.free() }
+      finally { context.fill(0) }
+    }
   }
 }
 

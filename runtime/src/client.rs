@@ -203,7 +203,7 @@ fn prepare_gate_error(error: Error, _: &'static str) -> Error {
 fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
-fn canonical_hash(text: &str) -> bool {
+pub(crate) fn canonical_hash(text: &str) -> bool {
     text.len() == 64
         && text
             .bytes()
@@ -2165,6 +2165,26 @@ impl SubmissionAttempt {
                 ) == record.bound.intent_id,
             Error::Identity,
         )?;
+        let (address, event) = match contract.actions.iter_deref().next() {
+            Some(ContractAction::Deploy(deployment)) => {
+                (deployment.address(), ContractEvent::Deploy)
+            }
+            Some(ContractAction::Maintain(update)) => (update.address, ContractEvent::Maintain),
+            Some(ContractAction::Call(call)) => {
+                require(
+                    journal["entrypoint"].as_str().map(str::as_bytes)
+                        == Some(call.entry_point.0.as_slice()),
+                    Error::Identity,
+                )?;
+                (call.address, ContractEvent::Call)
+            }
+            None => return Err(Error::Identity),
+        };
+        require(
+            record.bound.event == event
+                && record.bound.contract_address == hex::encode(address.0.0),
+            Error::Identity,
+        )?;
         if let Some(prefix) = &record.bound.checkpoint {
             let (address, entrypoint, segments) =
                 checkpoint_call(&transaction).ok_or(Error::Identity)?;
@@ -2760,6 +2780,9 @@ pub(crate) mod tests {
     }
     pub(crate) fn prepared_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
         prepared_driver_fixture_for(bound())
+    }
+    pub(crate) fn prepared_call_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
+        prepared_driver_fixture_for(synthetic_public_call_reference().bound_view())
     }
     pub(crate) fn prepared_native_state_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
         let mut transaction = bound();
