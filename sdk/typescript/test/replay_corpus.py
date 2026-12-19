@@ -243,14 +243,21 @@ STAGED_REFUSAL_CLAIM = "stagedWitnessRefusedOnBothHosts"
 STAGED_REFUSAL_APPLICATION = "942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2"
 STAGED_REFUSAL_BUILD = "5b98064615a5b0a8448eaac610524b9178081c2f76f6de1f63368af8d8a062d8"
 
+RETAINED_TARGET_NAME = "retained-target"
+RETAINED_TARGET_APPLICATION = "942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2"
+HISTORICAL_RECOVERY_PIN = "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd"
+RETAINED_TARGET_ARCHIVE = "a68fa94afdd64439f85eaf47c91cc96825513059646d6886eb564a881d639d11"
+RETAINED_TARGET_BUILD = "b51966ab927da47e136b5981b80eeaed964de8d8919cdcf6ae74ad23e80f324e"
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
 }
 
 
-def _configuration_fields(summary, *, edition, archive, build_pin, workers=UNIQUE_CONFIG_WORKERS):
-    fields = _audit_fields(summary, bootstrap=True, edition=edition)
+def _configuration_fields(summary, *, edition, archive, build_pin, workers=UNIQUE_CONFIG_WORKERS,
+                          standalone_request=True):
+    fields = _audit_fields(summary, bootstrap=True, edition=edition, standalone_request=standalone_request)
     build = summary["buildSha256"]
     require(build["archive"] == archive)
     require(all(build[name] == expected for name, expected in workers.items()))
@@ -277,6 +284,18 @@ def staged_refusal_fields(summary):
     require(summary["buildSha256"]["application"] == STAGED_REFUSAL_APPLICATION)
     fields = _configuration_fields(summary, edition="CELL_REPLY_", archive=RECOVERY_DISPATCH_ARCHIVE,
                                    build_pin=STAGED_REFUSAL_BUILD, workers=STAGED_REFUSAL_WORKERS)
+    fields[STAGED_REFUSAL_CLAIM] = True
+    return fields
+
+
+def retained_target_fields(summary):
+    """Require the refusal recorded by the retained proving target."""
+    require(summary.get(STAGED_REFUSAL_CLAIM) is True)
+    build = summary["buildSha256"]
+    require(build["application"] == RETAINED_TARGET_APPLICATION and build["recovery"] == HISTORICAL_RECOVERY_PIN)
+    fields = _configuration_fields(summary, edition="CELL_REPLY_", archive=RETAINED_TARGET_ARCHIVE,
+                                   build_pin=RETAINED_TARGET_BUILD, workers=RETAINED_TARGET_WORKERS,
+                                   standalone_request=False)
     fields[STAGED_REFUSAL_CLAIM] = True
     return fields
 
@@ -353,6 +372,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(RETAINED_TARGET_ARCHIVE, RETAINED_TARGET_WORKERS, True):
+        (RETAINED_TARGET_NAME, retained_target_fields),
     _retained_build(RECOVERY_DISPATCH_ARCHIVE, STAGED_REFUSAL_WORKERS, True):
         (STAGED_REFUSAL_NAME, staged_refusal_fields),
     _retained_build(AUDIT_ARCHIVE, AUDIT_WORKERS): ("audit", retained_fields),
@@ -387,9 +408,14 @@ RETAINED_SCENARIO_NAMES = frozenset(name for name, _ in RETAINED_SCENARIOS.value
 
 def retained_receipt_fields(summary, *, expected=None):
     """Validate the complete build identity and any externally selected scenario name."""
+    return retained_receipt_scenario(summary, expected=expected)[1]
+
+
+def retained_receipt_scenario(summary, *, expected=None):
+    """Return the scenario name selected by the validated build and its receipt fields."""
     build = summary["buildSha256"]
     identity = _retained_build(build.get("archive"), build, "browserBootstrap" in build)
     require(all(type(value) is str for value in identity[:3]) and identity in RETAINED_SCENARIOS)
     name, validate = RETAINED_SCENARIOS[identity]
     require(expected is None or name == expected)
-    return validate(summary)
+    return name, validate(summary)

@@ -172,6 +172,28 @@ Each successful call committed once. The Chrome refusal probe used a separate
 witness from the successful proof in this run. These receipts establish
 the development scenario only.
 
+## Retrying from the deployed state
+
+The [retained target run](sdk-scalar-retained-target-2026-12-19.json)
+changed the Chrome sequence. Chrome waited for deployment finality and a
+durable commit before taking the opaque checkpoint. The first lookup
+failed after the cache write. The browser delivered the correlated
+`provider_failed` reply to WASM, observed `execution_rejected` twice,
+and cancelled the unprepared witness. The next attempt used the returned
+checkpoint. Node exercised the matching native handoff. Neither worker
+recorded a private commit for the refused attempt.
+
+The scalar witness returns 14 to the circuit. The contract writes 14 to
+`total` and has no application return value. The first Chrome trial
+confused those results and rejected a valid completion. The corrected
+contract adapter keeps the witness result in WASM and exposes completion
+alone. Both normal calls entered block 9 and recovered at head 10. After
+a lost acknowledgement, Node recovered at height 7 and Chrome at 8.
+The [K7 comparison](sdk-k7-retained-target-2026-12-19.json) matched the
+same eight build inputs as the ledger run. The independent build check
+matched all 30 fields and 24 installed files. These results cover four
+local development ledgers on macOS.
+
 The proof workers and the WASM transaction driver check ABI 1 on each
 advance, including completion. For typed callbacks they compare the public
 signature against the authenticated control artifact before reading private
@@ -890,10 +912,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares fifteen TypeScript reports, including the
+compares sixteen TypeScript reports, including the
 [cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 70 distinct
-deployment addresses and 140 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 74 distinct
+deployment addresses and 148 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.

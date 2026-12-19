@@ -37,13 +37,13 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.STAGED_REFUSAL_NAME)
+        current = report(corpus.RETAINED_TARGET_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.STAGED_REFUSAL_NAME])
-        self.assertEqual((result["buildInputs"], result["installedFiles"]), (31, 24))
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.RETAINED_TARGET_NAME])
+        self.assertEqual((result["buildInputs"], result["installedFiles"]), (30, 24))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
         self.assertNotIn("publicReceipts", result)
@@ -51,6 +51,8 @@ class RetainedBuild(unittest.TestCase):
             with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "buildSha256"):
                 compare_build({k: v for k, v in build.items() if k != key}, protocols, versions, operation)
         for changed in (report("recovery-dispatch")["buildSha256"], report("wallet-cancel")["buildSha256"],
+                        report(corpus.STAGED_REFUSAL_NAME)["buildSha256"],
+                        dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
             with self.assertRaisesRegex(ValueError, "buildSha256"):
@@ -300,6 +302,75 @@ class StagedRefusalReport(unittest.TestCase):
             check(build, build["binding"], historical=True, name=name)
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "changed qualification inputs"):
                 check(build, build["binding"], historical=True, name=other)
+
+
+class RetainedTargetReport(unittest.TestCase):
+    def test_native_audit_selects_the_validated_sdk_scenario(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        for name in (corpus.RETAINED_TARGET_NAME, corpus.STAGED_REFUSAL_NAME, "recovery-dispatch"):
+            with self.subTest(scenario=name):
+                summary = report(name)
+                _, profile, rows = native["subject"]()
+                receipts = native["sdk_pairs"](summary, summary["buildSha256"]["receiptAuditor"], profile, rows)
+                self.assertEqual(len(receipts), 4)
+
+    def test_refusal_requires_its_own_build_and_literal_claim(self):
+        name = corpus.RETAINED_TARGET_NAME
+        current = report(name)
+        earlier = report(corpus.STAGED_REFUSAL_NAME)
+        claim = corpus.STAGED_REFUSAL_CLAIM
+        check = corpus.retained_target_fields
+        self.assertIs(check(current)[claim], True)
+        self.assertIs(corpus.retained_receipt_fields(earlier, expected=corpus.STAGED_REFUSAL_NAME)[claim], True)
+        for prior in (earlier, report("recovery-dispatch")):
+            with self.assertRaises(ValueError):
+                corpus.retained_receipt_fields({**prior, claim: True}, expected=name)
+        for bad in (False, 1, "true", None):
+            with self.subTest(claim=bad), self.assertRaises(ValueError):
+                check({**current, claim: bad})
+        missing = current.copy()
+        del missing[claim]
+        with self.assertRaises(ValueError):
+            check(missing)
+        with self.assertRaises(ValueError):
+            check({**current, "buildSha256": {**current["buildSha256"], "nodeContractRequest": "0" * 64}})
+        with patch.dict(corpus.REPLAY_WORKERS, earlier["buildSha256"]):
+            corpus.retained_receipt_fields(current, expected=name)
+
+    def test_application_and_recovery_pins_are_scoped_to_the_retained_build(self):
+        name = corpus.RETAINED_TARGET_NAME
+        old_name = "recovery-dispatch"
+        build = report(name)["buildSha256"]
+        old_build = report(old_name)["buildSha256"]
+        check = SDK["check_qualification_inputs"]
+        check(build, build["binding"], historical=True, name=name)
+        for candidate, selected in (
+            (old_build, name),
+            (build, old_name),
+            ({**build, "application": old_build["application"]}, name),
+            ({**build, "recovery": "0" * 64}, name),
+        ):
+            with self.subTest(scenario=selected), self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+                check(candidate, candidate["binding"], historical=True, name=selected)
+
+        # A later live source change must not update the historical target pins.
+        current_read = Path.read_bytes
+
+        def changed_source(path):
+            if path.name in {"app.ts", "recover.ts"}:
+                return b"changed live source"
+            return current_read(path)
+
+        historical = {
+            None: json.loads(SDK["QUALIFICATION"].read_bytes())["buildSha256"],
+            **{scenario: report(scenario)["buildSha256"] for scenario in SDK["HEAD_REPORTS"]},
+        }
+        with patch.object(Path, "read_bytes", changed_source):
+            for scenario, retained in historical.items():
+                with self.subTest(scenario=scenario):
+                    check(retained, retained["binding"], historical=True, name=scenario)
+            with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+                check(build, build["binding"])
 
 
 class CellReplyReport(unittest.TestCase):

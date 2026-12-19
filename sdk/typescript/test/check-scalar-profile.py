@@ -8,7 +8,8 @@ import sys
 
 from scalar_review import REVIEW, verify_review
 from replay_corpus import (
-    RETAINED_SCENARIO_NAMES, STAGED_REFUSAL_APPLICATION, STAGED_REFUSAL_NAME, retained_receipt_fields,
+    HISTORICAL_RECOVERY_PIN, RETAINED_SCENARIO_NAMES, RETAINED_TARGET_APPLICATION, RETAINED_TARGET_NAME,
+    STAGED_REFUSAL_APPLICATION, STAGED_REFUSAL_NAME, retained_receipt_fields,
 )
 from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height, valid_heads
 
@@ -22,6 +23,7 @@ QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.jso
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
+    RETAINED_TARGET_NAME: "523e5efe0c9395c8aa4550a49370725eaa5f35a097a872ff6257f816c95fc562",
     STAGED_REFUSAL_NAME: "a17a4d9706d76a0ec015ed10e2822e5031ffcbebefa4b3e7c8970e87d9cdf56a",
     "recovery-repeat": "4b83c0baf82eaebafbd8b53f3a44277e0a98cfd4db13ba5a6678d1e98aad4050",
     "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
@@ -128,26 +130,34 @@ def replay_rows(heads):
 
 
 def head_report(name):
-    date = "2026-12-19" if name == STAGED_REFUSAL_NAME else "2026-12-18"
+    date = "2026-12-19" if name in {STAGED_REFUSAL_NAME, RETAINED_TARGET_NAME} else "2026-12-18"
     return (QUALIFICATION.parent / f"sdk-scalar-{name}-{date}.json").read_bytes()
 
 
 def check_qualification_inputs(build, binding_sha256, historical=False, *, name=None):
+    recovery_sha256 = (
+        HISTORICAL_RECOVERY_PIN if historical else
+        sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes())
+    )
     if not historical:
         application_sha256 = sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes())
+    elif name == RETAINED_TARGET_NAME:
+        application_sha256 = RETAINED_TARGET_APPLICATION
     elif name == STAGED_REFUSAL_NAME:
         application_sha256 = STAGED_REFUSAL_APPLICATION
     else:
         application_sha256 = HISTORICAL_APPLICATION_PIN
     require(build["binding"] == binding_sha256 and
             build["application"] == application_sha256 and
-            build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
+            build["recovery"] == recovery_sha256,
             "changed qualification inputs")
 
 
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    RETAINED_TARGET_NAME: (ROOT / "docs/development/sdk-k7-retained-target-2026-12-19.json",
+                           "478355db1babc2c53232aed357eb8f18cb208bf74aa03c9d1e75c65ccc0e3f4b"),
     STAGED_REFUSAL_NAME: (ROOT / "docs/development/sdk-k7-staged-refusal-2026-12-19.json",
                           "561a4bb6fbec0bba202ec80b5a318f31db5c2662e74f3ae8bb2f10b030e9a040"),
     "recovery-dispatch": (ROOT / "docs/development/sdk-k7-recovery-dispatch-2026-12-18.json",
