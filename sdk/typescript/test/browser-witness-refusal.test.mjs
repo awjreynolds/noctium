@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 import {test} from "node:test"
 import {SdkError} from "../dist/index.js"
-import {proveRetainedTransaction} from "../../web/transaction.mjs"
+import {proveRetainedTransaction, witnessInterrupted} from "../../web/transaction.mjs"
 
 const worker = new URL("../../web/tests/transaction-replay.mjs", import.meta.url)
 const adapter = new URL("../../web/transaction.mjs", import.meta.url)
@@ -10,9 +10,9 @@ const stubs = new Map([
   ["./noctium_witness.js", "export default null; export const AuthenticatedWitness = null, BrowserClient = null, BrowserContractTarget = null"],
   ["./browser-localnet.js", "export const Journal = null, providerReply = null"],
   ["./TypedWitness.ScalarWitness.claim.js", "export const binding = null"],
-  ["./recover.js", "export const recoverClaim = null"],
-  ["./app.js", "export const runFresh = null"],
-  ["./k7.mjs", "export const k7 = null, planSha256 = null, receiptIdentity = null"]
+  ["./recover.js", "export const openRecoveryHost = null, recoverClaim = null"],
+  ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runFresh = null"],
+  ["./k7.mjs", "export const k7 = {hostContext: {namespace: 'noctium'}}, planSha256 = null, receiptIdentity = null"]
 ])
 
 async function loadProbe(t) {
@@ -28,7 +28,7 @@ async function loadProbe(t) {
       const loaded = next(url, context)
       if (url !== worker.href) return loaded
       return {...loaded, source: Buffer.from(loaded.source).toString("utf8") +
-        "\nexport {beginRetainedWitness, checkWitnessRefusal}\n"}
+        "\nexport {beginRetainedWitness, checkSigningRefusal, checkWitnessRefusal, openProvedCall, stageRetainedCall}\n"}
     }
   })
   const startup = Promise.withResolvers()
@@ -66,7 +66,8 @@ const claim = {public: {expected: "14"}, private: {seed: "7"}}
 function retainedWitness(config, state, trace, {schedule = [cache, cache, lookup], noStage = false,
   crossed = false, repeated = false, wrongResume = false, wrongAdvance = false, refusing = true,
   ready = {abiVersion: 2, status: "ready"}, completed = {abiVersion: 1, status: "completed"},
-  buffers = [], statusExtra, advanceBytes, makePrivateBytes = encode, failureBytes, failedBytes} = {}) {
+  buffers = [], statusExtra, advanceBytes, makePrivateBytes = encode, failureBytes, failedBytes,
+  allowPendingCancellation = false} = {}) {
   let pending, step = 0, refused = false
   return {
     advance() {
@@ -103,7 +104,7 @@ function retainedWitness(config, state, trace, {schedule = [cache, cache, lookup
       return ready instanceof Uint8Array ? ready : encode(ready)
     },
     cancelToState() {
-      assert.equal(refused, true)
+      assert.ok(refused || allowPendingCancellation)
       trace.push("cancelled")
       return state
     },
@@ -200,7 +201,7 @@ async function replay(probe, {effect = () => {}, ...options} = {}) {
 }
 
 test("Chrome replay requires staged witness refusal without proof preparation or durable writes", async t => {
-  const {beginRetainedWitness, checkWitnessRefusal: probe} = await loadProbe(t)
+  const {beginRetainedWitness, checkSigningRefusal, checkWitnessRefusal: probe, openProvedCall, stageRetainedCall} = await loadProbe(t)
   await t.test("requires two cache replies and the actual staged lookup", async () => {
     assert.deepEqual((await replay(probe)).trace,
       ["cache", "resumed", "cache", "resumed", "lookup", "refused", "cancelled", "freed"])
@@ -218,6 +219,144 @@ test("Chrome replay requires staged witness refusal without proof preparation or
     for (const record of ["state/" + namespace, "attempt/" + attemptId, "cas/" + attemptId, "checkpoint"])
       await assert.rejects(replay(probe, {effect: records => records.set(record, {revision: 1n})}), /changed durable state/)
     await assert.rejects(replay(probe, {effect: (_, journal) => ++journal.casCounts.created}), /changed durable state/)
+  })
+  for (const refusing of [false, true]) {
+    await t.test(`aborts a pending ${refusing ? "refusal probe" : "staged call"} before resuming WASM`, {timeout: 1000}, async () => {
+      const trace = [], buffers = [], restored = []
+      const signal = new AbortController()
+      const entered = Promise.withResolvers()
+      const late = Promise.withResolvers()
+      const state = {id: "verified checkpoint"}
+      const witness = retainedWitness(config, state, trace, {refusing, buffers, allowPendingCancellation: true})
+      const journal = refusing ? {casCounts: {}, async read() {}} : undefined
+      const pending = stageRetainedCall(witness, config, {...claim, async respond(name) {
+        trace.push(name)
+        if (name === "cache") return "1"
+        entered.resolve()
+        return late.promise
+      }}, signal.signal, value => restored.push(value), journal)
+      const rejected = assert.rejects(pending, error => error === witnessInterrupted)
+      await Promise.race([entered.promise, rejected.then(() => assert.fail("cancelled before the pending callback"))])
+      signal.abort()
+      await rejected
+      assert.deepEqual(restored, [state])
+      assert.deepEqual(trace, ["cache", "resumed", "cache", "resumed", "lookup", "cancelled", "freed"])
+      late.resolve("14")
+      await new Promise(resolve => setImmediate(resolve))
+      assert.deepEqual(trace, ["cache", "resumed", "cache", "resumed", "lookup", "cancelled", "freed"])
+      assert.ok(buffers.every(bytes => bytes.every(byte => byte === 0)))
+    })
+  }
+  await t.test("checks cancellation after serialization and before resuming WASM", async () => {
+    const trace = [], restored = [], buffers = []
+    const signal = new AbortController()
+    const state = {id: "verified checkpoint"}
+    const witness = retainedWitness(config, state, trace,
+      {refusing: false, schedule: [lookup], buffers, allowPendingCancellation: true})
+    await assert.rejects(stageRetainedCall(witness, config, {...claim,
+      async respond() {
+        return {toJSON() { signal.abort(); return "14" }}
+      }
+    }, signal.signal, value => restored.push(value)), error => error === witnessInterrupted)
+    assert.deepEqual(trace, ["cancelled", "freed"])
+    assert.deepEqual(restored, [state])
+    assert.ok(buffers.every(bytes => bytes.every(byte => byte === 0)))
+  })
+  await t.test("keeps the native proof alive until the proving promise settles", {timeout: 1000}, async () => {
+    const signal = new AbortController()
+    const proving = Promise.withResolvers()
+    const result = {
+      startCallClient() { trace.push("opened native client") },
+      free() { trace.push("proved call freed") }
+    }
+    const trace = []
+    const witness = retainedWitness(config, undefined, trace, {schedule: [], refusing: false})
+    witness.prepareProof = () => ({
+      proveLocally() { trace.push("proving"); return proving.promise },
+      free() { trace.push("proof freed") }
+    })
+    const pending = stageRetainedCall(witness, config, claim, signal.signal,
+      () => assert.fail("prepared witness has no checkpoint to return")).then(proved =>
+      openProvedCall(proved, null, signal.signal, async () => assert.fail("opened native client after abort")))
+    const rejected = assert.rejects(pending, error => error === witnessInterrupted)
+    signal.abort()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(trace, ["proving"])
+    proving.resolve(result)
+    await rejected
+    assert.deepEqual(trace, ["proving", "proof freed", "freed", "proved call freed"])
+  })
+  await t.test("aborting the signing probe during the initial journal read skips Prepare", {timeout: 1000}, async () => {
+    const controller = new AbortController()
+    const reading = Promise.withResolvers()
+    const journal = {read(key) {
+      assert.equal(key, "state/" + namespace)
+      return reading.promise
+    }}
+    const probe = checkSigningRefusal({attemptId, journal, profile: binding.profile,
+      contractAddress: "b".repeat(64), event: "Call", client: {
+        command() { assert.fail("started Prepare after cancellation") }
+      }}, controller.signal)
+    const rejected = assert.rejects(probe, {code: "cancelled", attemptId: undefined})
+    controller.abort()
+    reading.resolve()
+    await rejected
+  })
+  await t.test("aborting pending funding cancels the signing probe and drops the late reply", {timeout: 1000}, async () => {
+    const controller = new AbortController()
+    const entered = Promise.withResolvers()
+    const funding = Promise.withResolvers()
+    const trace = []
+    const contractAddress = "b".repeat(64)
+    const scope = {attemptId, contractAddress, profile: binding.profile, event: "Call"}
+    let cancelled = false
+    let operation = "chain.snapshot.v1"
+    const client = {
+      command(name) {
+        trace.push(name)
+        cancelled = name === "cancel"
+      },
+      poll() {
+        return encode(cancelled ? {abiVersion: 1, status: "cancelled", phase: "Cancelled", busy: false,
+          profile: binding.profile, contractAddress} : {busy: true})
+      },
+      request() {
+        return cancelled ? new Uint8Array() : encode({...scope, abiVersion: 1, operation,
+          capability: "wallet", requestId: operation === "chain.snapshot.v1" ? "1" : "2"})
+      },
+      transactionRequest() { return new Uint8Array() },
+      complete(requestId) {
+        trace.push("complete " + requestId)
+        assert.equal(requestId, "1")
+        operation = "funding.native.v1"
+      },
+      free() { trace.push("client freed") }
+    }
+    const proved = {
+      startCallClient() { return client },
+      free() { trace.push("proved call freed") }
+    }
+    const probe = openProvedCall(proved, null, controller.signal, handle =>
+      checkSigningRefusal({...scope, client: handle, journal: {async read() {}},
+        async provider(name) {
+          trace.push(name)
+          if (name === "chain.snapshot.v1") return {kind: "snapshot"}
+          assert.equal(name, "funding.native.v1")
+          entered.resolve()
+          return funding.promise
+        }
+      }, controller.signal))
+
+    const rejected = assert.rejects(probe, {code: "cancelled", attemptId: undefined})
+    await Promise.race([entered.promise, rejected.then(() => assert.fail("cancelled before funding began"))])
+    controller.abort()
+    await rejected
+    const expected = ["prepare", "chain.snapshot.v1", "complete 1", "funding.native.v1", "cancel",
+      "client freed", "proved call freed"]
+    assert.deepEqual(trace, expected)
+    funding.resolve({kind: "funded"})
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(trace, expected)
   })
   await t.test("starts the fresh witness from the exact state returned by cancellation", async () => {
     const {trace, state} = await replay(probe)

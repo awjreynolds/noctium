@@ -25,7 +25,7 @@ cp -R "$NOCTIUM_REPLAY_FIXTURE/bundle" "$web/bundle"
 cp "$NOCTIUM_REPLAY_FIXTURE/web/srs" "$web/srs"
 cat > "$web/index.html" <<'HTML'
 <!doctype html><meta charset="utf-8">
-<script type="importmap">{"imports":{"@noctium/sdk":"./sdk/index.js"}}</script>
+<script type="importmap">{"imports":{"@noctium/sdk":"./sdk/index.js","@noctium/sdk/transaction-host":"./sdk/transaction-host.js"}}</script>
 <script type="module" src="./proof-replay.mjs"></script>
 HTML
 python3 sdk/web/tests/proof-replay.py "$web" "$CHROME"

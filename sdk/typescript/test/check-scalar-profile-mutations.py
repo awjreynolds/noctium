@@ -40,32 +40,53 @@ class Profile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker["check_live"](directory, changed)
 
-    def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
-        summary = json.loads(checker["head_report"]("recovery-dispatch"))
-        summary["buildSha256"]["application"] = checker["sha"](
-            (checker["ROOT"] / "sdk/typescript/test/proof/app.ts").read_bytes())
-        from replay_corpus import REPLAY_WORKERS, REPLAY_BROWSER_ADAPTER, REPLAY_NODE_ADAPTER, STAGED_REFUSAL_WORKERS
-        from replay_graph import LIVE_GRAPH_OUTPUTS
+    def current_build(self, summary):
+        from replay_corpus import EDITION, REPLAY_WORKERS, REPLAY_BROWSER_ADAPTER, REPLAY_NODE_ADAPTER
+        from replay_graph import LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES
 
-        build = summary["buildSha256"]
-        standalone = build.pop("nodeContractRequest")
+        previous = summary["buildSha256"]
+        build = {k: v for k, v in previous.items() if not k.startswith("web/") and k != "nodeContractRequest"}
         build.update(REPLAY_WORKERS, nodeAdapter=REPLAY_NODE_ADAPTER, browserAdapter=REPLAY_BROWSER_ADAPTER)
+        build["scalarDevelopmentEdition"] = EDITION["RECORD_PIN"]
+        build.update(LIVE_GRAPH_SOURCES)
+        build.update(LIVE_GRAPH_OUTPUTS)
+        build["installedFiles"].update(LIVE_GRAPH_SDK)
         build["installedFiles"]["node/transaction.mjs"] = REPLAY_NODE_ADAPTER
+        build["transactionHost"] = LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"]
+        return build
+
+    def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
+        from replay_corpus import STAGED_REFUSAL_WORKERS, RETAINED_TARGET_WORKERS
+        from replay_graph import LIVE_GRAPH_OUTPUTS
+        summary = json.loads(checker["head_report"]("recovery-dispatch"))
+        previous = summary["buildSha256"]
+        standalone = previous["nodeContractRequest"]
+        build = summary["buildSha256"] = self.current_build(summary)
         summary["stagedWitnessRefusedOnBothHosts"] = True
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
-        # Current source and worker claims do not make an older bundle current.
+        stale = deepcopy(summary)
+        stale["buildSha256"]["web/app.js"] = previous["web/app.js"]
         with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
-            verify(directory, summary, rows)
-        summary["buildSha256"] = {
-            name: digest for name, digest in summary["buildSha256"].items() if not name.startswith("web/")
-        } | LIVE_GRAPH_OUTPUTS
+            verify(directory, stale, rows)
         verify(directory, summary, rows)
-        for worker, pin in STAGED_REFUSAL_WORKERS.items():
-            stale = deepcopy(summary)
-            stale["buildSha256"][worker] = pin
-            with self.subTest(worker=worker), self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
-                verify(directory, stale, rows)
+        for suffix in ("js", "d.ts"):
+            member = "typescript/dist/transaction-host." + suffix
+            changed = deepcopy(summary)
+            changed["buildSha256"]["installedFiles"][member] = "0" * 64
+            if suffix == "js":
+                changed["buildSha256"]["transactionHost"] = "0" * 64
+            with self.subTest(member=member), self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                verify(directory, changed, rows)
+            del changed["buildSha256"]["installedFiles"][member]
+            with self.subTest(missing=member), self.assertRaisesRegex(ValueError, "invalid SDK archive"):
+                verify(directory, changed, rows)
+        for workers in (STAGED_REFUSAL_WORKERS, RETAINED_TARGET_WORKERS):
+            for worker, pin in workers.items():
+                stale = deepcopy(summary)
+                stale["buildSha256"][worker] = pin
+                with self.subTest(worker=worker), self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+                    verify(directory, stale, rows)
         stale = deepcopy(summary)
         stale["buildSha256"]["nodeContractRequest"] = standalone
         with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
@@ -217,10 +238,12 @@ class Profile(unittest.TestCase):
                 checker["check_qualification"](directory, other, name)
         # The historical repeat lacks the live staged-refusal checks.
         self.assertEqual(checker["check_qualification"](directory, after, repeat), checker["HEAD_REPORTS"][repeat])
-        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+        with self.assertRaisesRegex(ValueError, "invalid SDK archive"):
             checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
         current_shape = deepcopy(right)
-        del current_shape["buildSha256"]["nodeContractRequest"]
+        current_shape["buildSha256"] = self.current_build(current_shape)
+        for worker in ("browserWorker", "nodeWorker"):
+            current_shape["buildSha256"][worker] = right["buildSha256"][worker]
         with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
             checker["check_publication"](directory, current_shape, checker["replay_rows"](right["finalizedHeads"]))
         for field in ("contractAddress", "transactionId", "extrinsicHash"):

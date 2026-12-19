@@ -15,14 +15,18 @@ class ApplicationPin(unittest.TestCase):
     def test_historical_edition_uses_original_application_pin(self):
         build = {"binding": binding,
                  "application": checker["HISTORICAL_APPLICATION_PIN"],
-                 "recovery": recover}
+                 "recovery": "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd"}
         checker["check_qualification_inputs"](build, binding, historical=True)
+        with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+            checker["check_qualification_inputs"]({**build, "recovery": recover}, binding, historical=True)
         with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
             checker["check_qualification_inputs"](build, binding)
 
     def test_live_edition_requires_current_application_bytes(self):
         build = {"binding": binding, "application": current_app, "recovery": recover}
         checker["check_qualification_inputs"](build, binding)
+        with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+            checker["check_qualification_inputs"]({**build, "recovery": "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd"}, binding)
         with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
             checker["check_qualification_inputs"](build, binding, historical=True)
 

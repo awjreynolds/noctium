@@ -1,9 +1,9 @@
 import init, {AuthenticatedWitness, BrowserClient, BrowserContractTarget} from "./noctium_witness.js"
 import {Journal, providerReply} from "./browser-localnet.js"
-import {browserAttempt, proveRetainedTransaction, proveTransaction} from "./transaction.mjs"
+import {browserAttempt, proveRetainedTransaction, proveTransaction, witnessInterrupted} from "./transaction.mjs"
 import {binding} from "./TypedWitness.ScalarWitness.claim.js"
-import {recoverClaim} from "./recover.js"
-import {runFresh} from "./app.js"
+import {openRecoveryHost, recoverClaim} from "./recover.js"
+import {openTransactionHost, protocolVersions, runFresh} from "./app.js"
 import {k7, planSha256, receiptIdentity} from "./k7.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
@@ -119,8 +119,8 @@ function lostAcknowledgements(options) {
     }
   })
   return {
-    async submit() {
-      try { return await attempt.submit() }
+    async submit(options) {
+      try { return await attempt.submit(options) }
       finally {
         const stored = await journal.read(key)
         stored?.bytes.fill(0)
@@ -319,7 +319,7 @@ async function preflight(descriptor, config) {
 
 // Funding is allowed, but the correctly matched signing refusal must leave the
 // same client available for retry without a submission or durable write.
-async function checkSigningRefusal(options) {
+async function checkSigningRefusal(options, signal) {
   const {client, contractAddress, attemptId, journal} = options
   const stateKey = "state/" + k7.hostContext.namespace
   const before = await journal.read(stateKey)
@@ -345,8 +345,10 @@ async function checkSigningRefusal(options) {
       throw Error("unexpected checkpoint after refusal")
     }
   })
-  await refused.submit().then(() => check(false, "approval bypass"), error =>
-    check(error.code === "signing_refused" && error.attemptId === undefined, "wrong refusal"))
+  await refused.submit({signal}).then(() => check(false, "approval bypass"), error => {
+    if (error.code === "cancelled" && signal?.aborted) throw error
+    check(error.code === "signing_refused" && error.attemptId === undefined, "wrong refusal")
+  })
   const status = decode(client.status())
   check(decisions.join() === "funding.native.v1,approval.sign.v1" &&
     effects.join() === "chain.snapshot.v1,funding.native.v1" &&
@@ -365,7 +367,7 @@ async function checkSigningRefusal(options) {
 
 // Observe the real WASM invocation from the generated submit dispatcher. Count
 // proof preparation at its entry point, where a failed preparation still counts.
-async function checkWitnessRefusal(witness, config, input, journal) {
+async function checkWitnessRefusal(witness, config, input, journal, signal) {
   const {attemptId, namespace} = config.hostContext
   const stateKey = "state/" + namespace
   const before = await journal.read(stateKey)
@@ -429,9 +431,12 @@ async function checkWitnessRefusal(witness, config, input, journal) {
           args.seed === "7"), "crossed refusal callback")
       trace.push(name)
       return input.respond(name, args, request)
-    }})
+    }}, signal)
     proved.free()
-  } catch (error) { refusal = error }
+  } catch (error) {
+    if (error === witnessInterrupted) throw error
+    refusal = error
+  }
   check(refusal?.code === "provider_failed" && trace.join() ===
     "advance,private,cache,resume,advance,private,cache,resume,advance,private,lookup,refuse,failed",
     "witness went past refusal or skipped callbacks")
@@ -457,6 +462,32 @@ function beginRetainedWitness(target, state, config, input) {
   finally { begin.fill(0) }
 }
 
+// The late provider reply has no access to the witness or recovered state.
+async function stageRetainedCall(witness, config, input, signal, restoreState, refusalJournal) {
+  try {
+    if (refusalJournal) return await checkWitnessRefusal(witness, config, input, refusalJournal, signal)
+    return await proveRetainedTransaction(witness, config, input, signal)
+  } catch (error) {
+    if (error === witnessInterrupted) restoreState(witness.cancelToState())
+    throw error
+  } finally { witness.free() }
+}
+
+async function openProvedCall(proved, descriptor, signal, open) {
+  let call
+  try {
+    // Proof preparation consumed the original checkpoint. Dispose the result
+    // only after proving has settled, before opening a client on abort.
+    if (signal?.aborted) throw witnessInterrupted
+    call = proved.startCallClient(descriptor)
+    return await open(call)
+  } catch (error) {
+    try { call?.free() }
+    finally { proved.free() }
+    throw error
+  }
+}
+
 async function begin(descriptor, journal, dropAck) {
   const manifest = await asset("./bundle/manifest.json")
   const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
@@ -468,7 +499,7 @@ async function begin(descriptor, journal, dropAck) {
   failure = "browser_preflight_failed"
   const controls = dropAck ? undefined :
     await preflight(descriptor, {...config, hostContext: {...config.hostContext, attemptId: id()}})
-  let target, state
+  let target, state, opened
   try {
     failure = "browser_deployment_failed"
     const targetDescriptor = encode({abiVersion: 1, profile: binding.profile, ttl: config.ttl,
@@ -477,79 +508,107 @@ async function begin(descriptor, journal, dropAck) {
     try { target = new BrowserContractTarget(targetDescriptor, [manifest], [payloads], initial) }
     finally { initial.fill(0) }
     let head, stagedWitnessRefused = false
-    const scenario = await runFresh(async () => {
-      const deployId = id()
-      let deployment
-      const contractAddress = target.contractAddress()
-      const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
-        approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
-      return {
-        async deploy(args) {
-          check(Object.keys(args).length === 0, "unexpected constructor arguments")
-          const setup = deploymentSetup(deployId)
-          let deploy
-          try { deploy = target.startDeployment(binding.entrypoint, descriptor, setup) }
-          finally { setup.fill(0) }
-          try {
-            const receipt = await browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
-              checkpoint: async record => journal.saveTransaction("deployment", record)}).submit()
-            const status = decode(deploy.status())
-            deployment = confirmedFinality(status.receipt, "Deploy", receipt)
-            check(status.phase === "Committed" && status.privateAcknowledged && status.durableAcknowledged,
-              "deployment state was not committed")
-            state = deploy.takeState()
+    const deployId = id()
+    let deployment
+    const contractAddress = target.contractAddress()
+    const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
+      approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
+    opened = openTransactionHost({
+      metadata: {...protocolVersions, binding, contractAddress},
+      close() {
+        try { state?.free() }
+        finally { target.free() }
+      },
+      async openDeployment(args) {
+        check(Object.keys(args).length === 0, "unexpected constructor arguments")
+        const setup = deploymentSetup(deployId)
+        let deploy
+        try { deploy = target.startDeployment(binding.entrypoint, descriptor, setup) }
+        finally { setup.fill(0) }
+        const attempt = browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
+          checkpoint: async record => journal.saveTransaction("deployment", record)})
+        let receipt
+        return {
+          attemptId: deployId,
+          transaction: {async submit(options) {
+            receipt = await attempt.submit(options)
             return receipt
-          } finally { deploy.free() }
-        },
-        async submit(input) {
-          failure = "browser_witness_failed"
-          check(state && JSON.stringify(input.public) === '{"expected":"14"}', "missing state or wrong public projection")
-          const refusing = !stagedWitnessRefused
-          const invocation = {...config,
-            hostContext: {...config.hostContext, attemptId: refusing ? refusedAttempt : attemptId}}
-          const witness = beginRetainedWitness(target, state, invocation, input)
-          let proved, call
-          try {
-            const consumed = state
-            state = undefined
-            consumed.free()
-            if (refusing) {
-              const checked = await checkWitnessRefusal(witness, invocation, input, journal)
-              state = checked.state
-              stagedWitnessRefused = true
-              throw checked.refusal
-            }
-            proved = await proveRetainedTransaction(witness, invocation, input)
-          } finally { witness.free() }
-          try {
-            failure = "browser_signing_failed"
-            call = proved.startCallClient(descriptor)
-            const options = {...common, client: call, event: "Call", attemptId,
-              checkpoint: async record => journal.saveTransaction("checkpoint", {...record, deployment, stagedWitnessRefused})}
-            await checkSigningRefusal(options)
-            failure = "browser_submission_failed"
-            const sending = dropAck ? lostAcknowledgements(options) : browserAttempt(options)
+          }},
+          close() {
             try {
-              const receipt = await sending.submit()
-              head = decode(call.status()).receipt.finalizedHeight
-              return {receipt, result: null}
-            } catch (error) {
-              check(decode(call.status()).phase === "Uncertain" && call.detachable(), "missing durable uncertainty")
-              check(!await journal.read("state/noctium"), "early commit")
-              throw error
-            }
-          } finally {
-            call?.free()
-            proved.free()
+              if (receipt) {
+                const status = decode(deploy.status())
+                deployment = confirmedFinality(status.receipt, "Deploy", receipt)
+                check(status.phase === "Committed" && status.privateAcknowledged && status.durableAcknowledged,
+                  "deployment state was not committed")
+                state = deploy.takeState()
+              }
+            } finally { deploy.free() }
           }
         }
+      },
+      async openCall(input, {signal} = {}) {
+        failure = "browser_witness_failed"
+        check(state && JSON.stringify(input.public) === '{"expected":"14"}', "missing state or wrong public projection")
+        const refusing = !stagedWitnessRefused
+        const invocation = {...config,
+          hostContext: {...config.hostContext, attemptId: refusing ? refusedAttempt : attemptId}}
+        const witness = beginRetainedWitness(target, state, invocation, input)
+        const consumed = state
+        state = undefined
+        consumed.free()
+        const staged = await stageRetainedCall(witness, invocation, input, signal, restored => { state = restored },
+          refusing ? journal : undefined)
+        if (refusing) {
+          state = staged.state
+          if (signal?.aborted) throw witnessInterrupted
+          stagedWitnessRefused = true
+          throw staged.refusal
+        }
+        const proved = staged
+        failure = "browser_signing_failed"
+        return openProvedCall(proved, descriptor, signal, async call => {
+          const options = {...common, client: call, event: "Call", attemptId,
+            checkpoint: async record => journal.saveTransaction("checkpoint", {...record, deployment, stagedWitnessRefused})}
+          await checkSigningRefusal(options, signal)
+          failure = "browser_submission_failed"
+          const sending = dropAck ? lostAcknowledgements(options) : browserAttempt(options)
+          let receipt
+          return {
+            attemptId, result: null,
+            transaction: {async submit(options) {
+              try {
+                receipt = await sending.submit(options)
+                return receipt
+              } catch (error) {
+                if (dropAck && !options?.signal?.aborted) {
+                  check(decode(call.status()).phase === "Uncertain" && call.detachable(), "missing durable uncertainty")
+                  check(!await journal.read("state/noctium"), "early commit")
+                }
+                throw error
+              }
+            }},
+            close() {
+              try {
+                if (receipt) head = decode(call.status()).receipt.finalizedHeight
+              } finally {
+                try { call.free() }
+                finally { proved.free() }
+              }
+            }
+          }
+        })
       }
-    }, attemptId, dropAck, {attemptId: refusedAttempt})
+    })
+    const scenario = await runFresh(async () => opened, attemptId, dropAck, {attemptId: refusedAttempt})
     if (!dropAck) await journal.saveTransaction("acknowledged", {head, identity: receiptIdentity(scenario.receipt), ...controls})
     return {restart: true}
   } finally {
-    state?.free()
-    target?.free()
+    if (opened) await opened.close()
+    else {
+      try { state?.free() }
+      finally { target?.free() }
+    }
   }
 }
 
@@ -759,7 +818,7 @@ async function resume(descriptor, journal, dropAck) {
       }
       throw Error("finalized head did not advance")
     }}
-  let client, applied, deployment
+  let client, opened, applied, deployment
   let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false
   try {
     deployment = await loadDeployment(journal, record)
@@ -784,13 +843,10 @@ async function resume(descriptor, journal, dropAck) {
       failure = "browser_recovery_failed"
       applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
     }
-    client = BrowserClient.recover(descriptor, context)
-  } finally { context.fill(0) }
-  try {
     let cached = false, terminalLoss, terminalReceipt, terminalRetries = 0
     let terminalReobserved = false
-    const attempt = browserAttempt({
-      ...recovery, client,
+    const recoveryOptions = {
+      ...recovery,
       journal: {async reply(request, bytes) {
         if (applied && cached && request.operation === "journal.persist.v1") {
           check(!terminalLoss || terminalReobserved, "terminal observation requested a persist")
@@ -821,8 +877,10 @@ async function resume(descriptor, journal, dropAck) {
         cached = true
         return reply
       }}
-    })
+    }
     if (applied) {
+      client = BrowserClient.recover(descriptor, context)
+      const attempt = browserAttempt({...recoveryOptions, client})
       const lossProgress = []
       await attempt.recover(transactionId, {onProgress: ({phase}) => lossProgress.push(phase)}).then(
         () => check(false, "lost terminal acknowledgement returned success"),
@@ -855,27 +913,46 @@ async function resume(descriptor, journal, dropAck) {
         restored.privateAcknowledged === false && restored.durableAcknowledged === true &&
         !restored.receipt && client.detachable(), "wrong reloaded terminal status")
     }
-    const recover = applied ? (id, options) => attempt.recover(id, {
-      ...options,
-      onProgress(event) {
-        if (event.phase === "Accepted") {
-          const observed = decode(client.status())
-          check(!terminalReobserved && terminalRetries === 0 &&
-            observed.status === "step_done" && observed.phase === "Committed" &&
-            observed.attemptId === attemptId && observed.transactionId === transactionId &&
-            observed.privateCommitted === true && observed.privateAcknowledged === false &&
-            observed.durableAcknowledged === true && observed.receipt && client.detachable(),
-            "terminal observation changed the commit before acknowledgement")
-          terminalReobserved = true
-        }
-        return options?.onProgress?.(event)
-      }
-    }) : attempt.recover
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
-    const receipt = await recoverClaim({
-      attemptId, transactionId, contractAddress, planSha256, recover,
-      readCell: request => decode(client.receiptCell(encode(request), plan))
+    const identity = {attemptId, transactionId, contractAddress, planSha256}
+    opened = openRecoveryHost({
+      metadata: {...protocolVersions, binding, contractAddress},
+      attemptId,
+      async openRecovery() {
+        // Reuse a client only when the terminal probe just reloaded it.
+        // Every subsequent recovery reopens the checkpoint and reobserves finality.
+        const handle = client ?? BrowserClient.recover(descriptor, context)
+        client = handle
+        const attempt = browserAttempt({...recoveryOptions, client: handle})
+        const recover = applied && !terminalReobserved ? (id, options) => attempt.recover(id, {
+          ...options,
+          onProgress(event) {
+            if (event.phase === "Accepted") {
+              const observed = decode(handle.status())
+              check(!terminalReobserved && terminalRetries === 0 &&
+                observed.status === "step_done" && observed.phase === "Committed" &&
+                observed.attemptId === attemptId && observed.transactionId === transactionId &&
+                observed.privateCommitted === true && observed.privateAcknowledged === false &&
+                observed.durableAcknowledged === true && observed.receipt && handle.detachable(),
+                "terminal observation changed the commit before acknowledgement")
+              terminalReobserved = true
+            }
+            return options?.onProgress?.(event)
+          }
+        }) : attempt.recover
+        return {identity, transaction: {recover},
+          readCell: request => decode(handle.receiptCell(encode(request), plan)),
+          close() {
+            client = undefined
+            handle.free()
+          }}
+      },
+      close() {
+        client?.free()
+        client = undefined
+      }
     })
+    const receipt = await recoverClaim(identity, opened)
     failure = "browser_finality_failed"
     const status = decode(client.status())
     const call = confirmedFinality(status.receipt, "Call", receipt)
@@ -902,7 +979,7 @@ async function resume(descriptor, journal, dropAck) {
     const progress = heldProgress("Committed", attemptId, () => decode(client.status()))
     let interrupted
     try {
-      interrupted = await progress.interrupted(attempt.recover(transactionId, progress.options))
+      interrupted = await progress.interrupted(opened.transport.recover(attemptId, progress.options))
       checkReobservation(status.receipt, interrupted.receipt, receipt)
       check(interrupted.status === "step_done" && interrupted.attemptId === attemptId &&
         interrupted.transactionId === transactionId && interrupted.durableAcknowledged === true &&
@@ -912,7 +989,7 @@ async function resume(descriptor, journal, dropAck) {
       if (applied) check(await checkRetainedCommit(journal, attemptId, applied) === terminalDigest,
         "interrupted retry changed terminal record")
     } finally { progress.close() }
-    const retry = await attempt.recover(transactionId)
+    const retry = await opened.transport.recover(attemptId)
     const repeated = decode(client.status())
     checkReobservation(interrupted.receipt, repeated.receipt, retry)
     checkReobservation(status.receipt, repeated.receipt, retry)
@@ -934,7 +1011,12 @@ async function resume(descriptor, journal, dropAck) {
       recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,
       stalePrivateRevisionRejected, staleJournalRevisionRejected, lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: cached, dropAck}
-  } finally { client.free() }
+  } finally {
+    try {
+      if (opened) await opened.close()
+      else client?.free()
+    } finally { context.fill(0) }
+  }
 }
 
 async function run() {

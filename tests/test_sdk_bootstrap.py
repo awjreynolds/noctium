@@ -63,7 +63,7 @@ class BrowserBootstrap(unittest.TestCase):
         build["scalarDevelopmentEdition"] = EDITION["RECORD_PIN"]
         with self.assertRaises(ValueError):
             audit_fields(current, bootstrap=True, current_edition=True)
-        build["installedFiles"]["typescript/dist/binding.js"] = "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c"
+        build["installedFiles"]["typescript/dist/binding.js"] = "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d"
         audit_fields(current, bootstrap=True, current_edition=True)
         read_guard = deepcopy(current)
         read_guard["buildSha256"]["scalarDevelopmentEdition"] = EDITION["READ_GUARD_RECORD_PIN"]

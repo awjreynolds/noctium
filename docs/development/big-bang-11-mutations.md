@@ -68,3 +68,69 @@ The restored compiler driver checked five circuit changes, one successful frame 
 ## Worker diagnostics
 
 `HostDiagnostics` caught disabled stdout classification, omission of preflight, refusal of a restarted worker, additional fields, numeric success, a non-boolean restart, arbitrary stage text, duplicate keys, a non-string error, parser exceptions, a browser record on Node and classification on a successful exit. Python 3.15 handled the deeply nested input without raising a recursion exception. A separate test now forces the exception and caught removal of the recursion handler. All 13 evidence tests passed after restoration.
+
+## Typed transaction host
+
+Test names in this table refer to `sdk/typescript/test/transaction-host.mjs`.
+
+| Bugs tried individually | Test that caught them |
+| --- | --- |
+| Skip worker negotiation | Bootstrap rejects version, binding and address mismatches without opening an attempt |
+| Dispatch after close, bypass the busy lease or accept crossed durable transaction and plan identities | Typed browser worker host drives existing browser attempt and receipt reader. The Node worker test runs the same sequence through the native adapter. |
+| Publish late recovery reads, inspect a reply after revocation or report cancellation after revocation | Busy recovery revokes reads and prevents a late recovery from publishing read access |
+| Filter structural signals through `instanceof`, retain mutable options or sample a structural signal after acquiring the lease | Fresh calls and recovery keep the original signal across the first await. Host samples only declared options and reads a structural signal once per operation. |
+| Skip unit result validation or invoke an attempt ID getter | Result and attempt ID are checked and captured before native submission |
+| Accept extra receipt fields, remove the uint64 bound, return the worker's mutable receipt or omit post-commit uncertainty and the attempt ID | Fresh receipts require the canonical fields and survive mutation of the native reply |
+| Ignore cleanup failure | Failed native detach exposes only uncertainty and blocks another attempt |
+| Ignore inherited options | Inherited options cancel before opening a deployment, call or recovery |
+| Omit progress forwarding | Typed browser worker host drives existing browser attempt and receipt reader. Busy recovery revokes reads and prevents a late recovery from publishing read access. |
+| Spread arbitrary option properties, evaluating an unrelated getter | Host samples only declared options and reads a structural signal once per operation |
+
+The first revocation check missed a reply inspection after the lease changed. A `Proxy.has` probe now checks for that inspection directly. The inherited signal and unrelated getter probes exposed production defects, which the host fixed by sampling declared properties. A progress mutation initially hung the test. The revised probes race recovery progress against operation completion and assert that submission called `Prepared`. All 10 host tests passed after restoration.
+
+## Host packaging and replay
+
+The browser and Node adapter cases exercise the host through deployment, provider refusal, submission, recovery and receipt reads. The replay also checks crossed durable identities and dispatch after close.
+
+The shared client build checks rejected edited application source at the reviewed byte pin. After refreshing the source pin, the exact metafile input guard rejected an unexpected `transaction.js` branch. The graph tests `test_graph_binds_sources_and_installed_modules` and `test_rehashing_tampered_outputs_does_not_make_them_reviewed` check the bytes used in the replay. Archive checks cover the public map in `test_closed_public_map`, the build output in `test_replay_package_must_match_reviewed_typescript_output` and copies served or installed for replay in `test_each_install_and_served_copy_must_match` and `test_served_browser_adapter_requires_a_separate_replay_pin`.
+
+## Constructor ABI and scalar edition
+
+| Bugs tried individually | Test that caught them |
+| --- | --- |
+| Encode a JSON number instead of a string | Lean `encode_roundtrip` |
+| Wrap seed 65536 to zero | Lean `decode_iff` and `initialize_iff` |
+| Forbid extra fields in the JavaScript projection | Lean `decode_iff` |
+| Reverse the initialized slots | Lean `initialize_iff` |
+| Initialize the spent slot to true | Constructor frame driver in `tests/ConstructorPreflight.lean` |
+| Preserve a spent property during encoding or decoding, or accept an inherited seed | The generated `dist/caller.js` assertions run by `tests/typescript-bindings.sh` |
+| Add JSON-equivalent whitespace to the seed 19 frame | The byte comparison with `cmp` in `tests/typescript-bindings.sh` |
+| Drop the last frame, replace a seed, use a number instead of decimal text or append a frame | `test_missing_last_seed`, `test_replaced_seed`, `test_decimal_number_instead_of_string` and `test_extra_record_after_last_seed` in `tests/check-sdk-initializer-abi.py` |
+| Cross the constructor plan in the registry | The constructor ABI checker rejected the crossed plan |
+| Ignore extra constraints, ignore reversed inputs or always refuse compiler agreement | Lean `rejects_extra_constraint`, `rejects_reversed_inputs` and `checked_iff` in `proofs/SDKScalarCompilerAgreement.lean` |
+| Omit `checked_iff` from the JSON report | The report pin in `scripts/proofs/check-sdk-scalar-compiler-agreement.py` |
+| Replace the transaction host digest with a constant | The stale-source check in `check_local_pins` in `tests/check-sdk-scalar-edition.py` |
+| Alias the cell-reply edition | The edition check rejected replay output unequal to the reviewed record |
+
+The restored frame checker passed five tests, including `test_complete_canonical_corpus`. A fresh Lean kernel accepted seven compiler agreement roots. Fresh Rust runs passed `generated_constructor_initial_bytes_cover_uint16` and `generated_inspection_reads_native_cells`.
+
+## Cancellation before native submission
+
+Independent review reproduced three failures on the first host build. A non-unit client lost the receipt after submission, a class callback lost access to its private fields, and aborting during an asynchronous open still allowed native submission. All three regression tests failed before the fixes. All 13 host tests passed after restoration.
+
+| Bugs introduced separately | Detection |
+| --- | --- |
+| Drop the unit-only marker or check recovery instead of transaction capability | The non-unit generated client test in `transaction-host.mjs` required rejection before deployment |
+| Drop the progress callback receiver | The class subscriber test observed submission and recovery progress through a private field |
+| Remove the abort check after opening a fresh attempt or a recovery | The abort-during-open test checked disposal and zero native work for deployment, call and recovery |
+| Wait for a stalled Node callback, advance a pre-aborted witness, send an aborted reply, skip state handback or start proof after abort | Node staged-witness tests checked the native trace, restored state and late callback isolation |
+| Omit the signal during the Node signing probe or block native cancellation | The signing probe tests required native cancellation before broadcast |
+| Remove the post-encoding abort check, misclassify a serializer throw with or without abort, or drop the signal on a failure reply | Node tests exercised cancellation during serialization of both reply types |
+| Wait for a stalled browser callback, omit state restoration, resume after serialization abort or release a proof in flight | Browser witness tests checked both pending paths, the native resume count and proof lifetime |
+| Drop the signing probe signal, mask cancellation, open a client after proof cancellation or leak a client after funding abort | Browser tests held journal reads, funding replies and proof completion, then checked dispatch and cleanup |
+
+Native proof preparation consumes the checkpoint. A callback cancelled before preparation returns the state for retry. Once proving starts, the browser waits for the native result before freeing the handle. The tests make no claim of interrupting an in-flight native proof.
+
+## Portable package comparisons
+
+The original checker accepted four changed members when both archive and installed copies agreed. The new cases replace the browser transaction adapter, each host's proof declaration and the generated binding declaration. All four failed the new expectations before the fix. The checker now compares the nine host modules and declarations with their sources and eight TypeScript outputs with a fresh compilation. Removing the browser branch, skipping proof declarations or skipping the generated binding declaration each failed `test_replay_package_must_match_reviewed_typescript_output`. All ten archive tests passed after restoration.

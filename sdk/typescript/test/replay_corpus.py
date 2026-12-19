@@ -18,6 +18,7 @@ BINDING_BY_EDITION = {
     EDITION["READ_GUARD_RECORD_PIN"]: READ_GUARD_BINDING,
     EDITION["UNIQUE_CONFIG_RECORD_PIN"]: READ_GUARD_BINDING,
     EDITION["CELL_REPLY_RECORD_PIN"]: "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c",
+    EDITION["TRANSACTION_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
 }
 PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
 PACKED = {
@@ -65,8 +66,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "a642a4bbe4d8803f6a38ccaa96def773537bdff4a1e9d08f85573c9f4594d58b",
-    "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
+    "nodeWorker": "212e6e41c8a8f0b11da9caa57a9f1a6d49718e4f8f87b0a696fb560c6d13e5a4",
+    "browserWorker": "5eb244b7336e3fa5a0627866e3e0a9d0f63eae6717532e5719ff875b6fd3885c",
 }
 
 
@@ -75,8 +76,8 @@ def verify_replay_workers(build):
         raise ValueError("unexpected SDK replay worker")
 
 
-REPLAY_BROWSER_ADAPTER = "85b1b65651ff1aa7e291d165a53fb86eb492eb2613cab11bdb85568f5772ec2b"
-REPLAY_NODE_ADAPTER = "522c17d44ed59deba35c9ee4254ddfd1412a6cccba3f754a4a666fd863af8363"
+REPLAY_BROWSER_ADAPTER = "38fcd14126c756ce8f7f83df8b678a63365d2ec9500b426d2e74054cf66968ed"
+REPLAY_NODE_ADAPTER = "aa920583ca542e6c279e32836e7c8a017d7af844d410f353c87518142e57242d"
 
 
 def verify_replay_node_adapter(build):
@@ -105,23 +106,28 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
 
 def live_fields(summary):
     # The installed Node adapter now owns witness request validation.
-    return _audit_fields(summary, bootstrap=True, edition="", standalone_request=False)
+    return _audit_fields(summary, bootstrap=True, edition="", standalone_request=False, transaction_host=True)
 
 
-def _audit_fields(summary, *, bootstrap, edition, standalone_request=True):
+def _audit_fields(summary, *, bootstrap, edition, standalone_request=True, transaction_host=False):
     heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
     protocols = summary["protocolVersions"]
     require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
     build = dict(summary["buildSha256"])
-    files = validate_archive_pins(build.pop("installedFiles"))
+    files = validate_archive_pins(build.pop("installedFiles"), historical=not transaction_host)
     if bootstrap:
         for field, expected in BOOTSTRAP.items():
             require(build.pop(field, None) == expected)
     required = PUBLIC if standalone_request else PUBLIC - {"nodeContractRequest"}
+    if transaction_host:
+        required = required | {"transactionHost"}
+        require(build.get("transactionHost") == files["typescript/dist/transaction-host.js"])
     extras = build.keys() - required
-    require(required <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
+    # The live publication checker also requires the exact reviewed chunk names and bytes.
+    require(required <= build.keys() and len(extras) == (2 if transaction_host else 1)
+            and all(re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", name) for name in extras))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
     require(all(build[k] == files[name] for k, name in PACKED.items()))
     if edition != "PREVIOUS_":
@@ -196,13 +202,17 @@ RETAINED_TARGET_WORKERS = {
     "nodeWorker": "a642a4bbe4d8803f6a38ccaa96def773537bdff4a1e9d08f85573c9f4594d58b",
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
+TRANSACTION_HOST_WORKERS = {
+    "nodeWorker": "212e6e41c8a8f0b11da9caa57a9f1a6d49718e4f8f87b0a696fb560c6d13e5a4",
+    "browserWorker": "5eb244b7336e3fa5a0627866e3e0a9d0f63eae6717532e5719ff875b6fd3885c",
+}
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 
 def verify_terminal_workers(pins):
     """Check the terminal retry assertions before starting any ledger."""
     verify_replay_workers(pins)
-    if any(pins.get(key) != value for key, value in RETAINED_TARGET_WORKERS.items()):
+    if any(pins.get(key) != value for key, value in TRANSACTION_HOST_WORKERS.items()):
         raise ValueError("unreviewed SDK terminal recovery workers")
 
 

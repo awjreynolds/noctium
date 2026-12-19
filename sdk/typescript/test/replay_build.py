@@ -27,6 +27,7 @@ def build_identity(work, target):
         "browserProofWorker": package / "web/proof-worker.mjs",
         "nodeAdapter": package / "node/transaction.mjs",
         "transactionCore": package / "typescript/dist/transaction.js",
+        "transactionHost": package / "typescript/dist/transaction-host.js",
         "nodeAddon": package / "node/noctium_node.node",
         "receiptAuditor": auditor,
         "browserProvider": target / "examples/browser_localnet_provider",

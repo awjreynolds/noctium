@@ -96,7 +96,7 @@ def check_local_pins(scratch, record, args):
     with patch.dict(verify.__globals__, ROOT=scratch):
         assert verify(*args) == CHECKER["RECORD"].read_bytes()
         for name in ("proofs/SDKScalarABI.lean", "runtime/tests/witness_checker.rs",
-                     "sdk/typescript/src/binding.ts"):
+                     "sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
             path = scratch / name
             original = path.read_bytes()
             path.write_bytes(original + b"\n")

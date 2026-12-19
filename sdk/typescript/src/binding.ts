@@ -130,7 +130,10 @@ export interface EncodedCall {
   readonly private: unknown
   respond(name: string, args: unknown, request: Request): Promise<unknown>
 }
-export type Transport<C extends Capability> = Client<EncodedCall, unknown, unknown, unknown, C>
+export type Transport<C extends Capability> = Client<EncodedCall, unknown, unknown, unknown, C> & {
+  /** A unit-only transaction host must reject incompatible clients before deployment. */
+  readonly unitResultOnly?: true
+}
 
 function prepare(schema: Schema, input: Invocation<unknown, unknown, unknown>): EncodedCall {
   const callbacks = object(input.witnesses)
@@ -177,6 +180,9 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
     host: HostInfo, capabilities: C, transport: Transport<NoInfer<C[number]>>
   ): Connected<I, R, State, D, C> {
     const selected = connect<EncodedCall, unknown, unknown, unknown, C>(host, binding, capabilities, transport)
+    const result = schema.result
+    if (capabilities.includes("transact") && transport.unitResultOnly && result !== noResult)
+      throw new SdkError("artifact_mismatch")
     const raw: Partial<Operations<EncodedCall, unknown, unknown, unknown>> = selected
     const operations: Operations<I, R, State, D> = {
       async read(options) {
@@ -188,12 +194,12 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
       },
       async prove(input, options) {
         const verified = await raw.prove!(prepare(schema, input), options)
-        return {publicIntent: verified.publicIntent, result: decode<R>(schema.result, verified.result)}
+        return {publicIntent: verified.publicIntent, result: decode<R>(result, verified.result)}
       },
       deploy(input, options) { return raw.deploy!(schema.constructor.encode(input), options) },
       async submit(input, options) {
         const submitted = await raw.submit!(prepare(schema, input), options)
-        return {receipt: submitted.receipt, result: decode<R>(schema.result, submitted.result)}
+        return {receipt: submitted.receipt, result: decode<R>(result, submitted.result)}
       },
       recover(id, options) { return raw.recover!(id, options) }
     }

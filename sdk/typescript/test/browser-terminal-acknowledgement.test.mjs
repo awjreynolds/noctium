@@ -8,10 +8,10 @@ const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const imports = new Map([
   ["./noctium_witness.js", "export default null; export const AuthenticatedWitness = null, BrowserClient = null, BrowserContractTarget = null"],
   ["./browser-localnet.js", "export const Journal = null, providerReply = null"],
-  ["./transaction.mjs", "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null"],
+  ["./transaction.mjs", "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null, witnessInterrupted = Symbol()"],
   ["./TypedWitness.ScalarWitness.claim.js", "export const binding = null"],
-  ["./recover.js", "export const recoverClaim = null"],
-  ["./app.js", "export const runFresh = null"],
+  ["./recover.js", "export const openRecoveryHost = null, recoverClaim = null"],
+  ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runFresh = null"],
   ["./k7.mjs", "export const k7 = null, planSha256 = null, receiptIdentity = null"]
 ])
 

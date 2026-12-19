@@ -25,8 +25,9 @@ try {
   run("bash", "sdk/web/package.sh", join(stage, "web"))
   copy("LICENSE", "LICENSE")
   copy("sdk/typescript/README.md", "README.md")
-  for (const name of ["index.js", "binding.js", "index.d.ts", "binding.d.ts", "transaction.js", "transaction.d.ts"])
-    copy("sdk/typescript/dist/" + name, "typescript/dist/" + name)
+  for (const module of ["index", "binding", "transaction", "transaction-host"])
+    for (const extension of [".js", ".d.ts"])
+      copy("sdk/typescript/dist/" + module + extension, "typescript/dist/" + module + extension)
   copy("sdk/node/index.mjs", "node/index.mjs")
   for (const host of ["node", "web"])
     for (const file of ["proof.mjs", "proof.d.mts", "proof-worker.mjs", "transaction.mjs"])
@@ -37,6 +38,7 @@ try {
     os: [process.platform], cpu: [process.arch], engines: {node: ">=24"},
     exports: {
       ".": {types: "./typescript/dist/index.d.ts", default: "./typescript/dist/index.js"},
+      "./transaction-host": {types: "./typescript/dist/transaction-host.d.ts", default: "./typescript/dist/transaction-host.js"},
       "./host": {browser: adapter("web"), node: adapter("node"), default: adapter("web")},
       "./proof-worker.mjs": "./web/proof-worker.mjs",
       "./noctium_witness.js": "./web/noctium_witness.js",

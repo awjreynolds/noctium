@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { isDeepStrictEqual, types } from "node:util"
 import { isMainThread } from "node:worker_threads"
-import { approvals, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 function requireWitnessReply(valid) {
@@ -48,15 +48,19 @@ export function checkedWitnessRequest(context, status, witness, seen = new Set()
   } finally { bytes?.fill(0) }
 }
 
-function resumeWitness(witness, reply) {
+function resumeWitness(witness, reply, signal) {
   let wire
   try {
-    const accepted = readWitnessReply(() => {
-      wire = Buffer.from(JSON.stringify(reply))
-      return witness.resume(wire)
-    })
+    wire = Buffer.from(JSON.stringify(reply))
+  } catch {
+    throw new SdkError(signal?.aborted ? "cancelled" : "invalid_reply")
+  }
+  try {
+    // A value's serializer can synchronously abort before the native handoff.
+    if (signal?.aborted) throw new SdkError("cancelled")
+    const accepted = readWitnessReply(() => witness.resume(wire))
     requireWitnessReply(isDeepStrictEqual(accepted, {abiVersion: protocolVersions.abiVersion, status: "accepted"}))
-  } finally { wire?.fill(0) }
+  } finally { wire.fill(0) }
 }
 
 function witnessResponseError(error) {
@@ -89,9 +93,10 @@ function witnessResponseError(error) {
 
 // Drive one authenticated native witness. Its owner handles cancellation,
 // state handback, and any subsequent call-client startup.
-export async function driveNativeWitness(witness, context, input) {
+export async function driveNativeWitness(witness, context, input, signal) {
   const seen = new Set()
   for (;;) {
+    if (signal?.aborted) throw new SdkError("cancelled")
     const status = readWitnessReply(() => witness.advance())
     if (status?.status === "completed") {
       requireWitnessReply(isDeepStrictEqual(status, {abiVersion: protocolVersions.abiVersion, status: "completed"}))
@@ -103,16 +108,19 @@ export async function driveNativeWitness(witness, context, input) {
     const reply = {...identity, schema, protocolVersion: protocolVersions.witnessProtocolVersion}
     let value
     try {
-      value = await input.respond(hidden.name, hidden.arguments, identity)
+      // Only the callback is interruptible. This driver retains ownership of the native handle.
+      value = await interruptible(signal, async () => input.respond(hidden.name, hidden.arguments, identity))
     } catch (error) {
+      if (signal?.aborted) throw new SdkError("cancelled")
       const rejected = witnessResponseError(error)
       if (rejected.code !== "provider_failed") throw rejected
-      resumeWitness(witness, {...reply, outcome: "error", error: {code: "provider_failed"}})
+      resumeWitness(witness, {...reply, outcome: "error", error: {code: "provider_failed"}}, signal)
       const failed = readWitnessReply(() => witness.advance())
       requireWitnessReply(isDeepStrictEqual(failed, {abiVersion: protocolVersions.abiVersion, status: "failed"}))
       throw rejected
     }
-    resumeWitness(witness, {...reply, outcome: "value", value})
+    if (signal?.aborted) throw new SdkError("cancelled")
+    resumeWitness(witness, {...reply, outcome: "value", value}, signal)
   }
 }
 

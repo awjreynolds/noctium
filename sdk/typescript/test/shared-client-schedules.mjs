@@ -5,8 +5,8 @@ import {resolve} from "node:path"
 import {pathToFileURL} from "node:url"
 
 const web = pathToFileURL(resolve(process.argv[2], "web") + "/")
-const {runFresh} = await import(new URL("app.js", web))
-const {recoverClaim} = await import(new URL("recover.js", web))
+const {openTransactionHost, protocolVersions, runFresh} = await import(new URL("app.js", web))
+const {openRecoveryHost, recoverClaim} = await import(new URL("recover.js", web))
 
 const attemptId = "1".repeat(64)
 const transactionId = "2".repeat(64)
@@ -21,9 +21,15 @@ const deployment = {
   finalizedHeight: 5n, finalizedHash: "9".repeat(64), contractStateSha256: "a".repeat(64)
 }
 
+const metadata = {
+  ...protocolVersions, contractAddress,
+  binding: {contract: "TypedWitness.ScalarWitness", entrypoint: "claim",
+    profile: "midnight-ledger-9-zkir-3.2.1"}
+}
+
 const witnessNames = ["cache", "cache", "lookup", "cache", "lookup"]
 const refusedId = "b".repeat(64)
-async function replay({prepareBeforeDeploy, dropAck, fault}) {
+async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false}) {
   const phases = []
   const values = []
   async function prove(input) {
@@ -42,9 +48,12 @@ async function replay({prepareBeforeDeploy, dropAck, fault}) {
   }
 
   let submissions = 0
+  let opened
+  let closed = 0
+  const close = () => { closed++ }
   const fresh = await runFresh(async prepare => {
     if (prepareBeforeDeploy) await prepare({prove})
-    return {
+    const transport = {
       async deploy(args) {
         phases.push("deploy")
         assert.deepEqual(args, {})
@@ -83,11 +92,29 @@ async function replay({prepareBeforeDeploy, dropAck, fault}) {
         }
         if (!prepareBeforeDeploy) await prove(input)
         phases.push("submit")
+        // A crossed receipt leaves the opened host without an authenticated acknowledgement.
+        if (dropAck && useFactory) return {receipt: {...receipt, attemptId: deployment.attemptId}, result: null}
         if (dropAck) throw Object.assign(new Error("uncertain"), {code: "uncertain", attemptId})
         return {receipt, result: null}
       }
     }
+    if (!useFactory) return transport
+    opened = openTransactionHost({
+      metadata, close,
+      async openDeployment(args) {
+        return {attemptId: deployment.attemptId, close, transaction: {submit: () => transport.deploy(args)}}
+      },
+      async openCall(input) {
+        return {
+          attemptId: submissions === 0 ? refusedId : attemptId, result: null, close,
+          transaction: {async submit() { return (await transport.submit(input)).receipt }}
+        }
+      }
+    })
+    return opened
   }, attemptId, dropAck, {attemptId: fault === "reuse" ? attemptId : refusedId})
+  await opened?.close()
+  assert.equal(closed, useFactory ? 4 : 0)
   assert.equal(submissions, 2)
   assert.deepEqual(phases, prepareBeforeDeploy
     ? ["prove", "deploy", "refuse", "submit"] : ["deploy", "refuse", "prove", "submit"])
@@ -96,7 +123,7 @@ async function replay({prepareBeforeDeploy, dropAck, fault}) {
 
   const reads = []
   let recoveryRequests = 0
-  const recovered = await recoverClaim({
+  const source = {
     attemptId, transactionId, contractAddress, planSha256,
     async recover(id) {
       assert.equal(id, transactionId)
@@ -107,7 +134,31 @@ async function replay({prepareBeforeDeploy, dropAck, fault}) {
       reads.push(request)
       return {abiVersion: 1, kind: "cell", value: "14"}
     }
-  })
+  }
+  let recovered
+  if (useFactory) {
+    const openedRecovery = openRecoveryHost({
+      metadata, attemptId, close,
+      async openRecovery(id) {
+        assert.equal(id, attemptId)
+        return {
+          identity: {attemptId, transactionId, contractAddress, planSha256},
+          transaction: {recover: source.recover},
+          readCell: source.readCell,
+          close
+        }
+      }
+    })
+    recovered = await recoverClaim({
+      ...source,
+      recover() { assert.fail("negotiated recovery used the standalone source") },
+      readCell() { assert.fail("negotiated read used the standalone source") }
+    }, openedRecovery)
+    await openedRecovery.close()
+    assert.equal(closed, 6)
+  } else {
+    recovered = await recoverClaim(source)
+  }
   assert.equal(recoveryRequests, 1)
   assert.deepEqual(recovered, receipt)
   assert.deepEqual(reads, [{
@@ -120,8 +171,29 @@ for (const dropAck of [false, true]) {
   const early = await replay({prepareBeforeDeploy: true, dropAck})
   const late = await replay({prepareBeforeDeploy: false, dropAck})
   assert.deepEqual(early, late)
+  for (const prepareBeforeDeploy of [true, false]) {
+    assert.deepEqual(await replay({prepareBeforeDeploy, dropAck, useFactory: true}), early)
+  }
 }
 console.log("Shared app and recovery agree across both proof schedules and acknowledgement modes")
+
+const invalidHost = {...metadata, binding: {...metadata.binding, entrypoint: "other"}}
+const unexpected = () => assert.fail("opened transport used before successful negotiation")
+assert.throws(() => openTransactionHost({
+  metadata: invalidHost, openDeployment: unexpected, openCall: unexpected, close: unexpected
+}), {code: "artifact_mismatch"})
+assert.throws(() => openRecoveryHost({
+  metadata: invalidHost, attemptId, openRecovery: unexpected, close: unexpected
+}), {code: "artifact_mismatch"})
+await assert.rejects(runFresh(async () => ({
+  host: {...invalidHost, capabilities: ["transact"]},
+  transport: {deploy: unexpected, submit: unexpected}
+}), attemptId, false), {code: "artifact_mismatch"})
+await assert.rejects(recoverClaim({attemptId, recover: unexpected, readCell: unexpected}, {
+  host: {...invalidHost, capabilities: ["recover", "read"]},
+  transport: {recover: unexpected, read: unexpected}
+}), {code: "artifact_mismatch"})
+console.log("Shared app checks the negotiated host before using either transport")
 
 for (const prepareBeforeDeploy of [true, false]) {
   for (const fault of ["attempt", "duplicate", "overflow", "numeric", "seed", "skipped", "cause", "detail", "diagnostic", "name", "success", "reuse"]) {

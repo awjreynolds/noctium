@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from replay_host import proof_passed
-from installed.archive import CHUNK, FILES, WASM, validate_archive_pins, verify_archive
+from installed.archive import CHUNK, FILES, HISTORICAL_FILES, WASM, validate_archive_pins, verify_archive
 
 ROOT = Path(__file__).resolve().parents[3]
 ARCHIVE = None
@@ -87,7 +87,7 @@ class InstalledArchive(unittest.TestCase):
 
     def test_closed_public_map(self):
         pins = verify_archive(self.work, self.archive)
-        self.assertEqual(len(pins), 24)
+        self.assertEqual(len(pins), 26)
         self.assertEqual(len(WASM), 4)
         self.assertEqual(pins.keys(), FILES)
         for name in FILES:
@@ -98,23 +98,47 @@ class InstalledArchive(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_archive_pins(bad)
 
-    def test_replay_package_must_match_reviewed_javascript(self):
+    def test_historical_inventory_requires_explicit_context(self):
+        pins = verify_archive(self.work, self.archive)
+        archived = {name: value for name, value in pins.items() if name in HISTORICAL_FILES}
+        self.assertEqual(len(archived), 24)
+        self.assertEqual(validate_archive_pins(archived, historical=True), archived)
+        with self.assertRaises(ValueError):
+            validate_archive_pins(archived)
+        with self.assertRaises(ValueError):
+            validate_archive_pins(pins, historical=True)
+        for name in FILES - HISTORICAL_FILES:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                validate_archive_pins({key: value for key, value in pins.items() if key != name})
+
+    def test_replay_package_must_match_reviewed_typescript_output(self):
         sdk = ROOT / "sdk/typescript"
         emitted = self.work / "emitted"
         subprocess.run([sdk / "node_modules/.bin/tsc", "-p", sdk / "tsconfig.json",
                         "--outDir", emitted], check=True)
-        for name in ("index.mjs", "proof.mjs", "proof-worker.mjs", "transaction.mjs"):
-            shutil.copyfile(ROOT / "sdk/node" / name, self.package / "node" / name)
-        for name in ("binding.js", "index.js", "transaction.js"):
-            shutil.copyfile(emitted / name, self.package / "typescript/dist" / name)
+        for host in ("node", "web"):
+            for name in ("proof.mjs", "proof.d.mts", "proof-worker.mjs", "transaction.mjs"):
+                shutil.copyfile(ROOT / "sdk" / host / name, self.package / host / name)
+        shutil.copyfile(ROOT / "sdk/node/index.mjs", self.package / "node/index.mjs")
+        for name in ("index", "binding", "transaction", "transaction-host"):
+            for suffix in (".js", ".d.ts"):
+                shutil.copyfile(emitted / (name + suffix), self.package / "typescript/dist" / (name + suffix))
         # Native addons are host-specific and have no source-byte comparison.
         (self.package / "node/noctium_node.node").write_bytes(b"synthetic native addon")
 
         for member, stderr in (
             (None, b""),
             ("node/transaction.mjs", b"installed SDK node/transaction.mjs differs from the current source\n"),
+            ("web/transaction.mjs", b"installed SDK web/transaction.mjs differs from the current source\n"),
+            ("web/proof.d.mts", b"installed SDK web/proof.d.mts differs from the current source\n"),
+            ("node/proof.d.mts", b"installed SDK node/proof.d.mts differs from the current source\n"),
+            ("typescript/dist/binding.d.ts", b"installed SDK binding.d differs from the reviewed edition build\n"),
             ("typescript/dist/binding.js", b"installed SDK binding differs from the reviewed edition build\n"),
             ("typescript/dist/transaction.js", b"installed SDK transaction differs from the reviewed edition build\n"),
+            ("typescript/dist/transaction-host.js",
+             b"installed SDK transaction-host differs from the reviewed edition build\n"),
+            ("typescript/dist/transaction-host.d.ts",
+             b"installed SDK transaction-host.d differs from the reviewed edition build\n"),
         ):
             with self.subTest(member=member):
                 case = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.work)))
@@ -122,7 +146,7 @@ class InstalledArchive(unittest.TestCase):
                 shutil.copytree(self.work / "web", case / "web")
                 if member is not None:
                     candidate = package_tree(case) / member
-                    candidate.write_bytes(candidate.read_bytes() + b"\n// Alternate portable JavaScript.\n")
+                    candidate.write_bytes(candidate.read_bytes() + b"\n// Alternate portable module.\n")
                 tarball = case / "portable.tgz"
                 pack(case, tarball)
                 verify_archive(case, tarball)

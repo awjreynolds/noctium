@@ -31,6 +31,7 @@ const {metafile} = await build({
   bundle: true, platform: "browser", format: "esm", target: "es2022", metafile: true
 })
 assert.ok(Object.keys(metafile.inputs).includes("node_modules/@noctium/sdk/web/proof.mjs"))
+assert.ok(Object.keys(metafile.inputs).includes("node_modules/@noctium/sdk/typescript/dist/transaction-host.js"))
 for (const file of Object.keys(metafile.inputs)) {
   assert.doesNotMatch(file, /\/node\/|\.node$|node:|\.dylib$|\.so$/)
 }

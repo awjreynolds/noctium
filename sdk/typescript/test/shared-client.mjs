@@ -10,8 +10,8 @@ const work = resolve(process.argv[2])
 const binding = "TypedWitness.ScalarWitness.claim.ts"
 const digest = bytes => createHash("sha256").update(bytes).digest("hex")
 const pins = new Map([
-  ["app.ts", "942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2"],
-  ["recover.ts", "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd"],
+  ["app.ts", "05952378856a04eb32c235a68b7c3479287bc3cf2bb1a0bf62f8a010d375f979"],
+  ["recover.ts", "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"],
   [binding, "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"]
 ])
 
@@ -41,7 +41,8 @@ const {metafile, outputFiles} = await build({
 })
 // The source test links the SDK checkout. Qualification resolves the installed archive.
 const sdk = dirname(createRequire(join(work, "package.json")).resolve("@noctium/sdk"))
-const inputs = [...pins.keys(), relative(work, join(sdk, "index.js")), relative(work, join(sdk, "binding.js"))]
+const inputs = [...pins.keys(), relative(work, join(sdk, "index.js")), relative(work, join(sdk, "binding.js")),
+  relative(work, join(sdk, "transaction-host.js"))]
 assert.deepEqual(Object.keys(metafile.inputs).sort(), inputs.sort())
 for (const output of Object.values(metafile.outputs)) {
   for (const dep of output.imports) assert.ok(!dep.external && Object.hasOwn(metafile.outputs, dep.path))

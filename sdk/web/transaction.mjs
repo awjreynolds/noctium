@@ -149,7 +149,10 @@ function failedProviderStatus(status) {
     Object.keys(status.error).length === 1
 }
 
-async function proveWitness(witness, config, call, retained) {
+// Only cancellation before prepareProof leaves the original state in the witness.
+export const witnessInterrupted = new SdkError("cancelled")
+
+async function proveWitness(witness, config, call, retained, signal) {
   const {binding, manifest, payloads, hostContext: {attemptId, namespace}} = config
   // The WASM owner authenticated the manifest and its ordered payloads.
   const {entries} = decode(manifest)
@@ -161,6 +164,7 @@ async function proveWitness(witness, config, call, retained) {
   if (plan.returns?.length) throw new SdkError("unavailable_capability")
   const seen = new Set()
   for (;;) {
+    if (signal?.aborted) throw witnessInterrupted
     const status = decodeWitnessReply(witness.advance())
     if (status?.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
     if (status.status === "completed") {
@@ -177,8 +181,9 @@ async function proveWitness(witness, config, call, retained) {
     const identity = {attemptId, requestId, operation, capability}
     const reply = {protocolVersion: protocolVersions.witnessProtocolVersion, ...identity, schema}
     let value
-    try { value = await call.respond(name, args, identity) }
+    try { value = await interruptible(signal, () => call.respond(name, args, identity)) }
     catch (error) {
+      if (signal?.aborted) throw witnessInterrupted
       if (retained && error instanceof Error && error.code === "provider_failed") {
         const failure = encode({...reply, outcome: "error", error: {code: "provider_failed"}})
         try {
@@ -191,6 +196,7 @@ async function proveWitness(witness, config, call, retained) {
     }
     const success = encode({...reply, outcome: "value", value})
     try {
+      if (signal?.aborted) throw witnessInterrupted
       const response = witness.resume(success)
       if (retained) {
         const ready = decodeWitnessReply(response)
@@ -201,13 +207,14 @@ async function proveWitness(witness, config, call, retained) {
       }
     } finally { success.fill(0) }
   }
+  if (signal?.aborted) throw witnessInterrupted
   const proof = witness.prepareProof()
   try { return await proof.proveLocally() } finally { proof.free() }
 }
 
 // The caller owns the retained witness and can return its state on refusal.
-export function proveRetainedTransaction(witness, config, call) {
-  return proveWitness(witness, config, call, true)
+export function proveRetainedTransaction(witness, config, call, signal) {
+  return proveWitness(witness, config, call, true, signal)
 }
 
 // Prepare a fresh proof and deployment for the legacy preflight controls.

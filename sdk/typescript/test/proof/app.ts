@@ -1,6 +1,13 @@
 import { protocolVersions, SdkError } from "@noctium/sdk"
+import { openTransactionHost as openSdkTransactionHost } from "@noctium/sdk/transaction-host"
 import type { HostInfo, Options, Transport, Receipt, Request } from "@noctium/sdk"
 import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
+
+export { protocolVersions }
+
+export function openTransactionHost(worker: Parameters<typeof openSdkTransactionHost>[1]) {
+  return openSdkTransactionHost(binding, worker)
+}
 
 function claimInput(calls: string[]): Input {
   return {
@@ -21,7 +28,8 @@ export async function runClaim(host: HostInfo, transport: Transport<"prove">, op
 // A fresh WASM deployment uses the target retained by its verified proof.
 // The native stateful client starts proving once deployment finalizes.
 type Prepare = (transport: Transport<"prove">) => Promise<void>
-type Open = (prepare: Prepare) => Promise<Transport<"transact">>
+type Opened = Pick<ReturnType<typeof openTransactionHost>, "host" | "transport">
+type Open = (prepare: Prepare) => Promise<Opened | Transport<"transact">>
 
 // The generated dispatcher maps every thrown callback error to provider_failed.
 // Check the observed requests outside the callbacks so a bad correlation cannot
@@ -62,11 +70,13 @@ export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
     binding, capabilities: ["transact", "prove"]}
   const calls: string[] = []
   const input = claimInput(calls)
-  const transport = await open(async prover => {
+  const opened = await open(async prover => {
     const verified = await client(host, ["prove"], prover).prove(input)
     if (!verified.publicIntent.length) throw Error("empty verified projection")
   })
-  const app = client(host, ["transact"], transport)
+  const app = "host" in opened
+    ? client(opened.host, ["transact"], opened.transport)
+    : client(host, ["transact"], opened)
   const deployment = await app.deploy({})
   if (refusal) {
     if (refusal.attemptId === attemptId || refusal.attemptId === deployment.attemptId)

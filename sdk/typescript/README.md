@@ -164,13 +164,69 @@ Both hosts use the same generated client to read total from the finalized
 receipt. The checked cell getter takes pins for the Impact plan and state.
 The browser also exercises stale IndexedDB revisions and receipt mismatches.
 
-The transaction adapters are internal qualification code. The private package
-exports proof hosts. The transaction tests load worker code from the same
-installation. The replay builds one platform-neutral ES module graph from
-the shared application, recovery code and generated binding. Node imports
-the same files Chrome receives. The SDK exports a frozen protocolVersions
-object for the host descriptors. Issues 95 and 98 track the assurance work required before a
-release support claim.
+## Use the transaction host inside a worker
+
+The private package exports `@noctium/sdk/transaction-host`. The current
+Ledger 9 replay supports contracts with an empty application result
+(`null` on the wire). Connecting a generated client with any other result
+codec to the fresh host fails with `artifact_mismatch` before deployment.
+Bundle the generated client, shared application and
+both factories in one module graph so recovered reads share the same
+authorization checks. Node and Chrome load the same application modules.
+
+Each trusted worker owns its runtime target, credentials and journal.
+The factories check protocol versions, target address shape and the
+generated binding against the worker's metadata. The runtime and adapter
+must authenticate the artifacts before opening the host. Providing a
+JavaScript object with matching names does not authenticate a provider.
+
+| Factory | Methods | Resources supplied by the worker |
+| --- | --- | --- |
+| `openTransactionHost` | `deploy`, `submit` | `openDeployment` and `openCall` return a closable attempt with its ID and transaction. A call also supplies the wire result. |
+| `openRecoveryHost` | `recover`, `read` | `openRecovery` uses the original attempt ID to restore the durable transaction identity, observation and cell reader. |
+
+```ts
+import { openTransactionHost, openRecoveryHost } from "@noctium/sdk/transaction-host"
+import { binding, client, schema, type Input } from "./TypedWitness.ScalarWitness.claim.js"
+
+export async function deployAndCall(
+  worker: Parameters<typeof openTransactionHost>[1], input: Input
+) {
+  const opened = openTransactionHost(binding, worker)
+  try {
+    const app = client(opened.host, ["transact"], opened.transport)
+    await app.deploy({})
+    return await app.submit(input)
+  } finally {
+    await opened.close()
+  }
+}
+
+export async function recoverAndRead(worker: Parameters<typeof openRecoveryHost>[1]) {
+  const opened = openRecoveryHost({binding, state: schema.state}, worker)
+  try {
+    const app = client(opened.host, ["recover", "read"], opened.transport)
+    await app.recover(worker.attemptId)
+    return await app.read()
+  } finally {
+    await opened.close()
+  }
+}
+```
+
+The fresh host checks and freezes the receipt before returning. An uncertain
+submission disables fresh operations. Close the host and recover the same
+attempt from its journal. A failure to detach after a successful submission
+also returns `uncertain` with the original attempt ID. The recovery host
+keeps the restored handle until another recovery or close. Await each
+operation before closing the host. Busy and closed hosts reject new work
+with `unavailable_capability`.
+
+The replay uses a development wallet and local ledgers. Issues #95 and #98
+still govern release assurance. The worker provides funding, signing,
+observation and storage. The package supplies no production wallet.
+
+## Read through the lower-level recovery transport
 
 Use the generated state schema when reading a recovered call. The host
 provides a RecoverySource with the expected attempt ID, transaction ID,

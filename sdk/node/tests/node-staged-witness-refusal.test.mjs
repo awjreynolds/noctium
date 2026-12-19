@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { getEventListeners } from 'node:events';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { loadTransactionAdapter, transactionAdapter } from './contract-request.mjs';
 
 const worker = new URL('./localnet-replay.mjs', import.meta.url);
 const json = value => Buffer.from(JSON.stringify(value));
 const installedAdapter = './node_modules/@noctium/sdk/node/transaction.mjs';
-await loadTransactionAdapter();
+await loadTransactionAdapter({worker: true});
 
 async function loadDriver() {
   const mocks = new Map([
@@ -33,7 +38,7 @@ async function loadDriver() {
       if (url !== worker.href) return loaded;
       // The worker stub keeps this test offline and allows direct use of the intact driver.
       return {...loaded, source: Buffer.from(loaded.source).toString('utf8') +
-        '\nexport {driveClaimWitness, hostContext}\n'};
+        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, workerMetadata}\n'};
     },
   });
   try {
@@ -43,9 +48,48 @@ async function loadDriver() {
   }
 }
 
-const {driveClaimWitness, hostContext} = await loadDriver();
+const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, workerMetadata} = await loadDriver();
 const key = 'cache/last';
 const schema = 'UIntRange<256>';
+
+test('Node binds the host to the native target metadata', () => {
+  const versions = {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2};
+  const native = {status: 'contract_target_ready', abiVersion: 2,
+    profile: 'fixture-profile', contractName: 'Fixture.Contract', operations: ['claim'],
+    contractAddress: 'a'.repeat(64), privateDetails: 'sentinel'};
+  assert.deepEqual(workerMetadata(versions, native), {
+    ...versions, abiVersion: native.abiVersion,
+    binding: {profile: native.profile, contract: native.contractName, entrypoint: 'claim'},
+    contractAddress: native.contractAddress,
+  });
+  assert.throws(() => workerMetadata(versions, {...native, operations: ['inspect']}), {code: 'ERR_ASSERTION'});
+  assert.throws(() => workerMetadata(versions, {...native, status: 'failed'}), {code: 'ERR_ASSERTION'});
+});
+
+test('Node passes a post-submit failure to the host and still detaches the native client', async () => {
+  const attemptId = 'b'.repeat(64);
+  const receipt = {attemptId, transactionId: 'c'.repeat(64)};
+  const options = {signal: new AbortController().signal};
+  const events = [];
+  const diagnostic = Error('post-submit check failed');
+  const attempt = qualifiedSubmission({
+    advance() { events.push('advance'); return json({phase: 'Committed'}); },
+    close() { events.push('detach'); },
+  }, attemptId, {
+    async submit(incoming) { assert.equal(incoming, options); events.push('submit'); return receipt; },
+  }, async (status, submitted) => {
+    assert.equal(status.phase, 'Committed');
+    assert.equal(submitted, receipt);
+    await Promise.resolve();
+    events.push('check');
+    throw diagnostic;
+  });
+  assert.equal(attempt.attemptId, attemptId);
+  assert.equal(await attempt.transaction.submit(options), receipt);
+  assert.deepEqual(events, ['submit']);
+  await assert.rejects(attempt.close(), error => error === diagnostic);
+  assert.deepEqual(events, ['submit', 'advance', 'check', 'detach']);
+});
 
 // Emulate the generated caller's independent bundled copy of the class.
 class SdkError extends Error {
@@ -134,7 +178,7 @@ function fixture(fault, refusing = true, callbackError) {
     },
   };
   return {
-    seen, replies, calls, failure, privateReads: () => privateBytes.length,
+    context, input, witness, seen, replies, calls, failure, privateBytes, replyBytes, privateReads: () => privateBytes.length,
     cancelled: () => cancelled, advances: () => advances,
     async run() {
       try {
@@ -221,3 +265,179 @@ for (const [fault, callbacks, reads, resumes] of [
     assert.equal(run.cancelled(), false);
   });
 }
+
+
+function cancelFixture() {
+  const run = fixture(undefined, false);
+  const originalState = {};
+  const acts = [];
+  let restored;
+  const prepare = (signal, start = () => assert.fail('cancelled witness reached proof preparation')) =>
+    prepareClaimClient(run.witness, run.context, run.input, {
+      signal, SdkError, start,
+      restoreState(state) { acts.push('restore'); restored = state; },
+    });
+  run.witness.cancel = () => { acts.push('cancel'); return originalState; };
+  run.witness.close = () => acts.push('close');
+  return {...run, acts, prepare, originalState, restored: () => restored};
+}
+
+test('Node leaves the native witness untouched when already aborted', async () => {
+  const run = cancelFixture();
+  await assert.rejects(run.prepare(AbortSignal.abort()), {code: 'cancelled'});
+  assert.equal(run.advances(), 0);
+  assert.equal(run.privateReads(), 0);
+  assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+});
+
+for (const settle of ['resolve', 'reject']) {
+  test(`Node aborts a pending witness and ignores its late ${settle}`, {timeout: 1000}, async () => {
+    const run = cancelFixture();
+    const controller = new AbortController();
+    const invoked = Promise.withResolvers();
+    const lookup = Promise.withResolvers();
+    const respond = run.input.respond;
+    run.input.respond = (name, ...args) => {
+      const reply = respond(name, ...args);
+      if (name !== 'lookup') return reply;
+      invoked.resolve();
+      return lookup.promise;
+    };
+    const pending = run.prepare(controller.signal);
+    await invoked.promise;
+    assert.deepEqual(run.seen, ['cache', 'cache', 'lookup']);
+    controller.abort(Error('private abort detail'));
+    await assert.rejects(pending, {code: 'cancelled', message: 'cancelled', attemptId: undefined});
+    assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+    assert.equal(run.restored(), run.originalState);
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    assert.deepEqual(run.replies, ['value', 'value']);
+    assert.equal(run.advances(), 3);
+    for (const bytes of [...run.privateBytes, ...run.replyBytes]) assert.ok(bytes.every(byte => byte === 0));
+
+    const retry = cancelFixture();
+    let state = run.restored();
+    const client = {};
+    const fresh = retry.prepare(undefined, () => {
+      assert.equal(state, run.originalState);
+      state = undefined;
+      return client;
+    });
+    if (settle === 'resolve') lookup.resolve('14');
+    else lookup.reject(Error('private late lookup error'));
+    assert.deepEqual(await fresh, {client, calls: ['cache', 'cache', 'lookup', 'cache', 'lookup']});
+    await setImmediate();
+    assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+    assert.deepEqual(run.replies, ['value', 'value']);
+    assert.equal(run.advances(), 3);
+  });
+}
+
+test('Node ignores a witness reply if abort arrives at handoff', async () => {
+  const run = cancelFixture();
+  const controller = new AbortController();
+  const {signal} = controller;
+  const handoff = {
+    get aborted() { return signal.aborted; },
+    addEventListener: signal.addEventListener.bind(signal),
+    removeEventListener(...args) { signal.removeEventListener(...args); controller.abort(); },
+  };
+  await assert.rejects(run.prepare(handoff), {code: 'cancelled'});
+  assert.deepEqual(run.seen, ['cache']);
+  assert.deepEqual(run.replies, []);
+  assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+});
+
+for (const mode of ['return', 'throw', 'throw without abort']) {
+  test(`Node handles a witness value serializer that will ${mode}`, async () => {
+    const run = cancelFixture();
+    const controller = new AbortController();
+    const aborts = mode !== 'throw without abort';
+    run.input.respond = () => ({
+      toJSON() {
+        if (aborts) controller.abort();
+        if (mode !== 'return') throw Error('private serialization diagnostic');
+        return '1';
+      },
+    });
+    const code = aborts ? 'cancelled' : 'invalid_reply';
+    await assert.rejects(run.prepare(controller.signal), {code, message: code});
+    assert.equal(run.advances(), 1);
+    assert.deepEqual(run.replies, []);
+    assert.deepEqual(run.acts, aborts ? ['cancel', 'restore', 'close'] : ['close']);
+    if (aborts) assert.equal(run.restored(), run.originalState);
+  });
+}
+
+test('Node does not forward a witness failure if abort arrives during its serialization', async () => {
+  const run = cancelFixture();
+  const controller = new AbortController();
+  run.input.respond = async () => { throw new SdkError('provider_failed'); };
+  const stringify = JSON.stringify;
+  let encoded = false;
+  JSON.stringify = function (value, ...args) {
+    if (value?.outcome === 'error') {
+      encoded = true;
+      controller.abort();
+    }
+    return stringify.call(this, value, ...args);
+  };
+  try {
+    await assert.rejects(run.prepare(controller.signal), {code: 'cancelled'});
+    assert.equal(encoded, true);
+    assert.equal(run.advances(), 1);
+    assert.deepEqual(run.replyBytes, []);
+    assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+    assert.equal(run.restored(), run.originalState);
+  } finally {
+    JSON.stringify = stringify;
+  }
+});
+
+test('Node returns completed witness state when aborted before starting proof', async () => {
+  const run = cancelFixture();
+  const controller = new AbortController();
+  const advance = run.witness.advance;
+  run.witness.advance = () => {
+    const status = advance();
+    if (JSON.parse(status).status === 'completed') queueMicrotask(() => controller.abort());
+    return status;
+  };
+  await assert.rejects(run.prepare(controller.signal), {code: 'cancelled'});
+  assert.equal(run.replies.length, 5);
+  assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+  assert.equal(run.restored(), run.originalState);
+});
+
+test('Node cancels native preparation during the signing probe without approving or submitting', async () => {
+  const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-signing-cancel.'));
+  const controller = new AbortController();
+  const statePath = join(scratch, 'state.json');
+  const profile = 'midnight-ledger-9-zkir-3.2.1';
+  const contractAddress = 'c'.repeat(64);
+  const commands = [];
+  try {
+    await writeFile(statePath, '{}');
+    const client = {
+      command(name) {
+        commands.push(name);
+        if (name === 'prepare') {
+          controller.abort();
+          return json({status: 'need_host'});
+        }
+        assert.equal(name, 'cancel');
+        return json({abiVersion: 1, profile, contractAddress, status: 'cancelled',
+          phase: 'Cancelled', busy: false});
+      },
+      advance: () => assert.fail('cancelled probe continued checking signing refusal'),
+      resolve: () => assert.fail('cancelled probe reached a host request'),
+      reportServiceFailure: () => assert.fail('cancellation was delivered as a refusal'),
+    };
+    await assert.rejects(checkSigningRefusal(client, {}, 'b'.repeat(64), contractAddress, scratch, statePath,
+      controller.signal), {code: 'cancelled', message: 'cancelled'});
+    assert.deepEqual(commands, ['prepare', 'cancel']);
+    assert.equal(await readFile(statePath, 'utf8'), '{}');
+  } finally {
+    await rm(scratch, {recursive: true, force: true});
+  }
+});

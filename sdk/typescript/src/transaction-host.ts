@@ -1,0 +1,272 @@
+import {
+  negotiate, recoveryTransport, SdkError
+} from "./index.js"
+import type {
+  Binding, EncodedCall, ErrorCode, HostInfo, Options, Receipt, RecordCodec, RecoverySource, Transport
+} from "./index.js"
+
+// Construct these resources only inside the trusted Node or browser worker.
+// The native target has already authenticated the artifacts described by metadata.
+type Metadata = Omit<HostInfo, "capabilities"> & {readonly contractAddress: string}
+type Owned = { close(): void | Promise<void> }
+type FreshAttempt = Owned & {
+  readonly attemptId: string
+  readonly transaction: {submit(options?: Options): Promise<Receipt>}
+}
+type Call = FreshAttempt & { readonly result: unknown }
+type RestoreAttempt = Owned & {
+  readonly identity: Omit<RecoverySource, "recover" | "readCell">
+  readonly transaction: {recover(transactionId: string, options?: Options): Promise<Receipt>}
+  readCell: RecoverySource["readCell"]
+}
+type FreshWorker = Owned & {
+  readonly metadata: Metadata
+  openDeployment(args: unknown, options?: Options): Promise<FreshAttempt>
+  openCall(call: EncodedCall, options?: Options): Promise<Call>
+}
+type RestoreWorker = Owned & {
+  readonly metadata: Metadata
+  readonly attemptId: string
+  openRecovery(attemptId: string, options?: Options): Promise<RestoreAttempt>
+}
+type Generated = {readonly binding: Binding, readonly state: RecordCodec<unknown>}
+type Host<C extends "transact" | "recover" | "read"> = {
+  readonly host: HostInfo
+  readonly transport: Transport<C>
+  close(): Promise<void>
+}
+const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
+
+function bindTarget(expected: Binding, metadata: Metadata, capabilities: HostInfo["capabilities"]) {
+  if (!expected || !metadata || !metadata.binding || !digest(metadata.contractAddress))
+    throw new SdkError("invalid_value")
+  const {sdkVersion, abiVersion, witnessProtocolVersion, contractAddress} = metadata
+  const {profile, contract, entrypoint} = metadata.binding
+  if (![profile, contract, entrypoint].every(value => typeof value === "string" && value.length > 0))
+    throw new SdkError("invalid_value")
+  const binding = Object.freeze({profile, contract, entrypoint})
+  const host = Object.freeze({sdkVersion, abiVersion, witnessProtocolVersion, binding, capabilities})
+  negotiate(host, expected, capabilities)
+  return {host, contractAddress}
+}
+
+const publicCodes: ReadonlySet<ErrorCode> = new Set([
+  "unavailable_capability", "invalid_value", "artifact_mismatch", "invalid_reply", "provider_failed",
+  "cancelled", "proof_failed", "signing_refused", "rejected", "uncertain", "conflicted"
+])
+function publicError(error: unknown, attemptId?: string) {
+  try {
+    // A private adapter may use a separately loaded copy of the SDK. Check
+    // canonical own fields and rebuild the error in this client's module graph.
+    if (error instanceof Error) {
+      const {name, message, code} = Object.getOwnPropertyDescriptors(error)
+      const value = code?.value as ErrorCode
+      if (name?.value === "SdkError" && message?.value === value && publicCodes.has(value))
+        return new SdkError(value, value === "uncertain" || value === "rejected" || value === "conflicted" ?
+          attemptId : undefined)
+    }
+  } catch { /* A malformed exception has no authority. */ }
+  return new SdkError("provider_failed")
+}
+
+// Options may be class instances. Read each declared property once, including
+// inherited accessors, without enumerating arbitrary caller-owned fields.
+function snapshotOptions(options?: Options): Options | undefined {
+  if (!options) return undefined
+  const {signal, onProgress} = options
+  return Object.freeze({
+    ...(signal === undefined ? {} : {signal}),
+    ...(onProgress === undefined ? {} : {onProgress: onProgress.bind(options)})
+  })
+}
+
+function lifetime(dispose: Owned["close"]) {
+  let active = false
+  let closed = false
+  let poisoned = false
+  let closing: Promise<void> | undefined
+  const unavailable = () => new SdkError("unavailable_capability")
+  return {
+    async use<T>(operation: () => Promise<T>): Promise<T> {
+      if (active || closed || poisoned) throw unavailable()
+      active = true
+      try { return await operation() }
+      finally { active = false }
+    },
+    inaccessible: () => closed || poisoned,
+    poison() { poisoned = true },
+    async close() {
+      // Reentrant close from an awaited callback cannot wait for that callback.
+      if (active) throw unavailable()
+      closed = true
+      closing ??= Promise.resolve().then(dispose).catch(error => { throw publicError(error) })
+      return closing
+    }
+  }
+}
+
+function checkedReceipt(raw: Receipt, attemptId: string, contractAddress: string): Receipt {
+  const fields = Object.getOwnPropertyDescriptors(raw)
+  const {transactionId, finalizedHeight, finalizedHash, contractStateSha256} = fields
+  const height: unknown = finalizedHeight?.value
+  if (Reflect.ownKeys(fields).length !== 6 || fields.attemptId?.value !== attemptId ||
+      fields.contractAddress?.value !== contractAddress || !digest(transactionId?.value) ||
+      typeof height !== "bigint" || height <= 0n || height >= (1n << 64n) ||
+      !digest(finalizedHash?.value) || !digest(contractStateSha256?.value))
+    throw new SdkError("invalid_reply")
+  return Object.freeze({attemptId, contractAddress, transactionId: transactionId.value,
+    finalizedHeight: height, finalizedHash: finalizedHash.value, contractStateSha256: contractStateSha256.value})
+}
+
+const fresh = Object.freeze(["transact"] as const)
+const restored = Object.freeze(["recover", "read"] as const)
+
+export function openTransactionHost(expected: Binding, worker: FreshWorker): Host<"transact"> {
+  if (!worker || typeof worker.openDeployment !== "function" ||
+      typeof worker.openCall !== "function" || typeof worker.close !== "function")
+    throw new SdkError("invalid_value")
+  const {host, contractAddress} = bindTarget(expected, worker.metadata, fresh)
+  const openDeployment = worker.openDeployment.bind(worker)
+  const openCall = worker.openCall.bind(worker)
+  const life = lifetime(worker.close.bind(worker))
+  function submit<A extends FreshAttempt, R>(open: (scoped?: Options) => Promise<A>,
+    project: (attempt: A) => R, options?: Options) {
+    return life.use(async () => {
+      let attempt: A | undefined
+      let failure: SdkError | undefined
+      let attemptId: string | undefined
+      try {
+        const scoped = snapshotOptions(options)
+        if (scoped?.signal?.aborted) throw new SdkError("cancelled")
+        attempt = await open(scoped)
+        const id: unknown = Object.getOwnPropertyDescriptor(attempt, "attemptId")?.value
+        if (!digest(id)) throw new SdkError("invalid_reply")
+        attemptId = id
+        const result = project(attempt)
+        const transaction = attempt.transaction
+        if (typeof transaction?.submit !== "function") throw new SdkError("invalid_reply")
+        if (scoped?.signal?.aborted) throw new SdkError("cancelled")
+        const receipt = await transaction.submit(scoped)
+        try {
+          return {receipt: checkedReceipt(receipt, attemptId, contractAddress), result}
+        } catch {
+          // Native submission already returned success. Preserve recovery identity.
+          throw new SdkError("uncertain", attemptId)
+        }
+      } catch (error) {
+        failure = publicError(error, attemptId)
+        if (failure.code === "uncertain") life.poison()
+        throw failure
+      } finally {
+        try { await attempt?.close() }
+        catch {
+          life.poison()
+          if (!failure) throw new SdkError("uncertain", attemptId)
+        }
+      }
+    })
+  }
+  const transport: Transport<"transact"> = {
+    unitResultOnly: true,
+    async deploy(args, options) {
+      return (await submit(scoped => openDeployment(args, scoped), () => undefined, options)).receipt
+    },
+    submit: (call, options) => submit(scoped => openCall(call, scoped), attempt => {
+      // Qualified transaction hosts currently support only the unit wire result.
+      const result: unknown = Object.getOwnPropertyDescriptor(attempt, "result")?.value
+      if (result !== null) throw new SdkError("invalid_reply")
+      return result
+    }, options)
+  }
+  return Object.freeze({host, transport: Object.freeze(transport), close: life.close})
+}
+
+export function openRecoveryHost(generated: Generated, worker: RestoreWorker): Host<"recover" | "read"> {
+  if (!generated?.state || !worker || typeof worker.openRecovery !== "function" ||
+      typeof worker.close !== "function")
+    throw new SdkError("invalid_value")
+  const {host, contractAddress} = bindTarget(generated.binding, worker.metadata, restored)
+  const expectedId = worker.attemptId
+  if (!digest(expectedId)) throw new SdkError("invalid_value")
+  const openRecovery = worker.openRecovery.bind(worker)
+  let attempt: RestoreAttempt | undefined
+  let reader: Transport<"recover" | "read"> | undefined
+  let epoch = Symbol()
+  let bound: {transactionId: string, planSha256: string} | undefined
+  let finalized: Receipt | undefined
+  function revokeRead() {
+    reader = undefined
+    return epoch = Symbol()
+  }
+  async function clear() {
+    const current = attempt
+    attempt = undefined
+    try { await current?.close() }
+    catch {
+      life.poison()
+      throw new SdkError("provider_failed")
+    }
+  }
+  const life = lifetime(async () => {
+    revokeRead()
+    try { await clear() }
+    finally { await worker.close() }
+  })
+  const transport: Transport<"recover" | "read"> = {
+    recover(id, options) {
+      // Revoke the lease immediately, even if native work is still active.
+      // Busy callers retry once it releases the native handle.
+      const current = revokeRead()
+      return life.use(async () => {
+        try {
+          const scoped = snapshotOptions(options)
+          await clear()
+          if (id !== expectedId) throw new SdkError("invalid_value")
+          if (scoped?.signal?.aborted) throw new SdkError("cancelled")
+          const pending = attempt = await openRecovery(id, scoped)
+          const identity = {...pending.identity}
+          if (identity.attemptId !== id || identity.contractAddress !== contractAddress ||
+              (bound && (identity.transactionId !== bound.transactionId || identity.planSha256 !== bound.planSha256)))
+            throw new SdkError("invalid_reply")
+          const source = recoveryTransport(generated.state, {
+            ...identity, recover: pending.transaction.recover.bind(pending.transaction),
+            readCell: pending.readCell.bind(pending)
+          })
+          if (scoped?.signal?.aborted) throw new SdkError("cancelled")
+          bound ??= {transactionId: identity.transactionId, planSha256: identity.planSha256}
+          const receipt = await source.recover(id, scoped)
+          if (current !== epoch) throw new SdkError("uncertain", id)
+          if (finalized && (receipt.transactionId !== finalized.transactionId ||
+              receipt.finalizedHeight !== finalized.finalizedHeight || receipt.finalizedHash !== finalized.finalizedHash ||
+              receipt.contractStateSha256 !== finalized.contractStateSha256))
+            throw new SdkError("invalid_reply")
+          finalized ??= receipt
+          reader = source
+          return receipt
+        } catch (error) {
+          try { await clear() } catch { /* Preserve the original recovery outcome. */ }
+          throw publicError(error, digest(id) ? id : undefined)
+        }
+      })
+    },
+    read(options) {
+      return life.use(async () => {
+        if (!reader) throw new SdkError("unavailable_capability")
+        const current = epoch
+        const signal = options?.signal
+        // The generated decoder may run after this transport returns.
+        return reader.read({signal: {
+          get aborted() {
+            const aborted = signal?.aborted === true
+            if (life.inaccessible() || current !== epoch)
+              throw new SdkError("unavailable_capability")
+            return aborted
+          },
+          addEventListener(...args) { signal?.addEventListener(...args) },
+          removeEventListener(...args) { signal?.removeEventListener(...args) }
+        }})
+      })
+    }
+  }
+  return Object.freeze({host, transport: Object.freeze(transport), close: life.close})
+}

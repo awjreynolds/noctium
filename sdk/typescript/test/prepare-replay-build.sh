@@ -70,6 +70,7 @@ node runtime/web/tests/retained-target.mjs "$web" "$web"
   --lib ES2022,ESNext.Disposable,WebWorker "$web/browser-localnet.ts"
 "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
   --target ES2022 --module ESNext --moduleResolution bundler --noEmit "$work"/*.ts
+node "$sdk/test/transaction-host.mjs" "$work/TypedWitness.ScalarWitness.claim.ts"
 node "$sdk/test/shared-client.mjs" "$work"
 (
   cd "$work"
