@@ -178,3 +178,14 @@ traces for the other two persistence checks and both passed.
 The live Node replay separately crossed the deployment policy, transaction
 and address. Both hosts rejected the wrong Call transaction and a real
 deployment offered as a Call. The correct recovery then succeeded.
+
+## Source reconstruction and two calls
+
+| Bugs introduced one at a time | Detection |
+| --- | --- |
+| Change the source program, export, cell width, entry name, circuit, write destination or result. Add a second write or a return. | The syntax check in `SDKScalarSourceReconstruction.lean` rejected all nine variations. |
+| Write the expected value directly, make the seed public or change the lookup origin | `exact_declaration` failed. |
+| Select the wrong entry or conflate refusal with a missing entry | `execution` failed. |
+| Change the proof source, remove a theorem root or truncate the export | The fresh kernel checker refused the changed inputs. All five roots passed after restoration. |
+| Start the second exchange from the initial store, write 14 again, start the competitor early or count the conflict as applied | `two_commits_then_conflict` failed. |
+| Turn the aliased attempt into a fresh one, give the stale-read probe the valid staged value or move the exhaustion boundary down one | The continuation driver rejected each changed probe. The restored driver passed on the emitted control, plan and relation. |

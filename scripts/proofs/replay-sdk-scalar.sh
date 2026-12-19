@@ -41,9 +41,9 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
 (
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarRecording SDKScalarReplay \
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarRecording SDKScalarReplay \
     SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarStatementJoin SDKScalarABI \
-    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
+    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarContinuation SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
     SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
@@ -60,6 +60,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarABI.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarFinality.lean "$scratch/first"
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarContinuation.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStagedRefusal.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCommitRecovery.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCompetingAttempts.lean
@@ -83,6 +84,10 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarCompilerAgreementEvidence.lean \
     > "$scratch/scalar-compiler-agreement/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-compiler-agreement.py "$scratch/scalar-compiler-agreement" "$exporter"
+  mkdir "$scratch/scalar-source-reconstruction"
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarSourceReconstruction.lean \
+    > "$scratch/scalar-source-reconstruction/report.json"
+  python3 -B scripts/proofs/check-sdk-scalar-source-reconstruction.py "$scratch/scalar-source-reconstruction" "$exporter"
   export_sdk_roles() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification"
     "$exporter" "proofs.${stem}Policy" -- Noctium.Verification.FunctionalObligation \

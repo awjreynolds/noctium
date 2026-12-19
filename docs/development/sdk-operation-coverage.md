@@ -260,6 +260,37 @@ The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.
 
+## ScalarWitness source and successive calls
+
+The [source reconstruction](../../proofs/SDKScalarSourceReconstruction.lean)
+builds the seven inputs, their origins, the UInt8 cell and the single
+`total := result` write independently of the quoted entry's effects.
+The [syntax check](../../scripts/proofs/SDKScalarSourceReconstruction.lean)
+parses the direct witness export and contract declaration from
+`tests/WitnessSource.lean`. The helper bodies start at the typed program.
+A [fresh kernel replay](sdk-scalar-source-reconstruction.json) checks five
+theorems covering the declaration, execution, acceptance, refusal and the
+distinction between a rejected execution and a missing entrypoint. The
+result concerns this source fragment. General parsing and lowering
+preservation still require separate evidence.
+
+The [continuation theorem](../../proofs/SDKScalarContinuation.lean) starts
+at any private revision with room for two updates. The first authorized
+claim writes 14. The next starts from public total 14 and writes 18.
+Each successful exchange increments the revision once. A third attempt
+using the second call's base receives a conflict and leaves both writes
+and both successful receipts intact. Each invocation stages 1 before
+reading `cache/last`. The new witness reads its own stage.
+
+The theorem assumes checked artifacts, valid replies, fresh distinct
+attempts, host authorization, binding to the same namespace and atomic
+compare-and-exchange with retained receipts. The [driver](../../scripts/proofs/SDKScalarContinuation.lean)
+checks bases 0, 1 and the largest base with room for both commits, plus
+exhaustion with room for only one. These checks cover a logical store.
+The [worker replay](typescript-sdk-replay.md#restarting-a-worker-with-a-saved-contract)
+checks actual persistence and finality separately. Both results supplement
+the operation reports without changing the release policy.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the
