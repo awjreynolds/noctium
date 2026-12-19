@@ -224,3 +224,22 @@ a missing second receipt in the inventory, a first-state digest used for
 the successor and selection of the prior build. All 58 tests passed before
 and after mutation. The combined native test used an explicitly matched
 auditor fixture and checked rejection of a mismatched auditor.
+
+## ScalarWitness program body
+
+The source decoder rejected eleven individual changes. They swapped the
+claim arguments, staged zero, wrote the first reply, changed the lookup
+route or key, called a different provider, passed the public argument,
+removed the cache assertion, returned the seed, changed the export target
+or exposed the private input. Independent controls changed the helper's
+return argument, only the second fetch argument, the callback site, the
+stage key, the exported seed name, a declaration ID and a byte bound.
+All seven failed.
+
+`exact_program` rejected reversed arguments and a constant stage in the
+reconstruction. The decoder controls caught a fixed lookup route and a
+fixed return. The checker rejected a missing refusal root. Replacing each
+of the success and refusal propositions with `True` produced valid Lean
+proofs. The report digest and the independent proof export check each
+rejected both substitutions. The fresh kernel verified all four restored
+roots and their transitive axioms.

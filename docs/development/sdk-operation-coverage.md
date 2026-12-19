@@ -267,12 +267,22 @@ builds the seven inputs, their origins, the UInt8 cell and the single
 `total := result` write independently of the quoted entry's effects.
 The [syntax check](../../scripts/proofs/SDKScalarSourceReconstruction.lean)
 parses the direct witness export and contract declaration from
-`tests/WitnessSource.lean`. The helper bodies start at the typed program.
+`tests/WitnessSource.lean`.
 A [fresh kernel replay](sdk-scalar-source-reconstruction.json) checks five
 theorems covering the declaration, execution, acceptance, refusal and the
 distinction between a rejected execution and a missing entrypoint. The
 result concerns this source fragment. General parsing and lowering
 preservation still require separate evidence.
+
+The [body decoder](../../scripts/proofs/SDKScalarBody.lean) reads the
+provider signatures, helper, claim and export from the same source file.
+The [reconstructed program](../../proofs/SDKScalarBody.lean) includes
+both calls to `fetch`, their arguments, the private key and stage order.
+A [separate kernel check](sdk-scalar-body.json) establishes equality
+with the typed program, the extracted schedule and both success and
+refusal equivalences for the selected field and UInt8 ledger. Lean's
+parser and this restricted decoder remain trusted. These four supporting
+theorems add no release credit.
 
 The [continuation theorem](../../proofs/SDKScalarContinuation.lean) starts
 at any private revision with room for two updates. The first authorized

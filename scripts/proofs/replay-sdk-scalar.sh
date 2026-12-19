@@ -41,7 +41,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
 (
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarRecording SDKScalarReplay \
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarBody SDKScalarRecording SDKScalarReplay \
     SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarStatementJoin SDKScalarABI \
     SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarContinuation SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
     SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance; do
@@ -88,6 +88,10 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarSourceReconstruction.lean \
     > "$scratch/scalar-source-reconstruction/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-source-reconstruction.py "$scratch/scalar-source-reconstruction" "$exporter"
+  mkdir "$scratch/scalar-body"
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarBody.lean \
+    > "$scratch/scalar-body/report.json"
+  python3 -B scripts/proofs/check-sdk-scalar-body.py "$scratch/scalar-body" "$exporter"
   export_sdk_roles() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification"
     "$exporter" "proofs.${stem}Policy" -- Noctium.Verification.FunctionalObligation \
