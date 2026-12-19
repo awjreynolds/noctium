@@ -222,17 +222,22 @@ CELL_REPLY_BUILD = "a8acc974f0923e657c6187c3f829280536f2cefd0559c7b17692815f0959
 UNIQUE_CONFIG_ARCHIVE = "f5f9e5c3cdc42764b55906515986fc1ba8960d102d0b8bc0a339ed765decc14a"
 UNIQUE_CONFIG_BUILD = "bcb8b01f00981e3741a483487868f15c38766edfa62768f456f87ed6d85471dc"
 UNIQUE_CONFIG_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+STAGED_REFUSAL_NAME = "staged-refusal"
+STAGED_REFUSAL_CLAIM = "stagedWitnessRefusedOnBothHosts"
+STAGED_REFUSAL_APPLICATION = "942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2"
+STAGED_REFUSAL_BUILD = "5b98064615a5b0a8448eaac610524b9178081c2f76f6de1f63368af8d8a062d8"
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
 }
 
 
-def _configuration_fields(summary, *, edition, archive, build_pin):
+def _configuration_fields(summary, *, edition, archive, build_pin, workers=UNIQUE_CONFIG_WORKERS):
     fields = _audit_fields(summary, bootstrap=True, edition=edition)
     build = summary["buildSha256"]
     require(build["archive"] == archive)
-    require(all(build[name] == expected for name, expected in UNIQUE_CONFIG_WORKERS.items()))
+    require(all(build[name] == expected for name, expected in workers.items()))
     # Include host executables and generated web bundles alongside the installed files.
     encoded = json.dumps(build, sort_keys=True, separators=(",", ":")).encode()
     require(digest(encoded) == build_pin)
@@ -247,6 +252,16 @@ def _configuration_fields(summary, *, edition, archive, build_pin):
     ):
         require(summary.get(flag) is True)
         fields[flag] = True
+    return fields
+
+
+def staged_refusal_fields(summary):
+    """Require the refusal claim from the independently reviewed worker pair."""
+    require(summary.get(STAGED_REFUSAL_CLAIM) is True)
+    require(summary["buildSha256"]["application"] == STAGED_REFUSAL_APPLICATION)
+    fields = _configuration_fields(summary, edition="CELL_REPLY_", archive=RECOVERY_DISPATCH_ARCHIVE,
+                                   build_pin=STAGED_REFUSAL_BUILD, workers=STAGED_REFUSAL_WORKERS)
+    fields[STAGED_REFUSAL_CLAIM] = True
     return fields
 
 
@@ -322,6 +337,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(RECOVERY_DISPATCH_ARCHIVE, STAGED_REFUSAL_WORKERS, True):
+        (STAGED_REFUSAL_NAME, staged_refusal_fields),
     _retained_build(AUDIT_ARCHIVE, AUDIT_WORKERS): ("audit", retained_fields),
     _retained_build(AUDIT_ARCHIVE, DELAYED_WORKERS): ("delayed", partial(retained_fields, delayed=True)),
     _retained_build(PROGRESS_ARCHIVE, PROGRESS_WORKERS): ("progress", progress_fields),

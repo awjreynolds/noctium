@@ -7,7 +7,9 @@ import runpy
 import sys
 
 from scalar_review import REVIEW, verify_review
-from replay_corpus import RETAINED_SCENARIO_NAMES, retained_receipt_fields
+from replay_corpus import (
+    RETAINED_SCENARIO_NAMES, STAGED_REFUSAL_APPLICATION, STAGED_REFUSAL_NAME, retained_receipt_fields,
+)
 from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height, valid_heads
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,6 +22,7 @@ QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.jso
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
+    STAGED_REFUSAL_NAME: "a17a4d9706d76a0ec015ed10e2822e5031ffcbebefa4b3e7c8970e87d9cdf56a",
     "recovery-repeat": "4b83c0baf82eaebafbd8b53f3a44277e0a98cfd4db13ba5a6678d1e98aad4050",
     "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
     "wallet-cancel": "ae316d9212dc0459335c36815f9540ea27405f3dc9360b3acafc956af047e0cb",
@@ -124,12 +127,17 @@ def replay_rows(heads):
 
 
 def head_report(name):
-    return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-18.json").read_bytes()
+    date = "2026-12-19" if name == STAGED_REFUSAL_NAME else "2026-12-18"
+    return (QUALIFICATION.parent / f"sdk-scalar-{name}-{date}.json").read_bytes()
 
 
-def check_qualification_inputs(build, binding_sha256, historical=False):
-    application_sha256 = (HISTORICAL_APPLICATION_PIN if historical else
-                          sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()))
+def check_qualification_inputs(build, binding_sha256, historical=False, *, name=None):
+    if not historical:
+        application_sha256 = sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes())
+    elif name == STAGED_REFUSAL_NAME:
+        application_sha256 = STAGED_REFUSAL_APPLICATION
+    else:
+        application_sha256 = HISTORICAL_APPLICATION_PIN
     require(build["binding"] == binding_sha256 and
             build["application"] == application_sha256 and
             build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
@@ -139,6 +147,8 @@ def check_qualification_inputs(build, binding_sha256, historical=False):
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    STAGED_REFUSAL_NAME: (ROOT / "docs/development/sdk-k7-staged-refusal-2026-12-19.json",
+                          "561a4bb6fbec0bba202ec80b5a318f31db5c2662e74f3ae8bb2f10b030e9a040"),
     "recovery-dispatch": (ROOT / "docs/development/sdk-k7-recovery-dispatch-2026-12-18.json",
                           "5ff13b83f168c0a279cac1514a45a154db527a3db5563d3e2f4e374c14f6e526"),
     "wallet-cancel": (ROOT / "docs/development/sdk-k7-wallet-cancel-2026-12-18.json",
@@ -237,7 +247,7 @@ def check_qualification(directory, raw, name=None):
                 build["browserAdapter"] == "24f8169b2a610f2945678f3c7a0610a7054ad0933b653d077fa40faf90e6cd62" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed approval replay inputs")
-    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"], historical=True)
+    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"], historical=True, name=name)
     expected.update(buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True)
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "wrong SDK qualification")

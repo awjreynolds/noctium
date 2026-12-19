@@ -16,7 +16,9 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
-    from replay_corpus import EDITION, FINALITY, retained_receipt_fields
+    from replay_corpus import (
+        EDITION, FINALITY, STAGED_REFUSAL_CLAIM, STAGED_REFUSAL_NAME, retained_receipt_fields,
+    )
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
 finally:
@@ -106,7 +108,8 @@ def sdk_pairs(record, auditor, profile, rows):
     fields = retained_receipt_fields(record)
     build = record["buildSha256"]
     require(build["receiptAuditor"] == auditor)
-    SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"], historical=True)
+    name = STAGED_REFUSAL_NAME if fields.get(STAGED_REFUSAL_CLAIM) is True else None
+    SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"], historical=True, name=name)
     for row, mode in zip(rows, ("normal", "dropped"), strict=True):
         for host in ("node", "browser"):
             row[host + "FinalizedHeight"] = record["finalizedHeads"][mode][host][0]

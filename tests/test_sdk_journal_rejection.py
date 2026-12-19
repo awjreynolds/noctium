@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report("recovery-dispatch")
+        current = report(corpus.STAGED_REFUSAL_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"]["recovery-dispatch"])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.STAGED_REFUSAL_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (31, 24))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -50,7 +50,8 @@ class RetainedBuild(unittest.TestCase):
         for key in build:
             with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "buildSha256"):
                 compare_build({k: v for k, v in build.items() if k != key}, protocols, versions, operation)
-        for changed in (report("wallet-cancel")["buildSha256"], dict(build, extra="unknown"),
+        for changed in (report("recovery-dispatch")["buildSha256"], report("wallet-cancel")["buildSha256"],
+                        dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
             with self.assertRaisesRegex(ValueError, "buildSha256"):
                 compare_build(changed, protocols, versions, operation)
@@ -265,6 +266,40 @@ class TerminalLossReport(unittest.TestCase):
                 corpus.terminal_loss_fields({**terminal, field: invalid})
         with self.assertRaises(ValueError):
             corpus.journal_rejection_fields({**report("journal-rejection"), field: True})
+
+
+class StagedRefusalReport(unittest.TestCase):
+    def test_refusal_requires_explicit_true_and_a_distinct_worker_pair(self):
+        old = report("recovery-dispatch")
+        new = report(corpus.STAGED_REFUSAL_NAME)
+        claim = corpus.STAGED_REFUSAL_CLAIM
+        self.assertEqual(old["buildSha256"]["archive"], new["buildSha256"]["archive"])
+        self.assertIs(corpus.staged_refusal_fields(new)[claim], True)
+        self.assertNotIn(claim, corpus.retained_receipt_fields(old, expected="recovery-dispatch"))
+        for invalid in (False, 1, "true", None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                corpus.staged_refusal_fields({**new, claim: invalid})
+        without = new.copy()
+        del without[claim]
+        with self.assertRaises(ValueError):
+            corpus.staged_refusal_fields(without)
+        for worker in WORKERS:
+            self.assertNotEqual(new["buildSha256"][worker], old["buildSha256"][worker])
+            with self.subTest(worker=worker), self.assertRaises(ValueError):
+                crossed = deepcopy(new)
+                crossed["buildSha256"][worker] = old["buildSha256"][worker]
+                corpus.retained_receipt_fields(crossed, expected=corpus.STAGED_REFUSAL_NAME)
+        with patch.dict(corpus.REPLAY_WORKERS, old["buildSha256"]):
+            corpus.retained_receipt_fields(new, expected=corpus.STAGED_REFUSAL_NAME)
+
+    def test_retained_application_pins_only_accept_their_edition(self):
+        check = SDK["check_qualification_inputs"]
+        for name in ("recovery-dispatch", corpus.STAGED_REFUSAL_NAME):
+            build = report(name)["buildSha256"]
+            other = corpus.STAGED_REFUSAL_NAME if name == "recovery-dispatch" else "recovery-dispatch"
+            check(build, build["binding"], historical=True, name=name)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+                check(build, build["binding"], historical=True, name=other)
 
 
 class CellReplyReport(unittest.TestCase):
