@@ -7,6 +7,9 @@ import {pathToFileURL} from "node:url"
 const web = pathToFileURL(resolve(process.argv[2], "web") + "/")
 const {openTransactionHost, protocolVersions, runFresh} = await import(new URL("app.js", web))
 const {openRecoveryHost, recoverClaim} = await import(new URL("recover.js", web))
+const sdkEntry = createRequire(new URL("../package.json", web)).resolve("@noctium/sdk")
+const {SdkError} = await import(pathToFileURL(sdkEntry))
+const {interruptible, transact} = await import(new URL("transaction.js", pathToFileURL(sdkEntry)))
 
 const attemptId = "1".repeat(64)
 const transactionId = "2".repeat(64)
@@ -29,7 +32,8 @@ const metadata = {
 
 const witnessNames = ["cache", "cache", "lookup", "cache", "lookup"]
 const refusedId = "b".repeat(64)
-async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false}) {
+const cancelledId = "c".repeat(64)
+async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false, probes = true}) {
   const phases = []
   const values = []
   async function prove(input) {
@@ -48,6 +52,7 @@ async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false})
   }
 
   let submissions = 0
+  let lateLookup
   let opened
   let closed = 0
   const close = () => { closed++ }
@@ -59,10 +64,36 @@ async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false})
         assert.deepEqual(args, {})
         return deployment
       },
-      async submit(input) {
+      async submit(input, options) {
         assert.deepEqual(input.public, {expected: "14"})
         assert.deepEqual(input.private, {seed: "7"})
-        if (++submissions === 1) {
+        submissions++
+        if (probes && submissions === 1) {
+          phases.push("cancel")
+          assert.equal(options.signal.aborted, false)
+          assert.equal(typeof options.onProgress, "function")
+          if (fault === "cancel-early") throw new SdkError("cancelled")
+          for (const slot of [1, 2]) {
+            assert.equal(await input.respond("cache", {}, {
+              attemptId: cancelledId, requestId: String(slot),
+              operation: "private_state.read.v1", capability: "private"
+            }), "1")
+          }
+          if (fault === "cancel-progress")
+            options.onProgress({kind: "transaction", phase: "Proved", attemptId: cancelledId})
+          if (fault === "cancel-success") return {receipt: {...receipt, attemptId: cancelledId}, result: null}
+          await interruptible(options.signal, () => {
+            const response = input.respond("lookup", {seed: "7"}, {
+              attemptId: fault === "cancel-attempt" ? refusedId : cancelledId, requestId: "3",
+              operation: "noctium.lookup.v1", capability: "lookup"
+            })
+            lateLookup = assert.rejects(response, {code: "provider_failed", message: "provider_failed"})
+            return response
+          })
+          assert.fail("cancellation did not stop the pending lookup")
+        }
+        assert.equal(options, undefined)
+        if (probes && submissions === 2) {
           phases.push("refuse")
           for (const [slot, name] of witnessNames.slice(0, 3).entries()) {
             if (fault === "skipped" && slot === 1) continue
@@ -98,7 +129,7 @@ async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false})
         return {receipt, result: null}
       }
     }
-    if (!useFactory) return transport
+    if (!probes && !useFactory) return transport
     opened = openTransactionHost({
       metadata, close,
       async openDeployment(args) {
@@ -106,18 +137,37 @@ async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false})
       },
       async openCall(input) {
         return {
-          attemptId: submissions === 0 ? refusedId : attemptId, result: null, close,
-          transaction: {async submit() { return (await transport.submit(input)).receipt }}
+          attemptId: probes && submissions === 0 ? cancelledId
+            : probes && submissions === 1 ? refusedId : attemptId,
+          result: null, close,
+          transaction: {async submit(options) { return (await transport.submit(input, options)).receipt }}
         }
       }
     })
-    return opened
-  }, attemptId, dropAck, {attemptId: fault === "reuse" ? attemptId : refusedId})
+    if (useFactory) return opened
+    // Route the interrupted provider through the factory's public error boundary.
+    // The raw schedule permits deliberate corruption of its output.
+    return {...transport, async submit(input, options) {
+      if (!options?.signal) return transport.submit(input, options)
+      try { return await opened.transport.submit(input, options) }
+      catch (error) {
+        if (fault === "cancel-identity") error.attemptId = cancelledId
+        if (fault === "cancel-diagnostic") error.stack += " private lookup cancelled"
+        throw error
+      }
+    }}
+  }, attemptId, dropAck, probes ? {
+    attemptId: fault === "reuse" ? attemptId : refusedId,
+    cancelledAttemptId: fault === "reuse-cancel" ? refusedId : cancelledId
+  } : undefined)
+  await lateLookup
   await opened?.close()
-  assert.equal(closed, useFactory ? 4 : 0)
-  assert.equal(submissions, 2)
+  const freshCloses = (useFactory ? 3 : 0) + (probes ? 2 : 0)
+  assert.equal(closed, freshCloses)
+  assert.equal(submissions, probes ? 3 : 1)
+  const probePhases = probes ? ["cancel", "refuse"] : []
   assert.deepEqual(phases, prepareBeforeDeploy
-    ? ["prove", "deploy", "refuse", "submit"] : ["deploy", "refuse", "prove", "submit"])
+    ? ["prove", "deploy", ...probePhases, "submit"] : ["deploy", ...probePhases, "prove", "submit"])
   assert.deepEqual(fresh, {deployment, calls: witnessNames, receipt: dropAck ? undefined : receipt})
   assert.deepEqual(values, ["1", "1", "14", "1", "14"])
 
@@ -155,7 +205,7 @@ async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false})
       readCell() { assert.fail("negotiated read used the standalone source") }
     }, openedRecovery)
     await openedRecovery.close()
-    assert.equal(closed, 6)
+    assert.equal(closed, freshCloses + 2)
   } else {
     recovered = await recoverClaim(source)
   }
@@ -173,6 +223,8 @@ for (const dropAck of [false, true]) {
   assert.deepEqual(early, late)
   for (const prepareBeforeDeploy of [true, false]) {
     assert.deepEqual(await replay({prepareBeforeDeploy, dropAck, useFactory: true}), early)
+    assert.deepEqual(await replay({prepareBeforeDeploy, dropAck, probes: false}), early)
+    assert.deepEqual(await replay({prepareBeforeDeploy, dropAck, probes: false, useFactory: true}), early)
   }
 }
 console.log("Shared app and recovery agree across both proof schedules and acknowledgement modes")
@@ -196,14 +248,23 @@ await assert.rejects(recoverClaim({attemptId, recover: unexpected, readCell: une
 console.log("Shared app checks the negotiated host before using either transport")
 
 for (const prepareBeforeDeploy of [true, false]) {
-  for (const fault of ["attempt", "duplicate", "overflow", "numeric", "seed", "skipped", "cause", "detail", "diagnostic", "name", "success", "reuse"]) {
-    const expected = fault === "reuse" ? /reused witness attempt/
+  for (const fault of ["attempt", "duplicate", "overflow", "numeric", "seed", "skipped", "cause", "detail", "diagnostic", "name", "success", "reuse", "reuse-cancel"]) {
+    const expected = fault.startsWith("reuse") ? /reused witness attempt/
       : ["cause", "detail", "diagnostic", "name", "success"].includes(fault) ? /unexpected witness refusal/
       : /uncorrelated witness refusal/
     await assert.rejects(replay({prepareBeforeDeploy, dropAck: true, fault}), expected, fault)
   }
 }
 console.log("Shared generated submit rejects crossed requests, exposed errors and false witness success")
+
+for (const prepareBeforeDeploy of [true, false]) {
+  for (const fault of ["cancel-attempt", "cancel-early", "cancel-progress", "cancel-identity", "cancel-diagnostic", "cancel-success"]) {
+    const expected = ["cancel-attempt", "cancel-early", "cancel-progress"].includes(fault)
+      ? /invalid witness cancellation schedule/ : /unexpected witness cancellation/
+    await assert.rejects(replay({prepareBeforeDeploy, dropAck: false, fault}), expected, fault)
+  }
+}
+console.log("Shared generated submit checks pending lookup cancellation before refusal and retry")
 
 // A lost acknowledgement is the only failure the app treats as recoverable.
 for (const prepareBeforeDeploy of [true, false]) {
@@ -242,8 +303,6 @@ console.log("Shared app propagates wallet and proof refusals under both schedule
 
 // Model the native statuses at the SDK boundary. The stale observation fails
 // before private commit, and the retry observes the original inclusion at a later head.
-const sdkEntry = createRequire(new URL("../package.json", web)).resolve("@noctium/sdk")
-const {transact} = await import(new URL("transaction.js", pathToFileURL(sdkEntry)))
 const profile = "midnight-ledger-9-zkir-3.2.1"
 const event = "Call"
 const commands = []

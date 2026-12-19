@@ -97,7 +97,7 @@ class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
-            "stagedWitnessRefused": True,
+            "stagedWitnessRefused": True, "stagedWitnessCancelled": True,
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
@@ -111,7 +111,7 @@ class Projection(unittest.TestCase):
             "retryCommit": {"privateRevision": "r2", "privateCommitted": True, "phase": "Committed"},
         }
         self.browser = {
-            "stagedWitnessRefused": True,
+            "stagedWitnessRefused": True, "stagedWitnessCancelled": True,
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
@@ -157,7 +157,8 @@ class Projection(unittest.TestCase):
                 changes = [(host, "finalizedHeight", str(int(included) - 1)),
                            (host, "observedHead", str(int(tip) + 1)), (host, "privateCommits", True)]
             self.assertEqual(check_live_host(raw, name, host, False, pins, validate), pair)
-            for obj, key, value in changes + [(host, "finality", {}), (host, "committedProgressInterrupted", 1)]:
+            for obj, key, value in changes + [(host, "finality", {}), (host, "committedProgressInterrupted", 1),
+                                                (host, "stagedWitnessCancelled", 1)]:
                 with self.subTest(host=name, field=key):
                     saved, obj[key] = obj[key], value
                     with self.assertRaises(ValueError):
@@ -209,6 +210,23 @@ class Projection(unittest.TestCase):
                 with self.subTest(value=bad), self.assertRaises(ValueError):
                     self.project()
             host["stagedWitnessRefused"] = original
+
+    def test_staged_witness_cancellation_required_on_each_host_in_both_scenarios(self):
+        key = "stagedWitnessCancelled"
+        for drop in (False, True):
+            if drop:
+                self.dropped()
+            for name, host in (("node", self.node), ("browser", self.browser)):
+                with self.subTest(drop=drop, host=name, missing=key):
+                    host.pop(key)
+                    with self.assertRaises(ValueError):
+                        evidence(raw, self.node, self.browser, drop)
+                for bad in (False, 1, "true", None):
+                    with self.subTest(drop=drop, host=name, value=bad):
+                        host[key] = bad
+                        with self.assertRaises(ValueError):
+                            evidence(raw, self.node, self.browser, drop)
+                host[key] = True
 
     def test_modified_profile(self):
         for field in ("scope", "operation", "excludedOperations", "private", "registrySha256",
@@ -268,7 +286,8 @@ class Projection(unittest.TestCase):
         record = corpus.ROOT / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json"
         expected = {k: v for k, v in json.loads(record.read_bytes()).items() if k.endswith("OnBothHosts")}
         self.assertNotIn("stagedWitnessRefusedOnBothHosts", expected)
-        self.assertEqual(normal | dropped, dict(expected, stagedWitnessRefusedOnBothHosts=True))
+        self.assertEqual(normal | dropped, dict(expected, stagedWitnessRefusedOnBothHosts=True,
+                                                stagedWitnessCancelledOnBothHosts=True))
         for host in (self.node, self.browser):
             with self.subTest(dropped="staged refusal"), self.assertRaises(ValueError):
                 host["stagedWitnessRefused"] = False

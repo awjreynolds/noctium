@@ -44,7 +44,11 @@ def pack(work, dest, *, omit=None, extra=None):
     with tarfile.open(dest, "w:gz", format=tarfile.USTAR_FORMAT, compresslevel=1) as archive:
         for name in sorted(FILES):
             if name != omit:
-                archive.add(package_tree(work) / name, arcname="package/" + name)
+                def canonical(entry):
+                    entry.mode = 0o755 if entry.name == "package/node/noctium_node.node" else 0o644
+                    return entry
+
+                archive.add(package_tree(work) / name, arcname="package/" + name, filter=canonical)
         if extra:
             archive.addfile(extra, io.BytesIO(b""))
 
@@ -97,6 +101,20 @@ class InstalledArchive(unittest.TestCase):
                     *(pins | {"LICENSE": v} for v in (False, "A" * 64, "0" * 63, MARKER))):
             with self.assertRaises(ValueError):
                 validate_archive_pins(bad)
+
+    def test_member_modes_are_independent_of_the_build_umask(self):
+        with tarfile.open(self.archive, "r:gz") as archive:
+            for member in archive:
+                expected = 0o755 if member.name == "package/node/noctium_node.node" else 0o644
+                self.assertEqual(member.mode, expected, member.name)
+        changed = self.work / "permissions.tgz"
+        with tarfile.open(self.archive, "r:gz") as original, tarfile.open(
+                changed, "w:gz", format=tarfile.USTAR_FORMAT, compresslevel=1) as archive:
+            for member in original:
+                if member.name == "package/package.json":
+                    member.mode = 0o600
+                archive.addfile(member, original.extractfile(member))
+        self.refuse(changed)
 
     def test_historical_inventory_requires_explicit_context(self):
         pins = verify_archive(self.work, self.archive)

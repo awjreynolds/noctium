@@ -62,7 +62,7 @@ class Profile(unittest.TestCase):
         previous = summary["buildSha256"]
         standalone = previous["nodeContractRequest"]
         build = summary["buildSha256"] = self.current_build(summary)
-        summary["stagedWitnessRefusedOnBothHosts"] = True
+        summary.update(stagedWitnessRefusedOnBothHosts=True, stagedWitnessCancelledOnBothHosts=True)
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
         stale = deepcopy(summary)
@@ -111,6 +111,8 @@ class Profile(unittest.TestCase):
         for field, value in (("private", "private-marker"), ("releaseApproved", 0),
                              ("localnetProjectionSha256", "0" * 64),
                              ("stagedWitnessRefusedOnBothHosts", 1),
+                             ("stagedWitnessCancelledOnBothHosts", 1),
+                             ("stagedWitnessCancelledOnBothHosts", False),
                              ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
                 verify(directory, {**summary, field: value}, rows)
@@ -118,10 +120,11 @@ class Profile(unittest.TestCase):
         crossed_worker["buildSha256"]["nodeWorker"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
             verify(directory, crossed_worker, rows)
-        excluded = dict(summary)
-        del excluded["preparedCancellationDurableOnBothHosts"]
-        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
-            verify(directory, excluded, rows)
+        for field in ("preparedCancellationDurableOnBothHosts", "stagedWitnessCancelledOnBothHosts"):
+            excluded = dict(summary)
+            del excluded[field]
+            with self.subTest(missing=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+                verify(directory, excluded, rows)
         changed = deepcopy(rows)
         changed[0]["nodeFinalizedHeight"] = "100"
         checker["check_live"](directory, changed)
@@ -261,6 +264,15 @@ class Profile(unittest.TestCase):
             changed["buildSha256"]["archive"] = json.loads(checker["QUALIFICATION"].read_bytes())["buildSha256"]["archive"]
             with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
                 verify(directory, (json.dumps(changed, indent=2, sort_keys=True) + "\n").encode(), name)
+
+    def test_historical_refusal_receipts_exclude_staged_witness_cancellation(self):
+        for name in ("staged-refusal", "retained-target"):
+            summary = json.loads(checker["head_report"](name))
+            summary["stagedWitnessCancelledOnBothHosts"] = True
+            raw = json.dumps(summary).encode()
+            with (self.subTest(name=name), patch.dict(checker["HEAD_REPORTS"], {name: checker["sha"](raw)}),
+                  self.assertRaisesRegex(ValueError, "wrong SDK qualification")):
+                checker["check_qualification"](directory, raw, name)
 
     def test_terminal_crossed_record_requires_its_reviewed_workers(self):
         from replay_corpus import REPLAY_WORKERS

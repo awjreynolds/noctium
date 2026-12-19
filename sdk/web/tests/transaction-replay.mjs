@@ -367,7 +367,7 @@ async function checkSigningRefusal(options, signal) {
 
 // Observe the real WASM invocation from the generated submit dispatcher. Count
 // proof preparation at its entry point, where a failed preparation still counts.
-async function checkWitnessRefusal(witness, config, input, journal, signal) {
+async function checkWitnessControl(witness, config, input, journal, signal, cancelling = false) {
   const {attemptId, namespace} = config.hostContext
   const stateKey = "state/" + namespace
   const before = await journal.read(stateKey)
@@ -383,9 +383,9 @@ async function checkWitnessRefusal(witness, config, input, journal, signal) {
       const status = decode(bytes)
       trace.push(status.status === "failed" ? "failed" : "advance")
       if (status.status !== "need_host") return bytes
-      check(status.request && !Object.hasOwn(status.request, "invocationWrites"), "unexpected refusal witness status")
+      check(status.request && !Object.hasOwn(status.request, "invocationWrites"), "unexpected controlled witness status")
       pending = status.request
-      check(pending.attemptId === attemptId && !requestIds.has(pending.requestId), "crossed refusal request")
+      check(pending.attemptId === attemptId && !requestIds.has(pending.requestId), "crossed controlled request")
       requestIds.add(pending.requestId)
       return bytes
     },
@@ -396,7 +396,7 @@ async function checkWitnessRefusal(witness, config, input, journal, signal) {
         const writes = hidden.invocationWrites
         check(correlated(hidden) && hidden.namespace === namespace && hidden.name === pending.name &&
           Object.keys(writes).length === 1 && writes[key]?.type === pending.schema && writes[key].value === "1",
-          "missing staged refusal write")
+          "missing staged control write")
         trace.push("private")
         return bytes
       } catch (error) {
@@ -410,7 +410,7 @@ async function checkWitnessRefusal(witness, config, input, journal, signal) {
       check(correlated(reply) && reply.schema === pending.schema &&
         (cache ? reply.outcome === "value" && reply.value === "1" :
           pending.name === "lookup" && reply.outcome === "error" && reply.error?.code === "provider_failed" &&
-          !Object.hasOwn(reply, "value")), "unexpected refusal reply")
+          !Object.hasOwn(reply, "value")), "unexpected controlled reply")
       const result = witness.resume(bytes)
       if (cache) check(decode(result).status === "ready", "cache reply did not resume")
       trace.push(cache ? "resume" : "refuse")
@@ -418,36 +418,37 @@ async function checkWitnessRefusal(witness, config, input, journal, signal) {
     },
     prepareProof() {
       trace.push("prepare")
-      throw Error("refused witness entered proof preparation")
+      throw Error("controlled witness entered proof preparation")
     }
   }
-  let refusal
+  let outcome
   try {
     const proved = await proveRetainedTransaction(observed, config, {...input, async respond(name, args, request) {
       const cache = name === "cache"
       check(name === pending.name && correlated(request) &&
         (cache ? request.operation === "private_state.read.v1" && request.capability === "private" && args.key === key :
           name === "lookup" && request.operation === "noctium.lookup.v1" && request.capability === "lookup" &&
-          args.seed === "7"), "crossed refusal callback")
+          args.seed === "7"), "crossed controlled callback")
       trace.push(name)
       return input.respond(name, args, request)
     }}, signal)
     proved.free()
   } catch (error) {
-    if (error === witnessInterrupted) throw error
-    refusal = error
+    if (error === witnessInterrupted && !cancelling) throw error
+    outcome = error
   }
-  check(refusal?.code === "provider_failed" && trace.join() ===
-    "advance,private,cache,resume,advance,private,cache,resume,advance,private,lookup,refuse,failed",
-    "witness went past refusal or skipped callbacks")
+  const stagedLookup = "advance,private,cache,resume,advance,private,cache,resume,advance,private,lookup"
+  check(cancelling ? outcome === witnessInterrupted && trace.join() === stagedLookup :
+    outcome?.code === "provider_failed" && trace.join() === stagedLookup + ",refuse,failed",
+    "witness went past the control or skipped callbacks")
   const state = witness.cancelToState()
   try {
     const after = await journal.read(stateKey)
     check(after?.revision === before?.revision && JSON.stringify(after?.values) === JSON.stringify(before?.values) &&
       journal.casCounts.created === created && journal.casCounts.cached === cached &&
       !await journal.read("attempt/" + attemptId) && !await journal.read("cas/" + attemptId) &&
-      !await journal.read("checkpoint"), "witness refusal changed durable state")
-    return {refusal, state}
+      !await journal.read("checkpoint"), "witness control changed durable state")
+    return {outcome, state}
   } catch (error) {
     state.free()
     throw error
@@ -463,9 +464,9 @@ function beginRetainedWitness(target, state, config, input) {
 }
 
 // The late provider reply has no access to the witness or recovered state.
-async function stageRetainedCall(witness, config, input, signal, restoreState, refusalJournal) {
+async function stageRetainedCall(witness, config, input, signal, restoreState, controlJournal, cancelling) {
   try {
-    if (refusalJournal) return await checkWitnessRefusal(witness, config, input, refusalJournal, signal)
+    if (controlJournal) return await checkWitnessControl(witness, config, input, controlJournal, signal, cancelling)
     return await proveRetainedTransaction(witness, config, input, signal)
   } catch (error) {
     if (error === witnessInterrupted) restoreState(witness.cancelToState())
@@ -492,8 +493,10 @@ async function begin(descriptor, journal, dropAck) {
   const manifest = await asset("./bundle/manifest.json")
   const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
   const attemptId = id()
+  const cancelledAttempt = id()
   const refusedAttempt = id()
-  check(refusedAttempt !== attemptId, "reused refusal attempt")
+  const deployId = id()
+  check(new Set([attemptId, cancelledAttempt, refusedAttempt, deployId]).size === 4, "reused attempt")
   const config = {...k7, manifest, payloads, srs: await asset("./srs"), binding,
     ttl: Math.floor(Date.now() / 1000) + 1800, hostContext: {...k7.hostContext, attemptId}}
   failure = "browser_preflight_failed"
@@ -507,8 +510,7 @@ async function begin(descriptor, journal, dropAck) {
     const initial = encode({state: config.state})
     try { target = new BrowserContractTarget(targetDescriptor, [manifest], [payloads], initial) }
     finally { initial.fill(0) }
-    let head, stagedWitnessRefused = false
-    const deployId = id()
+    let head, stagedWitnessCancelled = false, stagedWitnessRefused = false
     let deployment
     const contractAddress = target.contractAddress()
     const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
@@ -550,26 +552,32 @@ async function begin(descriptor, journal, dropAck) {
       async openCall(input, {signal} = {}) {
         failure = "browser_witness_failed"
         check(state && JSON.stringify(input.public) === '{"expected":"14"}', "missing state or wrong public projection")
-        const refusing = !stagedWitnessRefused
-        const invocation = {...config,
-          hostContext: {...config.hostContext, attemptId: refusing ? refusedAttempt : attemptId}}
+        const cancelling = !stagedWitnessCancelled
+        const refusing = !cancelling && !stagedWitnessRefused
+        if (cancelling) check(signal, "missing staged cancellation signal")
+        const currentAttempt = cancelling ? cancelledAttempt : refusing ? refusedAttempt : attemptId
+        const invocation = {...config, hostContext: {...config.hostContext, attemptId: currentAttempt}}
         const witness = beginRetainedWitness(target, state, invocation, input)
         const consumed = state
         state = undefined
         consumed.free()
         const staged = await stageRetainedCall(witness, invocation, input, signal, restored => { state = restored },
-          refusing ? journal : undefined)
-        if (refusing) {
+          cancelling || refusing ? journal : undefined, cancelling)
+        if (cancelling || refusing) {
           state = staged.state
-          if (signal?.aborted) throw witnessInterrupted
-          stagedWitnessRefused = true
-          throw staged.refusal
+          if (cancelling) stagedWitnessCancelled = true
+          else {
+            if (signal?.aborted) throw witnessInterrupted
+            stagedWitnessRefused = true
+          }
+          throw staged.outcome
         }
         const proved = staged
         failure = "browser_signing_failed"
         return openProvedCall(proved, descriptor, signal, async call => {
           const options = {...common, client: call, event: "Call", attemptId,
-            checkpoint: async record => journal.saveTransaction("checkpoint", {...record, deployment, stagedWitnessRefused})}
+            checkpoint: async record => journal.saveTransaction("checkpoint",
+              {...record, deployment, stagedWitnessCancelled, stagedWitnessRefused})}
           await checkSigningRefusal(options, signal)
           failure = "browser_submission_failed"
           const sending = dropAck ? lostAcknowledgements(options) : browserAttempt(options)
@@ -600,7 +608,9 @@ async function begin(descriptor, journal, dropAck) {
         })
       }
     })
-    const scenario = await runFresh(async () => opened, attemptId, dropAck, {attemptId: refusedAttempt})
+    const scenario = await runFresh(async () => opened, attemptId, dropAck,
+      {attemptId: refusedAttempt, cancelledAttemptId: cancelledAttempt})
+    check(stagedWitnessCancelled && stagedWitnessRefused, "missing staged witness controls")
     if (!dropAck) await journal.saveTransaction("acknowledged", {head, identity: receiptIdentity(scenario.receipt), ...controls})
     return {restart: true}
   } finally {
@@ -797,6 +807,7 @@ async function rejectCrossedTerminalAcknowledgements(client, journal, applied, t
 async function resume(descriptor, journal, dropAck) {
   failure = "browser_recovery_failed"
   const record = await journal.read("checkpoint")
+  check(record.stagedWitnessCancelled === true, "missing staged witness cancellation")
   check(record.stagedWitnessRefused === true, "missing staged witness refusal")
   const {attemptId, transactionId, contractAddress, event, context} = record
   const retryMarker = await journal.read("initialRetry")
@@ -1005,7 +1016,8 @@ async function resume(descriptor, journal, dropAck) {
       ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
         preparedCancellationDurable: acknowledged.preparedCancellationDurable,
         preparedProgressInterrupted: acknowledged.preparedProgressInterrupted}),
-      committedProgressInterrupted: true, stagedWitnessRefused: record.stagedWitnessRefused,
+      committedProgressInterrupted: true, stagedWitnessCancelled: record.stagedWitnessCancelled,
+      stagedWitnessRefused: record.stagedWitnessRefused,
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, privateCommits: Number(state.revision), staleRejected: !!applied,

@@ -66,8 +66,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "212e6e41c8a8f0b11da9caa57a9f1a6d49718e4f8f87b0a696fb560c6d13e5a4",
-    "browserWorker": "5eb244b7336e3fa5a0627866e3e0a9d0f63eae6717532e5719ff875b6fd3885c",
+    "nodeWorker": "4718bac25a2606c2e813ecb571c04259555ce4db4a9c945021a06179540c16e3",
+    "browserWorker": "7bc4e5163f5807d1611e1fdf1d9029f210ec83bbcf2ab1a005ff25154ca58aab",
 }
 
 
@@ -203,8 +203,8 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "212e6e41c8a8f0b11da9caa57a9f1a6d49718e4f8f87b0a696fb560c6d13e5a4",
-    "browserWorker": "5eb244b7336e3fa5a0627866e3e0a9d0f63eae6717532e5719ff875b6fd3885c",
+    "nodeWorker": "4718bac25a2606c2e813ecb571c04259555ce4db4a9c945021a06179540c16e3",
+    "browserWorker": "7bc4e5163f5807d1611e1fdf1d9029f210ec83bbcf2ab1a005ff25154ca58aab",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
@@ -226,8 +226,8 @@ def live_scenario(raw, node, browser, drop, pins):
         keys = ("lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
                 "staleJournalRevisionRejected", "stalePrivateRevisionRejected")
     else:
-        keys = ("stagedWitnessRefused", "crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted",
-                "committedProgressInterrupted")
+        keys = ("stagedWitnessRefused", "stagedWitnessCancelled", "crossedApprovalsRefused",
+                "preparedCancellationDurable", "preparedProgressInterrupted", "committedProgressInterrupted")
     claims = {key + "OnBothHosts": node[key] is True and browser[key] is True for key in keys}
     require(all(claims.values()))
     if drop:
@@ -258,6 +258,17 @@ RETAINED_TARGET_APPLICATION = "942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8
 HISTORICAL_RECOVERY_PIN = "302a4d24d6db435c04f1cd021ae3841964ab57ea8b7095770fb4e8c11b5b7cbd"
 RETAINED_TARGET_ARCHIVE = "a68fa94afdd64439f85eaf47c91cc96825513059646d6886eb564a881d639d11"
 RETAINED_TARGET_BUILD = "b51966ab927da47e136b5981b80eeaed964de8d8919cdcf6ae74ad23e80f324e"
+
+TRANSACTION_HOST_NAME = "transaction-host"
+TRANSACTION_HOST_APPLICATION = "3a363ed01da8bdb05a4b550dee002c3b3c3774d023d630c497bafd750c605ae8"
+TRANSACTION_HOST_RECOVERY = "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"
+TRANSACTION_HOST_ARCHIVE = "f39498ba316b4e5a9c15b82a3bcef7013e4836fb4903e4e33352cf0761078541"
+TRANSACTION_HOST_BUILD = "37e4c72b0253c2febbb5d68a17ea6bd4a2e3a99059be2383996fd388a0746a0c"
+TRANSACTION_HOST_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+RETAINED_TRANSACTION_HOST_WORKERS = {
+    "nodeWorker": "4718bac25a2606c2e813ecb571c04259555ce4db4a9c945021a06179540c16e3",
+    "browserWorker": "7bc4e5163f5807d1611e1fdf1d9029f210ec83bbcf2ab1a005ff25154ca58aab",
+}
 
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
@@ -307,6 +318,37 @@ def retained_target_fields(summary):
                                    build_pin=RETAINED_TARGET_BUILD, workers=RETAINED_TARGET_WORKERS,
                                    standalone_request=False)
     fields[STAGED_REFUSAL_CLAIM] = True
+    return fields
+
+
+def transaction_host_fields(summary):
+    """Validate the reviewed transaction-host archive and observed replay controls."""
+    fields = _audit_fields(summary, bootstrap=True, edition="TRANSACTION_HOST_", standalone_request=False,
+                           transaction_host=True)
+    build = summary["buildSha256"]
+    require(build["archive"] == TRANSACTION_HOST_ARCHIVE
+            and build["application"] == TRANSACTION_HOST_APPLICATION
+            and build["recovery"] == TRANSACTION_HOST_RECOVERY
+            and all(build[name] == expected for name, expected in RETAINED_TRANSACTION_HOST_WORKERS.items()))
+    encoded = json.dumps(build, sort_keys=True, separators=(",", ":")).encode()
+    require(digest(encoded) == TRANSACTION_HOST_BUILD)
+    require(summary.get("sdkSupplementSha256") == TRANSACTION_HOST_SUPPLEMENT)
+    fields["sdkSupplementSha256"] = TRANSACTION_HOST_SUPPLEMENT
+    for flag in (
+        "crossedApprovalsRefusedOnBothHosts",
+        "preparedCancellationDurableOnBothHosts",
+        "preparedProgressInterruptedOnBothHosts",
+        "committedProgressInterruptedOnBothHosts",
+        "lostInitialPersistAcknowledgementRecoveredOnBothHosts",
+        "lostPrivateCommitAcknowledgementRecoveredOnBothHosts",
+        "lostTerminalPersistAcknowledgementRecoveredOnBothHosts",
+        "staleJournalRevisionRejectedOnBothHosts",
+        "stalePrivateRevisionRejectedOnBothHosts",
+        "stagedWitnessRefusedOnBothHosts",
+        "stagedWitnessCancelledOnBothHosts",
+    ):
+        require(summary.get(flag) is True)
+        fields[flag] = True
     return fields
 
 
@@ -382,6 +424,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(TRANSACTION_HOST_ARCHIVE, RETAINED_TRANSACTION_HOST_WORKERS, True):
+        (TRANSACTION_HOST_NAME, transaction_host_fields),
     _retained_build(RETAINED_TARGET_ARCHIVE, RETAINED_TARGET_WORKERS, True):
         (RETAINED_TARGET_NAME, retained_target_fields),
     _retained_build(RECOVERY_DISPATCH_ARCHIVE, STAGED_REFUSAL_WORKERS, True):

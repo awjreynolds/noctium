@@ -83,6 +83,7 @@ def verify_archive(work, tarball):
                 require(member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and not member.linkname)
                 require(member.name in remaining and member.size >= 0)
                 name = remaining.pop(member.name)
+                require(member.mode == (0o755 if name == "node/noctium_node.node" else 0o644))
                 paths = [package / name]
                 if name in WASM:
                     paths.append(work / name)

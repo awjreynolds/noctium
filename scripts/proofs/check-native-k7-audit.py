@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
-    from replay_corpus import EDITION, FINALITY, retained_receipt_scenario
+    from replay_corpus import EDITION, FINALITY, TRANSACTION_HOST_NAME, retained_receipt_scenario
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
 finally:
@@ -101,9 +101,16 @@ def native_pairs(record, identity, base_only, drop_package_submit, single_mobile
     return pairs
 
 
-def sdk_pairs(record, auditor, profile, rows):
+def sdk_pairs(record, auditor, profile, rows, *, pin=None):
     require(type(record) is dict)
     name, fields = retained_receipt_scenario(record)
+    if name == TRANSACTION_HOST_NAME:
+        require(pin == SDK["HEAD_REPORTS"][name])
+    else:
+        fields.update(lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
+                      lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
+                      preparedCancellationDurableOnBothHosts=True, crossedApprovalsRefusedOnBothHosts=True,
+                      stalePrivateRevisionRejectedOnBothHosts=True)
     build = record["buildSha256"]
     require(build["receiptAuditor"] == auditor)
     SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"], historical=True, name=name)
@@ -113,11 +120,8 @@ def sdk_pairs(record, auditor, profile, rows):
     projection = (json.dumps(rows, indent=2) + "\n").encode()
     exact(record, dict(fields, scope="development-replay", operation=OP, releaseApproved=False,
                        proofProfileSha256=profile, developmentReviewSha256=REVIEW_PIN,
-                       localnetProjectionSha256=hashlib.sha256(projection).hexdigest(),
-                       lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
-                       lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True,
-                       preparedCancellationDurableOnBothHosts=True, crossedApprovalsRefusedOnBothHosts=True,
-                       stalePrivateRevisionRejectedOnBothHosts=True), {"buildSha256", "finalizedHeads"})
+                       localnetProjectionSha256=hashlib.sha256(projection).hexdigest()),
+          {"buildSha256", "finalizedHeads"})
     return [pair for group in fields["publicReceipts"].values() for pair in group.values()]
 
 
@@ -135,7 +139,7 @@ def review(raw, pin, *, sdk_raw=None, sdk_pin=None, base_only=False, drop_packag
         result = dict(nativeAuditSha256=pin, nativeHosts=sorted(native["receipts"]), releaseApproved=False)
         if sdk_raw is not None:
             sdk = pinned(sdk_raw, sdk_pin)
-            pairs.extend(sdk_pairs(sdk, native["binaries"]["auditor"], profile, rows))
+            pairs.extend(sdk_pairs(sdk, native["binaries"]["auditor"], profile, rows, pin=sdk_pin))
             result["sdkAuditSha256"] = sdk_pin
         require(len({pair["call"]["contractAddress"] for pair in pairs}) == len(pairs))
         for key in ("transactionId", "extrinsicHash"):

@@ -28,7 +28,7 @@ async function loadProbe(t) {
       const loaded = next(url, context)
       if (url !== worker.href) return loaded
       return {...loaded, source: Buffer.from(loaded.source).toString("utf8") +
-        "\nexport {beginRetainedWitness, checkSigningRefusal, checkWitnessRefusal, openProvedCall, stageRetainedCall}\n"}
+        "\nexport {beginRetainedWitness, checkSigningRefusal, checkWitnessControl, openProvedCall, resume, stageRetainedCall}\n"}
     }
   })
   const startup = Promise.withResolvers()
@@ -191,7 +191,7 @@ async function replay(probe, {effect = () => {}, ...options} = {}) {
         effect(records, journal)
         throw refusal
       }}, journal)
-    assert.equal(result.refusal, refusal)
+    assert.equal(result.outcome, refusal)
     assert.equal(result.state, expectedState)
     return {trace, state: result.state}
   } catch (error) {
@@ -200,8 +200,37 @@ async function replay(probe, {effect = () => {}, ...options} = {}) {
   } finally { witness.free() }
 }
 
-test("Chrome replay requires staged witness refusal without proof preparation or durable writes", async t => {
-  const {beginRetainedWitness, checkSigningRefusal, checkWitnessRefusal: probe, openProvedCall, stageRetainedCall} = await loadProbe(t)
+async function replayCancellation(stage, {schedule = [cache, cache, lookup], effect = () => {}} = {}) {
+  const trace = [], buffers = []
+  const records = new Map()
+  const journal = {casCounts: {created: 0, cached: 0}, async read(record) { return records.get(record) }}
+  const controller = new AbortController()
+  const late = Promise.withResolvers()
+  late.promise.catch(() => {})
+  const state = {free() { trace.push("state freed") }}
+  const witness = retainedWitness(config, state, trace,
+    {schedule, refusing: false, buffers, allowPendingCancellation: true})
+  try {
+    const staged = await stage(witness, config, {...claim,
+      async respond(name) {
+        trace.push(name)
+        if (name === "cache") return "1"
+        effect(records, journal)
+        controller.abort()
+        return late.promise
+      }}, controller.signal, () => assert.fail("control bypassed checkpoint and journal verification"), journal, true)
+    assert.equal(staged.outcome, witnessInterrupted)
+    assert.equal(staged.state, state)
+    return {trace, state}
+  } finally {
+    late.reject(new Error("late cancelled witness reply"))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.ok(buffers.every(bytes => bytes.every(byte => byte === 0)))
+  }
+}
+
+test("Chrome replay requires staged witness cancellation and refusal without proof or durable writes", async t => {
+  const {beginRetainedWitness, checkSigningRefusal, checkWitnessControl: probe, openProvedCall, resume, stageRetainedCall} = await loadProbe(t)
   await t.test("requires two cache replies and the actual staged lookup", async () => {
     assert.deepEqual((await replay(probe)).trace,
       ["cache", "resumed", "cache", "resumed", "lookup", "refused", "cancelled", "freed"])
@@ -285,6 +314,42 @@ test("Chrome replay requires staged witness refusal without proof preparation or
     proving.resolve(result)
     await rejected
     assert.deepEqual(trace, ["proving", "proof freed", "freed", "proved call freed"])
+  })
+  await t.test("the cancellation control discards the staged write and transfers the exact checkpoint", {timeout: 1000}, async () => {
+    const {trace, state} = await replayCancellation(stageRetainedCall)
+    assert.deepEqual(trace, ["cache", "resumed", "cache", "resumed", "lookup", "cancelled", "freed"])
+    const retry = {...config, hostContext: {namespace, attemptId: "b".repeat(64)}}
+    const target = {beginWitness(current, _descriptor, _srs, input) {
+      assert.equal(current, state)
+      assert.equal(decode(input).hostContext.attemptId, retry.hostContext.attemptId)
+      return retainedWitness(retry, state, trace, {refusing: false})
+    }}
+    const witness = beginRetainedWitness(target, state, retry, claim)
+    try {
+      assert.equal(await proveRetainedTransaction(witness, retry, {...claim, async respond(name) {
+        return name === "cache" ? "1" : "14"
+      }}), "success")
+    } finally { witness.free() }
+  })
+  await t.test("the cancellation control requires both cache replies before lookup", {timeout: 1000}, async () => {
+    await assert.rejects(replayCancellation(stageRetainedCall, {schedule: [cache, lookup]}), /skipped callbacks/)
+  })
+  await t.test("the cancellation control rejects durable changes", {timeout: 1000}, async () => {
+    for (const record of ["state/" + namespace, "attempt/" + attemptId, "cas/" + attemptId, "checkpoint"])
+      await assert.rejects(replayCancellation(stageRetainedCall, {
+        effect: records => records.set(record, {revision: "changed"})
+      }), /changed durable state/)
+    await assert.rejects(replayCancellation(stageRetainedCall, {
+      effect: (_, journal) => ++journal.casCounts.created
+    }), /changed durable state/)
+  })
+  await t.test("recovery requires the saved cancellation control in both acknowledgement modes", async () => {
+    for (const dropAck of [false, true]) await assert.rejects(resume(null, {
+      async read(key) {
+        assert.equal(key, "checkpoint")
+        return {stagedWitnessRefused: true}
+      }
+    }, dropAck), /missing staged witness cancellation/)
   })
   await t.test("aborting the signing probe during the initial journal read skips Prepare", {timeout: 1000}, async () => {
     const controller = new AbortController()

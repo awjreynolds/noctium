@@ -134,7 +134,7 @@ function privateValue(localnet, namespace, key) {
   }
 }
 
-async function driveClaimWitness(witness, context, input, calls, onRefusal, signal) {
+async function driveClaimWitness(witness, context, input, calls, onRefusal, signal, replies) {
   const expected = onRefusal ? ['cache', 'cache', 'lookup'] : ['cache', 'cache', 'lookup', 'cache', 'lookup'];
   const observed = {
     advance: () => witness.advance(),
@@ -154,6 +154,7 @@ async function driveClaimWitness(witness, context, input, calls, onRefusal, sign
     },
     resume(bytes) {
       const reply = readJson(bytes);
+      replies?.push(reply.outcome);
       assert.equal(reply.outcome, onRefusal && calls.length === expected.length ? 'error' : 'value');
       return witness.resume(bytes);
     },
@@ -180,14 +181,19 @@ async function driveClaimWitness(witness, context, input, calls, onRefusal, sign
 }
 
 // The witness still owns the current state until proof preparation starts.
-async function prepareClaimClient(witness, context, input, {signal, SdkError, onRefusal, restoreState, start}) {
+async function prepareClaimClient(witness, context, input, {signal, SdkError, onCancelled, onRefusal, restoreState, start}) {
   const calls = [];
+  const replies = onCancelled ? [] : undefined;
   try {
     try {
-      await driveClaimWitness(witness, context, input, calls, onRefusal, signal);
+      await driveClaimWitness(witness, context, input, calls, onRefusal, signal, replies);
       if (signal?.aborted) throw new SdkError('cancelled');
     } catch (error) {
-      if (signal?.aborted && error?.code === 'cancelled') restoreState(witness.cancel());
+      if (signal?.aborted && error?.code === 'cancelled') {
+        const state = witness.cancel();
+        restoreState(state);
+        onCancelled?.(state, calls, replies);
+      }
       throw error;
     }
     return {client: start(), calls};
@@ -207,6 +213,23 @@ function journalHash(path, allowMissing = false) {
   } finally {
     zero(bytes);
   }
+}
+
+function stagedCancellationProbe({signal, localnet, namespace, statePath, targetStatePath, scratch}) {
+  assert.ok(signal && !signal.aborted, 'staged cancellation must start with a live signal');
+  function snapshot() {
+    assert.equal(privateValue(localnet, namespace, KEY), null);
+    assert.equal(journalHash(join(scratch, 'Call-identity.json'), true), null);
+    assert.equal(journalHash(join(scratch, 'Call-recovery.bin'), true), null);
+    return [journalHash(statePath), journalHash(targetStatePath, true)];
+  }
+  const before = snapshot();
+  return (state, calls, replies) => {
+    assert.ok(state && signal.aborted, 'cancelled witness did not return its state');
+    assert.deepEqual(calls, ['cache', 'cache', 'lookup']);
+    assert.deepEqual(replies, ['value', 'value']);
+    assert.deepEqual(snapshot(), before, 'witness cancellation changed the durable journal');
+  };
 }
 
 function developmentAttempt(client, localnet, attemptId, contractAddress, event, scratch, options = {}) {
@@ -1196,12 +1219,13 @@ async function runQualification() {
     const metadata = workerMetadata(protocolVersions, targetMetadata);
     const callAttempt = attemptId();
     const refusedAttempt = attemptId();
-    assert.notEqual(refusedAttempt, callAttempt);
+    const cancelledAttempt = attemptId();
+    assert.equal(new Set([deployId, cancelledAttempt, refusedAttempt, callAttempt]).size, 4);
     const providerCalls = [];
     const statePath = join(localnetConfig.journalDirectory, 'state.json');
     const targetStatePath = join(targetJournalDirectory, 'state.json');
     let deployed, callBaseRevision, loss, acknowledgedHead;
-    let stagedWitnessRefused = false, callQualified = false;
+    let stagedWitnessCancelled = false, stagedWitnessRefused = false, callQualified = false;
     transactionHost = openTransactionHost({
       metadata,
       async openDeployment(args) {
@@ -1225,7 +1249,8 @@ async function runQualification() {
         });
       },
       async openCall(input, {signal} = {}) {
-        const refusing = !stagedWitnessRefused;
+        const cancelling = !stagedWitnessCancelled;
+        const refusing = !cancelling && !stagedWitnessRefused;
         failure = refusing ? 'node_provider_refusal_failed' : 'node_witness_failed';
         assert.equal(callClient, undefined);
         try {
@@ -1239,7 +1264,12 @@ async function runQualification() {
           };
           assert.deepEqual(input.public, {expected: '14'});
           const inputs = {...input.public, ...input.private};
-          const context = hostContext(namespace, refusing ? refusedAttempt : callAttempt, true, callBaseRevision);
+          assert.ok(initialState, 'missing deployed state for witness');
+          const id = cancelling ? cancelledAttempt : refusing ? refusedAttempt : callAttempt;
+          const context = hostContext(namespace, id, true, callBaseRevision);
+          const checkCancellation = cancelling
+            ? stagedCancellationProbe({signal, localnet, namespace, statePath, targetStatePath, scratch})
+            : undefined;
           const journalBefore = refusing ? journalHash(statePath) : undefined;
           const targetBefore = refusing ? journalHash(targetStatePath, true) : undefined;
           const witnessEntropy = randomBytes(32);
@@ -1262,6 +1292,10 @@ async function runQualification() {
             signal,
             SdkError,
             restoreState: state => { initialState = state; },
+            onCancelled: checkCancellation ? (state, calls, replies) => {
+              checkCancellation(state, calls, replies);
+              stagedWitnessCancelled = true;
+            } : undefined,
             onRefusal: refusing ? () => {
               initialState = witness.cancel();
               assert.equal(privateValue(localnet, namespace, KEY), null);
@@ -1270,7 +1304,7 @@ async function runQualification() {
               stagedWitnessRefused = true;
             } : undefined,
             start() {
-              assert.ok(!refusing, 'refused witness reached client startup');
+              assert.ok(!cancelling && !refusing, 'witness probe reached client startup');
               const provingEntropy = randomBytes(32);
               try { return witness.startClient(clientDescriptorBytes, provingEntropy); }
               finally { zero(provingEntropy); }
@@ -1334,7 +1368,9 @@ async function runQualification() {
         }
       },
     });
-    const scenario = await runFresh(async () => transactionHost, callAttempt, dropAck, {attemptId: refusedAttempt});
+    const scenario = await runFresh(async () => transactionHost, callAttempt, dropAck,
+      {attemptId: refusedAttempt, cancelledAttemptId: cancelledAttempt});
+    assert.equal(stagedWitnessCancelled, true);
     assert.equal(stagedWitnessRefused, true);
     assert.equal(callQualified, true);
     const lostInitialPersistAcknowledgementRecovered = dropAck && callQualified;
@@ -1376,6 +1412,7 @@ async function runQualification() {
       startHeight: startContext.height,
       contractAddress: targetMetadata.contractAddress,
       providerCalls,
+      stagedWitnessCancelled,
       stagedWitnessRefused,
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,

@@ -1,6 +1,6 @@
 import { protocolVersions, SdkError } from "@noctium/sdk"
 import { openTransactionHost as openSdkTransactionHost } from "@noctium/sdk/transaction-host"
-import type { HostInfo, Options, Transport, Receipt, Request } from "@noctium/sdk"
+import type { Cancellation, HostInfo, Options, Transport, Receipt, Request } from "@noctium/sdk"
 import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
 export { protocolVersions }
@@ -31,6 +31,68 @@ type Prepare = (transport: Transport<"prove">) => Promise<void>
 type Opened = Pick<ReturnType<typeof openTransactionHost>, "host" | "transport">
 type Open = (prepare: Prepare) => Promise<Opened | Transport<"transact">>
 
+function hasPublicError(error: unknown, code: "cancelled" | "provider_failed", diagnostic: string) {
+  const allowed = Reflect.ownKeys(new SdkError(code))
+  return error instanceof SdkError && error.name === "SdkError" && error.code === code &&
+    error.message === code && error.attemptId === undefined && !("cause" in error) &&
+    !error.stack?.includes(diagnostic) && Reflect.ownKeys(error).every(key => allowed.includes(key))
+}
+
+function hasLookupRequests(requests: Request[], attemptId: string) {
+  const ids = requests.map(r => r.requestId)
+  return requests.map(r => r.capability).join() === "private,private,lookup" &&
+    requests.every(r => r.attemptId === attemptId) &&
+    ids.every(id => typeof id === "string" && /^[1-9][0-9]{0,19}$/.test(id) && BigInt(id) < 1n << 64n) &&
+    new Set(ids).size === 3
+}
+
+async function cancelLookup(submit: (input: Input, options: Options) => Promise<unknown>, attemptId: string) {
+  const {AbortController, setTimeout, clearTimeout} = globalThis as unknown as {
+    AbortController: new () => {signal: Cancellation, abort(reason: Error): void}
+    setTimeout(callback: () => void, delay: number): unknown
+    clearTimeout(handle: unknown): void
+  }
+  const controller = new AbortController()
+  const diagnostic = "private lookup cancelled"
+  const requests: Request[] = []
+  const input = claimInput([])
+  let progress = 0
+  let lookupSeed: bigint | undefined
+  let released = false
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  let watchdog: unknown
+  try {
+    await submit({...input, witnesses: {
+      async cache(_, request) { requests.push({...request}); return 1n },
+      async lookup({seed}, request) {
+        requests.push({...request})
+        if (!controller.signal.aborted) {
+          lookupSeed = seed
+          // Unblock the provider if the host keeps waiting after abort.
+          watchdog = setTimeout(() => {
+            released = true
+            release()
+          }, 30_000)
+          controller.abort(Error(diagnostic))
+        }
+        await held
+        throw Error(diagnostic)
+      }
+    }}, {signal: controller.signal, onProgress() { progress++ }})
+    throw Error("unexpected witness success")
+  } catch (error) {
+    if (!hasPublicError(error, "cancelled", diagnostic))
+      throw Error("unexpected witness cancellation")
+    if (released || progress !== 0 || !controller.signal.aborted ||
+        lookupSeed !== input.private.seed || !hasLookupRequests(requests, attemptId))
+      throw Error("invalid witness cancellation schedule")
+  } finally {
+    clearTimeout(watchdog)
+    release()
+  }
+}
+
 // The generated dispatcher maps every thrown callback error to provider_failed.
 // Check the observed requests outside the callbacks so a bad correlation cannot
 // masquerade as the deliberate refusal.
@@ -50,22 +112,15 @@ async function refuseLookup(submit: (input: Input) => Promise<unknown>, attemptI
     }})
     throw Error("unexpected witness success")
   } catch (error) {
-    const allowed = Reflect.ownKeys(new SdkError("provider_failed"))
-    if (!(error instanceof SdkError) || error.name !== "SdkError" || error.code !== "provider_failed" ||
-        error.message !== "provider_failed" || error.attemptId !== undefined ||
-        "cause" in error || error.stack?.includes(diagnostic) ||
-        Reflect.ownKeys(error).some(key => !allowed.includes(key)))
+    if (!hasPublicError(error, "provider_failed", diagnostic))
       throw Error("unexpected witness refusal")
   }
-  const ids = requests.map(r => r.requestId)
-  if (!refused || requests.map(r => r.capability).join() !== "private,private,lookup" ||
-      requests.some(r => r.attemptId !== attemptId) ||
-      ids.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,19}$/.test(id) || BigInt(id) >= 1n << 64n) ||
-      new Set(ids).size !== 3) throw Error("uncorrelated witness refusal")
+  if (!refused || !hasLookupRequests(requests, attemptId))
+    throw Error("uncorrelated witness refusal")
 }
 
 export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
-    refusal?: {attemptId: string}) {
+    refusal?: {attemptId: string, cancelledAttemptId: string}) {
   const host: HostInfo = {...protocolVersions,
     binding, capabilities: ["transact", "prove"]}
   const calls: string[] = []
@@ -79,8 +134,9 @@ export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
     : client(host, ["transact"], opened)
   const deployment = await app.deploy({})
   if (refusal) {
-    if (refusal.attemptId === attemptId || refusal.attemptId === deployment.attemptId)
+    if (new Set([deployment.attemptId, refusal.cancelledAttemptId, refusal.attemptId, attemptId]).size !== 4)
       throw Error("reused witness attempt")
+    await cancelLookup((probe, options) => app.submit(probe, options), refusal.cancelledAttemptId)
     await refuseLookup(probe => app.submit(probe), refusal.attemptId)
   }
   let receipt: Receipt | undefined

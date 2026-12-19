@@ -38,7 +38,7 @@ async function loadDriver() {
       if (url !== worker.href) return loaded;
       // The worker stub keeps this test offline and allows direct use of the intact driver.
       return {...loaded, source: Buffer.from(loaded.source).toString('utf8') +
-        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, workerMetadata}\n'};
+        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, stagedCancellationProbe, workerMetadata}\n'};
     },
   });
   try {
@@ -48,7 +48,7 @@ async function loadDriver() {
   }
 }
 
-const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, workerMetadata} = await loadDriver();
+const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, stagedCancellationProbe, workerMetadata} = await loadDriver();
 const key = 'cache/last';
 const schema = 'UIntRange<256>';
 
@@ -272,14 +272,80 @@ function cancelFixture() {
   const originalState = {};
   const acts = [];
   let restored;
-  const prepare = (signal, start = () => assert.fail('cancelled witness reached proof preparation')) =>
+  const prepare = (signal, start = () => assert.fail('cancelled witness reached proof preparation'), onCancelled) =>
     prepareClaimClient(run.witness, run.context, run.input, {
-      signal, SdkError, start,
+      signal, SdkError, start, onCancelled,
       restoreState(state) { acts.push('restore'); restored = state; },
     });
   run.witness.cancel = () => { acts.push('cancel'); return originalState; };
   run.witness.close = () => acts.push('close');
   return {...run, acts, prepare, originalState, restored: () => restored};
+}
+
+for (const fault of ['valid cancellation', 'early abort', 'resumed lookup', 'client journal', 'target journal',
+  'transaction identity', 'recovery checkpoint', 'private write', 'missing state']) {
+  test(`Node staged cancellation qualification checks ${fault}`, {timeout: 1000}, async () => {
+    const run = cancelFixture();
+    const controller = new AbortController();
+    const {signal} = controller;
+    const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-staged-cancellation.'));
+    const statePath = join(scratch, 'client-state.json');
+    const targetStatePath = join(scratch, 'target-state.json');
+    const touched = {
+      'client journal': statePath,
+      'target journal': targetStatePath,
+      'transaction identity': join(scratch, 'Call-identity.json'),
+      'recovery checkpoint': join(scratch, 'Call-recovery.bin'),
+    }[fault];
+    let committed = null;
+    const localnet = {privateValue(namespace, key) {
+      assert.equal(namespace, run.context.namespace);
+      assert.equal(key, 'cache/last');
+      return json(committed);
+    }};
+    try {
+      await writeFile(statePath, '{}');
+      const qualify = stagedCancellationProbe({signal, localnet, namespace: run.context.namespace,
+        statePath, targetStatePath, scratch});
+      const respond = run.input.respond;
+      run.input.respond = async (name, ...args) => {
+        const value = await respond(name, ...args);
+        if (name === 'cache' || fault === 'resumed lookup') return value;
+        if (touched) await writeFile(touched, 'changed');
+        if (fault === 'private write') committed = {value: '14'};
+        controller.abort();
+        return new Promise(() => {});
+      };
+      if (fault === 'early abort' || fault === 'resumed lookup') {
+        const repliesAtAbort = fault === 'early abort' ? 2 : 3;
+        const resume = run.witness.resume;
+        run.witness.resume = bytes => {
+          const result = resume(bytes);
+          if (run.replies.length === repliesAtAbort) controller.abort();
+          return result;
+        };
+      }
+      if (fault === 'missing state') run.witness.cancel = () => undefined;
+
+      let qualified = false;
+      const pending = run.prepare(signal, undefined, (...args) => {
+        qualify(...args);
+        qualified = true;
+      });
+      if (fault === 'valid cancellation') {
+        await assert.rejects(pending, {code: 'cancelled'});
+        assert.ok(qualified);
+        assert.equal(run.restored(), run.originalState);
+        assert.deepEqual(run.acts, ['cancel', 'restore', 'close']);
+        assert.deepEqual(run.replies, ['value', 'value']);
+      } else {
+        await assert.rejects(pending, {code: 'ERR_ASSERTION'});
+        assert.equal(qualified, false);
+      }
+    } finally {
+      await rm(scratch, {recursive: true, force: true});
+    }
+  });
 }
 
 test('Node leaves the native witness untouched when already aborted', async () => {

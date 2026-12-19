@@ -1,6 +1,6 @@
 // Stage an explicit public file list. Never recurse into a checkout or fixture.
 import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import pkg from "./package.json" with {type: "json"}
@@ -52,7 +52,11 @@ try {
   for (const entry of readdirSync(stage, {recursive: true, withFileTypes: true})) {
     if (entry.isDirectory()) continue
     if (!entry.isFile()) throw Error("unexpected SDK package entry")
-    const bytes = readFileSync(join(entry.parentPath, entry.name))
+    // npm includes permissions in tar headers. Normalize only the private staging
+    // copies, including compiler outputs reused from a differently masked build.
+    const file = join(entry.parentPath, entry.name)
+    chmodSync(file, file === join(stage, "node/noctium_node.node") ? 0o755 : 0o644)
+    const bytes = readFileSync(file)
     if (roots.some(path => bytes.includes(path))) throw Error("local path in SDK file " + entry.name)
   }
   run("npm", "pack", stage, "--ignore-scripts", "--cache", join(work, "cache"), "--pack-destination", destination)
