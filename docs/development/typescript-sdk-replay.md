@@ -147,7 +147,8 @@ the provider diagnostic, cause, stack and attempt ID. Node hashes both
 private journals before refusal, confirms neither file changes and checks
 the private namespace remains empty.
 
-Chrome exercises the thrown SDK error path. Its instrumented WASM witness
+In the [19 December refusal run](sdk-scalar-staged-refusal-2026-12-19.json),
+Chrome exercised the thrown SDK error path. Its instrumented WASM witness
 receives the SDK's `provider_failed` error and is abandoned before proof
 preparation. The trace rejects any call to `prepareProof`. Chrome also checks
 the private state revision and values stay fixed, with no attempt, CAS or
@@ -156,14 +157,20 @@ transaction commits once. The evidence projection requires
 `stagedWitnessRefused` from each host, and the publication checker requires
 `stagedWitnessRefusedOnBothHosts`.
 
-These checks are part of the current shared application pin,
+The refusal run records shared application pin
 `942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2`.
 Historical qualification records keep their original application pin,
 `9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd`.
-The historical checker validates those recorded bytes without comparing
-them with today's source. Current live publication checks require the
-current `app.ts` bytes. Results from live runs using the new refusal checks
-are pending; this change does not alter historical receipts or claims.
+The historical checker validates the reviewed bytes for each run. Live
+publication checks require the current application and emitted JavaScript.
+The [matching K7 comparison](sdk-k7-staged-refusal-2026-12-19.json) joins
+the archive, application, binding, fixture, native runtime, addon, WASM and
+parameters. Four local ledgers produced eight audited receipts. Normal Node
+and Chrome calls entered blocks 8 and 9, then recovered at heads 9 and 10.
+With a lost acknowledgement, Node recovered at height 7 and Chrome at 9.
+Each successful call committed once. The Chrome refusal probe used a separate
+witness from the successful proof in this run. These receipts establish
+the development scenario only.
 
 The proof workers and the WASM transaction driver check ABI 1 on each
 advance, including completion. For typed callbacks they compare the public
@@ -883,10 +890,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares fourteen TypeScript reports, including the
+compares fifteen TypeScript reports, including the
 [cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 66 distinct
-deployment addresses and 132 distinct transaction IDs and extrinsic hashes.
+reports for the same K7 operation. The checker verifies 70 distinct
+deployment addresses and 140 distinct transaction IDs and extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
