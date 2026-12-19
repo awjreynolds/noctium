@@ -105,7 +105,8 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    trace, pair_trace, linked_trace, abi_trace, provider_trace, staged_trace = data["supportingTraces"]
+    (trace, pair_trace, linked_trace, abi_trace, provider_trace,
+     staged_trace, agreement_trace) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -214,6 +215,27 @@ def check_reports():
     staged_section = human.stdout.split(staged_heading)[1].split("\n## ")[0]
     check_framed_trace(staged_trace, COVERAGE["STAGED_TRACE"],
                        "docs/development/sdk-scalar-staged-refusal.json", staged_section)
+    assert agreement_trace.keys() == staged_trace.keys()
+    assert agreement_trace["operations"] == [SCALAR]
+    assert agreement_trace["scope"] == "scalar-compiler-agreement"
+    assert agreement_trace["source"] == "proofs/SDKScalarCompilerAgreement.lean"
+    assert agreement_trace["frameSource"] == "tests/WitnessSource.lean"
+    assert [item["declaration"] for item in agreement_trace["evidence"]] == [
+        "Noctium.SDKScalarCompilerAgreement.circuit_eq",
+        "Noctium.SDKScalarCompilerAgreement.admission",
+        "Noctium.SDKScalarCompilerAgreement.run_iff",
+        "Noctium.SDKScalarCompilerAgreement.replay_iff",
+    ]
+    heading = "\n## Scalar compiler agreement\n"
+    assert human.stdout.count(heading) == 1
+    agreement_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert ("The admitted scalar circuit matches the quoted circuit apart from its name. "
+            "Lean evaluation uses the quoted ledger effects. "
+            "Replay equivalence assumes static checks, control agreement and pure typed replies. "
+            "Artifact execution, host behavior and durable effects require replay. "
+            "No release role is discharged.") in agreement_section
+    check_framed_trace(agreement_trace, COVERAGE["AGREEMENT_TRACE"],
+                       "docs/development/sdk-scalar-compiler-agreement.json", agreement_section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -230,6 +252,7 @@ def check_reports():
         assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
+        assert ("(#scalar-compiler-agreement)" in section) == (name == SCALAR)
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -261,7 +284,7 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace, staged_trace):
+    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace, staged_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
@@ -490,6 +513,7 @@ def check_trace_rejections(data):
     pair_abi = COVERAGE["pair_abi_trace"]
     pair_provider = COVERAGE["pair_provider_trace"]
     staged_refusal = COVERAGE["scalar_staged_refusal_trace"]
+    compiler_agreement = COVERAGE["scalar_compiler_agreement_trace"]
     pair, arguments = rows[PAIR], rows[ARGUMENTS]
     for verify in (pair_arguments, pair_abi, pair_provider):
         for field in ("operation", "binding", "plan", "zkir"):
@@ -503,18 +527,14 @@ def check_trace_rejections(data):
                    ARGUMENTS: {**arguments, "circuit": rows[SCALAR]["circuit"]}}
         reject(verify, changed, ROOT)
 
-    staged = rows[SCALAR]
-    for field in ("operation", "binding", "plan", "zkir", "circuit"):
-        reject(staged_refusal, {**rows, SCALAR: {**staged, field: rows[INSPECT][field]}}, ROOT)
-    for field in ("source", "sourceSha256"):
-        reject(staged_refusal, {**rows, SCALAR: {**staged, field: rows[INSPECT][field]}}, ROOT)
-    changed = copy.deepcopy(rows)
-    changed[SCALAR]["artifactSha256"]["noctium.json"] = "0" * 64
-    reject(staged_refusal, changed, ROOT)
-    for path in staged["artifactSha256"]:
-        changed = copy.deepcopy(rows)
-        changed[SCALAR]["artifactSha256"][path] = "0" * 64
-        reject(staged_refusal, changed, ROOT)
+    scalar = rows[SCALAR]
+    for verify in (staged_refusal, compiler_agreement):
+        for field in ("operation", "declaration", "binding", "plan", "zkir", "circuit", "source", "sourceSha256"):
+            reject(verify, {**rows, SCALAR: {**scalar, field: rows[INSPECT][field]}}, ROOT)
+        for path in scalar["artifactSha256"]:
+            changed = copy.deepcopy(rows)
+            changed[SCALAR]["artifactSha256"][path] = "0" * 64
+            reject(verify, changed, ROOT)
 
     linked_pair = COVERAGE["linked_pair_trace"]
     for operation, donor in ((CALLER, ARGUMENTS), (ARGUMENTS, CALLER)):
@@ -535,6 +555,7 @@ def check_trace_rejections(data):
         (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_provider, COVERAGE["PROVIDER_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (staged_refusal, COVERAGE["STAGED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (compiler_agreement, COVERAGE["AGREEMENT_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:

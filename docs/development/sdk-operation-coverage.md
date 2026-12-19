@@ -210,9 +210,22 @@ tests cover those host callbacks. The
 [checker](../../scripts/proofs/check-sdk-scalar-staged-refusal.py) verifies
 the retained report, sources and exported theorem closure.
 
-This supporting trace leaves the 24 operation proofs and 43 strict findings unchanged.
-They start from elaborated declarations. The frontend and authentication
-of a caller's intended request remain outside the comparison.
+The [compiler agreement trace](sdk-scalar-compiler-agreement.json) checks
+the circuit produced by replay admission for the typed scalar fixture.
+[Lean](../../proofs/SDKScalarCompilerAgreement.lean) shows why the comparison
+preserves each circuit field except the generated name. The frontend
+quotation and admission run the same lowerer. The comparison uses the
+quoted ledger effects. Its execution theorem assumes agreement, and the
+replay theorem also assumes the replay and control checks. The
+[driver](../../scripts/proofs/SDKScalarCompilerAgreement.lean) runs the
+agreement check and rejects changes to input order, visibility, the result,
+constraints and private origins. The [export checker](../../scripts/proofs/check-sdk-scalar-compiler-agreement.py)
+checks the four conditional theorems in a fresh kernel.
+
+Both traces leave the 24 operation proofs and 43 strict findings unchanged.
+The checks start from elaborated declarations. Frontend correctness,
+caller intent, deployed verifier identity and processor execution still
+require separate evidence.
 
 ## Read the findings
 

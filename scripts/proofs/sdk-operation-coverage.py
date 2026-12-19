@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+AGREEMENT_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-compiler-agreement.py"))
 STAGED_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-staged-refusal.py"))
 PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
@@ -185,15 +186,23 @@ def pair_trace(index, root, first, checker, scope):
 
 
 def scalar_staged_refusal_trace(index, root):
+    return scalar_trace(index, root, STAGED_TRACE, "staged witness")
+
+
+def scalar_compiler_agreement_trace(index, root):
+    return scalar_trace(index, root, AGREEMENT_TRACE, "scalar compiler agreement")
+
+
+def scalar_trace(index, root, checker, subject):
     row = index[OP]
     check_subject(OP, row)
-    require(row["sourceSha256"] == STAGED_TRACE["FRAME_SHA256"] and
-            row["operation"] == STAGED_TRACE["OPERATION"], "wrong staged witness operation")
-    edition_path = STAGED_TRACE["EDITION"]
-    edition = json.loads(VERIFY["checked"](root / edition_path, STAGED_TRACE["SUPPORT"][edition_path]))
+    require(row["sourceSha256"] == checker["FRAME_SHA256"] and
+            row["operation"] == checker["OPERATION"], f"wrong {subject} operation")
+    edition_path = checker["EDITION"]
+    edition = json.loads(VERIFY["checked"](root / edition_path, checker["SUPPORT"][edition_path]))
     require(edition["operation"] == OP and edition["registrySha256"] == SDK["registry_pin"] and
-            row["artifactSha256"] == edition["artifacts"]["sha256"], "wrong staged witness artifacts")
-    return supporting_trace(root, [OP], STAGED_TRACE, STAGED_TRACE["SCOPE"])
+            row["artifactSha256"] == edition["artifacts"]["sha256"], f"wrong {subject} artifacts")
+    return supporting_trace(root, [OP], checker, checker["SCOPE"])
 
 
 def supporting_trace(root, operations, checker, scope):
@@ -262,7 +271,8 @@ def review(directory, inventory=None):
                                  linked_pair_trace(index, SDK["ROOT"]),
                                  pair_abi_trace(index, SDK["ROOT"]),
                                  pair_provider_trace(index, SDK["ROOT"]),
-                                 scalar_staged_refusal_trace(index, SDK["ROOT"])],
+                                 scalar_staged_refusal_trace(index, SDK["ROOT"]),
+                                 scalar_compiler_agreement_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -285,6 +295,7 @@ TRACE_TITLES = {
     "pair-abi": "Pair ABI",
     "pair-provider": "Pair provider",
     "scalar-staged-refusal": "Scalar staged refusal",
+    "scalar-compiler-agreement": "Scalar compiler agreement",
 }
 
 TRACE_SCOPES = {
@@ -292,6 +303,10 @@ TRACE_SCOPES = {
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
     "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
     "scalar-staged-refusal": "First lookup failure and modeled handoff only. Host and durable effects require replay.",
+    "scalar-compiler-agreement": "The admitted scalar circuit matches the quoted circuit apart from its name. "
+                                 "Lean evaluation uses the quoted ledger effects. "
+                                 "Replay equivalence assumes static checks, control agreement and pure typed replies. "
+                                 "Artifact execution, host behavior and durable effects require replay.",
     "pair-provider": "Provider arguments and invocation journal only. Durable commits remain external.",
     "pair-abi": "Projected codec fields only. Provider argument equality is checked separately.",
 }
