@@ -199,7 +199,18 @@ members, including nested ones. The TypeScript codec projects declared
 properties and ignores extras. Neither the model nor the comparison
 establishes durable storage behavior.
 
-These traces leave the 24 operation proofs and 43 strict findings unchanged.
+The [staged-refusal trace](sdk-scalar-staged-refusal.json) adds a supporting
+ScalarWitness proposition in [SDKScalarStagedRefusal.lean](../../proofs/SDKScalarStagedRefusal.lean).
+After two cache reads, a failed lookup stays in the recorded tape. Replay
+preserves the failure, drops the diagnostic stage and supplies no circuit
+inputs. Evaluation stops before transaction preparation, so finality handoff
+leaves the store unchanged. The model assumes the stated cache success and
+lookup failure. It does not prove callback behavior; the Node and Chrome
+tests cover those host callbacks. The
+[checker](../../scripts/proofs/check-sdk-scalar-staged-refusal.py) verifies
+the retained report, sources and exported theorem closure.
+
+This supporting trace leaves the 24 operation proofs and 43 strict findings unchanged.
 They start from elaborated declarations. The frontend and authentication
 of a caller's intended request remain outside the comparison.
 

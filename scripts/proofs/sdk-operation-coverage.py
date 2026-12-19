@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
+STAGED_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-staged-refusal.py"))
 PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
@@ -180,12 +181,28 @@ def pair_trace(index, root, first, checker, scope):
     pair, arguments = index[first], index[ARGUMENT_OP]
     require(pair["artifactSha256"]["noctium.json"] == arguments["artifactSha256"]["noctium.json"],
             "pair operations refer to different compiler outputs")
+    return supporting_trace(root, [first, ARGUMENT_OP], checker, scope)
+
+
+def scalar_staged_refusal_trace(index, root):
+    row = index[OP]
+    check_subject(OP, row)
+    require(row["sourceSha256"] == STAGED_TRACE["FRAME_SHA256"] and
+            row["operation"] == STAGED_TRACE["OPERATION"], "wrong staged witness operation")
+    edition_path = STAGED_TRACE["EDITION"]
+    edition = json.loads(VERIFY["checked"](root / edition_path, STAGED_TRACE["SUPPORT"][edition_path]))
+    require(edition["operation"] == OP and edition["registrySha256"] == SDK["registry_pin"] and
+            row["artifactSha256"] == edition["artifacts"]["sha256"], "wrong staged witness artifacts")
+    return supporting_trace(root, [OP], STAGED_TRACE, STAGED_TRACE["SCOPE"])
+
+
+def supporting_trace(root, operations, checker, scope):
     for field in ("SOURCE", "FRAME"):
         VERIFY["checked"](root / checker[field], checker[field + "_SHA256"])
     for path, digest in checker["SUPPORT"].items():
         VERIFY["checked"](root / path, digest)
     evidence = json.loads(VERIFY["checked"](root / checker["RETAINED"], checker["REPORT"]))
-    return {"operations": [first, ARGUMENT_OP], "scope": scope,
+    return {"operations": operations, "scope": scope,
             "source": checker["SOURCE"], "sourceSha256": checker["SOURCE_SHA256"],
             "supportSha256": checker["SUPPORT"],
             "frameSource": checker["FRAME"], "frameSourceSha256": checker["FRAME_SHA256"],
@@ -244,7 +261,8 @@ def review(directory, inventory=None):
                                  pair_arguments_trace(index, SDK["ROOT"]),
                                  linked_pair_trace(index, SDK["ROOT"]),
                                  pair_abi_trace(index, SDK["ROOT"]),
-                                 pair_provider_trace(index, SDK["ROOT"])],
+                                 pair_provider_trace(index, SDK["ROOT"]),
+                                 scalar_staged_refusal_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -266,12 +284,14 @@ TRACE_TITLES = {
     "linked-pair-inputs": "Linked pair inputs",
     "pair-abi": "Pair ABI",
     "pair-provider": "Pair provider",
+    "scalar-staged-refusal": "Scalar staged refusal",
 }
 
 TRACE_SCOPES = {
     "decoded-operations": "Retained evidence for decoded operations only.",
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
     "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
+    "scalar-staged-refusal": "First lookup failure and modeled handoff only. Host and durable effects require replay.",
     "pair-provider": "Provider arguments and invocation journal only. Durable commits remain external.",
     "pair-abi": "Projected codec fields only. Provider argument equality is checked separately.",
 }

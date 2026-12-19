@@ -105,7 +105,7 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    trace, pair_trace, linked_trace, abi_trace, provider_trace = data["supportingTraces"]
+    trace, pair_trace, linked_trace, abi_trace, provider_trace, staged_trace = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -200,6 +200,20 @@ def check_reports():
     assert "Provider arguments and invocation journal only. Durable commits remain external." in provider_section
     check_framed_trace(provider_trace, COVERAGE["PROVIDER_TRACE"],
                        "docs/development/sdk-pair-provider.json", provider_section)
+    assert staged_trace.keys() == pair_trace.keys()
+    assert staged_trace["operations"] == [SCALAR]
+    assert staged_trace["scope"] == "scalar-staged-refusal"
+    assert staged_trace["source"] == COVERAGE["STAGED_TRACE"]["SOURCE"]
+    assert staged_trace["frameSource"] == COVERAGE["STAGED_TRACE"]["FRAME"]
+    assert [item["declaration"] for item in staged_trace["evidence"]] == [
+        "Noctium.SDKScalarStagedRefusal.lookup_failure",
+        "Noctium.SDKScalarStagedRefusal.lookup_failure_before_handoff",
+    ]
+    staged_heading = "\n## Scalar staged refusal\n"
+    assert human.stdout.count(staged_heading) == 1
+    staged_section = human.stdout.split(staged_heading)[1].split("\n## ")[0]
+    check_framed_trace(staged_trace, COVERAGE["STAGED_TRACE"],
+                       "docs/development/sdk-scalar-staged-refusal.json", staged_section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -215,6 +229,7 @@ def check_reports():
         assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
         assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -246,7 +261,7 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace):
+    for supporting in (pair_trace, linked_trace, abi_trace, provider_trace, staged_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
@@ -474,6 +489,7 @@ def check_trace_rejections(data):
     pair_arguments = COVERAGE["pair_arguments_trace"]
     pair_abi = COVERAGE["pair_abi_trace"]
     pair_provider = COVERAGE["pair_provider_trace"]
+    staged_refusal = COVERAGE["scalar_staged_refusal_trace"]
     pair, arguments = rows[PAIR], rows[ARGUMENTS]
     for verify in (pair_arguments, pair_abi, pair_provider):
         for field in ("operation", "binding", "plan", "zkir"):
@@ -486,6 +502,19 @@ def check_trace_rejections(data):
         changed = {**rows, PAIR: {**pair, "circuit": rows[SCALAR]["circuit"]},
                    ARGUMENTS: {**arguments, "circuit": rows[SCALAR]["circuit"]}}
         reject(verify, changed, ROOT)
+
+    staged = rows[SCALAR]
+    for field in ("operation", "binding", "plan", "zkir", "circuit"):
+        reject(staged_refusal, {**rows, SCALAR: {**staged, field: rows[INSPECT][field]}}, ROOT)
+    for field in ("source", "sourceSha256"):
+        reject(staged_refusal, {**rows, SCALAR: {**staged, field: rows[INSPECT][field]}}, ROOT)
+    changed = copy.deepcopy(rows)
+    changed[SCALAR]["artifactSha256"]["noctium.json"] = "0" * 64
+    reject(staged_refusal, changed, ROOT)
+    for path in staged["artifactSha256"]:
+        changed = copy.deepcopy(rows)
+        changed[SCALAR]["artifactSha256"][path] = "0" * 64
+        reject(staged_refusal, changed, ROOT)
 
     linked_pair = COVERAGE["linked_pair_trace"]
     for operation, donor in ((CALLER, ARGUMENTS), (ARGUMENTS, CALLER)):
@@ -505,6 +534,7 @@ def check_trace_rejections(data):
         (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_provider, COVERAGE["PROVIDER_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (staged_refusal, COVERAGE["STAGED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
