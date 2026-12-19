@@ -120,6 +120,15 @@ The [native constructor check](proof-profiles.md#caller-and-initializer-obligati
 compares all 65,536 Lean frames byte for byte with generated TypeScript
 frames before passing those TypeScript records unchanged to Rust.
 
+The [K7 deployment report](sdk-initializer-deployment.json) records an
+executable comparison for the same constructor fixture. It joins the
+65,536 generated SDK frames to tagged deploy actions at seeds 0, 19 and
+65535. The single-operation and operation-map builders produce the same
+raw bytes at each seed. The checker pins the registry, schema, target and
+artifacts and verifies the addresses from the exported raw tags. This
+covers local preparation of sampled actions. Consensus acceptance,
+finalized identity and release approval require separate evidence.
+
 Another trace links `PairWitness.claim` and `PairCallArguments.claim` to
 [eight checked propositions](sdk-pair-arguments-elaboration.json).
 The two rows share a source, manifest and quoted circuit. The reviewer
@@ -221,6 +230,16 @@ tests cover those host callbacks. The
 [checker](../../scripts/proofs/check-sdk-scalar-staged-refusal.py) verifies
 the retained report, sources and exported theorem closure.
 
+The [pending lookup trace](sdk-scalar-pending-lookup.json) checks five
+theorem roots for a projected ScalarWitness interruption. The first lookup
+follows two acknowledged cache replies. Under the replay gates, production
+replay exhausts that prefix at the lookup and supplies no journal, staged
+state, completed witness inputs or circuit frame. A premature success label
+fails the required binding check. The driver distinguishes the prefix from
+a terminal provider refusal, which records a third event, and from a
+successful five-reply replay. The model covers witness replay. Host
+cancellation and cleanup require separate evidence.
+
 The [compiler agreement trace](sdk-scalar-compiler-agreement.json) checks
 the circuit produced by replay admission for the typed scalar fixture.
 [Lean](../../proofs/SDKScalarCompilerAgreement.lean) shows why the comparison
@@ -236,7 +255,7 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-Both traces leave the 24 operation proofs and 43 strict findings unchanged.
+The reviewer credits 24 operation proofs and reports 43 strict findings.
 The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.

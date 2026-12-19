@@ -1793,6 +1793,34 @@ mod tests {
         use onchain_runtime::state::{ChargedState, StateValue};
         use storage::arena::Sp;
 
+        let seeds = [0u64, 19, 65535];
+        let frames = std::env::var_os("NOCTIUM_CONSTRUCTOR_SDK_FRAMES");
+        let output = std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS");
+        ensure!(
+            frames.is_some() == output.is_some(),
+            "constructor deployment replay requires both SDK frames and an output directory"
+        );
+        let mut sdk_arguments = BTreeMap::new();
+        if let Some(path) = frames {
+            let raw = fs::read_to_string(PathBuf::from(path))?;
+            let mut rows = raw.split_inclusive('\n');
+            for seed in 0..=u64::from(u16::MAX) {
+                let row = rows
+                    .next()
+                    .ok_or_else(|| anyhow!("missing SDK constructor frame {seed}"))?;
+                ensure!(
+                    row == format!("{{\"seedValue\":\"{seed}\"}}\n"),
+                    "noncanonical SDK constructor frame {seed}"
+                );
+                if seeds.contains(&seed) {
+                    let config = format!(r#"{{"inputs":{{}},"state":{row}}}"#);
+                    sdk_arguments
+                        .insert(seed, crate::parse_private_config(config.as_bytes())?.state);
+                }
+            }
+            ensure!(rows.next().is_none(), "extra SDK constructor frame");
+        }
+
         let dir = PathBuf::from(std::env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
         let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
         let circuit = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
@@ -1821,26 +1849,30 @@ mod tests {
         // against the source layout and a single independently named operation.
         let operation = ContractOperation::new(Some(vk.clone()), None);
         let mut corpus = Sha256::new();
-        for seed in [0u64, 19, 65535] {
-            let args = BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]);
-            let single = prepare_deployment_target(
-                &plan,
-                &args,
-                vk.clone(),
-                2_000_000_000,
-                &mut ConstantRng(1, 0),
-            )?;
+        let mut actions = Vec::new();
+        let ttl = 2_000_000_000;
+        for seed in seeds {
+            let args = if output.is_some() {
+                sdk_arguments
+                    .remove(&seed)
+                    .ok_or_else(|| anyhow!("missing parsed SDK constructor frame {seed}"))?
+            } else {
+                BTreeMap::from([("seedValue".into(), json!(seed.to_string()))])
+            };
+            let single =
+                prepare_deployment_target(&plan, &args, vk.clone(), ttl, &mut ConstantRng(1, 0))?;
             let mapped = prepare_operation_map_deployment_target(
                 &plan,
                 "ConstructorPreflight",
                 &args,
                 &["inspect".into()],
                 vec![("inspect".into(), operation.clone())],
-                2_000_000_000,
+                ttl,
                 &mut ConstantRng(1, 0),
             )?;
             let reference = |amount: u64, keyed: bool, nonce: u8| {
-                let cells = [amount, 0].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+                let cells =
+                    [amount, 0].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
                 let mut state = ContractState::<Db>::default();
                 state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
                 let inspect = if keyed {
@@ -1858,15 +1890,24 @@ mod tests {
             let address = digest(&raw);
             assert_eq!(single.address, address);
             assert_eq!(mapped.address, address);
-            for intent in [&single.intent, &mapped.intent] {
-                let mut actions = intent.actions.iter_deref();
-                let Some(ContractAction::Deploy(actual)) = actions.next() else {
+            let check_action = |intent: &NativeIntent| -> Result<Vec<u8>> {
+                assert_eq!(intent.ttl.to_secs(), ttl);
+                let mut entries = intent.actions.iter_deref();
+                let Some(ContractAction::Deploy(actual)) = entries.next() else {
                     panic!("missing constructor deployment");
                 };
-                assert!(actions.next().is_none());
-                assert_eq!(bytes(actual)?, raw);
+                assert!(entries.next().is_none());
+                let actual_bytes = bytes(actual)?;
+                assert_eq!(actual_bytes, raw);
+                let decoded: ContractDeploy<Db> = decode(&actual_bytes)?;
+                assert_eq!(bytes(&decoded)?, actual_bytes);
                 assert_eq!(hex::encode(actual.address().0.0), address);
-            }
+                assert_eq!(decoded.address(), actual.address());
+                Ok(actual_bytes)
+            };
+            let single_bytes = check_action(&single.intent)?;
+            assert_eq!(check_action(&mapped.intent)?, single_bytes);
+            actions.push((seed, single_bytes));
             assert_ne!(expected.address(), reference(seed ^ 1, true, 1).address());
             assert_ne!(expected.address(), reference(seed, false, 1).address());
             assert_ne!(expected.address(), reference(seed, true, 2).address());
@@ -1876,6 +1917,13 @@ mod tests {
             hex::encode(corpus.finalize()),
             "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
         );
+        if let Some(path) = output {
+            let mut directory = OutputDirectory::new(Path::new(&path))?;
+            for (seed, action) in actions {
+                directory.write(&format!("{seed}.deploy.bin"), &action)?;
+            }
+            directory.keep = true;
+        }
         Ok(())
     }
 

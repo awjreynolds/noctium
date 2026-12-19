@@ -106,7 +106,7 @@ def check_reports():
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
     (trace, init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
-     staged_trace, agreement_trace) = data["supportingTraces"]
+     staged_trace, pending_lookup_trace, agreement_trace) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -233,6 +233,26 @@ def check_reports():
     staged_section = human.stdout.split(staged_heading)[1].split("\n## ")[0]
     check_framed_trace(staged_trace, COVERAGE["STAGED_TRACE"],
                        "docs/development/sdk-scalar-staged-refusal.json", staged_section)
+    assert pending_lookup_trace.keys() == staged_trace.keys()
+    assert pending_lookup_trace["operations"] == [SCALAR]
+    assert pending_lookup_trace["scope"] == "scalar-pending-lookup"
+    assert pending_lookup_trace["source"] == "proofs/SDKScalarPendingLookup.lean"
+    assert pending_lookup_trace["frameSource"] == "tests/WitnessSource.lean"
+    assert [item["declaration"] for item in pending_lookup_trace["evidence"]] == [
+        "Noctium.SDKScalarPendingLookup.first_lookup_after_two_cache_reads",
+        "Noctium.SDKScalarPendingLookup.acknowledged_prefix",
+        "Noctium.SDKScalarPendingLookup.interrupted_replay",
+        "Noctium.SDKScalarPendingLookup.premature_completion_rejected",
+        "Noctium.SDKScalarPendingLookup.interrupted_no_frame",
+    ]
+    heading = "\n## Scalar pending lookup\n"
+    assert human.stdout.count(heading) == 1
+    pending_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert ("Synchronous erased replay of a projected interrupted snapshot after two acknowledged "
+            "cache replies and before the first lookup reply.") in pending_section
+    assert "No release role is discharged." in pending_section
+    check_framed_trace(pending_lookup_trace, COVERAGE["PENDING_LOOKUP_TRACE"],
+                       "docs/development/sdk-scalar-pending-lookup.json", pending_section)
     assert agreement_trace.keys() == staged_trace.keys()
     assert agreement_trace["operations"] == [SCALAR]
     assert agreement_trace["scope"] == "scalar-compiler-agreement"
@@ -274,6 +294,7 @@ def check_reports():
         assert ("(#constructor-abi)" in section) == (name == CONSTRUCTOR)
         assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
+        assert ("(#scalar-pending-lookup)" in section) == (name == SCALAR)
         assert ("(#scalar-compiler-agreement)" in section) == (name == SCALAR)
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
@@ -307,7 +328,7 @@ def check_reports():
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
     for supporting in (init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
-                       staged_trace, agreement_trace):
+                       staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
     for operation, report in reports.items():
@@ -544,6 +565,7 @@ def check_trace_rejections(data):
     pair_abi = COVERAGE["pair_abi_trace"]
     pair_provider = COVERAGE["pair_provider_trace"]
     staged_refusal = COVERAGE["scalar_staged_refusal_trace"]
+    pending_lookup = COVERAGE["scalar_pending_lookup_trace"]
     compiler_agreement = COVERAGE["scalar_compiler_agreement_trace"]
     pair, arguments = rows[PAIR], rows[ARGUMENTS]
     for verify in (pair_arguments, pair_abi, pair_provider):
@@ -559,7 +581,7 @@ def check_trace_rejections(data):
         reject(verify, changed, ROOT)
 
     scalar = rows[SCALAR]
-    for verify in (staged_refusal, compiler_agreement):
+    for verify in (staged_refusal, pending_lookup, compiler_agreement):
         for field in ("operation", "declaration", "binding", "plan", "zkir", "circuit", "source", "sourceSha256"):
             reject(verify, {**rows, SCALAR: {**scalar, field: rows[INSPECT][field]}}, ROOT)
         for path in scalar["artifactSha256"]:
@@ -587,6 +609,7 @@ def check_trace_rejections(data):
         (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_provider, COVERAGE["PROVIDER_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (staged_refusal, COVERAGE["STAGED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (pending_lookup, COVERAGE["PENDING_LOOKUP_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (compiler_agreement, COVERAGE["AGREEMENT_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):

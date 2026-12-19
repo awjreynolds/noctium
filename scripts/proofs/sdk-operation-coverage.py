@@ -12,6 +12,7 @@ ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
 AGREEMENT_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-compiler-agreement.py"))
 STAGED_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-staged-refusal.py"))
+PENDING_LOOKUP_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-pending-lookup.py"))
 PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
@@ -200,6 +201,10 @@ def scalar_staged_refusal_trace(index, root):
     return scalar_trace(index, root, STAGED_TRACE, "staged witness")
 
 
+def scalar_pending_lookup_trace(index, root):
+    return scalar_trace(index, root, PENDING_LOOKUP_TRACE, "scalar pending lookup")
+
+
 def scalar_compiler_agreement_trace(index, root):
     return scalar_trace(index, root, AGREEMENT_TRACE, "scalar compiler agreement")
 
@@ -284,6 +289,7 @@ def review(directory, inventory=None):
                                  pair_abi_trace(index, SDK["ROOT"]),
                                  pair_provider_trace(index, SDK["ROOT"]),
                                  scalar_staged_refusal_trace(index, SDK["ROOT"]),
+                                 scalar_pending_lookup_trace(index, SDK["ROOT"]),
                                  scalar_compiler_agreement_trace(index, SDK["ROOT"])],
             "operations": rows}
 
@@ -308,6 +314,7 @@ TRACE_TITLES = {
     "pair-abi": "Pair ABI",
     "pair-provider": "Pair provider",
     "scalar-staged-refusal": "Scalar staged refusal",
+    "scalar-pending-lookup": "Scalar pending lookup",
     "scalar-compiler-agreement": "Scalar compiler agreement",
 }
 
@@ -317,6 +324,10 @@ TRACE_SCOPES = {
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
     "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",
     "scalar-staged-refusal": "First lookup failure and modeled handoff only. Host and durable effects require replay.",
+    "scalar-pending-lookup": "Synchronous erased replay of a projected interrupted snapshot after two "
+                             "acknowledged cache replies and before the first lookup reply. The replay rejects "
+                             "premature completion and supplies no circuit inputs. Host cancellation and concrete "
+                             "cleanup require runtime replay.",
     "scalar-compiler-agreement": "The admitted scalar circuit matches the quoted circuit apart from its name. "
                                  "Lean evaluation uses the quoted ledger effects. "
                                  "Replay equivalence assumes static checks, control agreement and pure typed replies. "

@@ -43,7 +43,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
   for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarRecording SDKScalarReplay \
     SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarStatementJoin SDKScalarABI \
-    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarStagedRefusal SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
+    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
     SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
@@ -75,6 +75,10 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarStagedRefusalEvidence.lean \
     > "$scratch/scalar-staged-refusal/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-staged-refusal.py "$scratch/scalar-staged-refusal" "$exporter"
+  mkdir "$scratch/scalar-pending-lookup"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKScalarPendingLookup.lean --report \
+    > "$scratch/scalar-pending-lookup/report.json"
+  python3 -B scripts/proofs/check-sdk-scalar-pending-lookup.py "$scratch/scalar-pending-lookup" "$exporter" "$scratch/first"
   mkdir "$scratch/scalar-compiler-agreement"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarCompilerAgreementEvidence.lean \
     > "$scratch/scalar-compiler-agreement/report.json"
@@ -166,6 +170,9 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     "$local_initializer_plan" > "$scratch/initializer-abi/lean.jsonl"
   python3 -B scripts/proofs/check-sdk-initializer-abi.py "$scratch/initializer-abi" "$exporter" "$local_initializer_plan"
   python3 -B tests/check-sdk-initializer-abi.py
+  if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
+    bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+  fi
   mkdir "$scratch/initializer-inspection"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerInspection.olean" \
     proofs/SDKInitializerInspection.lean > "$scratch/initializer-inspection/report.json"
@@ -258,6 +265,9 @@ mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
 mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mv "$scratch/inspect-report" "$scratch/scalar-report/constructor-inspect"
 cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
+if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
+  cp "$scratch/initializer-deployment/report.json" "$scratch/scalar-report/sdk-initializer-deployment.json"
+fi
 # Check the same compiler files again after all proofs and runtime tests, before publication.
 python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" \
   --inventory "$scratch" --policy sdk-development-v1 > /dev/null

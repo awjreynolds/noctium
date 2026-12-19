@@ -904,22 +904,49 @@ This pins the shared encoding for the fixture. A real deployment includes
 installed keys and transaction data outside this check. The constructor
 artifact-bytes requirement stays open.
 
-With K7 parameters, the [deployment test](../../runtime/src/assembly.rs)
-generates the inspect verifier from the pinned circuit and checks its digest
-against the CLI key. At seeds 0, 19 and 65535, both the single-operation
-and operation-map builders emit exactly one deploy action. The test compares
-the tagged deployment bytes against a separately constructed two-cell state
-with the inspect key and a fixed test nonce. Both builders return the SHA-256
-address of those bytes. The SHA-256 digest of the three concatenated raw
-addresses in seed order is
+The [K7 deployment replay](sdk-initializer-deployment.json) uses the
+pinned constructor fixture and compares all 65,536 generated TypeScript
+frames with the Lean oracle before deployment preparation. The
+[Rust test](../../runtime/src/assembly.rs) checks the complete frame
+sequence and parses the records for seeds 0, 19 and 65535 through the
+production private configuration parser. At those three seeds, the
+single-operation and operation-map builders each emit one deploy action
+with the expected test TTL. The test generates the inspect verifier from
+the pinned circuit and checks its digest against the CLI key. Both builders
+match the tagged bytes of a separately constructed two-cell state with
+the inspect key and a fixed test nonce. The test also checks the tagged
+decode and re-encode and compares each returned address with the SHA-256
+digest of the raw bytes. The SHA-256 digest of the three concatenated
+raw addresses in seed order is
 `408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc`.
 
 Changing the amount, removing the key from inspect or changing the nonce
-changes each address. The comparison uses the same Ledger 9 serializer on
-both paths. The test prepares local actions only. It supplies no independent
-serialization proof, network submission or finalized receipt.
+changes each address. The comparison uses the same Ledger 9 serializer on both paths. The
+[deployment checker](../../scripts/proofs/check-sdk-initializer-deployment.py)
+verifies the registry, embedded schema, target and artifact pins and
+recomputes the corpus digest and the three addresses from the exported
+public deploy action files. The K7 runtime path exercises local action
+preparation. Consensus acceptance, finalized identity and release approval
+require separate evidence.
 
 ## ScalarWitness processor controls
+
+The [pending lookup profile](sdk-scalar-pending-lookup.json) checks five
+theorem roots in a fresh kernel. The first lookup follows two cache reads
+in the typed schedule. Its acknowledged tape contains only the two cache
+replies. A terminal provider refusal adds a third event. Under the checked
+replay gates, production replay of the projected interruption exhausts
+the tape at lookup and reports a different error from the snapshot's
+cancellation label. The erased execution has no staged state, journal,
+completed witness inputs or circuit frame. Labeling the same prefix a
+successful recording fails because it lacks required witness bindings.
+
+The [Lean driver](../../scripts/proofs/SDKScalarPendingLookup.lean) checks
+four input and seed pairs for interruption, premature success, terminal
+provider refusal and completion. It checks the generated control schedule
+when supplied an artifact directory. The snapshot models the acknowledged
+prefix for synchronous replay. Host cancellation and cleanup require
+separate evidence.
 
 The [scalar compiler agreement profile](sdk-scalar-compiler-agreement.json)
 checks seven theorem roots for the typed fixture. The circuit shape check

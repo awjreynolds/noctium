@@ -1,0 +1,51 @@
+{
+  "artifactSha256": {
+    "ConstructorPreflight.inspect.impact.json": "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998",
+    "ConstructorPreflight.inspect.zkir": "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0",
+    "bindings/typescript/ConstructorPreflight.inspect.ts": "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562",
+    "noctium.json": "7fd3d47b57219e1bbbb7a3f7bec265612459e068d8dc5664a2426b683b449cf2"
+  },
+  "constructorSchemaSha256": "9e6d0991b3f21e3b99a8a34d9740c73260e1b323e9ed84864f60cd798cc7c7ec",
+  "operation": "ConstructorPreflight.constructor",
+  "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+  "releaseCredit": false,
+  "rustReplay": {
+    "inspectVerifierSha256": "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b",
+    "k": 7,
+    "srsSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "test": "assembly::tests::constructor_deployment_bytes_match_both_targets"
+  },
+  "schemaVersion": 1,
+  "scope": "Development replay of the pinned SDK initializer and public tagged deploy actions.",
+  "taggedDeployActions": {
+    "addressCorpusSha256": "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc",
+    "cases": [
+      {
+        "contractAddress": "33d592a2253e5e59d2f8239b025523fec00d1d049e7c41e44e910be415d21336",
+        "seedValue": "0",
+        "taggedDeployBytes": 1553,
+        "taggedDeploySha256": "33d592a2253e5e59d2f8239b025523fec00d1d049e7c41e44e910be415d21336"
+      },
+      {
+        "contractAddress": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa",
+        "seedValue": "19",
+        "taggedDeployBytes": 1561,
+        "taggedDeploySha256": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa"
+      },
+      {
+        "contractAddress": "2ff0683984c2771008aca2fe7644636c947cc37f90698e3514f3cbf15cad0c2d",
+        "seedValue": "65535",
+        "taggedDeployBytes": 1565,
+        "taggedDeploySha256": "2ff0683984c2771008aca2fe7644636c947cc37f90698e3514f3cbf15cad0c2d"
+      }
+    ]
+  },
+  "targetProfile": {
+    "name": "midnight-ledger-9-zkir-3.2.1",
+    "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "typescriptFrames": {
+    "rows": 65536,
+    "sha256": "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
+  }
+}

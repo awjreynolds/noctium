@@ -110,12 +110,7 @@ check --module NodeNext --lib ES2022 --declaration
 check --module ESNext --moduleResolution Bundler --lib ES2022,DOM --noEmit
 node dist/caller.js
 if "$native"; then
-  node --input-type=module > constructor.ndjson <<'JS'
-import {schema} from "./dist/ConstructorPreflight.inspect.js"
-for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {
-  console.log(JSON.stringify(schema.constructor.encode({seedValue})))
-}
-JS
+  node "$sdk/test/generated/constructor-frames.mjs" "$scratch/dist/ConstructorPreflight.inspect.js" > constructor.ndjson
   (
     cd "$root"
     lake build Noctium.Verification
