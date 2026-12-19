@@ -18,6 +18,7 @@ RECOVERY = ROOT / "docs/development/sdk-scalar-recovery-2026-12-17.json"
 RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef"
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
+HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
     "recovery-repeat": "4b83c0baf82eaebafbd8b53f3a44277e0a98cfd4db13ba5a6678d1e98aad4050",
     "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
@@ -82,6 +83,7 @@ def check_live(directory, records):
 def check_publication(directory, summary, records):
     """Reconstruct the permitted public summary from the audited receipt heights."""
     from replay_corpus import audit_fields, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
+    from replay_graph import verify_live_graph
 
     fields = audit_fields(summary, bootstrap=True, current_edition=True)
     rows = replay_rows(summary["finalizedHeads"])
@@ -90,6 +92,7 @@ def check_publication(directory, summary, records):
     build = summary["buildSha256"]
     verify_terminal_workers(build)
     check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
+    verify_live_graph(build)
     require(build["browserAdapter"] == REPLAY_BROWSER_ADAPTER, "unexpected browser adapter")
     supplement = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-supplement.py"))["REPORT"]
     require(sha((directory / "sdk-supplement.json").read_bytes()) == supplement,
@@ -100,7 +103,7 @@ def check_publication(directory, summary, records):
                     "preparedProgressInterrupted", "committedProgressInterrupted",
                     "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
                     "lostTerminalPersistAcknowledgementRecovered", "staleJournalRevisionRejected",
-                    "stalePrivateRevisionRejected"):
+                    "stalePrivateRevisionRejected", "stagedWitnessRefused"):
         expected[control + "OnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "unexpected live SDK summary")
@@ -124,9 +127,11 @@ def head_report(name):
     return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-18.json").read_bytes()
 
 
-def check_qualification_inputs(build, binding_sha256):
+def check_qualification_inputs(build, binding_sha256, historical=False):
+    application_sha256 = (HISTORICAL_APPLICATION_PIN if historical else
+                          sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()))
     require(build["binding"] == binding_sha256 and
-            build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
+            build["application"] == application_sha256 and
             build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
             "changed qualification inputs")
 
@@ -157,6 +162,11 @@ def check_k7_outcomes(comparison):
         "intentEnvelopeChangesRejectedPerHost": 4, "crossedStatementRejected": True,
         "pendingCancellation": True, "staleReplyRejected": True,
     }
+    require(type(comparison) is dict and comparison.keys() == {
+        *expected, *K7_SHARED_INPUTS, "manifestSha256", "publicIntents", "rustIntentSha256",
+    }, "unexpected K7 comparison fields")
+    require(comparison["manifestSha256"] == json.loads(RECORD.read_bytes())[0]["operationProfile"]["manifestSha256"],
+            "unexpected K7 manifest")
     for field, value in expected.items():
         actual = comparison.get(field)
         require(type(actual) is type(value) and actual == value, "unexpected K7 outcome: " + field)
@@ -227,7 +237,7 @@ def check_qualification(directory, raw, name=None):
                 build["browserAdapter"] == "24f8169b2a610f2945678f3c7a0610a7054ad0933b653d077fa40faf90e6cd62" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed approval replay inputs")
-    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
+    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"], historical=True)
     expected.update(buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True)
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "wrong SDK qualification")

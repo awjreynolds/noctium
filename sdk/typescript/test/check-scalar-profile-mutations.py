@@ -42,14 +42,42 @@ class Profile(unittest.TestCase):
 
     def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
         summary = json.loads(checker["head_report"]("recovery-dispatch"))
+        summary["buildSha256"]["application"] = checker["sha"](
+            (checker["ROOT"] / "sdk/typescript/test/proof/app.ts").read_bytes())
+        from replay_corpus import REPLAY_WORKERS
+        from replay_graph import LIVE_GRAPH_OUTPUTS
+
+        summary["buildSha256"].update(REPLAY_WORKERS)
+        summary["stagedWitnessRefusedOnBothHosts"] = True
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
+        # Current source and worker claims do not make an older bundle current.
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            verify(directory, summary, rows)
+        summary["buildSha256"] = {
+            name: digest for name, digest in summary["buildSha256"].items() if not name.startswith("web/")
+        } | LIVE_GRAPH_OUTPUTS
         verify(directory, summary, rows)
+        for name in LIVE_GRAPH_OUTPUTS:
+            changed = deepcopy(summary)
+            changed["buildSha256"][name] = "0" * 64
+            with self.subTest(output=name), self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                verify(directory, changed, rows)
+        renamed = deepcopy(summary)
+        chunk = next(name for name in LIVE_GRAPH_OUTPUTS if name.startswith("web/chunk-"))
+        renamed["buildSha256"]["web/chunk-01234567.js"] = renamed["buildSha256"].pop(chunk)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            verify(directory, renamed, rows)
         for field, value in (("private", "private-marker"), ("releaseApproved", 0),
                              ("localnetProjectionSha256", "0" * 64),
+                             ("stagedWitnessRefusedOnBothHosts", 1),
                              ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
                 verify(directory, {**summary, field: value}, rows)
+        crossed_worker = deepcopy(summary)
+        crossed_worker["buildSha256"]["nodeWorker"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            verify(directory, crossed_worker, rows)
         excluded = dict(summary)
         del excluded["preparedCancellationDurableOnBothHosts"]
         with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
@@ -168,7 +196,10 @@ class Profile(unittest.TestCase):
         for name, other in ((original, after), (repeat, before)):
             with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
                 checker["check_qualification"](directory, other, name)
-        checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
+        # The historical repeat lacks the live staged-refusal checks.
+        self.assertEqual(checker["check_qualification"](directory, after, repeat), checker["HEAD_REPORTS"][repeat])
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
         for field in ("contractAddress", "transactionId", "extrinsicHash"):
             def values(report):
                 return {receipt[field] for hosts in report["publicReceipts"].values()

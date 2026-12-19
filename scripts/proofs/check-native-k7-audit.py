@@ -106,7 +106,7 @@ def sdk_pairs(record, auditor, profile, rows):
     fields = retained_receipt_fields(record)
     build = record["buildSha256"]
     require(build["receiptAuditor"] == auditor)
-    SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"])
+    SDK["check_qualification_inputs"](build, rows[0]["operationProfile"]["bindingSha256"], historical=True)
     for row, mode in zip(rows, ("normal", "dropped"), strict=True):
         for host in ("node", "browser"):
             row[host + "FinalizedHeight"] = record["finalizedHeads"][mode][host][0]

@@ -11,7 +11,8 @@ from replay_corpus import (
     BOOTSTRAP, EDITION as edition, ROOT as root, retained_receipt_fields,
     verify_replay_browser_adapter, verify_replay_workers,
 )
-from replay_evidence import OPERATION_SHA256, shared_graph
+from replay_evidence import OPERATION_SHA256
+from replay_graph import checked_live_graph
 from replay_versions import capture_versions
 
 
@@ -64,7 +65,7 @@ def build_identity(work, target):
         raise ValueError("changed K7 client or proving inputs")
     if any(pins[key] != value for key, value in BOOTSTRAP.items()):
         raise ValueError("unexpected browser restart controller")
-    pins.update(shared_graph(work))
+    pins.update(checked_live_graph(work, pins))
     return pins
 
 

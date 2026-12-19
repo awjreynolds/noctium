@@ -53,6 +53,7 @@ class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
+            "stagedWitnessRefused": True,
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
@@ -66,6 +67,7 @@ class Projection(unittest.TestCase):
             "retryCommit": {"privateRevision": "r2", "privateCommitted": True, "phase": "Committed"},
         }
         self.browser = {
+            "stagedWitnessRefused": True,
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False,
@@ -145,6 +147,24 @@ class Projection(unittest.TestCase):
         self.browser["journal"] = {"key": "private-marker"}
         self.assertEqual(self.project(), expected)
         self.assertNotIn("private-marker", json.dumps(self.project()))
+        self.assertEqual(set(expected), {
+            "operationProfile", "profile", "manifestSha256", "nodeFinalizedHeight",
+            "browserFinalizedHeight", "contractStateSha256", "recovered",
+            "privateCommitsPerCall", "droppedAcknowledgement",
+        })
+        self.assertNotIn("journal", expected)
+        self.assertNotIn("wallet", expected)
+
+    def test_staged_witness_refusal_required_on_both_hosts(self):
+        for host in (self.node, self.browser):
+            original = host.pop("stagedWitnessRefused")
+            with self.assertRaises(ValueError):
+                self.project()
+            for bad in (False, 0, "true", None, {}):
+                host["stagedWitnessRefused"] = bad
+                with self.subTest(value=bad), self.assertRaises(ValueError):
+                    self.project()
+            host["stagedWitnessRefused"] = original
 
     def test_modified_profile(self):
         for field in ("scope", "operation", "excludedOperations", "private", "registrySha256",
@@ -203,7 +223,13 @@ class Projection(unittest.TestCase):
         self.assertTrue(normal.keys().isdisjoint(dropped))
         record = corpus.ROOT / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json"
         expected = {k: v for k, v in json.loads(record.read_bytes()).items() if k.endswith("OnBothHosts")}
-        self.assertEqual(normal | dropped, expected)
+        self.assertNotIn("stagedWitnessRefusedOnBothHosts", expected)
+        self.assertEqual(normal | dropped, dict(expected, stagedWitnessRefusedOnBothHosts=True))
+        for host in (self.node, self.browser):
+            with self.subTest(dropped="staged refusal"), self.assertRaises(ValueError):
+                host["stagedWitnessRefused"] = False
+                corpus.live_scenario(raw, self.node, self.browser, True, pins)
+            host["stagedWitnessRefused"] = True
         for key in pins:
             changed = {**pins, key: "1" * 64}
             with self.subTest(worker=key), patch.dict(corpus.REPLAY_WORKERS, changed):

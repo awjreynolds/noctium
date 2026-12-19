@@ -56,7 +56,7 @@ def replay(args, **env):
         )
         return json.loads(result.stdout, object_pairs_hook=unique)
     except subprocess.CalledProcessError as error:
-        stage = re.fullmatch(rb"(?:node|browser)_(setup|deployment|witness|signing|submission|finality|conflict|recovery|retry|worker)_failed",
+        stage = re.fullmatch(rb"(?:node|browser)_(setup|deployment|witness|provider_refusal|signing|submission|finality|conflict|recovery|retry|worker)_failed",
                              error.stderr.strip())
         label = stage[1].decode() if stage else "worker"
         raise RuntimeError(f"{host} {label} failed") from None

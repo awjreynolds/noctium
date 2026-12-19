@@ -131,6 +131,40 @@ separately. The shared `protocolVersions` object describes SDK support.
 It does not query a running native library. The proof workers check their
 own wire format separately.
 
+## Staged witness refusal
+
+The shared [application](../../sdk/typescript/test/proof/app.ts) exercises
+the generated submit path after deployment. It stages a witness on a distinct
+refused attempt, then runs the accepted call on its own attempt. Both hosts
+check two `private` callbacks followed by `lookup`, with three distinct
+request IDs correlated to the refused attempt. The later accepted call keeps
+the established five callback sequence.
+
+Node delivers a correlated terminal frame with outcome `error` and code
+`provider_failed` for the final lookup. The witness accepts the frame and
+reports `failed`. The SDK error keeps the fixed code and message, and omits
+the provider diagnostic, cause, stack and attempt ID. Node hashes both
+private journals before refusal, confirms neither file changes and checks
+the private namespace remains empty.
+
+Chrome exercises the thrown SDK error path. Its instrumented WASM witness
+receives the SDK's `provider_failed` error and is abandoned before proof
+preparation. The trace rejects any call to `prepareProof`. Chrome also checks
+the private state revision and values stay fixed, with no attempt, CAS or
+checkpoint records and no increase in journal CAS counts. The later accepted
+transaction commits once. The evidence projection requires
+`stagedWitnessRefused` from each host, and the publication checker requires
+`stagedWitnessRefusedOnBothHosts`.
+
+These checks are part of the current shared application pin,
+`942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2`.
+Historical qualification records keep their original application pin,
+`9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd`.
+The historical checker validates those recorded bytes without comparing
+them with today's source. Current live publication checks require the
+current `app.ts` bytes. Results from live runs using the new refusal checks
+are pending; this change does not alter historical receipts or claims.
+
 The proof workers and the WASM transaction driver check ABI 1 on each
 advance, including completion. For typed callbacks they compare the public
 signature against the authenticated control artifact before reading private

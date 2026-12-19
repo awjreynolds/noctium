@@ -65,8 +65,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
-    "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf"
+    "nodeWorker": "517ab38de0b37a433a99496d51c4274cc1d5c460e7ae03f08f53dd89768609b9",
+    "browserWorker": "0b1022476708d2db1c4e2288122086d31bde80f802a69e8c6131036fe90e949e",
 }
 
 
@@ -175,13 +175,18 @@ TERMINAL_NODE_CROSSED_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
 }
+# Keep assertion coverage pinned independently of the build's current workers.
+STAGED_REFUSAL_WORKERS = {
+    "nodeWorker": "517ab38de0b37a433a99496d51c4274cc1d5c460e7ae03f08f53dd89768609b9",
+    "browserWorker": "0b1022476708d2db1c4e2288122086d31bde80f802a69e8c6131036fe90e949e",
+}
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 
 def verify_terminal_workers(pins):
     """Check the terminal retry assertions before starting any ledger."""
     verify_replay_workers(pins)
-    if any(pins.get(key) != value for key, value in TERMINAL_NODE_CROSSED_WORKERS.items()):
+    if any(pins.get(key) != value for key, value in STAGED_REFUSAL_WORKERS.items()):
         raise ValueError("unreviewed SDK terminal recovery workers")
 
 
@@ -195,7 +200,7 @@ def live_scenario(raw, node, browser, drop, pins):
         keys = ("lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
                 "staleJournalRevisionRejected", "stalePrivateRevisionRejected")
     else:
-        keys = ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted",
+        keys = ("stagedWitnessRefused", "crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted",
                 "committedProgressInterrupted")
     claims = {key + "OnBothHosts": node[key] is True and browser[key] is True for key in keys}
     require(all(claims.values()))

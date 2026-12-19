@@ -29,7 +29,7 @@ const SCRIPT = fileURLToPath(import.meta.url);
 // Only these stage codes cross the worker and recovery-process boundaries.
 // Assertion failures can contain private values, even when the message is fixed.
 const failures = new Set([
-  'node_setup_failed', 'node_deployment_failed', 'node_witness_failed',
+  'node_setup_failed', 'node_deployment_failed', 'node_witness_failed', 'node_provider_refusal_failed',
   'node_signing_failed', 'node_submission_failed', 'node_finality_failed',
   'node_recovery_failed', 'node_conflict_failed', 'node_retry_failed',
 ]);
@@ -130,6 +130,66 @@ function privateValue(localnet, namespace, key) {
   const bytes = localnet.privateValue(namespace, key);
   try {
     return readJson(bytes);
+  } finally {
+    zero(bytes);
+  }
+}
+
+async function driveClaimWitness(witness, context, input, calls, onRefusal) {
+  const expected = onRefusal ? ['cache', 'cache', 'lookup'] : ['cache', 'cache', 'lookup', 'cache', 'lookup'];
+  const requestIds = new Set();
+  for (let step = 0; step <= expected.length; step++) {
+    const status = readJson(witness.advance());
+    assert.equal(status.abiVersion, 1);
+    if (status.status === 'completed') {
+      assert.ok(!onRefusal, 'refused witness completed');
+      assert.deepEqual(calls, expected);
+      return;
+    }
+    assert.equal(status.status, 'need_host');
+    const request = status.request;
+    const hidden = checkedWitnessRequest(context, status, witness);
+    assert.equal(hidden.name, expected[step], 'unexpected witness callback');
+    assert.ok(!requestIds.has(request.requestId), 'reused witness request ID');
+    requestIds.add(request.requestId);
+    const {attemptId, requestId, operation, capability, schema} = request;
+    const staged = hidden.invocationWrites?.[KEY];
+    assert.ok(staged?.type === schema && staged.value === '1', 'witness has no expected staged write');
+    if (hidden.name === 'cache') assert.equal(hidden.arguments.key, KEY);
+    else assert.ok(hidden.arguments.seed === '7', 'unexpected lookup argument');
+    calls.push(hidden.name);
+    const reply = {protocolVersion: 2, attemptId, requestId, operation, capability, schema};
+    const refuseHere = onRefusal && step === expected.length - 1;
+    let value;
+    try {
+      value = await input.respond(hidden.name, hidden.arguments, {attemptId, requestId, operation, capability});
+    } catch (error) {
+      if (!refuseHere) throw error;
+      assert.ok(error instanceof Error && error.name === 'SdkError' && error.code === 'provider_failed' &&
+        error.message === 'provider_failed' && error.attemptId === undefined && error.cause === undefined &&
+        Object.keys(error).every(key => ['name', 'code', 'attemptId'].includes(key)),
+        'unexpected public witness refusal');
+      assert.deepEqual(readJson(witness.resume(jsonBytes({
+        ...reply, outcome: 'error', error: {code: 'provider_failed'},
+      }))), {abiVersion: 1, status: 'accepted'});
+      assert.deepEqual(readJson(witness.advance()), {abiVersion: 1, status: 'failed'});
+      onRefusal();
+      throw error;
+    }
+    assert.ok(!refuseHere, 'staged witness callback unexpectedly succeeded');
+    assert.equal(readJson(witness.resume(jsonBytes({...reply, outcome: 'value', value}))).status, 'accepted');
+  }
+  assert.fail('typed witness did not complete');
+}
+
+function journalHash(path, allowMissing = false) {
+  let bytes;
+  try {
+    bytes = readFileSync(path);
+    return digest(bytes);
+  } catch (error) {
+    if (allowMissing && error.code === 'ENOENT') return null;
+    throw error;
   } finally {
     zero(bytes);
   }
@@ -1000,6 +1060,7 @@ async function runQualification() {
   let target;
   let deployment;
   let callClient;
+  let initialState;
   try {
     localnet = Localnet.open(jsonBytes(localnetConfig), seed);
     const startContext = readJson(localnet.context());
@@ -1063,8 +1124,12 @@ async function runQualification() {
       'Deploy', scratch);
     const {runFresh} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
     const callAttempt = attemptId();
+    const refusedAttempt = attemptId();
+    assert.notEqual(refusedAttempt, callAttempt);
     const providerCalls = [];
-    let deployed, initialState, callBaseRevision, loss;
+    const statePath = join(localnetConfig.journalDirectory, 'state.json');
+    const targetStatePath = join(targetJournalDirectory, 'state.json');
+    let deployed, callBaseRevision, loss, stagedWitnessRefused = false;
     const scenario = await runFresh(async () => ({
       async deploy(args) {
         assert.deepEqual(args, {});
@@ -1086,7 +1151,9 @@ async function runQualification() {
         return deployReceipt;
       },
       async submit(input) {
-        failure = 'node_witness_failed';
+        const refusing = !stagedWitnessRefused;
+        failure = refusing ? 'node_provider_refusal_failed' : 'node_witness_failed';
+        assert.equal(callClient, undefined);
         const callDescriptor = {
           abiVersion: 1,
           operation: 'claim',
@@ -1096,7 +1163,9 @@ async function runQualification() {
         };
         assert.deepEqual(input.public, {expected: '14'});
         const inputs = {...input.public, ...input.private};
-        const context = hostContext(namespace, callAttempt, true, callBaseRevision);
+        const context = hostContext(namespace, refusing ? refusedAttempt : callAttempt, true, callBaseRevision);
+        const journalBefore = refusing ? journalHash(statePath) : undefined;
+        const targetBefore = refusing ? journalHash(targetStatePath, true) : undefined;
         const witnessEntropy = randomBytes(32);
         let witness;
         try {
@@ -1109,50 +1178,32 @@ async function runQualification() {
             srs,
             witnessEntropy,
           );
+          initialState = null;
         } finally {
           zero(witnessEntropy);
         }
-        let sourceCompleted = false;
-        for (let step = 0; step < 64; step += 1) {
-          const status = readJson(witness.advance());
-          assert.equal(status.abiVersion, 1);
-          if (status.status === 'completed') {
-            sourceCompleted = true;
-            break;
-          }
-          assert.equal(status.status, 'need_host');
-          const request = status.request;
-          const privateRequest = checkedWitnessRequest(context, status, witness);
-          providerCalls.push(privateRequest.name);
-          assert.equal(privateRequest.invocationWrites[KEY].value, '1');
-          if (privateRequest.name === 'cache') assert.equal(privateRequest.arguments.key, KEY);
-          const value = await input.respond(privateRequest.name, privateRequest.arguments, {
-            attemptId: callAttempt, requestId: request.requestId, operation: request.operation,
-            capability: request.capability,
-          });
-          const reply = {
-            protocolVersion: 2,
-            requestId: request.requestId,
-            attemptId: request.attemptId,
-            outcome: 'value',
-            operation: request.operation,
-            capability: request.capability,
-            schema: request.schema,
-            value,
-          };
-          assert.equal(readJson(witness.resume(jsonBytes(reply))).status, 'accepted');
-        }
-        assert.equal(sourceCompleted, true, 'typed witness did not complete');
-        assert.deepEqual(providerCalls, ['cache', 'cache', 'lookup', 'cache', 'lookup']);
-        const provingEntropy = randomBytes(32);
         try {
-          callClient = witness.startClient(clientDescriptorBytes, provingEntropy);
+          await driveClaimWitness(witness, context, input, refusing ? [] : providerCalls, refusing ? () => {
+            // Only an unprepared witness can return the original state for the fresh attempt.
+            initialState = witness.cancel();
+            assert.equal(privateValue(localnet, namespace, KEY), null);
+            assert.ok(journalHash(statePath) === journalBefore &&
+              journalHash(targetStatePath, true) === targetBefore, 'witness refusal changed the durable journal');
+            stagedWitnessRefused = true;
+          } : undefined);
+          assert.ok(!refusing, 'refused witness reached client startup');
+          const provingEntropy = randomBytes(32);
+          try {
+            callClient = witness.startClient(clientDescriptorBytes, provingEntropy);
+          } finally {
+            zero(provingEntropy);
+          }
         } finally {
-          zero(provingEntropy);
+          witness.close();
         }
         failure = 'node_signing_failed';
         await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
-          join(localnetConfig.journalDirectory, 'state.json'));
+          statePath);
         assert.equal(privateValue(localnet, namespace, KEY), null);
         failure = 'node_submission_failed';
         if (dropAck) loss = lostAcknowledgements(callClient, addonPath, localnetConfig.journalDirectory,
@@ -1161,7 +1212,8 @@ async function runQualification() {
           'Call', scratch, {dropSubmitAcknowledgement: dropAck});
         return {receipt: await call.submit(), result: null};
       },
-    }), callAttempt, dropAck);
+    }), callAttempt, dropAck, {attemptId: refusedAttempt});
+    assert.equal(stagedWitnessRefused, true);
     const lostInitialPersistAcknowledgementRecovered = dropAck && loss.verify();
     assert.deepEqual(scenario.calls, providerCalls);
     failure = 'node_finality_failed';
@@ -1224,6 +1276,7 @@ async function runQualification() {
       startHeight: startContext.height,
       contractAddress: targetMetadata.contractAddress,
       providerCalls,
+      stagedWitnessRefused,
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
       lostInitialPersistAcknowledgementRecovered,
@@ -1251,6 +1304,7 @@ async function runQualification() {
     zero(seed);
     try { callClient?.close(); } catch {}
     try { deployment?.close(); } catch {}
+    try { initialState?.close(); } catch {}
     try { target?.close(); } catch {}
     try { localnet?.close(); } catch {}
     await rm(scratch, { recursive: true, force: true });

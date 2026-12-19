@@ -286,6 +286,7 @@ class CellReplyReport(unittest.TestCase):
             original = json.loads(path.read_bytes())
             build = report(name)["buildSha256"]
             for field, value in (
+                ("unexpectedDiagnostic", "test-only"), ("manifestSha256", "0" * 64),
                 ("callbacksPerHost", 4), ("matchingTranscriptFields", 19),
                 ("publicStatementFields", 21), ("duplicateVerdictKeysRejected", 1),
                 ("individuallyCrossedHeadersRejected", 1), ("intentEnvelopeChangesRejectedPerHost", 3),

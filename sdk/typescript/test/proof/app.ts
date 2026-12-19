@@ -1,5 +1,5 @@
-import { protocolVersions } from "@noctium/sdk"
-import type { HostInfo, Options, Transport, Receipt } from "@noctium/sdk"
+import { protocolVersions, SdkError } from "@noctium/sdk"
+import type { HostInfo, Options, Transport, Receipt, Request } from "@noctium/sdk"
 import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
 function claimInput(calls: string[]): Input {
@@ -23,7 +23,41 @@ export async function runClaim(host: HostInfo, transport: Transport<"prove">, op
 type Prepare = (transport: Transport<"prove">) => Promise<void>
 type Open = (prepare: Prepare) => Promise<Transport<"transact">>
 
-export async function runFresh(open: Open, attemptId: string, dropAck: boolean) {
+// The generated dispatcher maps every thrown callback error to provider_failed.
+// Check the observed requests outside the callbacks so a bad correlation cannot
+// masquerade as the deliberate refusal.
+async function refuseLookup(submit: (input: Input) => Promise<unknown>, attemptId: string) {
+  const requests: Request[] = []
+  const input = claimInput([])
+  const diagnostic = "private lookup unavailable"
+  let refused = false
+  try {
+    await submit({...input, witnesses: {
+      async cache(_, request) { requests.push({...request}); return 1n },
+      async lookup({seed}, request) {
+        requests.push({...request})
+        refused = seed === input.private.seed
+        throw Error(diagnostic)
+      }
+    }})
+    throw Error("unexpected witness success")
+  } catch (error) {
+    const allowed = Reflect.ownKeys(new SdkError("provider_failed"))
+    if (!(error instanceof SdkError) || error.name !== "SdkError" || error.code !== "provider_failed" ||
+        error.message !== "provider_failed" || error.attemptId !== undefined ||
+        "cause" in error || error.stack?.includes(diagnostic) ||
+        Reflect.ownKeys(error).some(key => !allowed.includes(key)))
+      throw Error("unexpected witness refusal")
+  }
+  const ids = requests.map(r => r.requestId)
+  if (!refused || requests.map(r => r.capability).join() !== "private,private,lookup" ||
+      requests.some(r => r.attemptId !== attemptId) ||
+      ids.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,19}$/.test(id) || BigInt(id) >= 1n << 64n) ||
+      new Set(ids).size !== 3) throw Error("uncorrelated witness refusal")
+}
+
+export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
+    refusal?: {attemptId: string}) {
   const host: HostInfo = {...protocolVersions,
     binding, capabilities: ["transact", "prove"]}
   const calls: string[] = []
@@ -34,6 +68,11 @@ export async function runFresh(open: Open, attemptId: string, dropAck: boolean) 
   })
   const app = client(host, ["transact"], transport)
   const deployment = await app.deploy({})
+  if (refusal) {
+    if (refusal.attemptId === attemptId || refusal.attemptId === deployment.attemptId)
+      throw Error("reused witness attempt")
+    await refuseLookup(probe => app.submit(probe), refusal.attemptId)
+  }
   let receipt: Receipt | undefined
   try {
     receipt = (await app.submit(input)).receipt

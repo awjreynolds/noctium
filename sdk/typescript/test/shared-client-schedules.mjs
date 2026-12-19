@@ -22,7 +22,8 @@ const deployment = {
 }
 
 const witnessNames = ["cache", "cache", "lookup", "cache", "lookup"]
-async function replay({prepareBeforeDeploy, dropAck}) {
+const refusedId = "b".repeat(64)
+async function replay({prepareBeforeDeploy, dropAck, fault}) {
   const phases = []
   const values = []
   async function prove(input) {
@@ -40,6 +41,7 @@ async function replay({prepareBeforeDeploy, dropAck}) {
     return {publicIntent: Uint8Array.of(1), result: null}
   }
 
+  let submissions = 0
   const fresh = await runFresh(async prepare => {
     if (prepareBeforeDeploy) await prepare({prove})
     return {
@@ -51,14 +53,44 @@ async function replay({prepareBeforeDeploy, dropAck}) {
       async submit(input) {
         assert.deepEqual(input.public, {expected: "14"})
         assert.deepEqual(input.private, {seed: "7"})
+        if (++submissions === 1) {
+          phases.push("refuse")
+          for (const [slot, name] of witnessNames.slice(0, 3).entries()) {
+            if (fault === "skipped" && slot === 1) continue
+            const lookup = name === "lookup"
+            try {
+              const result = await input.respond(name, lookup ? {seed: fault === "seed" ? "6" : "7"} : {}, {
+                attemptId: fault === "attempt" && slot === 0 ? attemptId : refusedId,
+                requestId: fault === "duplicate" ? "1" : fault === "overflow" && lookup ? "18446744073709551616"
+                  : fault === "numeric" && lookup ? 3 : String(slot + 1),
+                operation: lookup ? "noctium.lookup.v1" : "private_state.read.v1",
+                capability: lookup ? "lookup" : "private"
+              })
+              assert.equal(lookup, false)
+              assert.equal(result, "1")
+            } catch (error) {
+              assert.equal(slot, 2)
+              assert.equal(error.code, "provider_failed")
+              if (fault === "diagnostic") error.stack += " private lookup unavailable"
+              if (fault === "name") error.name = "WrongError"
+              if (fault === "cause") error.cause = new Error("unexpected detail")
+              if (fault === "detail") error.detail = "unexpected detail"
+              if (fault === "success") return {receipt, result: null}
+              throw error
+            }
+          }
+          assert.fail("refusal did not stop the first submission")
+        }
         if (!prepareBeforeDeploy) await prove(input)
         phases.push("submit")
         if (dropAck) throw Object.assign(new Error("uncertain"), {code: "uncertain", attemptId})
         return {receipt, result: null}
       }
     }
-  }, attemptId, dropAck)
-  assert.deepEqual(phases, prepareBeforeDeploy ? ["prove", "deploy", "submit"] : ["deploy", "prove", "submit"])
+  }, attemptId, dropAck, {attemptId: fault === "reuse" ? attemptId : refusedId})
+  assert.equal(submissions, 2)
+  assert.deepEqual(phases, prepareBeforeDeploy
+    ? ["prove", "deploy", "refuse", "submit"] : ["deploy", "refuse", "prove", "submit"])
   assert.deepEqual(fresh, {deployment, calls: witnessNames, receipt: dropAck ? undefined : receipt})
   assert.deepEqual(values, ["1", "1", "14", "1", "14"])
 
@@ -90,6 +122,16 @@ for (const dropAck of [false, true]) {
   assert.deepEqual(early, late)
 }
 console.log("Shared app and recovery agree across both proof schedules and acknowledgement modes")
+
+for (const prepareBeforeDeploy of [true, false]) {
+  for (const fault of ["attempt", "duplicate", "overflow", "numeric", "seed", "skipped", "cause", "detail", "diagnostic", "name", "success", "reuse"]) {
+    const expected = fault === "reuse" ? /reused witness attempt/
+      : ["cause", "detail", "diagnostic", "name", "success"].includes(fault) ? /unexpected witness refusal/
+      : /uncorrelated witness refusal/
+    await assert.rejects(replay({prepareBeforeDeploy, dropAck: true, fault}), expected, fault)
+  }
+}
+console.log("Shared generated submit rejects crossed requests, exposed errors and false witness success")
 
 // A lost acknowledgement is the only failure the app treats as recoverable.
 for (const prepareBeforeDeploy of [true, false]) {

@@ -36,7 +36,8 @@ def host_height(operation, name, host, drop):
         raise ValueError("malformed host recovery report")
     try:
         valid = (
-            all((key not in host if drop else host.get(key) is True)
+            host["stagedWitnessRefused"] is True
+            and all((key not in host if drop else host.get(key) is True)
                 for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
             and host["committedProgressInterrupted"] is True
             and all(host[key] is drop for key in (
