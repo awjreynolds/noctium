@@ -14,9 +14,16 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   inclusion after head advancement. Lost acknowledgements required no resubmission.
 - The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The retained corpus covers 78 deployments and 156 receipts.
+  shared inputs. The retained corpus now covers 82 deployments and 164 receipts.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
+- The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and
+  [paired K7 comparison](sdk-k7-target-reuse-2026-12-19.json) cover the
+  subsequent build. On four fresh networks Node and Chrome authenticated
+  the original deployment, recovered the saved Call and released its state
+  once after finality and durable commit. Both started another witness and
+  cancelled at its first pending read. Neither journal changed. A second
+  build reproduced all 32 inputs and all 26 installed files.
 - The [operation replay](sdk-operation-coverage.md) checked six operations
   and 24 development proofs. Seven compiler agreement roots characterize the
   checked circuit, including the reverse implication. The pending lookup
@@ -36,6 +43,7 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 | `a5172bfb` | Worker-owned transaction hosts and cancellation |
 | `24ad5813` | Pending witness replay and tagged deployment actions |
 | `84fe594c` | Four-ledger cancellation replay, reproducible package and audit records |
+| `0f21bb17` | Checked deployment and Call recovery, one state transfer and four new ledger audits |
 
 ## Outstanding work
 
@@ -45,9 +53,7 @@ Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set
 with its original archive, application and worker digests.
 
-The next SDK step is to reopen an authenticated deployment after a worker
-restart and use its committed state to begin another witness. Check the
-expected call identity before observation or commit. Verify the state
-handle stays unavailable until durable commit and transfers once. A
-follow-up witness that stops before proof preparation establishes state
-handoff only. A second finalized transaction needs separate evidence.
+The next SDK step is to exercise the recovered state beyond the first
+pending private read. Check the provider reply against the committed
+revision and state, then carry a distinct call through proof preparation,
+submission and finality. The restart run provides no second finalized call.

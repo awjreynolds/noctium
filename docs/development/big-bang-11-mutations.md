@@ -158,3 +158,23 @@ The pending lookup Lean proofs rejected a fabricated third refusal event and a c
 The K7 Rust check rejected a crossed parsed seed and a changed operation-map TTL. After restoration the three tagged deployment actions matched the originals byte for byte. Seven Python tests passed and detected skipped registry, artifact, frame or ordered address checks and incorrect release credit. The standalone controls also rejected a missing last seed, a changed seed, forced K7 execution without parameters and inherited output paths.
 
 The first independent SDK rebuild matched the contents of all 26 members but differed in tar permissions. The new mode test failed on the original archive. It also caught removing the archive check and accepting a changed manifest mode. After restoration all 11 archive tests passed. The package built identically under masks 022 and 077.
+
+## Restart and state handoff
+
+| Change tried separately | Test or check |
+| --- | --- |
+| Accept a deployment as a Call, skip the expected transaction ID, or trust a journal event over the signed action | Rust `checked_reload_requires_a_signed_call_and_the_expected_transaction` failed for each change. |
+| Ignore changes to the immutable attempt body on repeated reload or only on the first trusted reload | Rust `reload_rejects_crossed_policy_context_and_immutable_attempt` caught both bypasses. The added first-load case permits the same body at a later revision and rejects a changed height. |
+| Swap the native descriptor and context, return a handle after rejection, substitute a fixed target or transaction ID, or accept the matching deployment in the fixture | The Node test `Node binding keeps native handles and pending replies bound` caught all five changes. |
+| Skip the second state check, accept a lookup as the first private read, lose the cancellation token or allow an unexpected attempt or CAS row | The isolated JavaScript test `baseline, guard mutations, and restored replay continuation` checked each rejection and its bypass. The restored browser suite passed 34 cases. |
+| Accept an absent or non-boolean host claim, omit either scenario aggregate, skip the publication claim, validate history against live workers or admit the new claim into the previous schema | The 14 live evidence checks and 18 profile controls detected these seven changes. |
+| Accept missing or truthy reuse, couple history to live workers, omit the build or native receipt pin, skip the K7 comparison or compare the prior build | The retained journal and native audit tests detected seven changes. All 49 tests passed before mutation and after restoration. |
+
+A cached test executable skipped the initial signed-event edit. The rerun
+compiled a distinct test executable and caught the change. The restored
+Rust suite passed 44 client tests. The journal script supplied fresh Lean
+traces for the other two persistence checks and both passed.
+
+The live Node replay separately crossed the deployment policy, transaction
+and address. Both hosts rejected the wrong Call transaction and a real
+deployment offered as a Call. The correct recovery then succeeded.

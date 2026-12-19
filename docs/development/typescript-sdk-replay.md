@@ -962,10 +962,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares seventeen TypeScript reports, including the
-[transaction host replay](sdk-scalar-transaction-host-2026-12-19.json), and three native
-reports for the same K7 operation. The checker verifies 78 distinct
-deployment addresses, 156 transaction IDs and 156 extrinsic hashes.
+compares eighteen TypeScript reports, including the
+[worker restart replay](sdk-scalar-target-reuse-2026-12-19.json), and three native
+reports for the same K7 operation. The checker verifies 82 distinct
+deployment addresses, 164 transaction IDs and 164 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1160,3 +1160,39 @@ Each call committed private state once. The live auditor checked eight new
 receipts before teardown. The publication checker subsequently reproduced
 both public rows from the audited heights and checked all nine recovery
 controls. This run gives no Linux timing or release approval.
+
+## Restarting a worker with a saved contract
+
+A restarted worker needs the authenticated contract artifacts, the original
+initial state configuration and access to the trusted journal. Keep the
+deployment and call checkpoints separate. Each checkpoint identifies an
+attempt, transaction and contract address. Keep private recovery contexts
+inside the journal's trust boundary.
+
+1. Node passes a descriptor containing `target`, `client`, `transactionId`
+   and `contractAddress` to `Target.restore`, plus the deployment attempt ID.
+   Chrome uses `BrowserContractTarget.restoreDeployment` and supplies the
+   journal load callback. Each path checks the saved deployment against
+   the full client policy, transaction and address before returning a target.
+   The restored target refuses a second deployment.
+2. For the saved Call, Node uses `Target.recoverCall(attemptId, transactionId,
+   clientDescriptor, recoveryContext)`. Chrome uses
+   `target.recoverClient(transactionId, descriptor, context)` with the
+   attempt ID in the context. The checked reload matches the signed Call,
+   entrypoint and target before observation. Native recovery also checks
+   the immutable record digest when the client reloads through its host.
+3. The client must observe finality and confirm the durable private commit
+   before releasing one state handle. Plain `Client.recover` supplies no
+   target binding. Use the checked recovery path to continue a contract.
+
+The replay starts a new witness with the recovered state and cancels at the
+first pending private read. The journal must stay unchanged. This check
+ends before the next private reply, proof preparation or submission.
+
+The [19 December restart report](sdk-scalar-target-reuse-2026-12-19.json)
+covers four fresh local Ledger 9 networks. Both normal calls entered
+block 8 and recovered at head 9. After a lost submission acknowledgement,
+Node recovered at 7 and Chrome at 8. Each host retained one private commit
+per call. The [K7 comparison](sdk-k7-target-reuse-2026-12-19.json) matches
+all eight shared build inputs. The earlier transaction host record retains
+its original archive and worker digests.
