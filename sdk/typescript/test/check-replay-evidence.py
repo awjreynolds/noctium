@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import replay_corpus as corpus
 from replay_evidence import PROFILE, STATE, check_live_host, evidence, shared_graph
+from replay_host import replay
 
 
 class HostDiagnostics(unittest.TestCase):
@@ -24,7 +25,27 @@ options = {"NOCTIUM_ACK_MODE": "lost"} if sys.argv[1] == "node" else {}
 print(replay([sys.executable, "-c", sys.argv[2]], **options)["passed"])
 """
         sentinel = "private-native-sentinel"
-        for host, stdout, stderr, code, failure in [
+        failure_record = {"passed": False, "workerRestarted": False, "error": "browser_witness_failed"}
+        witness_failure = json.dumps(failure_record, indent=2)
+        unsafe_browser_stdout = {
+            "non-object": json.dumps([failure_record]),
+            "nested record": json.dumps({"result": failure_record}),
+            "missing field": json.dumps({"passed": False, "error": "browser_witness_failed"}),
+            "extra field": json.dumps(dict(failure_record, details=sentinel)),
+            "numeric passed": json.dumps(dict(failure_record, passed=0)),
+            "passed true": json.dumps(dict(failure_record, passed=True)),
+            "numeric restart": json.dumps(dict(failure_record, workerRestarted=0)),
+            "string restart": json.dumps(dict(failure_record, workerRestarted="false")),
+            "nested error": json.dumps(dict(failure_record, error={"message": sentinel})),
+            "unknown stage": json.dumps(dict(failure_record, error=f"browser_{sentinel}_failed")),
+            "wrong host": json.dumps(dict(failure_record, error="node_witness_failed")),
+            "trailing stage text": json.dumps(dict(failure_record, error=f"browser_witness_failed {sentinel}")),
+            "duplicate field": witness_failure.replace('"passed": false', '"passed": true, "passed": false'),
+            "trailing output": witness_failure + "\n" + sentinel,
+            "invalid encoding": b"\xff" + sentinel.encode(),
+            "excessive nesting": "[" * 10000 + witness_failure + "]" * 10000,
+        }
+        cases = [
             ("node", '{"passed":true}', sentinel, 0, None),
             ("browser", sentinel, sentinel, 0, "replay unavailable or malformed"),
             ("node", '{"passed":false,"passed":true}', sentinel, 0, "replay unavailable or malformed"),
@@ -34,19 +55,42 @@ print(replay([sys.executable, "-c", sys.argv[2]], **options)["passed"])
             ("browser", sentinel, "browser_retry_failed", 1, "retry failed"),
             ("node", sentinel, "node_retry_failed\n" + sentinel, 1, "worker failed"),
             ("browser", sentinel, sentinel, 1, "worker failed"),
-        ]:
-            with self.subTest(host=host, failure=failure):
-                provider = (f"import os; os.write(1, {stdout.encode()!r}); "
+            ("browser", sentinel, "node_witness_failed", 1, "worker failed"),
+            ("node", witness_failure, sentinel, 1, "worker failed"),
+            ("browser", witness_failure, sentinel, 0, None),
+            ("browser", witness_failure, sentinel, 1, "witness failed"),
+            ("browser", json.dumps(dict(failure_record, error="browser_preflight_failed")), sentinel, 1,
+             "preflight failed"),
+            ("browser", json.dumps(dict(failure_record, error="browser_finality_failed", workerRestarted=True)),
+             sentinel, 1, "finality failed"),
+        ]
+        cases = [(f"worker exit {index}", *case) for index, case in enumerate(cases)]
+        cases.extend((label, "browser", stdout, sentinel, 1, "worker failed")
+                     for label, stdout in unsafe_browser_stdout.items())
+        for label, host, stdout, stderr, code, failure in cases:
+            with self.subTest(case=label, host=host, failure=failure):
+                stdout_bytes = stdout.encode() if isinstance(stdout, str) else stdout
+                provider = (f"import os; os.write(1, {stdout_bytes!r}); "
                             f"os.write(2, {stderr.encode()!r}); raise SystemExit({code})")
                 result = subprocess.run([sys.executable, "-B", "-c", runner, host, provider],
                                         cwd=Path(__file__).resolve().parent,
                                         capture_output=True, timeout=15)
                 self.assertNotIn(sentinel.encode(), result.stdout + result.stderr)
                 if failure is None:
-                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"True\n", b""))
+                    expected = f"{json.loads(stdout)['passed']}\n".encode()
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
                 else:
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertEqual(result.stderr.splitlines()[-1], f"RuntimeError: {host} {failure}".encode())
+
+
+    def test_browser_parse_recursion_stays_private(self):
+        failed = subprocess.CalledProcessError(1, ["browser"], output=b"[]", stderr=b"private-stderr")
+        with (patch("replay_host.subprocess.run", side_effect=failed),
+              patch("replay_host.json.loads", side_effect=RecursionError("private-parse-error")),
+              self.assertRaisesRegex(RuntimeError, "^browser worker failed$") as error):
+            replay(["browser"])
+        self.assertTrue(error.exception.__suppress_context__)
 
 
 class Projection(unittest.TestCase):
