@@ -11,7 +11,7 @@ const imports = new Map([
   ["./transaction.mjs", "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null, witnessInterrupted = Symbol()"],
   ["./TypedWitness.ScalarWitness.claim.js", "export const binding = null"],
   ["./recover.js", "export const openRecoveryHost = null, recoverClaim = null"],
-  ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runFresh = null"],
+  ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runContinuation = null, runFresh = null"],
   ["./k7.mjs", "export const k7 = null, planSha256 = null, receiptIdentity = null"]
 ])
 

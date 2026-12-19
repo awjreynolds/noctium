@@ -6,7 +6,7 @@ from pathlib import Path
 import runpy
 import sys
 
-from replay_corpus import EDITION, FINALITY, ROOT
+from replay_corpus import EDITION, FINALITY, FOLLOWUP_NAME, ROOT, receipt_chains
 
 HISTORY = runpy.run_path(str(ROOT / "scripts/proofs/check-k7-retained-sdk-evidence.py"))
 SDK = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
@@ -46,6 +46,10 @@ def join(history, data, operation, edition, current):
             REQUIRE(set(receipts) == {"deployment", "call"}, "missing SDK receipt")
             REQUIRE(receipts["deployment"]["contractStateSha256"] == state["deploymentSha256"] and
                     receipts["call"]["contractStateSha256"] == state["finalSha256"], "changed public state")
+    if "followupReceipts" in current:
+        for chain in receipt_chains(current):
+            REQUIRE(chain["secondCall"]["contractStateSha256"] == FINALITY["SECOND_CALL_STATE"],
+                    "changed follow-up public state")
     return {"operation": entry, "profile": HISTORY["PROFILE"], "circuitSha256": circuit,
             "state": state, "historicalHosts": sorted(hosts), "typescriptHosts": ["Node", "Chrome"],
             "historicalReceiptsAuthenticated": False, "releaseApproved": False,
@@ -124,11 +128,10 @@ def distinct_receipts(pairs):
     addresses, transactions, extrinsics = set(), set(), set()
     for pair in pairs:
         address = pair["deployment"]["contractAddress"]
-        REQUIRE(address == pair["call"]["contractAddress"] and address not in addresses,
+        REQUIRE(address not in addresses and all(row["contractAddress"] == address for row in pair.values()),
                 "unmatched or reused contract address")
         addresses.add(address)
-        for role in ("deployment", "call"):
-            receipt = pair[role]
+        for receipt in pair.values():
             for key, seen in (("transactionId", transactions), ("extrinsicHash", extrinsics)):
                 REQUIRE(receipt[key] not in seen, f"reused {key} across runs")
                 seen.add(receipt[key])
@@ -161,16 +164,17 @@ def main(directory):
     result.update(native_controls(audit_raw, audit_pin, base_only=True))
     result["lostSubmit"] = native_controls(progress_raw, progress_pin, base_only=False, drop_package_submit=True)
     result["allNative"] = native_controls(delayed_raw, delayed_pin, base_only=False)
-    pairs = [pair for _, _, record in sdk_reports.values()
-             for hosts in record["publicReceipts"].values() for pair in hosts.values()]
+    pairs = [chain for _, _, record in sdk_reports.values() for chain in receipt_chains(record)]
     for name, pin in (("audit", NATIVE_PIN), ("all", ALL_NATIVE_PIN), ("loss", LOSS_PIN)):
         report = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
     expected_deployments = 4 * len(sdk_reports) + 10  # Two native audit hosts and two four-host reports.
-    REQUIRE(result["distinctAcrossRuns"] == {"deployments": expected_deployments, "receipts": 2 * expected_deployments},
-            "missing K7 runs")
+    expected_calls = expected_deployments + (4 if FOLLOWUP_NAME in sdk_reports else 0)
+    REQUIRE(result["distinctAcrossRuns"] == {
+        "deployments": expected_deployments, "receipts": expected_deployments + expected_calls,
+    }, "missing K7 runs")
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")
                for name in history["hosts"]]
     changes += [(1, "rust", key) for key in ("impactSha256", "parametersSha256", "witnessControlSha256")]

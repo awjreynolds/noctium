@@ -57,5 +57,35 @@ class SDKReceiptReportInventory(unittest.TestCase):
                 HOSTS["sdk_receipt_reports"](REPORT_DIR)
 
 
+    def test_keeps_second_call_under_its_deployment_and_rejects_prior_identities(self):
+        summary = json.loads(SDK["head_report"]("followup"))
+        chains = HOSTS["receipt_chains"]
+        distinct = HOSTS["distinct_receipts"]
+        chain = list(chains(summary))
+        prior = list(chains(json.loads(SDK["head_report"]("target-reuse"))))
+        self.assertEqual(distinct(chain), {"deployments": 4, "receipts": 12})
+        self.assertEqual(distinct(chain + prior), {"deployments": 8, "receipts": 20})
+        prior_call = prior[0]["call"]
+        for field in ("transactionId", "extrinsicHash", "contractAddress"):
+            changed = [{role: dict(row) for role, row in pair.items()} for pair in chain]
+            changed[0]["secondCall"][field] = prior_call[field]
+            with self.subTest(field=field), self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                distinct(changed + prior)
+
+    def test_host_join_checks_second_call_state_without_changing_the_first_pair(self):
+        native, history = HOSTS["HISTORY"]["review"]()
+        edition = HOSTS["EDITION"]
+        record = json.loads(edition["RECORD"].read_bytes())
+        summary = json.loads(SDK["head_report"]("followup"))
+        operation = SDK["replay_rows"](summary["finalizedHeads"])[0]["operationProfile"]
+        join = HOSTS["join"]
+        result = join(history, native, operation, record, summary)
+        self.assertEqual(result["state"], history["state"])
+        first = summary["publicReceipts"]["normal"]["node"]["call"]
+        summary["followupReceipts"]["normal"]["node"]["contractStateSha256"] = first["contractStateSha256"]
+        with self.assertRaisesRegex(HOSTS["HISTORY"]["EvidenceError"], "changed follow-up public state"):
+            join(history, native, operation, record, summary)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,8 @@ TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
     from replay_corpus import (
-        EDITION, FINALITY, TARGET_REUSE_NAME, TRANSACTION_HOST_NAME, retained_receipt_scenario,
+        EDITION, FINALITY, FOLLOWUP_NAME, TARGET_REUSE_NAME, TRANSACTION_HOST_NAME,
+        receipt_chains, retained_receipt_scenario,
     )
     from scalar_review import PIN as REVIEW_PIN
     SDK = runpy.run_path(str(TESTS / "check-scalar-profile.py"))
@@ -106,7 +107,7 @@ def native_pairs(record, identity, base_only, drop_package_submit, single_mobile
 def sdk_pairs(record, auditor, profile, rows, *, pin=None):
     require(type(record) is dict)
     name, fields = retained_receipt_scenario(record)
-    if name in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME}:
+    if name in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME}:
         require(pin == SDK["HEAD_REPORTS"][name])
     else:
         fields.update(lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
@@ -124,7 +125,7 @@ def sdk_pairs(record, auditor, profile, rows, *, pin=None):
                        proofProfileSha256=profile, developmentReviewSha256=REVIEW_PIN,
                        localnetProjectionSha256=hashlib.sha256(projection).hexdigest()),
           {"buildSha256", "finalizedHeads"})
-    return [pair for group in fields["publicReceipts"].values() for pair in group.values()]
+    return list(receipt_chains(fields))
 
 
 def review(raw, pin, *, sdk_raw=None, sdk_pin=None, base_only=False, drop_package_submit=False,
@@ -144,9 +145,10 @@ def review(raw, pin, *, sdk_raw=None, sdk_pin=None, base_only=False, drop_packag
             pairs.extend(sdk_pairs(sdk, native["binaries"]["auditor"], profile, rows, pin=sdk_pin))
             result["sdkAuditSha256"] = sdk_pin
         require(len({pair["call"]["contractAddress"] for pair in pairs}) == len(pairs))
+        receipts = [row for pair in pairs for row in pair.values()]
         for key in ("transactionId", "extrinsicHash"):
-            require(len({row[key] for pair in pairs for row in pair.values()}) == 2 * len(pairs))
-        return dict(result, comparedDeployments=len(pairs), comparedReceipts=2 * len(pairs))
+            require(len({row[key] for row in receipts}) == len(receipts))
+        return dict(result, comparedDeployments=len(pairs), comparedReceipts=len(receipts))
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
         raise ValueError("invalid retained K7 audit") from None
 

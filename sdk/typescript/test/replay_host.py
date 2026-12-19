@@ -17,6 +17,7 @@ BROWSER_STAGES = {
     "browser_conflict_failed": "conflict",
     "browser_recovery_failed": "recovery",
     "browser_retry_failed": "retry",
+    "browser_followup_failed": "followup",
 }
 
 

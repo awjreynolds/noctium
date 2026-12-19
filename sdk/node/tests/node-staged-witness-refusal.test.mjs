@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { getEventListeners } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -38,7 +39,7 @@ async function loadDriver() {
       if (url !== worker.href) return loaded;
       // The worker stub keeps this test offline and allows direct use of the intact driver.
       return {...loaded, source: Buffer.from(loaded.source).toString('utf8') +
-        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, stagedCancellationProbe, workerMetadata}\n'};
+        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
     },
   });
   try {
@@ -48,7 +49,7 @@ async function loadDriver() {
   }
 }
 
-const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, stagedCancellationProbe, workerMetadata} = await loadDriver();
+const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
 const key = 'cache/last';
 const schema = 'UIntRange<256>';
 
@@ -102,8 +103,9 @@ class SdkError extends Error {
   }
 }
 
-function fixture(fault, refusing = true, callbackError) {
-  const context = hostContext('test', (refusing ? 'a' : 'b').repeat(64), true, 'r1');
+function fixture(fault, refusing = true, callbackError, {
+  context = hostContext('test', (refusing ? 'a' : 'b').repeat(64), true, 'r1'), seed = '7', value = '14',
+} = {}) {
   const providerNames = ['cache', 'cache', 'lookup', 'cache', 'lookup'];
   const failure = new SdkError('provider_failed');
   failure.stack += '\nprivate-stack-sentinel';
@@ -137,7 +139,7 @@ function fixture(fault, refusing = true, callbackError) {
         ...identity,
         name,
         namespace: context.namespace,
-        arguments: name === 'cache' ? {key} : {seed: '7'},
+        arguments: name === 'cache' ? {key} : {seed},
         invocationWrites: fault === 'missing stage' && cursor === 2 ? {} :
           {[key]: {type: schema, value: '1'}},
       });
@@ -148,7 +150,7 @@ function fixture(fault, refusing = true, callbackError) {
       replyBytes.push(bytes);
       const reply = JSON.parse(bytes.toString('utf8'));
       const outcome = refusing && cursor === 2 ? {outcome: 'error', error: {code: 'provider_failed'}} :
-        {outcome: 'value', value: providerNames[cursor] === 'cache' ? '1' : '14'};
+        {outcome: 'value', value: providerNames[cursor] === 'cache' ? '1' : value};
       assert.deepEqual(reply, {protocolVersion: 2, ...request(), ...outcome}, 'witness reply changed correlation');
       replies.push(reply.outcome);
       failed = reply.outcome === 'error';
@@ -166,7 +168,7 @@ function fixture(fault, refusing = true, callbackError) {
     async respond(name, args, identity) {
       seen.push(name);
       assert.equal(name, providerNames[cursor]);
-      assert.deepEqual(args, name === 'cache' ? {key} : {seed: '7'});
+      assert.deepEqual(args, name === 'cache' ? {key} : {seed});
       const {schema: _schema, ...expectedIdentity} = request();
       assert.deepEqual(identity, expectedIdentity);
       identity.requestId = '99';
@@ -174,7 +176,7 @@ function fixture(fault, refusing = true, callbackError) {
         if (fault === 'callback leaked details') failure.privateDetails = 'sentinel';
         throw callbackError ?? failure;
       }
-      return name === 'cache' ? '1' : '14';
+      return name === 'cache' ? '1' : value;
     },
   };
   return {
@@ -342,6 +344,132 @@ for (const fault of ['valid cancellation', 'early abort', 'resumed lookup', 'cli
         await assert.rejects(pending, {code: 'ERR_ASSERTION'});
         assert.equal(qualified, false);
       }
+    } finally {
+      await rm(scratch, {recursive: true, force: true});
+    }
+  });
+}
+
+for (const fault of [null, 'cancelled probe changed the journal', 'original attempt changed',
+  'namespace advanced twice', 'finalized total differed']) {
+  test(`Node recovered continuation ${fault ? 'rejects when the ' + fault : 'isolates the follow-up checkpoint'}`, {timeout: 1000}, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-continuation.'));
+    try {
+      const namespace = 'test';
+      const keyValue = value => ({type: schema, value});
+      const deploymentAttemptId = 'a'.repeat(64);
+      const originalId = 'b'.repeat(64);
+      const contractAddress = 'c'.repeat(64);
+      const transactionId = 'd'.repeat(64);
+      const original = {transactionId: 'e'.repeat(64), height: '10'};
+      const receipt = {event: 'Call', contractAddress, transactionId, height: '20', blockHash: '1'.repeat(64),
+        finalizedHeight: '21', finalizedHash: '2'.repeat(64), extrinsicHash: '3'.repeat(64),
+        extrinsicIndex: 0, contractStateSha256: '4'.repeat(64)};
+      const journalPath = join(scratch, 'state.json');
+      const initial = {
+        attempts: {[deploymentAttemptId]: {phase: 'Committed'}, [originalId]: {phase: 'Committed'}},
+        receipts: {[originalId]: {committed: true, revision: 'r2'}},
+        namespaces: {[namespace]: {revision: 2, values: {[key]: keyValue('14')}}},
+      };
+      const checkpointNames = ['Call-recovery.bin', 'Call-identity.json'];
+      for (const name of checkpointNames) await writeFile(join(scratch, name), 'original');
+      const readJournal = () => JSON.parse(readFileSync(journalPath, 'utf8'));
+      const writeJournal = journal => writeFileSync(journalPath, json(journal));
+      writeJournal(initial);
+
+      let taken = false, probeId, active = true, cancelled = false, detached = false, run, status;
+      const recovered = {active() { if (!active) throw Error('closed or consumed'); }};
+      const handedBack = {close() {}};
+      const client = {
+        takeState() {
+          if (taken) throw Object.assign(Error('already taken'), {status: 3});
+          taken = true;
+          return recovered;
+        },
+      };
+      const Witness = {
+        begin(_target, state, _descriptor, inputs, contextBytes) {
+          const context = JSON.parse(contextBytes);
+          assert.equal(context.baseRevision, 'r2');
+          assert.equal(context.namespace, namespace);
+          assert.deepEqual(JSON.parse(inputs), {expected: '18', seed: '9'});
+          if (!probeId) {
+            assert.equal(state, recovered);
+            active = false;
+            probeId = context.attemptId;
+            return {
+              advance() {
+                if (cancelled) throw Error('closed or consumed');
+                return json({status: 'need_host', request: {attemptId: probeId,
+                  operation: 'private_state.read.v1', capability: 'private'}});
+              },
+              cancel() {
+                cancelled = true;
+                if (fault === 'cancelled probe changed the journal') writeJournal({...initial, changed: true});
+                return handedBack;
+              },
+              close() {},
+            };
+          }
+          assert.equal(state, handedBack);
+          assert.ok(cancelled);
+          assert.notEqual(context.attemptId, probeId);
+          assert.ok(!initial.attempts[context.attemptId]);
+          run = fixture(undefined, false, undefined, {context, seed: '9', value: '18'});
+          run.witness.close = () => {};
+          run.witness.startClient = () => ({
+            command(name) {
+              const phase = {prepare: 'Prepared', submit: 'Submitted', observe: 'AwaitingCas', commit: 'Committed'}[name];
+              const {attemptId} = context;
+              status = {abiVersion: 1, status: 'step_done', phase, attemptId, contractAddress, transactionId,
+                event: 'Call', profile: 'midnight-ledger-9-zkir-3.2.1', durableAcknowledged: true};
+              if (name === 'observe' || name === 'commit') status.receipt = receipt;
+              if (name === 'commit') {
+                Object.assign(status, {privateCommitted: true, privateAcknowledged: true, privateRevision: 'r3'});
+                const journal = readJournal();
+                journal.attempts[attemptId] = {phase};
+                journal.receipts[attemptId] = {committed: true, revision: 'r3',
+                  identity: {attemptId, transactionId, baseRevision: 'r2'}};
+                journal.namespaces[namespace] = {revision: fault === 'namespace advanced twice' ? 4 : 3,
+                  values: {[key]: keyValue('18')}};
+                if (fault === 'original attempt changed') journal.attempts[originalId].phase = 'Rejected';
+                writeJournal(journal);
+              }
+              return json(status);
+            },
+            advance: () => json(status),
+            receiptCell: () => json({abiVersion: 1, kind: 'cell', value: fault === 'finalized total differed' ? '14' : '18'}),
+            recoveryContext: () => Buffer.from('follow-up'),
+            close() { detached = true; },
+          });
+          return run.witness;
+        },
+      };
+      const result = runRecoveredContinuation({
+        Witness, SdkError, client, publicInfo: {namespace, contractAddress, deploymentAttemptId},
+        localnet: {privateValue: () => json(readJournal().namespaces[namespace].values[key])},
+        scratch, journalPath, journalAfterRetry: initial, firstReceipt: original,
+        async runContinuation(worker, attemptId) {
+          const attempt = await worker.openCall({public: {expected: '18'}, private: {seed: '9'},
+            respond: (...args) => run.input.respond(...args)});
+          assert.equal(attempt.attemptId, attemptId);
+          try { return {receipt: await attempt.transaction.submit()}; }
+          finally { try { await attempt.close(); } finally { await worker.close(); } }
+        },
+      });
+      if (fault) {
+        await assert.rejects(result, fault === 'cancelled probe changed the journal'
+          ? {code: 'ERR_ASSERTION', message: /^cancelled continuation changed the journal/}
+          : {code: 'ERR_ASSERTION'});
+        assert.equal(detached, fault !== 'cancelled probe changed the journal');
+      } else {
+        assert.deepEqual(await result, receipt);
+        assert.ok(detached);
+        assert.equal(await readFile(join(scratch, 'followup', checkpointNames[0]), 'utf8'), 'follow-up');
+        assert.deepEqual(JSON.parse(await readFile(join(scratch, 'followup', checkpointNames[1]))),
+          {attemptId: run.context.attemptId, transactionId});
+      }
+      for (const name of checkpointNames) assert.equal(await readFile(join(scratch, name), 'utf8'), 'original');
     } finally {
       await rm(scratch, {recursive: true, force: true});
     }

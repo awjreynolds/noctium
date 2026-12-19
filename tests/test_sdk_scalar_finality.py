@@ -36,6 +36,12 @@ def sample():
     return {"deployment": receipt("Deploy", 5), "call": receipt("Call", 8)}
 
 
+def continuation():
+    second = receipt("Call", 11)
+    second["contractStateSha256"] = CHECK["SECOND_CALL_STATE"]
+    return {**sample(), "secondCall": second}
+
+
 class HistoricalBinding(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -213,6 +219,40 @@ class PublicShape(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CHECK["parse"](bad)
 
+    def test_continuation_requires_all_three_public_receipts(self):
+        report = continuation()
+        validate = CHECK["validate_continuation"]
+        self.assertEqual(validate(report), report)
+        with self.assertRaises(ValueError):
+            CHECK["validate"](report)
+        for bad in (sample(), {**report, "wallet": SENTINEL}, {**report, "secondCall": None}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate(bad)
+        for role in report:
+            bad = copy.deepcopy(report)
+            bad[role]["contractState"] = SENTINEL
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                validate(bad)
+        for role, state in (("call", CHECK["SECOND_CALL_STATE"]), ("secondCall", CHECK["STATES"]["Call"])):
+            bad = copy.deepcopy(report)
+            bad[role]["contractStateSha256"] = state
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                validate(bad)
+
+    def test_continuation_rejects_crossed_or_unordered_second_receipts(self):
+        report = continuation()
+        fields = ("transactionId", "extrinsicHash", "blockHash", "finalizedHash")
+        changes = [(field, report[role][field]) for field in fields for role in ("deployment", "call")]
+        changes += [
+            ("contractAddress", digest(99)), ("event", "Deploy"),
+            ("height", report["call"]["finalizedHeight"]), ("finalizedHeight", "10"),
+            ("height", "011"), ("extrinsicIndex", False), ("proof", SENTINEL),
+        ]
+        for field, value in changes:
+            bad = {**report, "secondCall": {**report["secondCall"], field: value}}
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                CHECK["validate_continuation"](bad)
+
     def test_rpc_requires_matching_response_and_no_redirect(self):
         with mock.patch("http.client.HTTPConnection") as http:
             reply = http.return_value.getresponse.return_value
@@ -244,14 +284,7 @@ class LiveBoundary(unittest.TestCase):
             ("chain_getBlockHash", (10,)): "0x" + digest(10),
         }
         for row in self.pair.values():
-            n = int(row["height"])
-            for i in (n, n + 1):
-                block = "0x" + digest(i)
-                self.answers["chain_getBlockHash", (i,)] = block
-                self.answers["midnight_contractState", (row["contractAddress"], block)] = (
-                    self.states[row["event"]].hex())
-            self.answers["chain_getBlock", ("0x" + digest(n),)] = {
-                "block": {"header": {"number": hex(n)}, "extrinsics": ["0x1234", "0x" + extrinsic(n).hex()]}}
+            self.bind_receipt(row, self.states[row["event"]])
         self.rpc = mock.Mock(side_effect=lambda method, params: self.answers[method, tuple(params)])
         self.run = self.enterContext(mock.patch.object(subprocess, "run"))
         self.run.return_value.stdout = json.dumps(self.pair).encode()
@@ -261,6 +294,41 @@ class LiveBoundary(unittest.TestCase):
 
     def verify(self):
         return VERIFY(ENDPOINT, self.pair, Path(__file__), Path(__file__))
+
+    def bind_receipt(self, row, state):
+        n = int(row["height"])
+        for i in (n, int(row["finalizedHeight"])):
+            block = "0x" + digest(i)
+            self.answers["chain_getBlockHash", (i,)] = block
+            self.answers["midnight_contractState", (row["contractAddress"], block)] = state.hex()
+        self.answers["chain_getBlock", ("0x" + digest(n),)] = {
+            "block": {
+                "header": {"number": hex(n), "parentHash": "0x" + digest(n - 1)},
+                "extrinsics": ["0x1234", "0x" + extrinsic(n).hex()],
+            },
+        }
+
+    def prepare_continuation(self):
+        self.report = continuation()
+        second = self.report["secondCall"]
+        state = bytearray(self.states["Call"])
+        # The retained Ledger 9 fixture encodes the total in two places.
+        state[31] = state[76] = 18
+        self.bind_receipt(second, state)
+        head = "0x" + digest(13)
+        self.answers.update({
+            ("chain_getFinalizedHead", ()): head,
+            ("chain_getHeader", (head,)): {"number": "0xd"},
+            ("chain_getBlockHash", (13,)): head,
+            ("chain_getBlockHash", (4,)): "0x" + digest(4),
+            ("midnight_contractState", (second["contractAddress"], "0x" + digest(10))): self.states["Call"].hex(),
+        })
+        self.start = {"height": "4", "blockHash": digest(4)}
+        self.run.return_value.stdout = json.dumps(self.report).encode()
+
+    def verify_continuation(self):
+        return CHECK["verify_continuation"](
+            ENDPOINT, self.report, Path(__file__), Path(__file__), start=self.start)
 
     def test_capture_genesis_and_later_tip_then_recheck_before_auditor(self):
         capture = CHECK["capture_start"]
@@ -362,6 +430,71 @@ class LiveBoundary(unittest.TestCase):
             self.run.side_effect = error
             with self.assertRaisesRegex(RuntimeError, "^ScalarWitness finality auditor check failed$"):
                 self.verify()
+
+    def test_continuation_rechecks_three_receipts_before_the_audit(self):
+        self.prepare_continuation()
+        self.assertEqual(self.verify_continuation(), self.report)
+        self.assertEqual(json.loads(self.run.call_args.kwargs["input"]), self.report)
+        self.assertEqual(self.run.call_args.kwargs["env"], {})
+        self.run.reset_mock()
+        for role, row in self.report.items():
+            n = int(row["height"])
+            wrong_state = self.states["Call" if role == "deployment" else "Deploy"].hex()
+            changed = {
+                ("chain_getBlockHash", (n,)): None,
+                ("chain_getBlockHash", (int(row["finalizedHeight"]),)): None,
+                ("midnight_contractState", (row["contractAddress"], "0x" + row["blockHash"])): wrong_state,
+                ("midnight_contractState", (row["contractAddress"], "0x" + row["finalizedHash"])): wrong_state,
+                ("chain_getBlock", ("0x" + row["blockHash"],)): None,
+            }
+            for key, value in changed.items():
+                with self.subTest(role=role, key=key), mock.patch.dict(self.answers, {key: value}):
+                    with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                        self.verify_continuation()
+        self.run.assert_not_called()
+
+    def test_continuation_requires_the_canonical_parent_with_total_14(self):
+        self.prepare_continuation()
+        second = self.report["secondCall"]
+        key = ("chain_getBlock", ("0x" + second["blockHash"],))
+        block = copy.deepcopy(self.answers[key])
+        block["block"]["header"]["parentHash"] = "0x" + digest(9)
+        for changed in [
+            {key: block},
+            {("chain_getBlockHash", (10,)): "0x" + digest(9)},
+            {("midnight_contractState", (second["contractAddress"], "0x" + digest(10))): self.states["Deploy"].hex()},
+        ]:
+            with self.subTest(changed=list(changed)), mock.patch.dict(self.answers, changed):
+                with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                    self.verify_continuation()
+        self.run.assert_not_called()
+
+    def test_continuation_rejects_unfinalized_second_receipt_and_invalid_start(self):
+        self.prepare_continuation()
+        head = "0x" + digest(11)
+        with mock.patch.dict(self.answers, {
+            ("chain_getFinalizedHead", ()): head,
+            ("chain_getHeader", (head,)): {"number": "0xb"},
+        }):
+            with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                self.verify_continuation()
+        for start in (None, {"height": "4", "blockHash": digest(42)}, self.report["deployment"]):
+            self.start = start
+            with self.subTest(start=start), self.assertRaisesRegex(RuntimeError, "node check failed"):
+                self.verify_continuation()
+        self.run.assert_not_called()
+
+    def test_continuation_requires_the_full_exact_auditor_response(self):
+        self.prepare_continuation()
+        altered = copy.deepcopy(self.report)
+        altered["secondCall"]["transactionId"] = digest(75)
+        wire = json.dumps(self.report)
+        for output in (json.dumps(sample()), json.dumps(altered),
+                       wire.replace('"secondCall":', '"secondCall":null,"secondCall":', 1),
+                       wire + " " * CHECK["MAX_REPORT"]):
+            self.run.return_value.stdout = output.encode()
+            with self.assertRaisesRegex(RuntimeError, "^ScalarWitness finality auditor check failed$"):
+                self.verify_continuation()
 
 
 if __name__ == "__main__":

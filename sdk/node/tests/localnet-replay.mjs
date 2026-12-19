@@ -134,7 +134,7 @@ function privateValue(localnet, namespace, key) {
   }
 }
 
-async function driveClaimWitness(witness, context, input, calls, onRefusal, signal, replies) {
+async function driveClaimWitness(witness, context, input, calls, onRefusal, signal, replies, seed = '7') {
   const expected = onRefusal ? ['cache', 'cache', 'lookup'] : ['cache', 'cache', 'lookup', 'cache', 'lookup'];
   const observed = {
     advance: () => witness.advance(),
@@ -163,7 +163,7 @@ async function driveClaimWitness(witness, context, input, calls, onRefusal, sign
     await driveNativeWitness(observed, context, {async respond(name, args, request) {
       assert.equal(name, expected[calls.length], 'unexpected witness callback');
       if (name === 'cache') assert.equal(args.key, KEY);
-      else assert.ok(args.seed === '7', 'unexpected lookup argument');
+      else assert.ok(args.seed === seed, 'unexpected lookup argument');
       calls.push(name);
       return input.respond(name, args, request);
     }}, signal);
@@ -181,12 +181,13 @@ async function driveClaimWitness(witness, context, input, calls, onRefusal, sign
 }
 
 // The witness still owns the current state until proof preparation starts.
-async function prepareClaimClient(witness, context, input, {signal, SdkError, onCancelled, onRefusal, restoreState, start}) {
+async function prepareClaimClient(witness, context, input, options) {
+  const {signal, SdkError, onCancelled, onRefusal, restoreState, start, seed} = options;
   const calls = [];
   const replies = onCancelled ? [] : undefined;
   try {
     try {
-      await driveClaimWitness(witness, context, input, calls, onRefusal, signal, replies);
+      await driveClaimWitness(witness, context, input, calls, onRefusal, signal, replies, seed);
       if (signal?.aborted) throw new SdkError('cancelled');
     } catch (error) {
       if (signal?.aborted && error?.code === 'cancelled') {
@@ -868,34 +869,114 @@ function workerMetadata(versions, target) {
     contractAddress};
 }
 
-function verifyRecoveredContinuation({Witness, target, client, namespace, ttl, srs, previousAttempts}) {
+async function runRecoveredContinuation({Witness, SdkError, target, client, localnet, publicInfo, ttl, srs,
+  descriptorBytes, plan, scratch, journalPath, journalAfterRetry, firstReceipt, runContinuation}) {
+  const {namespace, contractAddress, metadata, deploymentAttemptId} = publicInfo;
+  const probeId = attemptId();
   const id = attemptId();
-  assert.ok(!previousAttempts.includes(id));
+  assert.notEqual(id, probeId);
+  for (const candidate of [probeId, id]) {
+    assert.notEqual(candidate, deploymentAttemptId);
+    assert.ok(!journalAfterRetry.attempts[candidate] && !journalAfterRetry.receipts[candidate]);
+  }
+  const probeContext = hostContext(namespace, probeId, true, 'r2');
   const context = hostContext(namespace, id, true, 'r2');
   const descriptor = {abiVersion: 1, operation: 'claim', k: 7, ttl, proofParametersSha256: SRS_SHA256};
-  const entropy = randomBytes(32);
-  let state, witness, cancelledState;
+  const expected = '18';
+  const seed = '9';
+  let state, followupReceipt;
+  function begin(inputs, context) {
+    const entropy = randomBytes(32);
+    try {
+      const witness = Witness.begin(target, state, jsonBytes(descriptor), jsonBytes(inputs),
+        jsonBytes(context), srs, entropy);
+      state = undefined;
+      return witness;
+    } finally { zero(entropy); }
+  }
   try {
     state = client.takeState();
     assert.throws(() => client.takeState(), (error) => error.status === 3);
-    witness = Witness.begin(target, state, jsonBytes(descriptor), jsonBytes({expected: '18', seed: '9'}),
-      jsonBytes(context), srs, entropy);
-    assert.throws(() => state.active(), /closed or consumed/);
-    const status = readJson(witness.advance());
-    assert.equal(status.status, 'need_host');
-    assert.equal(status.request.attemptId, id);
-    assert.equal(status.request.operation, READ);
-    assert.equal(status.request.capability, 'private');
-    cancelledState = witness.cancel();
-    assert.throws(() => witness.advance(), /closed or consumed/);
-  } finally {
-    zero(entropy);
-    try { witness?.close(); }
-    finally {
-      try { state?.close(); }
-      finally { cancelledState?.close(); }
-    }
-  }
+    const recoveredState = state;
+    const probe = begin({expected, seed}, probeContext);
+    try {
+      assert.throws(() => recoveredState.active(), /closed or consumed/);
+      const status = readJson(probe.advance());
+      assert.equal(status.status, 'need_host');
+      assert.equal(status.request.attemptId, probeId);
+      assert.equal(status.request.operation, READ);
+      assert.equal(status.request.capability, 'private');
+      state = probe.cancel();
+      assert.throws(() => probe.advance(), /closed or consumed/);
+    } finally { probe.close(); }
+    assert.deepEqual(readJournal(journalPath), journalAfterRetry, 'cancelled continuation changed the journal');
+
+    const followupScratch = join(scratch, 'followup');
+    await mkdir(followupScratch, {mode: 0o700});
+    const submitted = await runContinuation({
+      metadata,
+      async openCall(input, {signal} = {}) {
+        assert.deepEqual(input.public, {expected});
+        assert.deepEqual(input.private, {seed});
+        assert.ok(state, 'missing state from the cancelled witness');
+        const witness = begin({...input.public, ...input.private}, context);
+        const {client: followup} = await prepareClaimClient(witness, context, input, {
+          signal, SdkError, seed, restoreState: cancelled => { state = cancelled; },
+          start() {
+            const entropy = randomBytes(32);
+            try { return witness.startClient(descriptorBytes, entropy); }
+            finally { zero(entropy); }
+          },
+        });
+        const call = developmentAttempt(followup, localnet, id, contractAddress, 'Call', followupScratch);
+        return {
+          ...qualifiedSubmission(followup, id, call, (status, receipt) => {
+            if (!receipt) return;
+            assert.equal(status.phase, 'Committed');
+            assert.equal(status.attemptId, id);
+            assert.equal(status.transactionId, receipt.transactionId);
+            assert.equal(status.privateCommitted, true);
+            assert.equal(status.privateAcknowledged, true);
+            assert.equal(status.privateRevision, 'r3');
+            assert.equal(status.durableAcknowledged, true);
+            const finalized = finalityReceipt(status.receipt);
+            assert.equal(finalized.event, 'Call');
+            assert.equal(finalized.contractAddress, contractAddress);
+            assert.notEqual(finalized.transactionId, firstReceipt.transactionId);
+            assert.ok(BigInt(finalized.height) > BigInt(firstReceipt.height), 'follow-up did not follow the first call');
+            assert.deepEqual(receipt, {
+              attemptId: id, contractAddress, transactionId: finalized.transactionId,
+              finalizedHeight: BigInt(finalized.height), finalizedHash: finalized.blockHash,
+              contractStateSha256: finalized.contractStateSha256,
+            });
+            const cell = readJson(followup.receiptCell(jsonBytes({
+              abiVersion: status.abiVersion, name: 'total', keys: [], planSha256,
+              stateSha256: finalized.contractStateSha256,
+            }), plan));
+            assert.deepEqual(cell, {abiVersion: status.abiVersion, kind: 'cell', value: expected});
+            const journal = readJournal(journalPath);
+            const {attempts, receipts, namespaces} = journalAfterRetry;
+            assert.equal(journal.attempts[id]?.phase, 'Committed');
+            assert.deepEqual(journal.attempts, {...attempts, [id]: journal.attempts[id]});
+            const cas = journal.receipts[id];
+            assert.ok(cas?.committed && cas.revision === 'r3' && cas.identity.baseRevision === 'r2' &&
+              cas.identity.attemptId === id && cas.identity.transactionId === finalized.transactionId);
+            assert.deepEqual(journal.receipts, {...receipts, [id]: cas});
+            const value = {type: 'UIntRange<256>', value: expected};
+            assert.deepEqual(journal.namespaces, {
+              ...namespaces, [namespace]: {revision: 3, values: {...namespaces[namespace].values, [KEY]: value}},
+            });
+            assert.deepEqual(privateValue(localnet, namespace, KEY), value);
+            followupReceipt = finalized;
+          }),
+          result: null,
+        };
+      },
+      close() { state?.close(); },
+    }, id);
+    assert.ok(followupReceipt && submitted.receipt.transactionId === followupReceipt.transactionId);
+    return followupReceipt;
+  } finally { state?.close(); }
 }
 
 async function runRecovery(scratch) {
@@ -1176,10 +1257,13 @@ async function runRecovery(scratch) {
     assert.ok(retriedPrivateValue.value === '14', 'private retry mismatch');
     const srs = await readFile(join(fixture, 'web/srs'));
     assert.equal(digest(srs), SRS_SHA256);
-    verifyRecoveredContinuation({Witness, target, client, namespace: publicInfo.namespace, ttl, srs,
-      previousAttempts: [publicInfo.deploymentAttemptId, identity.attemptId]});
-    assert.deepEqual(readJournal(join(localnetConfig.journalDirectory, 'state.json')), journalAfterRetry,
-      'cancelled continuation changed the journal');
+    const {runContinuation} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
+    const {SdkError} = await import('@noctium/sdk');
+    const followupReceipt = await runRecoveredContinuation({
+      Witness, SdkError, target, client, localnet, publicInfo, ttl, srs, descriptorBytes, plan, scratch,
+      journalPath: join(localnetConfig.journalDirectory, 'state.json'), journalAfterRetry,
+      firstReceipt: committed.receipt, runContinuation,
+    });
     return {
       recoveredInFreshProcess: true,
       recoveredTargetReused: true,
@@ -1188,6 +1272,8 @@ async function runRecovery(scratch) {
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
+      followupReceipt,
+      followupCommitted: true,
       recoveredIdentity: receiptIdentity(receipt),
       finalizedStateBytes: finalizedState.length,
       finalizedStateSha256: digest(finalizedState),
@@ -1510,6 +1596,7 @@ async function runQualification() {
     assert.equal(recovered.retryCommit.phase, 'Committed');
     assert.equal(recovered.retryCommit.privateCommitted, true);
     assert.equal(recovered.retryCommit.privateRevision, 'r2');
+    assert.equal(recovered.followupCommitted, true);
     return {
       profile: PROFILE,
       genesis: GENESIS,
@@ -1538,6 +1625,8 @@ async function runQualification() {
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
+      followupReceipt: recovered.followupReceipt,
+      followupCommitted: recovered.followupCommitted,
       finality: {
         deployment: finalityReceipt(deployed.committed.receipt),
         call: finalityReceipt(recovered.receipt),

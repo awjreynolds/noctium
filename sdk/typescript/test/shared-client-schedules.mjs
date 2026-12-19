@@ -5,7 +5,7 @@ import {resolve} from "node:path"
 import {pathToFileURL} from "node:url"
 
 const web = pathToFileURL(resolve(process.argv[2], "web") + "/")
-const {openTransactionHost, protocolVersions, runFresh} = await import(new URL("app.js", web))
+const {openTransactionHost, protocolVersions, runContinuation, runFresh} = await import(new URL("app.js", web))
 const {openRecoveryHost, recoverClaim} = await import(new URL("recover.js", web))
 const sdkEntry = createRequire(new URL("../package.json", web)).resolve("@noctium/sdk")
 const {SdkError} = await import(pathToFileURL(sdkEntry))
@@ -246,6 +246,73 @@ await assert.rejects(recoverClaim({attemptId, recover: unexpected, readCell: une
   transport: {recover: unexpected, read: unexpected}
 }), {code: "artifact_mismatch"})
 console.log("Shared app checks the negotiated host before using either transport")
+
+const continuationId = "d".repeat(64)
+const continuationReceipt = {...receipt, attemptId: continuationId, transactionId: "e".repeat(64),
+  finalizedHeight: 9n, finalizedHash: "f".repeat(64), contractStateSha256: "0".repeat(64)}
+function continuationWorker(effects, fault) {
+  return {
+    metadata: fault === "binding" ? invalidHost : metadata,
+    close() {
+      effects.push("close worker")
+      if (fault === "worker close" || fault === "callback attempt with close failure") throw Error("close failed")
+    },
+    async openCall(input, options) {
+      effects.push("open call")
+      assert.deepEqual(input.public, {expected: "18"})
+      assert.deepEqual(input.private, {seed: "9"})
+      assert.equal(options, undefined)
+      const schedule = fault === "order" ? ["cache", "lookup", "cache", "cache", "lookup"] : witnessNames
+      for (const [slot, name] of schedule.entries()) {
+        if (fault === "missing callback" && slot === 4) continue
+        const lookup = name === "lookup"
+        const seed = fault === "seed" && slot === 4 ? "8" : "9"
+        const requestId = fault === "duplicate ID" && slot === 4 ? "1" :
+          fault === "overflow ID" && slot === 4 ? "18446744073709551616" : String(slot + 1)
+        assert.equal(await input.respond(name, lookup ? {seed} : {}, {
+          attemptId: fault?.startsWith("callback attempt") && slot === 4 ? attemptId : continuationId,
+          requestId, operation: lookup ? "noctium.lookup.v1" : "private_state.read.v1",
+          capability: lookup ? "lookup" : "private"
+        }), lookup ? String(BigInt(seed) * 2n) : "1")
+      }
+      return {
+        attemptId: fault === "native attempt" ? attemptId : continuationId,
+        result: fault === "result" ? {} : null,
+        transaction: {async submit() {
+          effects.push("submit")
+          if (fault === "receipt attempt") return {...continuationReceipt, attemptId}
+          if (fault === "receipt contract") return {...continuationReceipt, contractAddress: "0".repeat(64)}
+          return continuationReceipt
+        }},
+        close() { effects.push("close attempt") }
+      }
+    }
+  }
+}
+{
+  const effects = []
+  const worker = continuationWorker(effects)
+  Object.defineProperty(worker, "openDeployment", {get: unexpected})
+  assert.deepEqual(await runContinuation(worker, continuationId), {receipt: continuationReceipt, calls: witnessNames})
+  assert.deepEqual(effects, ["open call", "submit", "close attempt", "close worker"])
+  effects.length = 0
+  await assert.rejects(runContinuation(continuationWorker(effects, "binding"), continuationId), {code: "artifact_mismatch"})
+  await assert.rejects(runContinuation(worker, "invalid"), {code: "invalid_value"})
+  assert.deepEqual(effects, [])
+}
+for (const fault of ["order", "missing callback", "seed", "duplicate ID", "overflow ID", "callback attempt",
+  "callback attempt with close failure", "native attempt", "result"]) {
+  const effects = []
+  await assert.rejects(runContinuation(continuationWorker(effects, fault), continuationId), {code: "invalid_reply"}, fault)
+  assert.deepEqual(effects, ["open call", "close attempt", "close worker"], fault)
+}
+for (const fault of ["receipt attempt", "receipt contract", "worker close"]) {
+  const effects = []
+  await assert.rejects(runContinuation(continuationWorker(effects, fault), continuationId),
+    {code: "uncertain", attemptId: continuationId}, fault)
+  assert.deepEqual(effects, ["open call", "submit", "close attempt", "close worker"], fault)
+}
+console.log("Shared generated continuation submits one call and checks witness and receipt identities")
 
 for (const prepareBeforeDeploy of [true, false]) {
   for (const fault of ["attempt", "duplicate", "overflow", "numeric", "seed", "skipped", "cause", "detail", "diagnostic", "name", "success", "reuse", "reuse-cancel"]) {

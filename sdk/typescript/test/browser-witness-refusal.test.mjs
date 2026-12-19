@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 import {test} from "node:test"
 import {SdkError} from "../dist/index.js"
-import {proveRetainedTransaction, witnessInterrupted} from "../../web/transaction.mjs"
+import {browserAttempt, proveRetainedTransaction, witnessInterrupted} from "../../web/transaction.mjs"
 
 const worker = new URL("../../web/tests/transaction-replay.mjs", import.meta.url)
 const adapter = new URL("../../web/transaction.mjs", import.meta.url)
@@ -11,7 +11,7 @@ const stubs = new Map([
   ["./browser-localnet.js", "export const Journal = null, providerReply = null"],
   ["./TypedWitness.ScalarWitness.claim.js", "export const binding = null"],
   ["./recover.js", "export const openRecoveryHost = null, recoverClaim = null"],
-  ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runFresh = null"],
+  ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runContinuation = null, runFresh = null"],
   ["./k7.mjs", "export const k7 = {hostContext: {namespace: 'noctium'}}, planSha256 = null, receiptIdentity = null"]
 ])
 
@@ -28,7 +28,7 @@ async function loadProbe(t) {
       const loaded = next(url, context)
       if (url !== worker.href) return loaded
       return {...loaded, source: Buffer.from(loaded.source).toString("utf8") +
-        "\nexport {beginRetainedWitness, checkSigningRefusal, checkWitnessControl, openProvedCall, resume, stageRetainedCall}\n"}
+        "\nexport {beginRetainedWitness, checkSigningRefusal, checkWitnessControl, openProvedCall, resume, saveFollowupCheckpoint, stageRetainedCall}\n"}
     }
   })
   const startup = Promise.withResolvers()
@@ -230,7 +230,74 @@ async function replayCancellation(stage, {schedule = [cache, cache, lookup], eff
 }
 
 test("Chrome replay requires staged witness cancellation and refusal without proof or durable writes", async t => {
-  const {beginRetainedWitness, checkSigningRefusal, checkWitnessControl: probe, openProvedCall, resume, stageRetainedCall} = await loadProbe(t)
+  const {beginRetainedWitness, checkSigningRefusal, checkWitnessControl: probe, openProvedCall, resume,
+    saveFollowupCheckpoint, stageRetainedCall} = await loadProbe(t)
+  await t.test("follow-up submit waits for the separate durable checkpoint and its readback", async () => {
+    const writing = Promise.withResolvers(), reading = Promise.withResolvers()
+    const trace = [], context = Uint8Array.of(17, 29)
+    const transactionId = "d".repeat(64)
+    const scope = {attemptId, contractAddress: "b".repeat(64), profile: binding.profile, event: "Call"}
+    const first = {attemptId: "c".repeat(64)}
+    const records = new Map([["checkpoint", first]])
+    let readback
+    const journal = {
+      async saveTransaction(key, record) {
+        assert.equal(key, "followup")
+        trace.push("write")
+        await writing.promise
+        records.set(key, structuredClone(record))
+      },
+      async read(key) {
+        assert.equal(key, "followup")
+        trace.push("read")
+        await reading.promise
+        return readback = structuredClone(records.get(key))
+      }
+    }
+    const attempt = browserAttempt({...scope, journal,
+      checkpoint: record => saveFollowupCheckpoint(journal, record),
+      client: {
+        command(name) {
+          trace.push(name)
+          if (name === "submit") throw Error("stop before broadcast")
+        },
+        poll: () => encode({...scope, abiVersion: 1, transactionId, status: "step_done", phase: "Prepared"}),
+        request: () => new Uint8Array(),
+        recoveryContext: () => context
+      }
+    })
+    const stopped = assert.rejects(attempt.submit(), {code: "uncertain", attemptId})
+    try {
+      await new Promise(resolve => setImmediate(resolve))
+      assert.deepEqual(trace, ["prepare", "write"])
+      assert.equal(records.has("followup"), false)
+      writing.resolve()
+      await new Promise(resolve => setImmediate(resolve))
+      assert.deepEqual(trace, ["prepare", "write", "read"])
+    } finally {
+      writing.resolve()
+      reading.resolve()
+      await stopped
+    }
+    assert.deepEqual(trace, ["prepare", "write", "read", "submit"])
+    assert.equal(records.get("checkpoint"), first)
+    assert.deepEqual(records.get("followup"), {attemptId, transactionId, contractAddress: scope.contractAddress,
+      event: "Call", context: Uint8Array.of(17, 29)})
+    assert.deepEqual(context, Uint8Array.of(0, 0))
+    assert.deepEqual(readback.context, Uint8Array.of(0, 0))
+  })
+  await t.test("follow-up checkpoint rejects changed durable identity or context", async () => {
+    const record = {attemptId, transactionId: "d".repeat(64), contractAddress: "b".repeat(64), event: "Call",
+      context: Uint8Array.of(17, 29)}
+    for (const change of [{attemptId: "x"}, {transactionId: "x"}, {contractAddress: "x"}, {event: "Deploy"},
+      {context: Uint8Array.of(17, 28)}]) {
+      const stored = structuredClone({...record, ...change})
+      await assert.rejects(saveFollowupCheckpoint({async saveTransaction() {}, async read() { return stored }},
+        record), /changed transaction checkpoint/)
+      assert.deepEqual(stored.context, Uint8Array.of(0, 0))
+    }
+    assert.deepEqual(record.context, Uint8Array.of(17, 29))
+  })
   await t.test("requires two cache replies and the actual staged lookup", async () => {
     assert.deepEqual((await replay(probe)).trace,
       ["cache", "resumed", "cache", "resumed", "lookup", "refused", "cancelled", "freed"])

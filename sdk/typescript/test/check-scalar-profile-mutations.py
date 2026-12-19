@@ -1,5 +1,6 @@
 """Negative controls for a freshly replayed SDK operation report."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -55,6 +56,53 @@ class Profile(unittest.TestCase):
         build["transactionHost"] = LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"]
         return build
 
+    @staticmethod
+    def synthetic_followups(summary):
+        from replay_corpus import FINALITY
+        result = {}
+        for scenario, hosts in summary["publicReceipts"].items():
+            result[scenario] = {}
+            for name, pair in hosts.items():
+                call = pair["call"]
+                height = str(int(call["finalizedHeight"]) + 1)
+                def digest(label):
+                    return hashlib.sha256(f"fixture/{scenario}/{name}/{label}".encode()).hexdigest()
+                result[scenario][name] = dict(
+                    call, transactionId=digest("tx"), extrinsicHash=digest("extrinsic"),
+                    height=height, finalizedHeight=height, blockHash=digest("block"),
+                    finalizedHash=digest("block"), contractStateSha256=FINALITY["SECOND_CALL_STATE"],
+                )
+        return result
+
+    def test_followup_receipts_cover_distinct_chains(self):
+        from replay_corpus import followup_fields
+        summary = json.loads(checker["head_report"]("target-reuse"))
+        with self.assertRaises(ValueError):
+            followup_fields(summary)
+        receipts = summary["followupReceipts"] = self.synthetic_followups(summary)
+        self.assertEqual(followup_fields(summary), {"followupReceipts": receipts})
+        for key in ("transactionId", "extrinsicHash"):
+            crossed = deepcopy(summary)
+            crossed["followupReceipts"]["normal"]["node"][key] = receipts["dropped"]["browser"][key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                followup_fields(crossed)
+        for change in ("missing", "crossed", "extra", "genesis", "private"):
+            crossed = deepcopy(summary)
+            rows = crossed["followupReceipts"]["normal"]
+            if change == "missing":
+                del rows["node"]
+            elif change == "crossed":
+                rows["node"] = rows["browser"]
+            elif change == "extra":
+                rows["extra"] = rows["node"]
+            elif change == "genesis":
+                from replay_corpus import FINALITY
+                rows["node"].update(blockHash=FINALITY["GENESIS"], finalizedHash=FINALITY["GENESIS"])
+            else:
+                rows["browser"]["private"] = "private-marker"
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                followup_fields(crossed)
+
     def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
         from replay_corpus import STAGED_REFUSAL_WORKERS, RETAINED_TARGET_WORKERS
         from replay_graph import LIVE_GRAPH_OUTPUTS
@@ -63,7 +111,8 @@ class Profile(unittest.TestCase):
         standalone = previous["nodeContractRequest"]
         build = summary["buildSha256"] = self.current_build(summary)
         summary.update(stagedWitnessRefusedOnBothHosts=True, stagedWitnessCancelledOnBothHosts=True,
-                       recoveredTargetReusedOnBothHosts=True)
+                       recoveredTargetReusedOnBothHosts=True, followupCommittedOnBothHosts=True,
+                       followupReceipts=self.synthetic_followups(summary))
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
         stale = deepcopy(summary)
@@ -116,6 +165,7 @@ class Profile(unittest.TestCase):
                              ("stagedWitnessCancelledOnBothHosts", False),
                              ("recoveredTargetReusedOnBothHosts", 1),
                              ("recoveredTargetReusedOnBothHosts", False),
+                             ("followupCommittedOnBothHosts", 1),
                              ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
                 verify(directory, {**summary, field: value}, rows)
@@ -124,7 +174,7 @@ class Profile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
             verify(directory, crossed_worker, rows)
         for field in ("preparedCancellationDurableOnBothHosts", "stagedWitnessCancelledOnBothHosts",
-                      "recoveredTargetReusedOnBothHosts"):
+                      "recoveredTargetReusedOnBothHosts", "followupCommittedOnBothHosts"):
             excluded = dict(summary)
             del excluded[field]
             with self.subTest(missing=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
@@ -248,6 +298,7 @@ class Profile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid SDK archive"):
             checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
         current_shape = deepcopy(right)
+        current_shape["followupReceipts"] = self.synthetic_followups(current_shape)
         current_shape["buildSha256"] = self.current_build(current_shape)
         for worker in ("browserWorker", "nodeWorker"):
             current_shape["buildSha256"][worker] = right["buildSha256"][worker]

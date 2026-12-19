@@ -66,8 +66,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "597f4c6c82b44c96b126e869dc67f9ab15cefbe4a9eecec1ef1069fcb2158cf1",
-    "browserWorker": "ee28d3ae9e65af3f488e3d79cb889de7ebc1e2227ed76880262b56e8389f0992",
+    "nodeWorker": "9ca6e19467e01e230367fe3cc13cd9540d3e60f82ea5441246eace4dcd3bbaf6",
+    "browserWorker": "c58306dde0a184a5fc47747e0590dbcf42660e55692a51a5b1b1e00f86fdc99b",
 }
 
 
@@ -106,7 +106,27 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
 
 def live_fields(summary):
     # The installed Node adapter now owns witness request validation.
-    return _audit_fields(summary, bootstrap=True, edition="", standalone_request=False, transaction_host=True)
+    fields = _audit_fields(summary, bootstrap=True, edition="", standalone_request=False, transaction_host=True)
+    return fields | followup_fields(summary)
+
+
+def followup_fields(summary):
+    """Join each new Call to its original deployment and first Call."""
+    groups = summary.get("followupReceipts")
+    require(type(groups) is dict and set(groups) == {"normal", "dropped"})
+    transactions, extrinsics, addresses = set(), set(), set()
+    for scenario, hosts in groups.items():
+        require(type(hosts) is dict and set(hosts) == {"node", "browser"})
+        for name, receipt in hosts.items():
+            pair = summary["publicReceipts"][scenario][name]
+            triple = FINALITY["validate_continuation"]({**pair, "secondCall": receipt})
+            FINALITY["after_start"](triple, summary["startHeads"][scenario][name])
+            addresses.add(triple["deployment"]["contractAddress"])
+            for row in triple.values():
+                transactions.add(row["transactionId"])
+                extrinsics.add(row["extrinsicHash"])
+    require(len(addresses) == 4 and len(transactions) == len(extrinsics) == 12)
+    return {"followupReceipts": groups}
 
 
 def _audit_fields(summary, *, bootstrap, edition, standalone_request=True, transaction_host=False):
@@ -203,8 +223,8 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "597f4c6c82b44c96b126e869dc67f9ab15cefbe4a9eecec1ef1069fcb2158cf1",
-    "browserWorker": "ee28d3ae9e65af3f488e3d79cb889de7ebc1e2227ed76880262b56e8389f0992",
+    "nodeWorker": "9ca6e19467e01e230367fe3cc13cd9540d3e60f82ea5441246eace4dcd3bbaf6",
+    "browserWorker": "c58306dde0a184a5fc47747e0590dbcf42660e55692a51a5b1b1e00f86fdc99b",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
@@ -229,7 +249,7 @@ def live_scenario(raw, node, browser, drop, pins):
         keys = ("stagedWitnessRefused", "stagedWitnessCancelled", "crossedApprovalsRefused",
                 "preparedCancellationDurable", "preparedProgressInterrupted", "committedProgressInterrupted")
     claims = {key + "OnBothHosts": node[key] is True and browser[key] is True
-              for key in (*keys, "recoveredTargetReused")}
+              for key in (*keys, "recoveredTargetReused", "followupCommitted")}
     require(all(claims.values()))
     if drop:
         # Only these reviewed workers complete the dropped path after the
@@ -280,6 +300,17 @@ TARGET_REUSE_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1
 RETAINED_TARGET_REUSE_WORKERS = {
     "nodeWorker": "597f4c6c82b44c96b126e869dc67f9ab15cefbe4a9eecec1ef1069fcb2158cf1",
     "browserWorker": "ee28d3ae9e65af3f488e3d79cb889de7ebc1e2227ed76880262b56e8389f0992",
+}
+
+FOLLOWUP_NAME = "followup"
+FOLLOWUP_APPLICATION = "2c029fe94f705546c05be4089c7001fec47adc3c6921800b1d367bb76f86fe0a"
+FOLLOWUP_RECOVERY = "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"
+FOLLOWUP_ARCHIVE = "f35e5b1d0dbc17c8e5c06427c540fd31a8f75a414908f5f4652b66fe635ebb73"
+FOLLOWUP_BUILD = "4fab247c7453d611196c2feced6ac6376b99cd4b0df3af98fd0670c004536fad"
+FOLLOWUP_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+RETAINED_FOLLOWUP_WORKERS = {
+    "nodeWorker": "9ca6e19467e01e230367fe3cc13cd9540d3e60f82ea5441246eace4dcd3bbaf6",
+    "browserWorker": "c58306dde0a184a5fc47747e0590dbcf42660e55692a51a5b1b1e00f86fdc99b",
 }
 
 UNIQUE_CONFIG_WORKERS = {
@@ -352,6 +383,27 @@ def target_reuse_fields(summary):
     require(summary.get("recoveredTargetReusedOnBothHosts") is True)
     fields["recoveredTargetReusedOnBothHosts"] = True
     return fields
+
+
+def retained_followup_fields(summary):
+    """Validate the reviewed build and the second call receipts."""
+    fields = _transaction_host_fields(
+        summary, archive=FOLLOWUP_ARCHIVE, application=FOLLOWUP_APPLICATION,
+        recovery=FOLLOWUP_RECOVERY, workers=RETAINED_FOLLOWUP_WORKERS,
+        build_pin=FOLLOWUP_BUILD, supplement=FOLLOWUP_SUPPLEMENT,
+    )
+    for claim in ("recoveredTargetReusedOnBothHosts", "followupCommittedOnBothHosts"):
+        require(summary.get(claim) is True)
+        fields[claim] = True
+    return dict(fields, **followup_fields(summary))
+
+
+def receipt_chains(fields):
+    """Enumerate audited receipts by deployment for inventory and native comparison."""
+    followups = fields.get("followupReceipts")
+    for mode, hosts in fields["publicReceipts"].items():
+        for host, pair in hosts.items():
+            yield pair if followups is None else dict(pair, secondCall=followups[mode][host])
 
 
 def _transaction_host_fields(summary, *, archive, application, recovery, workers, build_pin, supplement):
@@ -454,6 +506,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(FOLLOWUP_ARCHIVE, RETAINED_FOLLOWUP_WORKERS, True):
+        (FOLLOWUP_NAME, retained_followup_fields),
     _retained_build(TARGET_REUSE_ARCHIVE, RETAINED_TARGET_REUSE_WORKERS, True):
         (TARGET_REUSE_NAME, target_reuse_fields),
     _retained_build(TRANSACTION_HOST_ARCHIVE, RETAINED_TRANSACTION_HOST_WORKERS, True):

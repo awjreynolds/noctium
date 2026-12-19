@@ -30,6 +30,7 @@ export async function runClaim(host: HostInfo, transport: Transport<"prove">, op
 type Prepare = (transport: Transport<"prove">) => Promise<void>
 type Opened = Pick<ReturnType<typeof openTransactionHost>, "host" | "transport">
 type Open = (prepare: Prepare) => Promise<Opened | Transport<"transact">>
+type CallWorker = Pick<Parameters<typeof openTransactionHost>[0], "metadata" | "openCall" | "close">
 
 function hasPublicError(error: unknown, code: "cancelled" | "provider_failed", diagnostic: string) {
   const allowed = Reflect.ownKeys(new SdkError(code))
@@ -38,12 +39,12 @@ function hasPublicError(error: unknown, code: "cancelled" | "provider_failed", d
     !error.stack?.includes(diagnostic) && Reflect.ownKeys(error).every(key => allowed.includes(key))
 }
 
-function hasLookupRequests(requests: Request[], attemptId: string) {
+function hasLookupRequests(requests: Request[], attemptId: string, capabilities = "private,private,lookup") {
   const ids = requests.map(r => r.requestId)
-  return requests.map(r => r.capability).join() === "private,private,lookup" &&
+  return requests.map(r => r.capability).join() === capabilities &&
     requests.every(r => r.attemptId === attemptId) &&
     ids.every(id => typeof id === "string" && /^[1-9][0-9]{0,19}$/.test(id) && BigInt(id) < 1n << 64n) &&
-    new Set(ids).size === 3
+    new Set(ids).size === ids.length
 }
 
 async function cancelLookup(submit: (input: Input, options: Options) => Promise<unknown>, attemptId: string) {
@@ -151,4 +152,56 @@ export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
       receipt.finalizedHeight <= deployment.finalizedHeight)) throw Error("crossed deployment")
   if (calls.join() !== "cache,cache,lookup,cache,lookup") throw Error("wrong callbacks")
   return {deployment, calls, receipt}
+}
+
+export async function runContinuation(worker: CallWorker, attemptId: string) {
+  if (typeof attemptId !== "string" || !/^[a-f0-9]{64}$/.test(attemptId) ||
+      typeof worker?.openCall !== "function" || typeof worker.close !== "function")
+    throw new SdkError("invalid_value")
+  const calls: string[] = []
+  const requests: Request[] = []
+  const seeds: bigint[] = []
+  const seed = 9n
+  const input: Input = {
+    public: {expected: 18n}, private: {seed},
+    witnesses: {
+      async cache(_, request) {
+        calls.push("cache")
+        requests.push({...request})
+        return 1n
+      },
+      async lookup(args, request) {
+        calls.push("lookup")
+        requests.push({...request})
+        seeds.push(args.seed)
+        return args.seed * 2n
+      }
+    }
+  }
+  const opened = openTransactionHost({
+    metadata: worker.metadata,
+    close: worker.close.bind(worker),
+    async openDeployment() { throw new SdkError("unavailable_capability") },
+    async openCall(call, options) {
+      const attempt = await worker.openCall(call, options)
+      if (attempt && Object.getOwnPropertyDescriptor(attempt, "attemptId")?.value === attemptId &&
+          hasLookupRequests(requests, attemptId, "private,private,lookup,private,lookup") &&
+          seeds.every(value => value === seed)) return attempt
+      try { await attempt?.close() }
+      catch { /* Preserve the reply validation failure. */ }
+      throw new SdkError("invalid_reply")
+    }
+  })
+  let receipt: Receipt
+  try {
+    const app = client(opened.host, ["transact"], opened.transport)
+    receipt = (await app.submit(input)).receipt
+  } catch (error) {
+    try { await opened.close() }
+    catch { /* Preserve the submission outcome, including any recovery identity. */ }
+    throw error
+  }
+  try { await opened.close() }
+  catch { throw new SdkError("uncertain", attemptId) }
+  return {receipt, calls}
 }

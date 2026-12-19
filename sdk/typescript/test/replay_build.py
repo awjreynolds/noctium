@@ -8,7 +8,7 @@ import sys
 
 from installed.archive import verify_archive
 from replay_corpus import (
-    BOOTSTRAP, EDITION as edition, ROOT as root, TARGET_REUSE_NAME, retained_receipt_fields,
+    BOOTSTRAP, EDITION as edition, ROOT as root, FOLLOWUP_NAME, retained_receipt_fields,
     verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
 )
 from replay_evidence import OPERATION_SHA256
@@ -72,7 +72,7 @@ def build_identity(work, target):
 
 def compare_build(pins, protocols, versions, operation):
     checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
-    name = TARGET_REUSE_NAME
+    name = FOLLOWUP_NAME
     raw = checker["head_report"](name)
     digest = hashlib.sha256(raw).hexdigest()
     if digest != checker["HEAD_REPORTS"][name]:

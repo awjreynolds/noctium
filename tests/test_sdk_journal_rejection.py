@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.TARGET_REUSE_NAME)
+        current = report(corpus.FOLLOWUP_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.TARGET_REUSE_NAME])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.FOLLOWUP_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (32, 26))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -54,6 +54,7 @@ class RetainedBuild(unittest.TestCase):
                         report(corpus.STAGED_REFUSAL_NAME)["buildSha256"],
                         report(corpus.RETAINED_TARGET_NAME)["buildSha256"],
                         report(corpus.TRANSACTION_HOST_NAME)["buildSha256"],
+                        report(corpus.TARGET_REUSE_NAME)["buildSha256"],
                         dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
@@ -506,6 +507,96 @@ class TargetReuseReport(unittest.TestCase):
         for change in ({"scope": "release"}, {"releaseApproved": True}, {"releaseApproved": 0}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 check({**self.summary, **change}, auditor, profile, rows, pin=pin)
+
+
+class FollowupReport(unittest.TestCase):
+    def setUp(self):
+        self.name = corpus.FOLLOWUP_NAME
+        self.summary = report(self.name)
+        self.prior = report(corpus.TARGET_REUSE_NAME)
+
+    def test_both_followup_claims_require_literal_true(self):
+        validate = corpus.retained_followup_fields
+        for claim in ("followupCommittedOnBothHosts", "recoveredTargetReusedOnBothHosts"):
+            self.assertIs(validate(self.summary)[claim], True)
+            missing = self.summary.copy()
+            del missing[claim]
+            with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                validate(missing)
+            for value in (False, 1, "true", None):
+                with self.subTest(claim=claim, value=value), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                    validate({**self.summary, claim: value})
+        for field in ("followupCommittedOnBothHosts", "followupReceipts"):
+            self.assertNotIn(field, self.prior)
+            self.assertNotIn(field, corpus.retained_receipt_fields(self.prior, expected=corpus.TARGET_REUSE_NAME))
+
+    def test_receipts_require_a_later_call_on_the_same_deployment(self):
+        validate = corpus.retained_followup_fields
+        checked = validate(self.summary)
+        self.assertEqual(checked["publicReceipts"], self.summary["publicReceipts"])
+        self.assertEqual(checked["followupReceipts"], self.summary["followupReceipts"])
+        for mode in ("normal", "dropped"):
+            for host, other in (("node", "browser"), ("browser", "node")):
+                first = checked["publicReceipts"][mode][host]["call"]
+                crossed = checked["followupReceipts"][mode][other]
+                for change in (
+                    crossed, first, {"transactionId": first["transactionId"]},
+                    {"extrinsicHash": first["extrinsicHash"]},
+                    {"height": first["finalizedHeight"]},
+                    {"contractAddress": crossed["contractAddress"]},
+                    {"transactionId": crossed["transactionId"]},
+                    {"extrinsicHash": crossed["extrinsicHash"]},
+                    {"contractStateSha256": first["contractStateSha256"]},
+                    {"journal": "private sentinel"},
+                ):
+                    changed = deepcopy(self.summary)
+                    changed["followupReceipts"][mode][host].update(change)
+                    with self.subTest(mode=mode, host=host, fields=change.keys()), self.assertRaises(ValueError):
+                        validate(changed)
+                changed = deepcopy(self.summary)
+                del changed["followupReceipts"][mode][host]
+                with self.subTest(mode=mode, missing=host), self.assertRaises(ValueError):
+                    validate(changed)
+
+    def test_followup_and_target_reuse_worker_pins_are_independent_of_live_tools(self):
+        other_workers = dict.fromkeys(WORKERS, "0" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, other_workers), patch.dict(corpus.TRANSACTION_HOST_WORKERS, other_workers):
+            corpus.retained_receipt_fields(self.summary, expected=self.name)
+            corpus.retained_receipt_fields(self.prior, expected=corpus.TARGET_REUSE_NAME)
+        for key in WORKERS:
+            crossed = deepcopy(self.summary)
+            crossed["buildSha256"][key] = other_workers[key]
+            with self.subTest(worker=key), self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(crossed, expected=self.name)
+
+    def test_native_audit_compares_followup_identities_and_requires_exact_pin(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        raw = SDK["head_report"](self.name)
+        pin = SDK["HEAD_REPORTS"][self.name]
+        prior_pin = SDK["HEAD_REPORTS"][corpus.TARGET_REUSE_NAME]
+        base = ROOT / "docs/development/native-k7-audit-2026-12-18.json"
+        base_raw = base.read_bytes()
+        audit = self.summary["buildSha256"]["receiptAuditor"]
+        review = native["review"]
+        native_record = json.loads(base_raw)
+        with self.assertRaisesRegex(ValueError, "invalid retained K7 audit"):
+            mismatched = json.dumps({**native_record, "binaries": {**native_record["binaries"], "auditor": "1" * 64}}).encode()
+            review(mismatched, sha256(mismatched).hexdigest(), sdk_raw=raw, sdk_pin=pin, base_only=True)
+        # Align a test fixture only. Historical native and SDK files keep their own binary identities.
+        native_record["binaries"]["auditor"] = audit
+        aligned = json.dumps(native_record).encode()
+        result = review(aligned, sha256(aligned).hexdigest(), sdk_raw=raw, sdk_pin=pin, base_only=True)
+        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (6, 16))
+        _, profile, rows = native["subject"]()
+        with self.assertRaises(ValueError):
+            native["sdk_pairs"](self.summary, audit, profile, rows, pin=prior_pin)
+        for field in ("transactionId", "extrinsicHash"):
+            changed = json.loads(aligned)
+            second = self.summary["followupReceipts"]["normal"]["browser"]
+            changed["receipts"]["rust"]["call"][field] = second[field]
+            crossed = json.dumps(changed).encode()
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid retained K7 audit"):
+                review(crossed, sha256(crossed).hexdigest(), sdk_raw=raw, sdk_pin=pin, base_only=True)
 
 
 class CellReplyReport(unittest.TestCase):

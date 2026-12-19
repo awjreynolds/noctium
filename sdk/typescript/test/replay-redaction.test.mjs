@@ -59,7 +59,7 @@ test("browser recovery never posts a journal failure's code, message or stack", 
   writeFileSync(join(dir, "transaction.mjs"), "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null, witnessInterrupted = Symbol()")
   writeFileSync(join(dir, "TypedWitness.ScalarWitness.claim.js"), "export const binding = null")
   writeFileSync(join(dir, "recover.js"), "export const openRecoveryHost = null, recoverClaim = null")
-  writeFileSync(join(dir, "app.js"), "export const openTransactionHost = null, protocolVersions = null, runFresh = null")
+  writeFileSync(join(dir, "app.js"), "export const openTransactionHost = null, protocolVersions = null, runContinuation = null, runFresh = null")
   writeFileSync(join(dir, "browser-localnet.js"), `
     export const providerReply = null
     export const Journal = {open() { return {
@@ -138,6 +138,7 @@ function checkFreshFailure(t, postCommit) {
         await opened.close()
       }}
     }
+    export const runContinuation = null
     export async function runFresh(open) {
       if (await open() !== host) throw Error("wrong factory handle")
       globalThis.effects.push("factory handle used")

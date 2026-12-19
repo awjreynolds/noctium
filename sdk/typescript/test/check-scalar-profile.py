@@ -8,6 +8,7 @@ import sys
 
 from scalar_review import REVIEW, verify_review
 from replay_corpus import (
+    FOLLOWUP_APPLICATION, FOLLOWUP_NAME, FOLLOWUP_RECOVERY,
     HISTORICAL_RECOVERY_PIN, RETAINED_SCENARIO_NAMES, RETAINED_TARGET_APPLICATION, RETAINED_TARGET_NAME,
     STAGED_REFUSAL_APPLICATION, STAGED_REFUSAL_NAME, TRANSACTION_HOST_APPLICATION,
     TARGET_REUSE_APPLICATION, TARGET_REUSE_NAME, TARGET_REUSE_RECOVERY,
@@ -25,6 +26,7 @@ QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.jso
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
+    FOLLOWUP_NAME: "af288b6ac3f15038f5975b1c0c00a6ee2efcdf4035c958f3fef0d69d3b85b1d0",
     TARGET_REUSE_NAME: "1b8ecbab1cdd13c6b7cfb2d92ec6538bb5fe045112d2adf76044eed0ce1e6634",
     TRANSACTION_HOST_NAME: "3a9c3d17478e7659b164065aa1d99d885216802824ff71d570eeb5d9428a3ef4",
     RETAINED_TARGET_NAME: "523e5efe0c9395c8aa4550a49370725eaa5f35a097a872ff6257f816c95fc562",
@@ -114,7 +116,7 @@ def check_publication(directory, summary, records):
                     "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
                     "lostTerminalPersistAcknowledgementRecovered", "staleJournalRevisionRejected",
                     "stalePrivateRevisionRejected", "stagedWitnessRefused", "stagedWitnessCancelled",
-                    "recoveredTargetReused"):
+                    "recoveredTargetReused", "followupCommitted"):
         expected[control + "OnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "unexpected live SDK summary")
@@ -135,7 +137,9 @@ def replay_rows(heads):
 
 
 def head_report(name):
-    december_19_reports = {STAGED_REFUSAL_NAME, RETAINED_TARGET_NAME, TRANSACTION_HOST_NAME, TARGET_REUSE_NAME}
+    december_19_reports = {
+        STAGED_REFUSAL_NAME, RETAINED_TARGET_NAME, TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME,
+    }
     date = "2026-12-19" if name in december_19_reports else "2026-12-18"
     return (QUALIFICATION.parent / f"sdk-scalar-{name}-{date}.json").read_bytes()
 
@@ -144,6 +148,9 @@ def check_qualification_inputs(build, binding_sha256, historical=False, *, name=
     if not historical:
         application_sha256 = sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes())
         recovery_sha256 = sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes())
+    elif name == FOLLOWUP_NAME:
+        application_sha256 = FOLLOWUP_APPLICATION
+        recovery_sha256 = FOLLOWUP_RECOVERY
     elif name == TARGET_REUSE_NAME:
         application_sha256 = TARGET_REUSE_APPLICATION
         recovery_sha256 = TARGET_REUSE_RECOVERY
@@ -165,6 +172,8 @@ def check_qualification_inputs(build, binding_sha256, historical=False, *, name=
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    FOLLOWUP_NAME: (ROOT / "docs/development/sdk-k7-followup-2026-12-19.json",
+                    "58589461180208a034dbe557f90131df81c015df6c168b3e9de30b96245c130c"),
     TARGET_REUSE_NAME: (ROOT / "docs/development/sdk-k7-target-reuse-2026-12-19.json",
                         "ec8c2629bdfe51e9b15f46603d45fb28abb9346b697b99676365da2f708149d2"),
     TRANSACTION_HOST_NAME: (ROOT / "docs/development/sdk-k7-transaction-host-2026-12-19.json",
@@ -256,7 +265,7 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name == "approval" or name in RETAINED_SCENARIO_NAMES - {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME}:
+    if name == "approval" or name in RETAINED_SCENARIO_NAMES - {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME}:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
@@ -273,7 +282,7 @@ def check_qualification(directory, raw, name=None):
                 "changed approval replay inputs")
     check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"], historical=True, name=name)
     expected["buildSha256"] = build
-    if name not in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME}:
+    if name not in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME}:
         expected["stalePrivateRevisionRejectedOnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "wrong SDK qualification")
