@@ -189,3 +189,38 @@ deployment offered as a Call. The correct recovery then succeeded.
 | Change the proof source, remove a theorem root or truncate the export | The fresh kernel checker refused the changed inputs. All five roots passed after restoration. |
 | Start the second exchange from the initial store, write 14 again, start the competitor early or count the conflict as applied | `two_commits_then_conflict` failed. |
 | Turn the aliased attempt into a fresh one, give the stale-read probe the valid staged value or move the exhaustion boundary down one | The continuation driver rejected each changed probe. The restored driver passed on the emitted control, plan and relation. |
+
+## Second submission after recovery
+
+The worker controls below used isolated fixtures. The restored ledger
+checks exercised the real Node addon and browser WASM. The four-network
+run before the durable browser checkpoint change has separate local logs.
+
+| Change tried separately | Detection |
+| --- | --- |
+| Repeat a request ID, cross the callback attempt, reorder requests, change the seed, cross the opened attempt or mask the original error during close | Shared generated-client schedules checked request ownership, order, lookup arguments and error precedence. |
+| Reuse the cancelled probe ID, use the old revision or overwrite the original checkpoint | The Node normal submission fixture checked the new attempt, base and checkpoint directory. |
+| Ignore journal changes during cancellation, altered earlier records, a repeated commit or the wrong public total | Node continuation controls checked journal equality, retained entries, revision r3 and the finalized cell. |
+| Reacquire a consumed token or submit against r0 | The Chrome fixture required the cancellation token and base r1. |
+| Accept staged 2, previous durable 99, new private 19, a second commit, an altered original digest, public 14 or the earlier transaction ID | Browser continuation fixtures checked stage, predecessor, successor, commit counters, original entries, public total and new identity. |
+| Skip or stop awaiting the checkpoint write or readback, omit the identity or context comparison, or skip or stop awaiting the worker's checkpoint helper | The browser submission and readback tests held each operation open, injected crossed data and checked the worker call site. |
+| Use 14 for the second statement, ignore the parent state or drop the height ordering | Rust `second_claim_requires_total_eighteen`, `second_claim_extends_exact_first_state` and `strict_public_continuation_and_order` failed respectively. Seven restored tests passed. |
+| Cross the address, overlap the first finalized head, reuse a transaction ID or bypass the total-18 state pin | Python continuation tests required all three distinct ordered receipts and the exact successor. |
+| Skip the first receipt, accept changed state bytes, skip the parent hash or parent state, allow an unfinalized second receipt or omit the captured start | The chain recheck, canonical parent and finalized-bound tests failed. |
+| Ignore the auditor's returned values or accept a repeated extrinsic position | The exact auditor response and inclusion index tests failed. All 23 Python finality tests passed after restoration. |
+| Drop the host claim, omit one scenario's claim, bypass the public receipt join, allow duplicate transaction IDs or extrinsic hashes, or allow the genesis hash | The host projection and publication tests caught each mutation. All 14 projection and 19 profile tests passed after restoration. |
+
+Independent review exposed three surviving changes to the Lean journal
+theorem. The original driver checked its name and axioms. Removing the
+second execution, replacing the theorem with `True`, and omitting native
+acceptance all passed. The revised driver independently states both
+executions and the journal conclusions, then compares the full proposition
+in the kernel. Each weakened theorem now fails. The restored driver passed.
+
+The retained corpus tests caught eight changes. They rejected a numeric
+claim, missing continuation validation, historical checks tied to live
+worker pins, an omitted report digest, skipped cross-run identity checks,
+a missing second receipt in the inventory, a first-state digest used for
+the successor and selection of the prior build. All 58 tests passed before
+and after mutation. The combined native test used an explicitly matched
+auditor fixture and checked rejection of a mismatched auditor.

@@ -4,9 +4,60 @@ open Lean Noctium Noctium.Verification
 open Noctium.SDKScalarContinuation Noctium.SDKFinality Noctium.SDKScalarFinality
 open Noctium.SDKJournal (Store Step Receipt token)
 
+open Noctium.SDKScalarVerification (Request SourceOutcome embed)
+open Noctium.SDKScalarImpact (Accepted Matches context successor)
+
+/- Pin both source and native conclusions independently of Execution. Shared
+namespace and projected batches do not establish a shared contract address
+or link a receipt to a specific execution. The host supplies both bindings. -/
+private def expectedExecution (plan call : Json) (hash : NativeRelation.Hash)
+    (old value : Fin 256) (r : Request) : Prop :=
+  SourceOutcome context r old ∧
+  Accepted plan call hash (embed r.expected) (embed old) (embed value) (embed value)
+    r.privateFields (successor (embed value))
+
+private def expectedContinuation : Prop :=
+  ∀ (control plan call : Json), SDKScalarControl.checked control = Bool.true →
+    Matches plan → SDKScalarRelation.checked call = Bool.true →
+  ∀ (hash : NativeRelation.Hash) (old x y : Fin 256) (s : Store) (ns : String)
+    (a b c : Candidate) (r : Request), r.valid →
+    Prepared s ns (s.revision ns) (claim 14 x) a →
+    Prepared s ns (s.revision ns + 1) (claim 18 y) b →
+    Prepared s ns (s.revision ns + 1) r c →
+    a.request.identity.attempt ≠ b.request.identity.attempt →
+    a.request.identity.attempt ≠ c.request.identity.attempt →
+    b.request.identity.attempt ≠ c.request.identity.attempt →
+    s.revision ns + 1 < 2^64 - 1 →
+    let t := SDKScalarContinuation.run control s x y a b c r
+    let n := s.revision ns
+    expectedExecution plan call hash old 14 (claim 14 x) ∧
+    expectedExecution plan call hash 14 18 (claim 18 y) ∧
+    t.first.appliedNow = Bool.true ∧
+    t.first.reply = some ⟨a.request.identity, n + 1, Bool.true⟩ ∧
+    t.first.store.revision ns = n + 1 ∧
+    t.first.store.applied = (ns, [("cache/last", "14")]) :: s.applied ∧
+    t.second.appliedNow = Bool.true ∧
+    t.second.reply = some ⟨b.request.identity, n + 2, Bool.true⟩ ∧
+    t.second.store.revision ns = n + 2 ∧
+    t.second.store.applied = (ns, [("cache/last", "18")]) :: t.first.store.applied ∧
+    t.rival.appliedNow = Bool.false ∧
+    t.rival.reply = some ⟨c.request.identity, n + 2, Bool.false⟩ ∧
+    t.rival.store.revision = t.second.store.revision ∧
+    t.rival.store.applied = t.second.store.applied ∧
+    t.rival.store.cache a.request.identity.attempt = t.first.reply ∧
+    t.rival.store.cache b.request.identity.attempt = t.second.reply ∧
+    t.rival.store.cache c.request.identity.attempt = t.rival.reply
+
 run_cmd do
   let root := ``Noctium.SDKScalarContinuation.two_commits_then_conflict
-  let .thmInfo _ ← getConstInfo root | throwError "expected a theorem {root}"
+  let .thmInfo proof ← getConstInfo root | throwError "expected a theorem {root}"
+  let .defnInfo expected ← getConstInfo ``expectedContinuation |
+    throwError "missing continuation statement"
+  unless proof.levelParams.isEmpty do throwError "unexpected universe parameters in {root}"
+  match Kernel.isDefEq (← getEnv) {} proof.type expected.value with
+  | .ok Bool.true => pure ()
+  | .ok Bool.false => throwError "wrong continuation proposition for {root}"
+  | .error _ => throwError "kernel comparison failed for {root}"
   for ax in ← collectAxioms root do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
       throwError "unapproved axiom {ax} in {root}"

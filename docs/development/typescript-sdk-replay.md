@@ -962,10 +962,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares eighteen TypeScript reports, including the
-[worker restart replay](sdk-scalar-target-reuse-2026-12-19.json), and three native
-reports for the same K7 operation. The checker verifies 82 distinct
-deployment addresses, 164 transaction IDs and 164 extrinsic hashes.
+compares nineteen TypeScript reports, including the
+[second call replay](sdk-scalar-followup-2026-12-19.json), and three native
+reports for the same K7 operation. The checker verifies 86 distinct
+deployment addresses, 176 transaction IDs and 176 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1185,7 +1185,7 @@ inside the journal's trust boundary.
    before releasing one state handle. Plain `Client.recover` supplies no
    target binding. Use the checked recovery path to continue a contract.
 
-The replay starts a new witness with the recovered state and cancels at the
+The initial restart replay starts a new witness with the recovered state and cancels at the
 first pending private read. The journal must stay unchanged. This check
 ends before the next private reply, proof preparation or submission.
 
@@ -1196,3 +1196,38 @@ Node recovered at 7 and Chrome at 8. Each host retained one private commit
 per call. The [K7 comparison](sdk-k7-target-reuse-2026-12-19.json) matches
 all eight shared build inputs. The earlier transaction host record retains
 its original archive and worker digests.
+
+## Finalizing a second call after recovery
+
+The [second call report](sdk-scalar-followup-2026-12-19.json) uses the
+same SDK archive as the earlier restart run. The application, workers and
+receipt auditor changed. The [K7 comparison](sdk-k7-followup-2026-12-19.json)
+matches the new report on all eight shared inputs. A separate rebuild
+matched 32 build inputs and 26 installed files.
+
+The application uses the state returned by cancellation on a new attempt.
+The generated client submits one Call without deploying again. The second
+witness stages 1 and reads the stage three times. Two lookup replies
+produce 18. The original private value stays 14 until the new commit.
+Node saves the new checkpoint in a separate directory. Chrome waits for
+the IndexedDB write and verifies the stored identity and recovery context
+before broadcast. Each worker preserves the original checkpoint.
+
+| First submission | Host | First inclusion | Recovered head | Second inclusion | Private revision after each Call |
+| --- | --- | ---: | ---: | ---: | --- |
+| Normal | Node | 8 | 9 | 12 | r2, r3 |
+| Normal | Chrome | 8 | 9 | 12 | r1, r2 |
+| Lost acknowledgement | Node | 7 | 7 | 10 | r2, r3 |
+| Lost acknowledgement | Chrome | 8 | 8 | 11 | r1, r2 |
+
+Each row used a fresh local Ledger 9 network on macOS. The acknowledgement
+loss applies to the first Call only. Both Calls share their deployment
+address and each commits private state once. Node uses one namespace for
+deployment and calls. Chrome keeps the deployment in a separate namespace.
+
+The Python verifier rechecks the canonical parent of the second inclusion
+and all three receipts before teardown. The Rust auditor checks both
+proofs and the predecessor and successor state bytes. The second parent
+contains total 14. The finalized second state contains total 18. The logs
+retain twelve public receipts across the four networks. The report
+does not establish recovery from another crash during the second Call.

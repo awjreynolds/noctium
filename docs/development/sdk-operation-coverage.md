@@ -284,7 +284,9 @@ reading `cache/last`. The new witness reads its own stage.
 
 The theorem assumes checked artifacts, valid replies, fresh distinct
 attempts, host authorization, binding to the same namespace and atomic
-compare-and-exchange with retained receipts. The [driver](../../scripts/proofs/SDKScalarContinuation.lean)
+compare-and-exchange with retained receipts. The host must link each
+receipt to its execution and check the same deployment address across both
+calls. The [driver](../../scripts/proofs/SDKScalarContinuation.lean)
 checks bases 0, 1 and the largest base with room for both commits, plus
 exhaustion with room for only one. These checks cover a logical store.
 The [worker replay](typescript-sdk-replay.md#restarting-a-worker-with-a-saved-contract)
