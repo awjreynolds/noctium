@@ -9,7 +9,7 @@ import sys
 from installed.archive import verify_archive
 from replay_corpus import (
     BOOTSTRAP, EDITION as edition, ROOT as root, STAGED_REFUSAL_NAME, retained_receipt_fields,
-    verify_replay_browser_adapter, verify_replay_workers,
+    verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
 )
 from replay_evidence import OPERATION_SHA256
 from replay_graph import checked_live_graph
@@ -32,7 +32,6 @@ def build_identity(work, target):
         "browserProvider": target / "examples/browser_localnet_provider",
         "nativeRuntime": target / f"libnoctium_runtime.{suffix}",
         "wasm": work / "web/noctium_witness_bg.wasm",
-        "nodeContractRequest": work / "contract-request.mjs",
         "nodeWorker": work / "native.mjs",
         "wasmLoader": work / "web/noctium_witness.js",
         "browserWorker": work / "web/witness-smoke.js",
@@ -58,6 +57,7 @@ def build_identity(work, target):
         with file.open("rb") as stream:
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     verify_replay_workers(pins)
+    verify_replay_node_adapter(pins)
     pins["browserAdapter"] = verify_replay_browser_adapter(work / "web/transaction.mjs")
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"

@@ -85,15 +85,16 @@ def check_live(directory, records):
 
 def check_publication(directory, summary, records):
     """Reconstruct the permitted public summary from the audited receipt heights."""
-    from replay_corpus import audit_fields, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
+    from replay_corpus import live_fields, verify_replay_node_adapter, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
     from replay_graph import verify_live_graph
 
-    fields = audit_fields(summary, bootstrap=True, current_edition=True)
+    fields = live_fields(summary)
     rows = replay_rows(summary["finalizedHeads"])
     require(json.dumps(rows) == json.dumps(records), "scenario differs from audited receipts")
     expected = check_live(directory, rows)
     build = summary["buildSha256"]
     verify_terminal_workers(build)
+    verify_replay_node_adapter(build)
     check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
     verify_live_graph(build)
     require(build["browserAdapter"] == REPLAY_BROWSER_ADAPTER, "unexpected browser adapter")

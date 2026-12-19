@@ -105,6 +105,13 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
   return transactions(driver)
 }
 
+const witnessDecoder = new TextDecoder("utf-8", {fatal: true})
+
+function decodeWitnessReply(bytes) {
+  try { return JSON.parse(witnessDecoder.decode(bytes)) }
+  catch { throw new SdkError("invalid_reply") }
+}
+
 // Authenticate the pending signature before reading any private arguments.
 // The generated binding decodes argument values only after both identities agree.
 function witnessArguments(witness, request, signatures, attemptId, namespace) {
@@ -122,7 +129,7 @@ function witnessArguments(witness, request, signatures, attemptId, namespace) {
     throw new SdkError("invalid_reply")
   const bytes = witness.privateRequest()
   try {
-    const hidden = decode(bytes)
+    const hidden = decodeWitnessReply(bytes)
     const args = hidden?.arguments
     const keyed = signature.privateKey != null
     if (hidden?.protocolVersion !== request.protocolVersion || hidden.namespace !== namespace ||
@@ -133,15 +140,80 @@ function witnessArguments(witness, request, signatures, attemptId, namespace) {
         !parameters.every(arg => Object.hasOwn(args, arg.name)) || (keyed && args.key !== signature.privateKey))
       throw new SdkError("invalid_reply")
     return args
-  } finally { bytes.fill(0) }
+  } finally { bytes?.fill(0) }
 }
 
-// Prepare a fresh deployment and call on one authenticated WASM target.
-// The returned proved call stays in the same worker until both clients are created.
+function failedProviderStatus(status) {
+  return status?.abiVersion === protocolVersions.abiVersion && status.status === "failed" &&
+    status.error?.code === "execution_rejected" && Object.keys(status).length === 3 &&
+    Object.keys(status.error).length === 1
+}
+
+async function proveWitness(witness, config, call, retained) {
+  const {binding, manifest, payloads, hostContext: {attemptId, namespace}} = config
+  // The WASM owner authenticated the manifest and its ordered payloads.
+  const {entries} = decode(manifest)
+  const artifact = role => decode(payloads[entries.findIndex(row => row.role === role)])
+  const plan = artifact("plan")
+  const signatures = artifact("witnessControl").witnesses
+  if (plan.contractName !== binding.contract || plan.entrypoint !== binding.entrypoint)
+    throw new SdkError("artifact_mismatch")
+  if (plan.returns?.length) throw new SdkError("unavailable_capability")
+  const seen = new Set()
+  for (;;) {
+    const status = decodeWitnessReply(witness.advance())
+    if (status?.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
+    if (status.status === "completed") {
+      if (retained && Object.keys(status).length !== 2)
+        throw new SdkError("invalid_reply")
+      break
+    }
+    if (status.status !== "need_host" || !status.request || Object.keys(status).length !== 3 ||
+        seen.has(status.request.requestId))
+      throw new SdkError("invalid_reply")
+    const args = witnessArguments(witness, status.request, signatures, attemptId, namespace)
+    const {requestId, name, operation, capability, schema} = status.request
+    seen.add(requestId)
+    const identity = {attemptId, requestId, operation, capability}
+    const reply = {protocolVersion: protocolVersions.witnessProtocolVersion, ...identity, schema}
+    let value
+    try { value = await call.respond(name, args, identity) }
+    catch (error) {
+      if (retained && error instanceof Error && error.code === "provider_failed") {
+        const failure = encode({...reply, outcome: "error", error: {code: "provider_failed"}})
+        try {
+          if (!failedProviderStatus(decodeWitnessReply(witness.resume(failure))) ||
+              !failedProviderStatus(decodeWitnessReply(witness.advance())))
+            throw new SdkError("invalid_reply")
+        } finally { failure.fill(0) }
+      }
+      throw error
+    }
+    const success = encode({...reply, outcome: "value", value})
+    try {
+      const response = witness.resume(success)
+      if (retained) {
+        const ready = decodeWitnessReply(response)
+        // Successful typed resume uses the witness protocol version.
+        if (ready?.abiVersion !== protocolVersions.witnessProtocolVersion || ready.status !== "ready" ||
+            Object.keys(ready).length !== 2)
+          throw new SdkError("invalid_reply")
+      }
+    } finally { success.fill(0) }
+  }
+  const proof = witness.prepareProof()
+  try { return await proof.proveLocally() } finally { proof.free() }
+}
+
+// The caller owns the retained witness and can return its state on refusal.
+export function proveRetainedTransaction(witness, config, call) {
+  return proveWitness(witness, config, call, true)
+}
+
+// Prepare a fresh proof and deployment for the legacy preflight controls.
 export async function proveTransaction(Witness, config, call) {
   const {binding, manifest, payloads, srs, trustedManifestSha256, proofParametersSha256,
     k, ttl, state, hostContext} = config
-  const {attemptId, namespace} = hostContext
   const descriptor = encode({abiVersion: protocolVersions.abiVersion, profile: binding.profile, trustedManifestSha256,
     proofParametersSha256, k, ttl})
   const initial = encode({state})
@@ -149,29 +221,7 @@ export async function proveTransaction(Witness, config, call) {
   let witness
   try {
     witness = new Witness(descriptor, manifest, payloads, srs, initial, begin)
-    // The WASM constructor authenticated the manifest and its ordered payloads.
-    const {entries} = decode(manifest)
-    const artifact = role => decode(payloads[entries.findIndex(row => row.role === role)])
-    const plan = artifact("plan")
-    const signatures = artifact("witnessControl").witnesses
-    if (plan.contractName !== binding.contract || plan.entrypoint !== binding.entrypoint)
-      throw new SdkError("artifact_mismatch")
-    if (plan.returns?.length) throw new SdkError("unavailable_capability")
-    for (;;) {
-      const status = decode(witness.advance())
-      if (status?.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
-      if (status.status === "completed") break
-      if (status.status !== "need_host" || !status.request)
-        throw new SdkError("invalid_reply")
-      const args = witnessArguments(witness, status.request, signatures, attemptId, namespace)
-      const {requestId, name, operation, capability, schema} = status.request
-      const value = await call.respond(name, args, {attemptId, requestId, operation, capability})
-      const reply = encode({protocolVersion: protocolVersions.witnessProtocolVersion, outcome: "value", value,
-        attemptId, requestId, operation, capability, schema})
-      try { witness.resume(reply) } finally { reply.fill(0) }
-    }
-    const proof = witness.prepareProof()
-    try { return await proof.proveLocally() } finally { proof.free() }
+    return await proveWitness(witness, config, call, false)
   } finally {
     witness?.free()
     initial.fill(0)

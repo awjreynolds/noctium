@@ -1,4 +1,3 @@
-import { checkedWitnessRequest } from './contract-request.mjs';
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,7 +9,7 @@ import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planSha256, receiptIdentity } from './k7.mjs';
-import { nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
+import { driveNativeWitness, nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const PROFILE = 'midnight-ledger-9-zkir-3.2.1';
@@ -137,49 +136,47 @@ function privateValue(localnet, namespace, key) {
 
 async function driveClaimWitness(witness, context, input, calls, onRefusal) {
   const expected = onRefusal ? ['cache', 'cache', 'lookup'] : ['cache', 'cache', 'lookup', 'cache', 'lookup'];
-  const requestIds = new Set();
-  for (let step = 0; step <= expected.length; step++) {
-    const status = readJson(witness.advance());
-    assert.equal(status.abiVersion, 1);
-    if (status.status === 'completed') {
-      assert.ok(!onRefusal, 'refused witness completed');
-      assert.deepEqual(calls, expected);
-      return;
-    }
-    assert.equal(status.status, 'need_host');
-    const request = status.request;
-    const hidden = checkedWitnessRequest(context, status, witness);
-    assert.equal(hidden.name, expected[step], 'unexpected witness callback');
-    assert.ok(!requestIds.has(request.requestId), 'reused witness request ID');
-    requestIds.add(request.requestId);
-    const {attemptId, requestId, operation, capability, schema} = request;
-    const staged = hidden.invocationWrites?.[KEY];
-    assert.ok(staged?.type === schema && staged.value === '1', 'witness has no expected staged write');
-    if (hidden.name === 'cache') assert.equal(hidden.arguments.key, KEY);
-    else assert.ok(hidden.arguments.seed === '7', 'unexpected lookup argument');
-    calls.push(hidden.name);
-    const reply = {protocolVersion: 2, attemptId, requestId, operation, capability, schema};
-    const refuseHere = onRefusal && step === expected.length - 1;
-    let value;
-    try {
-      value = await input.respond(hidden.name, hidden.arguments, {attemptId, requestId, operation, capability});
-    } catch (error) {
-      if (!refuseHere) throw error;
-      assert.ok(error instanceof Error && error.name === 'SdkError' && error.code === 'provider_failed' &&
-        error.message === 'provider_failed' && error.attemptId === undefined && error.cause === undefined &&
-        Object.keys(error).every(key => ['name', 'code', 'attemptId'].includes(key)),
-        'unexpected public witness refusal');
-      assert.deepEqual(readJson(witness.resume(jsonBytes({
-        ...reply, outcome: 'error', error: {code: 'provider_failed'},
-      }))), {abiVersion: 1, status: 'accepted'});
-      assert.deepEqual(readJson(witness.advance()), {abiVersion: 1, status: 'failed'});
-      onRefusal();
-      throw error;
-    }
-    assert.ok(!refuseHere, 'staged witness callback unexpectedly succeeded');
-    assert.equal(readJson(witness.resume(jsonBytes({...reply, outcome: 'value', value}))).status, 'accepted');
+  const observed = {
+    advance: () => witness.advance(),
+    privateRequest() {
+      const bytes = witness.privateRequest();
+      let checked = false;
+      try {
+        const request = readJson(bytes);
+        const staged = request.invocationWrites?.[KEY];
+        assert.ok(staged?.type === 'UIntRange<256>' && staged.value === '1',
+          'witness has no expected staged write');
+        checked = true;
+        return bytes;
+      } finally {
+        if (!checked) zero(bytes);
+      }
+    },
+    resume(bytes) {
+      const reply = readJson(bytes);
+      assert.equal(reply.outcome, onRefusal && calls.length === expected.length ? 'error' : 'value');
+      return witness.resume(bytes);
+    },
+  };
+  try {
+    await driveNativeWitness(observed, context, {async respond(name, args, request) {
+      assert.equal(name, expected[calls.length], 'unexpected witness callback');
+      if (name === 'cache') assert.equal(args.key, KEY);
+      else assert.ok(args.seed === '7', 'unexpected lookup argument');
+      calls.push(name);
+      return input.respond(name, args, request);
+    }});
+  } catch (error) {
+    if (!onRefusal || calls.length !== expected.length || error?.code !== 'provider_failed') throw error;
+    assert.ok(error instanceof Error && error.name === 'SdkError' && error.message === 'provider_failed' &&
+      error.attemptId === undefined && error.cause === undefined &&
+      Object.keys(error).every(key => ['name', 'code', 'attemptId'].includes(key)),
+      'unexpected public witness refusal');
+    onRefusal();
+    throw error;
   }
-  assert.fail('typed witness did not complete');
+  assert.ok(!onRefusal, 'refused witness completed');
+  assert.deepEqual(calls, expected);
 }
 
 function journalHash(path, allowMissing = false) {

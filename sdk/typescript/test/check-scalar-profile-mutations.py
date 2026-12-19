@@ -44,10 +44,13 @@ class Profile(unittest.TestCase):
         summary = json.loads(checker["head_report"]("recovery-dispatch"))
         summary["buildSha256"]["application"] = checker["sha"](
             (checker["ROOT"] / "sdk/typescript/test/proof/app.ts").read_bytes())
-        from replay_corpus import REPLAY_WORKERS
+        from replay_corpus import REPLAY_WORKERS, REPLAY_BROWSER_ADAPTER, REPLAY_NODE_ADAPTER, STAGED_REFUSAL_WORKERS
         from replay_graph import LIVE_GRAPH_OUTPUTS
 
-        summary["buildSha256"].update(REPLAY_WORKERS)
+        build = summary["buildSha256"]
+        standalone = build.pop("nodeContractRequest")
+        build.update(REPLAY_WORKERS, nodeAdapter=REPLAY_NODE_ADAPTER, browserAdapter=REPLAY_BROWSER_ADAPTER)
+        build["installedFiles"]["node/transaction.mjs"] = REPLAY_NODE_ADAPTER
         summary["stagedWitnessRefusedOnBothHosts"] = True
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
@@ -58,6 +61,22 @@ class Profile(unittest.TestCase):
             name: digest for name, digest in summary["buildSha256"].items() if not name.startswith("web/")
         } | LIVE_GRAPH_OUTPUTS
         verify(directory, summary, rows)
+        for worker, pin in STAGED_REFUSAL_WORKERS.items():
+            stale = deepcopy(summary)
+            stale["buildSha256"][worker] = pin
+            with self.subTest(worker=worker), self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+                verify(directory, stale, rows)
+        stale = deepcopy(summary)
+        stale["buildSha256"]["nodeContractRequest"] = standalone
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            verify(directory, stale, rows)
+        for adapter in ("nodeAdapter", "browserAdapter"):
+            stale = deepcopy(summary)
+            stale["buildSha256"][adapter] = "0" * 64
+            if adapter == "nodeAdapter":
+                stale["buildSha256"]["installedFiles"]["node/transaction.mjs"] = "0" * 64
+            with self.subTest(adapter=adapter), self.assertRaisesRegex(ValueError, "unexpected .*adapter"):
+                verify(directory, stale, rows)
         for name in LIVE_GRAPH_OUTPUTS:
             changed = deepcopy(summary)
             changed["buildSha256"][name] = "0" * 64
@@ -198,8 +217,12 @@ class Profile(unittest.TestCase):
                 checker["check_qualification"](directory, other, name)
         # The historical repeat lacks the live staged-refusal checks.
         self.assertEqual(checker["check_qualification"](directory, after, repeat), checker["HEAD_REPORTS"][repeat])
-        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
             checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
+        current_shape = deepcopy(right)
+        del current_shape["buildSha256"]["nodeContractRequest"]
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            checker["check_publication"](directory, current_shape, checker["replay_rows"](right["finalizedHeads"]))
         for field in ("contractAddress", "transactionId", "extrinsicHash"):
             def values(report):
                 return {receipt[field] for hosts in report["publicReceipts"].values()

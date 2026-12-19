@@ -27,12 +27,12 @@ function run(dir, args, env = {}) {
 
 test("Node replay only reports fixed stage codes for private assertions and uncaught worker failures", t => {
   const dir = scratch(t)
-  copyFileSync(new URL("../../node/tests/contract-request.mjs", import.meta.url), join(dir, "contract-request.mjs"))
   copyFileSync(new URL("../../node/tests/localnet-replay.mjs", import.meta.url), join(dir, "native.mjs"))
   const sdk = join(dir, "node_modules/@noctium/sdk/node")
   mkdirSync(sdk, {recursive: true})
   writeFileSync(join(sdk, "transaction.mjs"), `
     import {isMainThread} from "node:worker_threads"
+    export function driveNativeWitness() { throw Error("unexpected witness") }
     export function nativeAttempt() { throw Error("unexpected transaction") }
     if (!isMainThread && process.env.FAIL_LOAD) {
       console.error(process.env.FAIL_LOAD)
@@ -55,8 +55,8 @@ test("browser recovery never posts a journal failure's code, message or stack", 
   const dir = scratch(t)
   copyFileSync(new URL("../../web/tests/transaction-replay.mjs", import.meta.url), join(dir, "worker.mjs"))
   writeFileSync(join(dir, "package.json"), '{"type":"module"}')
-  writeFileSync(join(dir, "noctium_witness.js"), "export default function init() {}\nexport const AuthenticatedWitness = null, BrowserClient = null")
-  writeFileSync(join(dir, "transaction.mjs"), "export const browserAttempt = null, proveTransaction = null")
+  writeFileSync(join(dir, "noctium_witness.js"), "export default function init() {}\nexport const AuthenticatedWitness = null, BrowserClient = null, BrowserContractTarget = null")
+  writeFileSync(join(dir, "transaction.mjs"), "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null")
   writeFileSync(join(dir, "TypedWitness.ScalarWitness.claim.js"), "export const binding = null")
   writeFileSync(join(dir, "recover.js"), "export const recoverClaim = null")
   writeFileSync(join(dir, "app.js"), "export const runFresh = null")

@@ -65,8 +65,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "517ab38de0b37a433a99496d51c4274cc1d5c460e7ae03f08f53dd89768609b9",
-    "browserWorker": "0b1022476708d2db1c4e2288122086d31bde80f802a69e8c6131036fe90e949e",
+    "nodeWorker": "a642a4bbe4d8803f6a38ccaa96def773537bdff4a1e9d08f85573c9f4594d58b",
+    "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 
 
@@ -75,7 +75,13 @@ def verify_replay_workers(build):
         raise ValueError("unexpected SDK replay worker")
 
 
-REPLAY_BROWSER_ADAPTER = "12b3011d7f9f573fd8ed77eaf2140a2dd8cf2619ae2a55d50ad9c9a860bcf7e1"
+REPLAY_BROWSER_ADAPTER = "85b1b65651ff1aa7e291d165a53fb86eb492eb2613cab11bdb85568f5772ec2b"
+REPLAY_NODE_ADAPTER = "522c17d44ed59deba35c9ee4254ddfd1412a6cccba3f754a4a666fd863af8363"
+
+
+def verify_replay_node_adapter(build):
+    if build.get("nodeAdapter") != REPLAY_NODE_ADAPTER:
+        raise ValueError("unexpected SDK replay Node adapter")
 
 
 def verify_replay_browser_adapter(path):
@@ -97,7 +103,12 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
     return _audit_fields(summary, bootstrap=bootstrap, edition=edition)
 
 
-def _audit_fields(summary, *, bootstrap, edition):
+def live_fields(summary):
+    # The installed Node adapter now owns witness request validation.
+    return _audit_fields(summary, bootstrap=True, edition="", standalone_request=False)
+
+
+def _audit_fields(summary, *, bootstrap, edition, standalone_request=True):
     heads, starts, receipts = summary["finalizedHeads"], summary["startHeads"], summary["publicReceipts"]
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
@@ -108,8 +119,9 @@ def _audit_fields(summary, *, bootstrap, edition):
     if bootstrap:
         for field, expected in BOOTSTRAP.items():
             require(build.pop(field, None) == expected)
-    extras = build.keys() - PUBLIC
-    require(PUBLIC <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
+    required = PUBLIC if standalone_request else PUBLIC - {"nodeContractRequest"}
+    extras = build.keys() - required
+    require(required <= build.keys() and len(extras) == 1 and re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", next(iter(extras))))
     require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
     require(all(build[k] == files[name] for k, name in PACKED.items()))
     if edition != "PREVIOUS_":
@@ -180,13 +192,17 @@ STAGED_REFUSAL_WORKERS = {
     "nodeWorker": "517ab38de0b37a433a99496d51c4274cc1d5c460e7ae03f08f53dd89768609b9",
     "browserWorker": "0b1022476708d2db1c4e2288122086d31bde80f802a69e8c6131036fe90e949e",
 }
+RETAINED_TARGET_WORKERS = {
+    "nodeWorker": "a642a4bbe4d8803f6a38ccaa96def773537bdff4a1e9d08f85573c9f4594d58b",
+    "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
+}
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
 
 def verify_terminal_workers(pins):
     """Check the terminal retry assertions before starting any ledger."""
     verify_replay_workers(pins)
-    if any(pins.get(key) != value for key, value in STAGED_REFUSAL_WORKERS.items()):
+    if any(pins.get(key) != value for key, value in RETAINED_TARGET_WORKERS.items()):
         raise ValueError("unreviewed SDK terminal recovery workers")
 
 

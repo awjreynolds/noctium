@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { k7 } from '../../typescript/test/proof/k7.mjs';
-import { checkedWitnessRequest } from './contract-request.mjs';
+import { loadTransactionAdapter } from './contract-request.mjs';
+
+const {checkedWitnessRequest, driveNativeWitness} = await loadTransactionAdapter();
 
 const control = JSON.parse(readFileSync(new URL(
   '../../../runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json',
@@ -37,13 +39,14 @@ function dispatch(status, bytes) {
 function rejectPublic(status, setup = context) {
   let reads = 0;
   assert.throws(() => checkedWitnessRequest(setup, status, { privateRequest() { reads++; } }),
-    { message: 'invalid contract witness request' });
+    { code: 'invalid_reply', message: 'invalid_reply' });
   assert.equal(reads, 0);
 }
 
 function rejectPrivate(status, bytes) {
   assert.throws(() => dispatch(status, bytes), error => {
-    assert.equal(error.message, 'invalid private witness request');
+    assert.equal(error.code, 'invalid_reply');
+    assert.equal(error.message, 'invalid_reply');
     assert.equal(error.cause, undefined);
     assert.ok(!error.stack.includes(secret));
     return true;
@@ -53,7 +56,8 @@ function rejectPrivate(status, bytes) {
 for (const name of ['cache', 'lookup']) {
   test(`contract ${name} accepts the five-field request and wipes private bytes`, () => {
     const { status, hidden } = fixture(name);
-    assert.deepEqual(dispatch(status, Buffer.from(JSON.stringify(hidden))), hidden);
+    const {arguments: args} = hidden;
+    assert.deepEqual(dispatch(status, Buffer.from(JSON.stringify(hidden))), {name, arguments: args});
   });
 
   test(`contract ${name} refuses altered public metadata before private access`, () => {
@@ -77,6 +81,7 @@ for (const name of ['cache', 'lookup']) {
     rejectPublic({ status: 'need_host', request });
     rejectPublic({ ...status, abiVersion: 2 });
     rejectPublic({ ...status, status: 'completed' });
+    rejectPublic({ ...status, details: secret });
   });
 
   test(`contract ${name} rejects crossed private identities and argument shapes, then wipes bytes`, () => {
@@ -101,4 +106,66 @@ test('contract request redacts malformed private JSON and clears the original bu
   const { status } = fixture('lookup');
   for (const malformed of [secret, `{"arguments":"${secret}"`, 'null'])
     rejectPrivate(status, Buffer.from(malformed));
+});
+
+const accepted = {abiVersion: 1, status: 'accepted'};
+const completed = {abiVersion: 1, status: 'completed'};
+
+function successfulWitness(acknowledgement, completion) {
+  const {status, hidden} = fixture('lookup');
+  const {schema, ...identity} = status.request;
+  const bytes = Buffer.from(JSON.stringify(hidden));
+  let advances = 0;
+  let response;
+  const witness = {
+    advance() { return Buffer.from(JSON.stringify(advances++ === 0 ? status : completion)); },
+    privateRequest() { return bytes; },
+    resume(wire) {
+      response = wire;
+      assert.deepEqual(JSON.parse(wire), {...identity, schema, protocolVersion: 2, outcome: 'value', value: '14'});
+      return Buffer.from(JSON.stringify(acknowledgement));
+    },
+  };
+  return {
+    advances: () => advances,
+    async run() {
+      try {
+        await driveNativeWitness(witness, context, {async respond(name, args, correlation) {
+          assert.equal(name, hidden.name);
+          assert.deepEqual(args, hidden.arguments);
+          assert.deepEqual(correlation, identity);
+          return '14';
+        }});
+      } finally {
+        assert.ok(bytes.every(byte => byte === 0));
+        assert.ok(response?.every(byte => byte === 0));
+      }
+    },
+  };
+}
+
+test('contract witness accepts the exact successful acknowledgement and completion', async () => {
+  const witness = successfulWitness(accepted, completed);
+  await witness.run();
+  assert.equal(witness.advances(), 2);
+});
+
+test('contract witness rejects altered success acknowledgements before advancing', async () => {
+  for (const acknowledgement of [
+    {...accepted, requestId: '1'}, {...accepted, abiVersion: 2}, {status: 'accepted'}, completed,
+  ]) {
+    const witness = successfulWitness(acknowledgement, completed);
+    await assert.rejects(witness.run(), {code: 'invalid_reply', message: 'invalid_reply'});
+    assert.equal(witness.advances(), 1);
+  }
+});
+
+test('contract witness rejects altered completion statuses after the accepted response', async () => {
+  for (const completion of [
+    {...completed, result: secret}, {...completed, abiVersion: 2}, {status: 'completed'}, accepted,
+  ]) {
+    const witness = successfulWitness(accepted, completion);
+    await assert.rejects(witness.run(), {code: 'invalid_reply', message: 'invalid_reply'});
+    assert.equal(witness.advances(), 2);
+  }
 });

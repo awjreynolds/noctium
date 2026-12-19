@@ -6,9 +6,9 @@ const worker = new URL("../../web/tests/transaction-replay.mjs", import.meta.url
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const imports = new Map([
-  ["./noctium_witness.js", "export default null; export const AuthenticatedWitness = null, BrowserClient = null"],
+  ["./noctium_witness.js", "export default null; export const AuthenticatedWitness = null, BrowserClient = null, BrowserContractTarget = null"],
   ["./browser-localnet.js", "export const Journal = null, providerReply = null"],
-  ["./transaction.mjs", "export const browserAttempt = null, proveTransaction = null"],
+  ["./transaction.mjs", "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null"],
   ["./TypedWitness.ScalarWitness.claim.js", "export const binding = null"],
   ["./recover.js", "export const recoverClaim = null"],
   ["./app.js", "export const runFresh = null"],

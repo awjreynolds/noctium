@@ -37,7 +37,6 @@ python3 -B sdk/typescript/test/check-replay-evidence.py "$work/operation.json"
 cp "$work/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
   "$sdk/test/proof/recover.ts" "$sdk/test/proof/app.ts" "$work/"
 shasum -a 256 "$work"/*.ts
-cp sdk/node/tests/contract-request.mjs "$work/"
 cp sdk/node/tests/localnet-replay.mjs "$work/native.mjs"
 cp "$fixture/web/srs" "$fixture/web/client.json" sdk/web/tests/{witness-smoke.html,browser-localnet.ts} "$web/"
 cp sdk/web/tests/transaction-replay.mjs "$web/witness-smoke.js"
@@ -66,6 +65,7 @@ for (const {path} of JSON.parse(manifest).entries) {
 }
 writeFileSync(join(web, "bundle/manifest.json"), manifest)
 JS
+node runtime/web/tests/retained-target.mjs "$web" "$web"
 "$sdk/node_modules/.bin/tsc" --strict --target ES2022 --module ES2022 --moduleResolution bundler \
   --lib ES2022,ESNext.Disposable,WebWorker "$web/browser-localnet.ts"
 "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \

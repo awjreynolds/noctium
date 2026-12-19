@@ -12,9 +12,8 @@ const read = bytes => JSON.parse(bytes.toString('utf8'));
 
 async function loadProbe() {
   const mocks = new Map([
-    ['./contract-request.mjs', 'export const checkedWitnessRequest = null'],
     ['./k7.mjs', 'export const planSha256 = null, receiptIdentity = null'],
-    ['./node_modules/@noctium/sdk/node/transaction.mjs', 'export const nativeAttempt = null'],
+    ['./node_modules/@noctium/sdk/node/transaction.mjs', 'export const driveNativeWitness = null, nativeAttempt = null'],
     ['node:worker_threads', `
       export const isMainThread = true, parentPort = null, workerData = null;
       export class Worker {
