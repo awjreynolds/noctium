@@ -901,8 +901,9 @@ In ascending order, the test hashes each seed and byte length as little-endian
 64-bit integers followed by the tagged contract state. The SHA-256 digest is
 `8964ad43904aaa838ddd09eae62a64100c77d28f80a1d1045ba8104691eb0b70`.
 This pins the shared encoding for the fixture. A real deployment includes
-installed keys and transaction data outside this check. The constructor
-artifact-bytes requirement stays open.
+installed keys and transaction data outside this check. The separate [constructor deployment comparison](sdk-operation-coverage.md#retained-deployment-identity)
+covers artifact bytes for this fixture. General deployment qualification
+remains open.
 
 The [K7 deployment replay](sdk-initializer-deployment.json) uses the
 pinned constructor fixture and compares all 65,536 generated TypeScript

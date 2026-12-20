@@ -23,6 +23,7 @@ pub(super) struct Driver {
 
 impl Driver {
     pub(super) fn deploy(
+        host: super::channel::Host,
         seed: u64,
         address: &str,
         material: &InspectMaterial,
@@ -31,7 +32,7 @@ impl Driver {
         ensure!(lower_hex(address), "invalid SDK inspect contract address");
         let script = env::var_os("NOCTIUM_INSPECT_CLIENT").context("missing SDK inspect driver")?;
         let mut driver = Self {
-            client: Client::start(Path::new(&script))?,
+            client: Client::start(Path::new(&script), host)?,
             address: address.to_owned(),
             seen: HashSet::new(),
             pending: None,

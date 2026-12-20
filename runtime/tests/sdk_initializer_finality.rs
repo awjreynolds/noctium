@@ -202,7 +202,7 @@ fn sdk_initializer_action_preflight() -> Result<()> {
 #[test]
 #[ignore = "requires tagged initializer replay actions and a funded disposable Ledger 9 node"]
 fn sdk_initializer_funded_finality() -> Result<()> {
-    funded(false, false)
+    funded(false, None)
 }
 
 #[test]
@@ -215,16 +215,28 @@ fn sdk_inspection_preflight() -> Result<()> {
 #[test]
 #[ignore = "requires a funded disposable Ledger 9 node and the inspect fixture"]
 fn sdk_inspection_funded_finality() -> Result<()> {
-    funded(true, false)
+    funded(true, None)
 }
 
 #[test]
 #[ignore = "requires generated inspection client and funded disposable Ledger 9 node"]
 fn sdk_generated_inspection_funded_finality() -> Result<()> {
-    funded(true, true)
+    funded(true, Some(channel::Host::Node))
 }
 
-fn funded(inspect: bool, generated: bool) -> Result<()> {
+#[test]
+#[ignore = "requires the installed SDK bundle and funded disposable Ledger 9 node"]
+fn sdk_node_bundle_inspection_funded_finality() -> Result<()> {
+    funded(true, Some(channel::Host::NodeBundle))
+}
+
+#[test]
+#[ignore = "requires the staged Chrome driver and funded disposable Ledger 9 node"]
+fn sdk_browser_inspection_funded_finality() -> Result<()> {
+    funded(true, Some(channel::Host::Chrome))
+}
+
+fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
     let actions = load_actions(Path::new(&env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?))?;
     let output = env::var("NOCTIUM_CONSTRUCTOR_FINALITY")?;
     ensure!(
@@ -308,8 +320,9 @@ fn funded(inspect: bool, generated: bool) -> Result<()> {
             let native_address = deploy.address();
             let address = hex::encode(native_address.0.0);
             let expected = encode(&deploy.initial_state)?;
-            let mut client = if generated {
+            let mut client = if let Some(host) = generated {
                 Some(driver::Driver::deploy(
+                    host,
                     seed,
                     &address,
                     material.as_ref().context("missing inspect material")?,

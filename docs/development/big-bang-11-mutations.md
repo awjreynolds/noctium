@@ -1918,3 +1918,30 @@ the archive. Rebuilding from the parent directory with an absolute
 package path caused live preflight to reject transaction.mjs before any
 ledger started. Restored preflights passed for both modes and all 72 SDK
 tests passed. No retained ledger evidence changed.
+
+## Installed inspection bundle
+
+The installed module passed 19 frame cases and a funded three-seed Node
+replay. The Rust channel passed two focused tests. A review identified a
+missing final reply which kept the bridge waiting after the parent closed
+its pipe. The new test reproduced the timeout. Counting all five input
+frames fixed cleanup and preserved normal completion.
+
+| Isolated mutation | Detecting check |
+| --- | --- |
+| Require equal deployment and call transaction IDs | Generated module, valid four-operation transcript |
+| Remove the mock keychain flag | InspectBridge.test_eof |
+| Remove the disposable password store selection | InspectBridge.test_eof |
+| Skip profile removal | InspectBridge.test_eof |
+| Count outgoing requests instead of incoming replies on EOF | FinalReply.test_interrupted_final_reply |
+| Accept only four incoming frames | FinalReply.test_final_reply_then_eof |
+| Accept any client identity | InspectionBundle.test_host_identity |
+| Skip transcript reconstruction | InspectionBundle.test_transcript_and_scope |
+| Allow reused receipts from the earlier Node run | InspectionBundle.test_reject_old_receipts |
+| Invoke browser tool capture in Node mode | InspectionBundle.test_node_mode, mocked probe |
+| Accept the other host's transport | channel::inspection_host_selection |
+| Skip generated bundle digest validation | channel::altered_bundle_rejected_by_both_hosts |
+
+All twelve changes failed their checks. The restored SDK suite passed
+81 tests. The four bridge tests use a disposable stand-in and never start
+Chrome. The funded evidence covers Node only.

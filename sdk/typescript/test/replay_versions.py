@@ -55,6 +55,13 @@ def capture_versions():
     chrome = os.environ.get("CHROME", "")
     if not Path(chrome).is_absolute():
         raise ValueError("expected absolute CHROME path")
+    versions = capture_non_browser_versions()
+    versions["chrome"], = _probe("chrome", [chrome, "--version"], rf"Google Chrome(?: for Testing)? ({CHROME})")
+    return validate_versions(versions)
+
+
+def capture_non_browser_versions():
+    """Collect tool identities without executing a browser."""
     node, platform, arch = _probe("node", ["node", "-p",
         "[process.versions.node, process.platform, process.arch].join(' ')"],
         rf"({VERSION}) (darwin|linux) (arm64|x64)")
@@ -66,13 +73,12 @@ def capture_versions():
         "wasmBindgen": (["wasm-bindgen"], rf"wasm-bindgen ({VERSION})"),
         "typescript": ([BIN / "tsc"], rf"Version ({VERSION})"),
         "esbuild": ([BIN / "esbuild"], rf"({VERSION})"),
-        "chrome": ([chrome], rf"Google Chrome(?: for Testing)? ({CHROME})"),
     }
     for name in ("cargo", "rustc"):
         commands[name] = ([name, "+" + PINNED[name]], rf"{name} ({VERSION}) \([a-f0-9]+ [0-9-]+\)")
     for name, (command, pattern) in commands.items():
         versions[name], = _probe(name, [*command, "--version"], pattern)
-    return validate_versions(versions)
+    return versions
 
 
 if __name__ == "__main__":

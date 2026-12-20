@@ -368,6 +368,44 @@ python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated --prefl
 python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated
 ```
 
+### Installed inspection bundle on Node
+
+The [installed SDK run](sdk-node-bundle-inspection-finality.json) used
+archive `3574cc3d` and a browser-targeted module executed by Node.
+The [driver](../../sdk/typescript/test/replay_browser_inspect.py) checks
+the installed package and the non-browser tools against the named-result
+build. TypeScript emitted all 65,536 constructor frames. Rust reconstructed
+the three deploy actions and verified each successful inspection proof.
+The SDK checked the result and both state cells after permission denial,
+acceptance and a second refusal after spending.
+
+| Seed | Deployment height | Call height |
+| ---: | ---: | ---: |
+| 0 | 4 | 7 |
+| 19 | 10 | 13 |
+| 65535 | 16 | 19 |
+
+All six public receipts matched the earlier Node replay on event, address,
+state length and state digest. The audit rejected reuse of transaction,
+extrinsic or block identities. The three transcript digests bind each
+pair of inclusions to its seed, result and both refusal reasons.
+
+The following commands run without a browser. Set `prepared` to the
+qualified named-result SDK directory. Only the last command starts a
+disposable ledger.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_inspect.py --check
+python3 -B sdk/typescript/test/replay_browser_inspect.py --preflight "$prepared"
+python3 -B sdk/typescript/test/replay_browser_inspect.py --live "$prepared"
+```
+
+The separate Chrome transport has process and protocol tests with a
+stand-in executable. The earlier browser test triggered a macOS Keychain
+prompt and stopped. The revised launcher selects a disposable profile and
+mock keychain. No funded Chrome inspection result or release credit follows
+from these tests.
+
 ### Pair and caller conformance
 
 The [witness proof](sdk-pair-witness-conformance.json) and

@@ -7,6 +7,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The [installed inspection bundle](sdk-operation-coverage.md#installed-inspection-bundle-on-node)
+passed on Node at heights 4/7, 10/13 and 16/19. All six receipts matched
+the prior Node run on contract and state. The [mutation log](big-bang-11-mutations.md#installed-inspection-bundle)
+covers the SDK, report checker, Rust channel and disposable process cleanup.
+Chrome inspection remains unqualified. A Keychain prompt interrupted the
+initial synthetic tests. The test browsers and profiles were removed.
+The revised launcher has only run against a stand-in. Keep browser launches
+out of unattended inspection checks.
+
 The [named-result SDK run](typescript-sdk-replay.md#scalar-recovery-with-the-named-result-sdk)
 finished at 10:33 UTC on 20 December. Six fresh ledgers produced 16
 receipts across Node, Chrome, Rust and C++. The current K7 inventory

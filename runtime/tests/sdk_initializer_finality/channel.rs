@@ -21,13 +21,56 @@ const DRIVER_LIMIT: usize = 64 * 1024;
 const FRAME_LIMIT: usize = 4096;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
+#[derive(Clone, Copy)]
+pub(super) enum Host {
+    Node,
+    NodeBundle,
+    Chrome,
+}
+
+const FRAMES: &[u8] =
+    include_bytes!("../../../sdk/typescript/test/generated/inspect-browser-frames.mjs");
+const BRIDGE: &[u8] =
+    include_bytes!("../../../sdk/typescript/test/generated/inspect-chrome-bridge.mjs");
+const BUNDLE_SHA256: &str = "d27b33161c21b6861e3f91ef8f825016c02e99f90e7ca7434c4cb69c2c2ba44a";
+
+fn validate_driver(host: Host, source: &[u8], directory: &Path) -> Result<()> {
+    ensure!(source.len() <= DRIVER_LIMIT, "oversized SDK inspect driver");
+    match host {
+        Host::Node => ensure!(
+            hex::encode(Sha256::digest(source)) == DRIVER_SHA256,
+            "SDK inspect driver digest"
+        ),
+        Host::Chrome | Host::NodeBundle => {
+            let expected = if matches!(host, Host::Chrome) {
+                BRIDGE
+            } else {
+                FRAMES
+            };
+            ensure!(source == expected, "SDK inspect transport");
+            let path = directory.join("inspect-browser.js");
+            let info = fs::symlink_metadata(&path)?;
+            ensure!(
+                info.is_file() && info.len() <= DRIVER_LIMIT as u64,
+                "SDK inspect bundle shape"
+            );
+            ensure!(
+                hex::encode(Sha256::digest(fs::read(path)?)) == BUNDLE_SHA256,
+                "SDK inspect bundle digest"
+            );
+        }
+    }
+    Ok(())
+}
+
 pub(super) struct Client {
+    browser: bool,
     child: Child,
     pending: Vec<u8>,
 }
 
 impl Client {
-    pub(super) fn start(script: &Path) -> Result<Self> {
+    pub(super) fn start(script: &Path, host: Host) -> Result<Self> {
         let script = script
             .canonicalize()
             .context("resolve SDK inspect driver")?;
@@ -44,22 +87,32 @@ impl Client {
         file.take((DRIVER_LIMIT + 1) as u64)
             .read_to_end(&mut source)
             .context("read SDK inspect driver")?;
-        ensure!(
-            source.len() <= DRIVER_LIMIT && hex::encode(Sha256::digest(&source)) == DRIVER_SHA256,
-            "SDK inspect driver digest"
-        );
+        let directory = script.parent().context("SDK inspect driver directory")?;
+        validate_driver(host, &source, directory)?;
         let source = std::str::from_utf8(&source)
             .map_err(|_| anyhow::anyhow!("SDK inspect driver UTF-8"))?;
-        let child = Command::new(node_executable()?)
+        let mut command = Command::new(node_executable()?);
+        command
             .args(["--input-type=module", "--eval", source])
-            .current_dir(script.parent().context("SDK inspect driver directory")?)
-            .env_clear()
+            .current_dir(directory)
+            .env_clear();
+        let browser = matches!(host, Host::Chrome);
+        if browser {
+            let chrome = PathBuf::from(env::var_os("CHROME").context("missing Chrome executable")?);
+            ensure!(
+                chrome.is_absolute() && chrome.is_file(),
+                "invalid Chrome executable"
+            );
+            command.env("CHROME", chrome);
+        }
+        let child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .context("start SDK inspect driver")?;
         let client = Self {
+            browser,
             child,
             pending: Vec::with_capacity(FRAME_LIMIT),
         };
@@ -137,6 +190,13 @@ impl Client {
 impl Drop for Client {
     fn drop(&mut self) {
         drop(self.child.stdin.take());
+        if self.browser {
+            // Allow the bridge to stop Chrome and remove its disposable profile after EOF.
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < deadline && matches!(self.child.try_wait(), Ok(None)) {
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
         if !matches!(self.child.try_wait(), Ok(Some(_))) {
             let _ = self.child.kill();
             let _ = self.child.wait();
@@ -205,4 +265,49 @@ fn timed_io<T>(
             result => return result,
         }
     }
+}
+
+#[test]
+fn inspection_host_selection() {
+    let node = include_bytes!("../../../sdk/typescript/test/generated/inspect-live.mjs");
+    let dir = Path::new(".");
+    validate_driver(Host::Node, node, dir).unwrap();
+    assert!(validate_driver(Host::Node, BRIDGE, dir).is_err());
+    assert_eq!(
+        validate_driver(Host::Chrome, node, dir)
+            .unwrap_err()
+            .to_string(),
+        "SDK inspect transport"
+    );
+    for (host, other) in [(Host::Chrome, FRAMES), (Host::NodeBundle, BRIDGE)] {
+        assert_eq!(
+            validate_driver(host, other, dir).unwrap_err().to_string(),
+            "SDK inspect transport"
+        );
+    }
+    let missing = dir.join("absent-inspection-fixture");
+    for (host, source) in [(Host::Chrome, BRIDGE), (Host::NodeBundle, FRAMES)] {
+        let err = validate_driver(host, source, &missing).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<io::Error>().unwrap().kind(),
+            io::ErrorKind::NotFound
+        );
+    }
+}
+
+#[test]
+fn altered_bundle_rejected_by_both_hosts() -> Result<()> {
+    let dir = env::temp_dir().join(format!("noctium-inspect-test-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let path = dir.join("inspect-browser.js");
+    let outcomes = (|| -> Result<_> {
+        fs::write(&path, b"export const changed = true")?;
+        Ok([(Host::Chrome, BRIDGE), (Host::NodeBundle, FRAMES)]
+            .map(|(host, source)| validate_driver(host, source, &dir)))
+    })();
+    fs::remove_dir_all(dir)?;
+    for result in outcomes? {
+        assert_eq!(result.unwrap_err().to_string(), "SDK inspect bundle digest");
+    }
+    Ok(())
 }
