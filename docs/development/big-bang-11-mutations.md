@@ -778,3 +778,28 @@ passed twice across 65,536 seeds. The kernel checked five roots.
 All 13 constructor and inspection unit tests passed after restoration.
 Operation and registration checks reported 26 scoped proofs, 16 missing
 roles and 24 open gates. The 24 stale replay bindings still failed.
+
+## Constructor source reconstruction
+
+The restored parser accepted the original fixture and a comment and
+whitespace variation. All 21 negative controls failed as expected.
+
+- exact_declaration caught missing disclosure and a false spent write.
+  unreviewed caught unconditional acceptance. initialization caught
+  routing both writes to spent.
+- An appended definition caught a missing EOF check. A flipped assertion
+  caught skipped token comparison. A private input, malformed command and
+  swapped opens exposed missing shape, parser error and scoped-open checks
+  through their expected diagnostic checks.
+- Ten isolated checker cases used captured exports and a kernel stub.
+  Changed-file tests caught removal of each of four pins. The success
+  control caught a wrong proof digest and skipped kernel invocation.
+  A fixture change during replay caught missing post-audit validation.
+  The harness initially confused two equal basenames. All cases ran again
+  with full paths before and after the seven individual mutations.
+- check_trace_rejections caught skipping the inspection subject.
+  check_reports caught omission of the parser driver from the support pins.
+
+The restored integrated driver passed all controls. A real fresh kernel
+checked all six roots and their transitive axioms. Both offline coverage
+suites passed with 40 strict findings. No additional role received credit.

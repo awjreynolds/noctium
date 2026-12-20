@@ -185,6 +185,11 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerElaboration.olean" \
     proofs/SDKInitializerElaboration.lean > "$scratch/initializer-elaboration/report.json"
   python3 -B scripts/proofs/check-sdk-initializer-elaboration.py "$scratch/initializer-elaboration" "$exporter"
+  mkdir "$scratch/constructor-source"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKConstructorSource.olean" \
+    proofs/SDKConstructorSource.lean > "$scratch/constructor-source/report.json"
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKConstructorSource.lean
+  python3 -B scripts/proofs/check-sdk-constructor-source.py "$scratch/constructor-source" "$exporter"
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/proofs/SDKCallerObservers.olean" proofs/SDKCallerObservers.lean
   for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers; do

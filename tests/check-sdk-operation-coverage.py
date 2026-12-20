@@ -106,7 +106,17 @@ def check_reports():
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
     (trace, init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
-     staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace, conformance, inspection) = data["supportingTraces"]
+     staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace, conformance, inspection,
+     ctor_source) = data["supportingTraces"]
+    assert ctor_source["operations"] == [CONSTRUCTOR, INSPECT]
+    assert ctor_source["scope"] == "constructor-source"
+    assert [r["declaration"] for r in ctor_source["evidence"]] == [
+        "Noctium.SDKConstructorSource." + name for name in
+        ("unreviewed", "exact_declaration", "execution", "initialization", "initialized_iff", "rejected_iff")]
+    section = human.stdout.split("## Constructor source reconstruction\n", 1)[1]
+    assert "Syntax parsing is trusted." in section
+    assert "scripts/proofs/SDKConstructorSource.lean" in ctor_source["supportSha256"]
+    check_framed_trace(ctor_source, COVERAGE["CTOR_SOURCE"], "docs/development/sdk-constructor-source.json", section)
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -692,6 +702,7 @@ def check_trace_rejections(data):
     conformance = COVERAGE["constructor_conformance"]
     for op in (INSPECT, CONSTRUCTOR):
         for field in ("operation", "sourceSha256", "declaration"):
+            reject(COVERAGE["constructor_source_trace"], {**rows, op: {**rows[op], field: "crossed"}}, ROOT)
             reject(conformance, {**rows, op: {**rows[op], field: "crossed"}}, ROOT)
         for path in rows[op]["artifactSha256"]:
             crossed = copy.deepcopy(rows)
@@ -779,6 +790,7 @@ def check_trace_rejections(data):
         (host_inputs, COVERAGE["HOST_INPUTS_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (conformance, COVERAGE["CONFORMANCE"], ("SOURCE", "FRAME", "RETAINED", "RUNTIME")),
         (inspection, COVERAGE["INSPECT_CONFORMANCE"], ("SOURCE", "FRAME", "RETAINED", "RUNTIME")),
+        (COVERAGE["constructor_source_trace"], COVERAGE["CTOR_SOURCE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:

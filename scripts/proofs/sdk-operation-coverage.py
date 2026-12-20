@@ -24,6 +24,10 @@ TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 INSPECT_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-inspect-abi.py"))
 INITIALIZER_ELAB_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-elaboration.py"))
 CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-constructor-conformance.py"))
+CTOR_SOURCE = runpy.run_path(str(HERE / "check-sdk-constructor-source.py"))
+CTOR_SOURCE["FRAME"] = "tests/ConstructorPreflight.lean"
+CTOR_SOURCE["SUPPORT"] = dict(CTOR_SOURCE["SUPPORT"])
+CTOR_SOURCE["FRAME_SHA256"] = CTOR_SOURCE["SUPPORT"].pop(CTOR_SOURCE["FRAME"])
 INSPECT_CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-inspect-readback.py"))
 INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
@@ -346,6 +350,14 @@ def constructor_identity(index, target, directory):
             "addressCorpusSha256": corpus["addressCorpusSha256"]}
 
 
+def constructor_source_trace(index, root):
+    for op in (INIT_OP, INSPECT_OP):
+        check_subject(op, index[op])
+        require(index[op]["sourceSha256"] == CTOR_SOURCE["FRAME_SHA256"],
+                "wrong constructor source fixture")
+    return supporting_trace(root, [INIT_OP, INSPECT_OP], CTOR_SOURCE, "constructor-source")
+
+
 def constructor_conformance(index, root):
     checker = CONFORMANCE
     ctor, inspect = index[INIT_OP], index[INSPECT_OP]
@@ -479,7 +491,8 @@ def review(directory, inventory=None, *, scalar_registration=False):
                                  scalar_compiler_agreement_trace(index, SDK["ROOT"]),
                                  scalar_source_trace(index, SDK["ROOT"]),
                                  scalar_body_trace(index, SDK["ROOT"]),
-                                 scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection],
+                                 scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection,
+                                 constructor_source_trace(index, SDK["ROOT"])],
             "operations": rows}
     if scalar_registration:
         result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
@@ -499,6 +512,7 @@ def gaps(result):
 
 
 TRACE_TITLES = {
+    "constructor-source": "Constructor source reconstruction",
     "inspect-conformance": "Inspection conformance",
     "constructor-conformance": "Constructor conformance",
     "scalar-registration": "Scalar registration",
@@ -519,6 +533,7 @@ TRACE_TITLES = {
 }
 
 TRACE_SCOPES = {
+    "constructor-source": "Fixed reviewed tokens and reconstructed declarations only. Syntax parsing is trusted.",
     "inspect-conformance": "Parsed inspection input, native observation and successor readback under "
                            "checked plans. The generated transport replays native successes and simulates "
                            "refusal routing. Prior state authentication and settlement are separate.",

@@ -155,6 +155,11 @@ registered roles in each existing proof profile stay unchanged.
 | `03d98318` | Funded generated Node inspection and per-seed transcript checks |
 | `8802a8e2` | Exact fixture deployment bytes for every UInt16 constructor argument |
 | `82caed65` | Constructor ABI agreement and both native cells for all 65,536 seeds |
+| `e75bd77a` | Inspection ABI agreement and native results and successors for all seeds |
+
+The [constructor source check](sdk-operation-coverage.md#constructor-source-reconstruction)
+passed 21 rejection controls and six fresh kernel checks separately from
+the full replay. Both operation rows use the same fixture evidence.
 
 The focused [inspection replay](sdk-operation-coverage.md#inspection-abi)
 verified five kernel roots and all 65,536 native results and successors

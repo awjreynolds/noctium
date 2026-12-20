@@ -136,6 +136,21 @@ The [native constructor check](proof-profiles.md#caller-and-initializer-obligati
 compares all 65,536 Lean frames byte for byte with generated TypeScript
 frames before passing those TypeScript records unchanged to Rust.
 
+### Constructor source reconstruction
+
+The [syntax checker](../../scripts/proofs/SDKConstructorSource.lean) parses
+the imports, opens, circuit and contract through end of file. Comments
+and whitespace leave the reviewed tokens unchanged. The checker rejects
+21 altered fixtures. Parsing and extraction of tokens remain trusted.
+
+The [source model](../../proofs/SDKConstructorSource.lean) accepts only
+the reviewed token list and reconstructs both declarations by hand.
+[Six roots](sdk-constructor-source.json) cover rejection of other tokens,
+declaration equality for suitable source locations, inspection execution,
+and initializer evaluation with both success and rejection criteria.
+Both operation rows reference this evidence. The proof covers one fixed
+fixture and gives no general parser or elaborator guarantee.
+
 ### Constructor conformance
 
 The [six theorem roots](sdk-constructor-conformance.json) link the
