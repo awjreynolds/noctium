@@ -47,16 +47,15 @@ def check_outputs(directory, baseline):
     assert not dev_json.stderr and not dev_markdown.stderr
     assert dev_json.stdout == opt_json.stdout and dev_markdown.stdout == opt_markdown.stdout
     assert default_json.stderr == default_markdown.stderr == opt_json.stderr == opt_markdown.stderr
-    assert len(default_json.stderr.splitlines()) == 36
+    assert len(default_json.stderr.splitlines()) == 33
     assert all(line.startswith(strict + " ") for line in default_json.stderr.splitlines())
 
     assert json.loads(default_json.stdout) == baseline
     assert baseline["releaseApproved"] is False
-    assert all(trace["scope"] != SCOPE for trace in baseline["supportingTraces"])
-    assert HEADING not in default_markdown.stdout and LINK not in default_markdown.stdout
-    result = json.loads(opt_json.stdout)
-    trace = result["supportingTraces"].pop()
-    assert result == baseline, "opt-in changed existing coverage"
+    assert default_json.stdout == opt_json.stdout and default_markdown.stdout == opt_markdown.stdout
+    trace, = (item for item in baseline["supportingTraces"] if item["scope"] == SCOPE)
+    assert trace["replaySha256"] == REGISTRATION["REPLAY_RECEIPT_SHA256"]
+    assert trace["supportSha256"][REGISTRATION["REPLAY_RECEIPT"]] == trace["replaySha256"]
     assert trace["scope"] == SCOPE and trace["operations"] == [OPERATION]
     assert trace["source"] == SOURCE and trace["frameSource"] == REGISTRATION["BODY"]["FRAME"]
 
@@ -81,7 +80,7 @@ def check_outputs(directory, baseline):
     markdown = opt_markdown.stdout
     assert markdown.count(HEADING) == markdown.count(LINK) == 1
     before, _, section = markdown.partition(HEADING)
-    assert before.replace(LINK + "\n\n", "", 1).removesuffix("\n") == default_markdown.stdout
+    assert trace["replaySha256"] in section
     for row in baseline["operations"]:
         operation = row["operation"]
         operation_section = before.split(f"## {operation}\n", 1)[1].split("\n## ", 1)[0]
@@ -123,7 +122,7 @@ def check_rejections(index, trace):
         changed = {**artifacts, name: "0" * 64}
         reject({**index, OPERATION: {**row, "artifactSha256": changed}}, ROOT, f"changed artifact {name}")
 
-    files = set(REGISTRATION["INPUTS"])
+    files = set(REGISTRATION["INPUTS"]) | {REGISTRATION["REPLAY_RECEIPT"]}
     for metadata in (REGISTRATION["BODY"], REGISTRATION["AGREEMENT"]):
         files.update(metadata[field] for field in ("SOURCE", "FRAME", "RETAINED"))
         files.update(metadata["SUPPORT"])
@@ -134,7 +133,7 @@ def check_rejections(index, trace):
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, copy)
         assert verify(index, shadow) == trace
-        for name in (REGISTRATION["RETAINED"], SOURCE, DRIVER):
+        for name in (REGISTRATION["RETAINED"], REGISTRATION["REPLAY_RECEIPT"], SOURCE, DRIVER):
             path = shadow / name
             original = path.read_bytes()
             path.write_bytes(original + b" ")
@@ -155,7 +154,20 @@ def main():
     trace = check_outputs(directory, baseline)
     index = {row["operation"]: row for row in baseline["operations"]}
     check_rejections(index, trace)
-    print("SDK registration coverage checked JSON and Markdown, preserved 36 strict findings, "
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+        shadow = Path(work) / "profile"
+        shutil.copytree(directory, shadow)
+        path = shadow / "sdk-scalar-registration-replay.json"
+        path.write_bytes((ROOT / REGISTRATION["REPLAY_RECEIPT"]).read_bytes())
+        assert COVERAGE["review"](shadow) == baseline
+        path.write_bytes((ROOT / REGISTRATION["RETAINED"]).read_bytes())
+        try:
+            COVERAGE["review"](shadow)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("conditional proof substituted for the compiler replay receipt")
+    print("SDK registration coverage checked JSON and Markdown, reported 33 strict findings, "
           "and rejected crossed or missing fixture inputs.")
 
 

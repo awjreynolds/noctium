@@ -20,6 +20,9 @@ PROOFS = "3b429698ba2cde8dd83f0316c1279c651d63b1105e6af90cd6c8823b4b497f93"
 RETAINED = "docs/development/sdk-scalar-registration.json"
 REPORT = "fc185bd289cc35e843c647e9e7d11d7c319cb2219e6b02edb20eae2c050323ec"
 DIAGNOSTIC = b"Scalar registration checked the selected claim, compiled control, five changes and five refusals.\n"
+REPLAY_RECEIPT = "docs/development/sdk-scalar-registration-replay.json"
+REPLAY_RECEIPT_SHA256 = "408a3ad8f53c8fa65f025cc31f6340698b085778a859952bb75dcb734d57cfd0"
+REPLAY_FILENAME = "replay.json"
 INPUTS = {
     RETAINED: REPORT,
     "proofs/SDKScalarRegistrationModel.lean":
@@ -67,17 +70,47 @@ def output(command):
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, cwd=ROOT).stdout
 
 
+def receipt_bytes(operation, entrypoint_index, artifact_sha256, reports):
+    receipt = {"schemaVersion": 1, "operation": operation, "entrypointIndex": entrypoint_index,
+               "artifactSha256": artifact_sha256, **reports}
+    return (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def check_replay_receipt(root, operation, entrypoint_index, artifact_sha256):
+    """Check the retained replay against the operation and artifacts joined by coverage."""
+    path = root / REPLAY_RECEIPT
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"missing regular file {path.name}")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != REPLAY_RECEIPT_SHA256:
+        raise ValueError(f"unexpected registration replay receipt {path.name}")
+    expected = receipt_bytes(operation, entrypoint_index, artifact_sha256, {
+        "wrapperReportSha256": WRAPPER["REPORT"],
+        "bodyReportSha256": BODY["REPORT"],
+        "diagnosticSha256": hashlib.sha256(DIAGNOSTIC).hexdigest(),
+        "proofReportSha256": REPORT,
+    })
+    if raw != expected:
+        raise ValueError("registration replay receipt does not match the selected evidence")
+    return json.loads(raw)
+
+
 def replay(directory, artifacts, exporter):
     artifacts = artifacts.resolve()
     directory = directory.resolve()
     check_inputs(ROOT, artifacts)
     lean = ["lean", "-DElab.async=false", "-DwarningAsError=true"]
-    for suffix, checker in (("SourceReconstruction", WRAPPER), ("Body", BODY)):
+    reports = {}
+    for suffix, checker, field in (("SourceReconstruction", WRAPPER, "wrapperReportSha256"),
+                                   ("Body", BODY, "bodyReportSha256")):
         result = output([*lean, f"scripts/proofs/SDKScalar{suffix}.lean"])
-        if hashlib.sha256(result).hexdigest() != checker["REPORT"]:
+        reports[field] = hashlib.sha256(result).hexdigest()
+        if reports[field] != checker["REPORT"]:
             raise ValueError(f"unexpected syntax report {suffix}")
-    if output([*lean, "--run", "scripts/proofs/SDKScalarRegistration.lean", str(artifacts)]) != DIAGNOSTIC:
+    diagnostic = output([*lean, "--run", "scripts/proofs/SDKScalarRegistration.lean", str(artifacts)])
+    if diagnostic != DIAGNOSTIC:
         raise ValueError("registration driver did not confirm the compiled claim")
+    reports["diagnosticSha256"] = hashlib.sha256(diagnostic).hexdigest()
 
     model, proof = directory / "model.ndjson", directory / "proof.ndjson"
     for path, module, roots, pin in (
@@ -91,11 +124,19 @@ def replay(directory, artifacts, exporter):
     result = output([sys.executable, "-B", "scripts/proofs/audit-sdk-scalar-registration.py",
                      "--model-export", str(model), "--trusted-model-sha256", MODEL,
                      "--proof-export", str(proof)])
-    if hashlib.sha256(result).hexdigest() != REPORT:
+    reports["proofReportSha256"] = hashlib.sha256(result).hexdigest()
+    if reports["proofReportSha256"] != REPORT:
         raise ValueError("unexpected registration proof report")
     check_inputs(ROOT, artifacts)
+    edition = json.loads((ROOT / BODY["EDITION"]).read_bytes())
+    receipt = receipt_bytes(edition["operation"], edition["entrypointIndex"],
+                            edition["artifacts"]["sha256"], reports)
+    if hashlib.sha256(receipt).hexdigest() != REPLAY_RECEIPT_SHA256:
+        raise ValueError("unexpected registration replay receipt")
     with (directory / "report.json").open("xb") as stream:
         stream.write(result)
+    with (directory / REPLAY_FILENAME).open("xb") as stream:
+        stream.write(receipt)
 
 
 if __name__ == "__main__":

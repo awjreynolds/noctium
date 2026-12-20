@@ -523,10 +523,20 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The reviewer credits 30 scoped proofs and reports 36 strict findings.
-The checks start from elaborated declarations. Frontend correctness,
-caller intent, deployed verifier identity and processor execution still
-require separate evidence.
+The updated reviewer credits 33 development proofs and reports 33 strict
+findings: nine missing roles and 24 open gates. Three elaboration roles remain
+open for PairWitness, PairCallArguments and PairCaller. Six deployed identity
+roles remain open. The check starts from elaborated declarations. Frontend
+correctness, caller intent, deployed verifier identity and processor execution
+still require separate evidence.
+
+The scalar registration trace now checks a compiler replay receipt by default.
+`--scalar-registration` remains accepted as a compatibility no-op. Constructor
+agreement supports both constructor and inspect elaboration roles. Pair-source
+and caller-source traces provide supporting evidence only. Ten new roots passed
+fresh-kernel checks, with syntax rejection controls passing for constructor
+(21), pair (32) and caller (18). These traces preserve their fixture-specific
+scopes and do not establish deployed identities.
 
 ## Scalar conformance
 
@@ -650,11 +660,15 @@ invocations, the staged writes and the public total under the selected
 field and byte bounds. Source parsing and the restricted decoders remain
 trusted. Provider execution and durable storage need their own checks.
 
-To inspect the retained conditional theorem alongside the six operations,
+The [replay receipt](sdk-scalar-registration-replay.json) binds the successful
+compiler check to both syntax reports, six artifacts, and the kernel record.
+Offline coverage checks the retained receipt and any supplied replay copy.
+
+To inspect the theorem and receipt alongside the six operations,
 use the report directory from the full replay.
 
 ```sh
-python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-development-v1 --scalar-registration --format markdown
+python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-development-v1 --format markdown
 python3 -B tests/check-sdk-registration-coverage.py "$report"
 ```
 
@@ -778,8 +792,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 30 development proofs and six fixture identities.
-The 12 missing roles and 24 open gates give 36 strict diagnostics.
+The six operations have 33 development proofs and six fixture identities.
+The nine missing roles and 24 open gates give 33 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

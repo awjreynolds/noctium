@@ -107,7 +107,18 @@ def check_reports():
     rows = data["operations"]
     (trace, init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
      staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace, conformance, inspection,
-     ctor_source, scalar_abi, witness_read, argument_read, caller_read) = data["supportingTraces"]
+     ctor_source, scalar_abi, witness_read, argument_read, caller_read,
+     constructor_agreement, pair_source, caller_source, registration) = data["supportingTraces"]
+    for related, scope, subjects, roots in (
+        (constructor_agreement, "constructor-agreement", [CONSTRUCTOR, INSPECT], 2),
+        (pair_source, "pair-source", [PAIR, ARGUMENTS], 4),
+        (caller_source, "caller-source", [CALLER], 4),
+    ):
+        assert related["scope"] == scope and related["operations"] == subjects
+        assert len(related["evidence"]) == roots
+        assert related["reportSha256"] in human.stdout
+        assert related["proofExportSha256"] in human.stdout
+        assert all(item["declaration"] in human.stdout for item in related["evidence"])
     assert caller_read["operations"] == [CALLER] and caller_read["scope"] == "caller-conformance"
     assert [r["declaration"] for r in caller_read["evidence"]] == [
         "Noctium.SDKPairCallerConformance." + name for name in ("decode_iff", "refused", "agreement", "continuation")]
@@ -465,6 +476,17 @@ def check_reports():
                     assert evidence["addressCorpusSha256"] in section and "Fixed test entropy" in section
                 else:
                     assert "evidence" not in role
+            elif key == "elaboration" and name in (SCALAR, CONSTRUCTOR, INSPECT):
+                selected = registration if name == SCALAR else constructor_agreement
+                declaration = {SCALAR: "Noctium.SDKScalarRegistration.preservation",
+                               CONSTRUCTOR: "Noctium.SDKConstructorElaborationAgreement.initializer_agreement",
+                               INSPECT: "Noctium.SDKConstructorElaborationAgreement.inspect_agreement"}[name]
+                expected = {"role": key, "status": "development-proof", "scope": selected["scope"],
+                            "reportSha256": selected["reportSha256"], "proofDeclaration": declaration}
+                if name == SCALAR:
+                    expected["replaySha256"] = registration["replaySha256"]
+                assert role == expected and declaration in section
+                proofs.append(declaration)
             elif name in pair_reads and key == "abi-witness":
                 read = pair_reads[name]
                 assert role == {"role": key, "status": "development-proof", "scope": read["scope"],
@@ -506,11 +528,11 @@ def check_reports():
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    assert len(proofs) == len(set(proofs)) == 30
+    assert len(proofs) == len(set(proofs)) == 33
     for supporting in (init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
-    assert len(diagnostics) == 12
+    assert len(diagnostics) == 9
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -518,7 +540,7 @@ def check_reports():
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 12 + 24
+    assert len(diagnostics) == 9 + 24
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -887,8 +909,13 @@ def check_trace_rejections(data):
         *((fn, COVERAGE["PAIR_PROFILES"][tag], ("SOURCE", "FRAME", "RETAINED", "RUNTIME"))
           for tag, fn in verify_pairs.items()),
         (caller_abi, COVERAGE["CALLER_ABI"], ("SOURCE", "FRAME", "RETAINED", "RUNTIME")),
+        *((lambda rows, root, scope=scope: COVERAGE["source_agreement"](rows, root, scope),
+           checker, ("SOURCE", "FRAME", "RETAINED"))
+          for scope, checker in COVERAGE["SOURCE_PROFILES"].items()),
     )
-    for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
+    # The registration checker independently varies the last trace and its receipt.
+    assert data["supportingTraces"][-1]["scope"] == "scalar-registration"
+    for (verify, checker, files), trace in zip(checks, data["supportingTraces"][:-1], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
             root = Path(work)
             inputs = [checker[key] for key in files] + list(checker.get("SUPPORT", {}))
@@ -981,5 +1008,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, 30 scoped proofs and 36 strict findings. "
+print(f"SDK coverage checked six operations, 33 scoped proofs and 33 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

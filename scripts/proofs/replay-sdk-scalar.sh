@@ -323,6 +323,8 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   fi
   python3 -B scripts/proofs/check-sdk-caller-readback.py "${caller_args[@]}"
   python3 -B -m unittest tests.test_sdk_caller_readback
+  python3 -B scripts/proofs/check-sdk-source-agreement.py "$scratch" "$exporter"
+  python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"
@@ -366,6 +368,7 @@ mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
 mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mv "$scratch/inspect-report" "$scratch/scalar-report/constructor-inspect"
 cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
+cp "$scratch/scalar-registration/replay.json" "$scratch/scalar-report/sdk-scalar-registration-replay.json"
 if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
   cp "$scratch/constructor-conformance/readback.json" "$scratch/scalar-report/sdk-constructor-readback.json"
   cp "$scratch/inspect-conformance/readback.json" "$scratch/scalar-report/sdk-inspect-readback.json"

@@ -12,6 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts/proofs/check-sdk-scalar-edition.py"
 CHECKER = runpy.run_path(str(CLI))
+REGISTRATION = runpy.run_path(str(CLI.with_name("check-sdk-scalar-registration.py")))
 if not __debug__:
     raise RuntimeError("Run edition checks with Python assertions enabled")
 
@@ -35,6 +36,17 @@ def check_record(record):
     assert abi["scope"] == "scalar-conformance" and abi["status"] == "development-proof"
     for filename, key in (("conformance", "reportSha256"), ("readback", "readbackSha256")):
         CHECKER["checked"](ROOT / f"docs/development/sdk-scalar-{filename}.json", abi[key])
+    assert record["assurance"]["elaboration"] == "development-proof"
+    assert record["elaboration"] == {
+        "role": "elaboration",
+        "status": "development-proof",
+        "proofDeclaration": "Noctium.SDKScalarRegistration.preservation",
+        "scope": "scalar-registration",
+        "reportSha256": REGISTRATION["REPORT"],
+        "replaySha256": REGISTRATION["REPLAY_RECEIPT_SHA256"],
+    }
+    for filename, key in (("RETAINED", "reportSha256"), ("REPLAY_RECEIPT", "replaySha256")):
+        CHECKER["checked"](ROOT / REGISTRATION[filename], record["elaboration"][key])
     assert record["assurance"]["artifact-bytes"] == "fixture-identity"
     assert record["openGates"] == ["policy-review", "processor", "host", "deployment"]
     assert set(record["proofs"]) == {"functional", "native-soundness", "native-completeness", "privacy"}
@@ -91,6 +103,24 @@ def check_inputs(scratch, record, directory, artifacts, boundaries, fixture):
         run((directory, artifacts, boundaries, changed), 2)
 
 
+
+def check_elaboration_identity(args):
+    verify = CHECKER["verify"]
+    coverage = CHECKER["COVERAGE"]
+    reviewed = coverage["review"](args[0])
+    row, = (item for item in reviewed["operations"] if item["operation"] == CHECKER["OP"])
+    role, = (item for item in row["roles"] if item["role"] == "elaboration")
+    with patch.dict(coverage, review=lambda _: reviewed):
+        for key in ("reportSha256", "replaySha256"):
+            with patch.dict(role, {key: "0" * 64}):
+                try:
+                    verify(*args)
+                except ValueError as error:
+                    assert "edition changed" in str(error)
+                else:
+                    raise AssertionError(f"accepted a crossed elaboration {key}")
+
+
 def check_local_pins(scratch, record, args):
     # Substitute an isolated source directory for the extra edition inputs.
     # Keep the reviewed pin and all four live replay arguments unchanged.
@@ -133,10 +163,15 @@ if __name__ == "__main__":
     earlier["sourceSha256"][generator] = reviewed["sourceSha256"][generator]
     provider = json.loads(CHECKER["checked"](CHECKER["PROVIDER_RECORD"], CHECKER["PROVIDER_RECORD_PIN"]))
     assert earlier == provider
+    abi = json.loads(CHECKER["checked"](CHECKER["ABI_RECORD"], CHECKER["ABI_RECORD_PIN"]))
     assert provider["assurance"]["abi-witness"] == "missing"
     provider["assurance"]["abi-witness"] = "development-proof"
-    assert provider == {key: value for key, value in reviewed.items() if key != "abiWitness"}
+    assert provider == {key: value for key, value in abi.items() if key != "abiWitness"}
+    assert abi["assurance"]["elaboration"] == "missing"
+    abi["assurance"]["elaboration"] = "development-proof"
+    assert abi == {key: value for key, value in reviewed.items() if key != "elaboration"}
     check_record(reviewed)
+    check_elaboration_identity(inputs)
     with tempfile.TemporaryDirectory(prefix="scalar-edition-", dir=ROOT / "build/experiments") as tmp:
         check_inputs(Path(tmp), reviewed, *inputs)
         check_local_pins(Path(tmp), reviewed, inputs)

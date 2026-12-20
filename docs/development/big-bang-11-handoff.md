@@ -9,11 +9,17 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 All six operations have scoped ABI agreement evidence. The current
 [coverage review](sdk-operation-coverage.md#read-the-findings) records
-30 development proofs across six operations. Each operation still needs
-elaboration and finalized identity. Four gates per operation remain open.
-The [new scalar edition](sdk-scalar-edition-abi.json) records the ABI proof
-and readback hashes. It preserves the earlier compiler inputs, four
-registered proofs and artifact identities.
+33 development proofs across six operations. ScalarWitness, the constructor
+and inspection have fixture-specific elaboration evidence. The pair wrappers
+and caller still need elaboration credit. Each operation needs finalized
+identity and four further gates. The [scalar edition](sdk-scalar-edition-elaboration.json)
+binds the registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
+alongside the earlier ABI proof and readback hashes.
+
+Fresh kernels checked two [constructor roots](sdk-constructor-agreement.json),
+four [pair roots](sdk-pair-source.json) and four [caller roots](sdk-caller-source.json).
+The syntax drivers rejected 21, 32 and 18 changes respectively.
+The decoders and fixture source locations remain trusted.
 
 A local K7 and K8 replay passed with the constructor conformance driver.
 The [inspection](sdk-operation-coverage.md#inspection-abi),

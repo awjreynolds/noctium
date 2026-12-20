@@ -281,8 +281,21 @@ def supporting_trace(root, operations, checker, scope):
             "proofExportSha256": checker["PROOFS"], "evidence": evidence["evidence"]}
 
 
+SOURCE_PROFILES = runpy.run_path(str(HERE / "check-sdk-source-agreement.py"))["PROFILES"]
+SOURCE_OPERATIONS = {"constructor-agreement": [INIT_OP, INSPECT_OP],
+                     "pair-source": [PAIR_OP, ARGUMENT_OP], "caller-source": [CALLER_OP]}
+
+
+def source_agreement(index, root, scope):
+    profile = SOURCE_PROFILES[scope]
+    for op in SOURCE_OPERATIONS[scope]:
+        check_subject(op, index[op])
+        require(index[op]["sourceSha256"] == profile["FRAME_SHA256"], "wrong source agreement fixture")
+    return supporting_trace(root, SOURCE_OPERATIONS[scope], profile, scope)
+
+
 def scalar_registration_trace(index, root):
-    """Join the retained conditional theorem. Only the replay runs the compiler gate."""
+    """Join the conditional theorem with its executed compiler check."""
     checker = runpy.run_path(str(HERE / "check-sdk-scalar-registration.py"))
     row = index[OP]
     check_subject(OP, row)
@@ -312,7 +325,9 @@ def scalar_registration_trace(index, root):
             and role["proofDeclaration"] == "Noctium.SDKScalarRegistration.preservation"
             and role["obligationDeclaration"] == role["policyDeclaration"] == role["proposition"] == anchor,
             "wrong registration theorem")
-    return {"scope": "scalar-registration", "operations": [OP], "source": proof, "sourceSha256": proof_pin,
+    checker["check_replay_receipt"](root, OP, row["index"], row["artifactSha256"])
+    support[checker["REPLAY_RECEIPT"]] = checker["REPLAY_RECEIPT_SHA256"]
+    return {"replaySha256": checker["REPLAY_RECEIPT_SHA256"], "scope": "scalar-registration", "operations": [OP], "source": proof, "sourceSha256": proof_pin,
             "supportSha256": support, "frameSource": body["FRAME"], "frameSourceSha256": body["FRAME_SHA256"],
             "reportSha256": checker["REPORT"], "modelSha256": checker["MODEL"], "proofExportSha256": checker["PROOFS"],
             "evidence": [{"declaration": role["proofDeclaration"], "axioms": role["axioms"],
@@ -488,7 +503,29 @@ def apply_abi_role(index, directory, trace):
                 readbackSha256=trace["readbackSha256"])
 
 
-def review(directory, inventory=None, *, scalar_registration=False):
+ELABORATION_ROOTS = {
+    OP: ("scalar-registration", "Noctium.SDKScalarRegistration.preservation"),
+    INIT_OP: ("constructor-agreement", "Noctium.SDKConstructorElaborationAgreement.initializer_agreement"),
+    INSPECT_OP: ("constructor-agreement", "Noctium.SDKConstructorElaborationAgreement.inspect_agreement"),
+}
+
+
+def apply_elaboration(index, trace, operation):
+    scope, declaration = ELABORATION_ROOTS[operation]
+    require(trace["scope"] == scope, "wrong elaboration scope")
+    require(operation in trace["operations"] and
+            [item["declaration"] for item in trace["evidence"]].count(declaration) == 1,
+            "wrong elaboration subject or theorem")
+    role, = (item for item in index[operation]["roles"] if item["role"] == "elaboration")
+    require(role["status"] == "missing", "duplicate elaboration proof")
+    role.pop("repairAction")
+    role.update(status="development-proof", proofDeclaration=declaration,
+                scope=trace["scope"], reportSha256=trace["reportSha256"])
+    if operation == OP:
+        role["replaySha256"] = trace["replaySha256"]
+
+
+def review(directory, inventory=None):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
         # Re-read both manifests and their files. Never accept a second copy of
@@ -546,6 +583,14 @@ def review(directory, inventory=None, *, scalar_registration=False):
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
+    sources = [source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS]
+    registration = scalar_registration_trace(index, SDK["ROOT"])
+    fresh = directory / "sdk-scalar-registration-replay.json"
+    if fresh.exists() or fresh.is_symlink():
+        VERIFY["checked"](fresh, registration["replaySha256"])
+    apply_elaboration(index, registration, OP)
+    for op in (INIT_OP, INSPECT_OP):
+        apply_elaboration(index, sources[0], op)
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
@@ -565,10 +610,9 @@ def review(directory, inventory=None, *, scalar_registration=False):
                                  scalar_source_trace(index, SDK["ROOT"]),
                                  scalar_body_trace(index, SDK["ROOT"]),
                                  scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection,
-                                 constructor_source_trace(index, SDK["ROOT"]), scalar, *pairs, caller],
+                                 constructor_source_trace(index, SDK["ROOT"]), scalar, *pairs, caller,
+                                 *sources, registration],
             "operations": rows}
-    if scalar_registration:
-        result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
     return result
 
 
@@ -592,6 +636,9 @@ TRACE_TITLES = {
     "constructor-source": "Constructor source reconstruction",
     "inspect-conformance": "Inspection conformance",
     "constructor-conformance": "Constructor conformance",
+    "constructor-agreement": "Constructor and inspection translation",
+    "pair-source": "Pair wrapper translation",
+    "caller-source": "Caller wrapper translation",
     "scalar-registration": "Scalar registration",
     "decoded-operations": "Constructor and inspection proof",
     "initializer-abi": "Constructor ABI",
@@ -625,7 +672,12 @@ TRACE_SCOPES = {
     "constructor-conformance": "Projected SDK records, exact parsed argument maps and initial state readback "
                                "under the checked plan. The constructor has no witness. Parsing and host "
                                "implementation are trusted and exercised separately.",
-    "scalar-registration": "Retained conditional theorem for this fixture only. The source decoders are trusted. "
+    "constructor-agreement": "Reviewed constructor writes and typed inspection outcomes. "
+                             "The syntax scanner and source locations are trusted.",
+    "pair-source": "Reviewed pair wrappers and typed circuit only. Helper compilation is outside this proof.",
+    "caller-source": "Reviewed private circuit and commitment wrapper. Inspection assumes a valid route. "
+                     "Dispatch is rejected.",
+    "scalar-registration": "Conditional theorem and compiler replay receipt for this fixture only. The source decoders are trusted. "
                            "The separate replay runs the compiler gate and compares the emitted host plan.",
     "decoded-operations": "Retained evidence for decoded operations only.",
     "inspect-abi": "Parsed JSON records and the checked inspection model. The SDK replay separately "
@@ -721,11 +773,11 @@ def main():
                         help="recheck lean-registry.json and compiler outputs first/ and ctor/ against the report")
     parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
     parser.add_argument("--scalar-registration", action="store_true",
-                        help="include the retained ScalarWitness registration theorem as supporting evidence")
+                        help=argparse.SUPPRESS)
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args()
     try:
-        result = review(args.directory, args.inventory, scalar_registration=args.scalar_registration)
+        result = review(args.directory, args.inventory)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]

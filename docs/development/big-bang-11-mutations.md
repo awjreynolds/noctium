@@ -914,3 +914,48 @@ readback hash, omitted ABI record and substitution of the previous
 edition. The old record remains unchanged. All 36 focused Python tests
 passed after restoration. Both coverage suites reported 30 scoped proofs,
 12 missing roles and 24 open gates. No release approval follows.
+
+## Constructor, pair source and caller source proofs
+
+Separate mutations against the three new proof modules were restored before
+rerunning their Lean checks. `SDKConstructorElaborationAgreement`'s
+`initializer_agreement` caught reversed writes and rejection of seed 65535.
+`inspect_agreement` caught a spent value forced false and a changed spent
+error. `SDKPairSource`'s `exact_circuit` caught a widened reply flag;
+`exact_declaration` caught reversed arguments; execution and
+`exact_declaration` caught writing or returning `request.amount` instead of
+`expected`. `SDKCallerSource`'s `exact_declaration` caught using the return as
+the request, reversing the route read, removing disclosure, changing the
+target, and exposing the private flag. `crossed_arguments` caught removal of
+the argument and return checks. The restored Lean checks passed. The pair syntax driver passed 32 controls
+after review caught five accepted changes: provider operation, stage key,
+removed `answer.okay` assertion, renamed pair type, and explicit empty
+arguments. Strengthened helper token checks and empty-clause rejection caught
+those faults. Separate mutations to the pair guards were caught for ignored
+`pairType`, ignored `pairProgram`, an allowed empty clause, reversed argument
+extraction, ignored write destination, ignored result cast width, and omitted
+export linkage. The caller syntax driver passed 18 controls. It caught parser
+mutations that normalized a changed route, accepted a `UInt16` expected value,
+and normalized the `forward` selector to `claim`. Both restored drivers passed,
+and the pair report stayed unchanged.
+
+The source agreement suite caught six independent changes. Missing or changed
+support files caught skipped support hashes. The preflight and postflight
+tests caught either omitted input check. Invocation tests caught running the
+theorem source as its driver and using the model digest for the proof export.
+A crossed report caught trusting the generated report's own digest.
+
+The scalar registration receipt suite caught skipping final validation,
+bypassing the evidence join, ignoring the byte pin, writing a receipt before
+its proof report, and using the body digest for the wrapper. A fresh compiler
+run reproduced the retained report and receipt. Coverage rejected a proof
+report in place of a fresh receipt and a changed retained receipt when the
+respective checks were independently removed from in-memory copies of the
+reviewer. The edition tests caught substituting a static digest for either
+the selected proof report or the selected receipt.
+
+The role tests caught accepting another scope, ignoring the operation,
+accepting duplicate roots, substituting inspection for initialization and
+overwriting an existing credit. All 18 source, registration and role tests
+passed again after restoration. The two offline coverage suites passed with
+33 development proofs, 33 strict findings and 24 rejected stale bindings.
