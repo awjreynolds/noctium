@@ -51,7 +51,7 @@ def build_identity(work, target):
     pins = {"installedFiles": verify_archive(work, files["archive"])}
     for name, path, expected in (
         ("sdkBoundaryReport", boundary, edition["BOUNDARY"]["REPORT"]),
-        ("scalarDevelopmentEdition", edition["FINALITY_RECORD"], edition["FINALITY_RECORD_PIN"]),
+        ("scalarDevelopmentEdition", edition["CURRENT_RECORD"], edition["CURRENT_RECORD_PIN"]),
     ):
         pins[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         if pins[name] != expected:

@@ -9,6 +9,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 TAPE = runpy.run_path(str(HERE / "check-sdk-scalar-tape.py"))
 HOST = TAPE["HOST"]
 VERIFY = HOST["VERIFIER"]
@@ -68,7 +69,7 @@ def check_inputs(scratch, runtime):
     directory = scratch / "scalar-conformance"
     VERIFY["check"](directory / "lean.jsonl", FRAMES)
     if runtime:
-        for path, pin in CLIENT.items():
+        for path, pin in NAMED["client"](CLIENT).items():
             VERIFY["check"](directory / "client" / path, pin)
 
 
@@ -96,12 +97,12 @@ def run_runtime(scratch, directory):
     VERIFY["check"](results, counts["resultsSha256"])
     edition = json.loads((ROOT / HOST["EDITION"]).read_bytes())
     report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "refusalTest": REFUSALS, "clientSha256": CLIENT,
+              "proofReportSha256": REPORT, "rustTest": CASE, "refusalTest": REFUSALS, "clientSha256": NAMED["client"](CLIENT),
               "artifactSha256": edition["artifacts"]["sha256"], "framesSha256": FRAMES, **counts}
     path = directory / "readback.json"
     with path.open("x") as stream:
         stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    VERIFY["check"](path, READBACK)
+    NAMED["check"](path, ROOT / RUNTIME, READBACK)
 
 
 def replay(scratch, exporter, runtime):

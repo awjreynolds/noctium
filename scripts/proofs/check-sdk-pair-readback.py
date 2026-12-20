@@ -9,6 +9,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 ABI = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 PROVIDER = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
@@ -127,7 +128,7 @@ CASES = {
 
 
 def check_client(directory):
-    for path, pin in CLIENT.items():
+    for path, pin in NAMED["client"](CLIENT).items():
         VERIFY["check"](directory / "client" / path, pin)
 
 
@@ -165,7 +166,7 @@ def run_native(scratch, directory):
 def report(tag, artifacts, counts):
     spec = PROFILES[tag]
     return {"schemaVersion": 1, "operation": spec["OPERATION"], "releaseCredit": False,
-            "proofReportSha256": spec["REPORT"], "rustTests": CASES, "clientSha256": CLIENT,
+            "proofReportSha256": spec["REPORT"], "rustTests": CASES, "clientSha256": NAMED["client"](CLIENT),
             "artifactSha256": artifacts, "framesSha256": FRAMES, **counts}
 
 
@@ -179,7 +180,7 @@ def replay(scratch, exporter, runtime):
             path = directory / tag / "readback.json"
             with path.open("x") as stream:
                 stream.write(json.dumps(report(tag, artifacts[tag], counts[tag]), indent=2, sort_keys=True) + "\n")
-            VERIFY["check"](path, spec["READBACK"])
+            NAMED["check"](path, ROOT / spec["RUNTIME"], spec["READBACK"])
     check_inputs(scratch)
 
 

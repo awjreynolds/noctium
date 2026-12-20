@@ -9,6 +9,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 VERIFY = runpy.run_path(str(HERE / "check-observer-export.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-inspect-abi.py"))
 INITIAL = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
@@ -79,7 +80,7 @@ def check_inputs(scratch, runtime):
     for path, pin in INSPECT["ARTIFACTS"].items():
         VERIFY["check"](scratch / "ctor" / path, pin)
     if runtime:
-        for path, pin in CLIENT.items():
+        for path, pin in NAMED["client"](CLIENT).items():
             VERIFY["check"](scratch / "inspect-abi/client" / path, pin)
 
 
@@ -103,12 +104,12 @@ def run_runtime(scratch, directory):
     if counts != check_frames(lean, frames, cells):
         raise ValueError("constructor frames changed during readback")
     report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": CLIENT,
+              "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": NAMED["client"](CLIENT),
               "artifactSha256": INSPECT["ARTIFACTS"], **counts}
     path = directory / "readback.json"
     with path.open("x") as stream:
         stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    VERIFY["check"](path, READBACK)
+    NAMED["check"](path, ROOT / RUNTIME, READBACK)
 
 
 def replay(scratch, exporter, runtime):

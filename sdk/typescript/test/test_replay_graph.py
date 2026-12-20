@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from replay_build import compare_build
 from replay_corpus import (
-    CRASH_CLAIM, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, live_fields, retained_receipt_scenario,
+    CRASH_CLAIM, CRASH_NAME, EDITION, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, live_fields, retained_receipt_scenario,
 )
 from replay_graph import (
     LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES, checked_live_graph, verify_live_graph,
@@ -28,21 +28,15 @@ class ReplayGraph(unittest.TestCase):
         reports = {name: json.loads(checker["head_report"](name)) for name in names}
         operation = json.dumps(json.loads(checker["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
-        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
-            live_fields(reports[CRASH_NAME])
-
         for name, report in reports.items():
             with self.subTest(name=name):
                 build = report["buildSha256"]
                 selected, retained = retained_receipt_scenario(report)
                 self.assertEqual(selected, name)
                 self.assertIs(retained[CRASH_CLAIM], True)
-                if name in {MAP_CRASH_NAME, PROCESSOR_CRASH_NAME}:
-                    self.assertEqual(live_fields(report), {
-                        key: retained[key] for key in (
-                            "publicReceipts", "startHeads", "toolVersions", "protocolVersions", "followupReceipts",
-                        )
-                    })
+                with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                    live_fields(report)
+                with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
                     verify_live_graph(build)
 
                 profile = (build, report["protocolVersions"], report["toolVersions"], operation)
@@ -61,18 +55,52 @@ class ReplayGraph(unittest.TestCase):
         checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
         historical = json.loads(checker["head_report"](CRASH_NAME))
         for name in (MAP_CRASH_NAME, PROCESSOR_CRASH_NAME):
-            current = json.loads(checker["head_report"](name))
+            retained = json.loads(checker["head_report"](name))
             for field, replacement in {
                 "scalarDevelopmentEdition": historical["buildSha256"]["scalarDevelopmentEdition"],
                 "browserProvider": "0" * 64,
             }.items():
-                changed = deepcopy(current)
+                changed = deepcopy(retained)
                 changed["buildSha256"][field] = replacement
                 with self.subTest(name=name, field=field), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
                     retained_receipt_scenario(changed, expected=name)
 
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
-                retained_receipt_scenario(current | {CRASH_CLAIM: 1}, expected=name)
+                retained_receipt_scenario(retained | {CRASH_CLAIM: 1}, expected=name)
+
+    def test_live_evidence_requires_current_edition_and_graph(self):
+        checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
+        retained = json.loads(checker["head_report"](PROCESSOR_CRASH_NAME))
+        historical_build = retained["buildSha256"]
+        # Reuse the public receipt fields to exercise live validation without a ledger run.
+        current_build = {name: pin for name, pin in historical_build.items() if not name.startswith("web/")}
+        current_build.update(LIVE_GRAPH_SOURCES | LIVE_GRAPH_OUTPUTS)
+        current_build.update(
+            installedFiles=historical_build["installedFiles"] | LIVE_GRAPH_SDK,
+            scalarDevelopmentEdition=EDITION["CURRENT_RECORD_PIN"],
+            transactionHost=LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"],
+        )
+        current = retained | {"buildSha256": current_build}
+        expected = {key: retained[key] for key in (
+            "publicReceipts", "startHeads", "toolVersions", "protocolVersions", "followupReceipts",
+        )}
+        self.assertEqual(live_fields(current), expected)
+        verify_live_graph(current_build)
+
+        old_edition = current_build | {
+            "scalarDevelopmentEdition": historical_build["scalarDevelopmentEdition"],
+        }
+        verify_live_graph(old_edition)
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            live_fields(current | {"buildSha256": old_edition})
+
+        old_outputs = {name: pin for name, pin in historical_build.items() if name.startswith("web/")}
+        old_graph = {
+            name: pin for name, pin in current_build.items() if name not in LIVE_GRAPH_OUTPUTS
+        } | old_outputs
+        self.assertEqual(live_fields(current | {"buildSha256": old_graph}), expected)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            verify_live_graph(old_graph)
 
     def test_graph_binds_sources_and_installed_modules(self):
         inputs = dict(LIVE_GRAPH_SOURCES, installedFiles=LIVE_GRAPH_SDK)

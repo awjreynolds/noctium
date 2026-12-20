@@ -16,7 +16,7 @@ def verify_qualification(work):
     policy = os.environ.get("NOCTIUM_SDK_POLICY", "sdk-development-v1")
     if policy not in {"sdk-development-v1", "sdk-strict-v1"}:
         raise ValueError("Unknown SDK qualification policy")
-    coverage = COVERAGE["review"](work / "scalar-profile")
+    coverage = COVERAGE["review"](work / "scalar-profile", live=True)
     if policy == "sdk-strict-v1" and any(COVERAGE["gaps"](coverage)):
         raise ValueError("missing SDK evidence for sdk-strict-v1")
 

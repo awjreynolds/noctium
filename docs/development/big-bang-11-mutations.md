@@ -1759,3 +1759,33 @@ Both Rust examples passed four tests each. All 63 SDK Python tests passed.
 Each of four live audits independently rejected a changed extrinsic hash
 and 22 changed proof statements. The rebuilt named auditor matched the
 binary used for the live checks byte for byte.
+
+## Named SDK qualification inputs
+
+The graph, readback and live preflight checks ran on isolated copies or
+in memory. Each trial started from the original implementation. No
+retained receipt or proof report changed.
+
+| Bug introduced | Test that caught the bug |
+| --- | --- |
+| Accept the historical finality edition as live | `test_crash_records_have_distinct_build_identities` |
+| Skip the live edition digest | `test_live_evidence_requires_current_edition_and_graph` |
+| Compare the number of browser outputs instead of exact files and hashes | `test_live_evidence_requires_current_edition_and_graph` |
+| Accept an unknown predecessor binding | `test_client_replaces_only_the_pinned_binding` |
+| Follow a readback symlink | `test_read_rejects_symlink` |
+| Allow a historical or absent report set in live mode | `test_history_and_empty_directory_are_offline_only` |
+| Skip the last named readback | `test_reject_each_omission_or_mixed_edition` |
+| Drop the live flag at the qualification entry point | Isolated preflight with all six archived readbacks and current offline coverage |
+
+The first entry point trial also hit a stale coverage file. The repeat
+used a temporary copy of the processor profile and regenerated offline
+coverage. Only the mutant accepted the archived reports. The restored
+entry point rejected them before any ledger started. The live controls
+now replace all six reports together and also remove all six. Each
+control runs in a disposable copy.
+
+The restored graph suite passed five tests. The readback suites passed
+nine. The restored replay suite passed 64 tests. The first repository
+run skipped the pair deployment class because the fixture paths were
+unset. With the deployment inputs configured, all 339 repository
+tests passed. The scalar profile suite passed 19 negative controls.

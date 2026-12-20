@@ -55,6 +55,23 @@ def check(source):
                 path.write_bytes(data + b" ")
             expect_refusal(work, name)
             path.write_bytes(data)
+        # A complete archived set still passes offline review. Exercise the live-only gate.
+        readbacks = [(work / "scalar-profile" / Path(spec["RUNTIME"]).name,
+                      COVERAGE["SDK"]["ROOT"] / spec["RUNTIME"]) for spec in COVERAGE["READBACKS"]]
+        originals = {path: path.read_bytes() for path, _ in readbacks}
+        try:
+            for path, retained in readbacks:
+                path.write_bytes(retained.read_bytes())
+            COVERAGE["review"](work / "scalar-profile")
+            expect_refusal(work, "historical readbacks in a current build")
+            for path, _ in readbacks:
+                path.unlink()
+            expect_refusal(work, "missing native readbacks")
+        finally:
+            for path, raw in originals.items():
+                path.write_bytes(raw)
+        if verify_qualification(work) != operation:
+            raise AssertionError("restored qualification changed operation")
         with patch.dict(os.environ, NOCTIUM_SDK_POLICY="sdk-strict-v1"):
             (work / "sdk-policy").write_text("sdk-strict-v1\n")
             if any(COVERAGE["gaps"](COVERAGE["review"](work / "scalar-profile"))):

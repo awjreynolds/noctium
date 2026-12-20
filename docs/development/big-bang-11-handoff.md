@@ -7,6 +7,21 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The named-result package `3574cc3dec07` passed the 32-field build
+identity check. Installed WASM matched 512 scalar cases and 128 cases
+for each pair entry point. The caller and inspection checks covered
+72 caller inputs, 24 inspection inputs and six decoded results.
+The [eight mutation checks](big-bang-11-mutations.md#named-sdk-qualification-inputs)
+cover the separation of archived and live inputs. These checks grant
+no new ledger or Linux qualification.
+
+Live qualification requires six measured readbacks. Each must match
+the retained report byte for byte after substituting the reviewed
+binding hash and updating the inspection link to the current constructor
+report. Offline coverage keeps the original ABI evidence. Compare a
+current archive only with a record from its own build. The processor
+crash record belongs to the earlier package.
+
 The [independent named-call audit](typescript-sdk-replay.md#independent-named-call-audit)
 verified four new calls against their deployed keys using the package
 with the revised README. Both hosts deployed at 4 and called at 7

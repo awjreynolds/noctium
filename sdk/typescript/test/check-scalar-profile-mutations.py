@@ -48,7 +48,7 @@ class Profile(unittest.TestCase):
         previous = summary["buildSha256"]
         build = {k: v for k, v in previous.items() if not k.startswith("web/") and k != "nodeContractRequest"}
         build.update(REPLAY_WORKERS, nodeAdapter=REPLAY_NODE_ADAPTER, browserAdapter=REPLAY_BROWSER_ADAPTER)
-        build["scalarDevelopmentEdition"] = EDITION["FINALITY_RECORD_PIN"]
+        build["scalarDevelopmentEdition"] = EDITION["CURRENT_RECORD_PIN"]
         build.update(LIVE_GRAPH_SOURCES)
         build.update(LIVE_GRAPH_OUTPUTS)
         build["installedFiles"].update(LIVE_GRAPH_SDK)

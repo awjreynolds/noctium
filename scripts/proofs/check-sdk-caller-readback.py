@@ -9,6 +9,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 LINK = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SDK = DEDICATED["SDK"]
@@ -83,7 +84,7 @@ def check_inputs(scratch, runtime):
     directory = scratch / "caller-conformance"
     VERIFY["check"](directory / "lean.jsonl", FRAMES)
     if runtime:
-        for path, pin in CLIENT.items():
+        for path, pin in NAMED["client"](CLIENT).items():
             VERIFY["check"](directory / "client" / path, pin)
     return pins
 
@@ -112,12 +113,12 @@ def run_runtime(scratch, directory):
     VERIFY["check"](results, counts["resultsSha256"])
     pins = check_inputs(scratch, True)
     report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "smokeTest": SMOKE, "clientSha256": CLIENT,
+              "proofReportSha256": REPORT, "rustTest": CASE, "smokeTest": SMOKE, "clientSha256": NAMED["client"](CLIENT),
               "artifactSha256": pins, "framesSha256": FRAMES, **counts}
     path = directory / "readback.json"
     with path.open("x") as stream:
         stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    VERIFY["check"](path, READBACK)
+    NAMED["check"](path, ROOT / RUNTIME, READBACK)
 
 
 def replay(scratch, exporter, runtime):

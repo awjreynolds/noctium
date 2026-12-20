@@ -487,13 +487,26 @@ def caller_conformance(index, root):
     return {**trace, "readbackSha256": CALLER_ABI["READBACK"], "readback": runtime}
 
 
-def apply_abi_role(index, directory, trace):
+READBACKS = (CONFORMANCE, INSPECT_CONFORMANCE, SCALAR_CONFORMANCE, CALLER_ABI, *PAIR_PROFILES.values())
+
+
+def check_readbacks(directory, *, live=False):
+    """Archived profiles may omit native replays. A live replay needs all six current reports."""
+    named = CONFORMANCE["NAMED"]
+    reports = [(directory / Path(c["RUNTIME"]).name, SDK["ROOT"] / c["RUNTIME"], c["READBACK"])
+               for c in READBACKS]
+    if live or any((path.exists() or path.is_symlink()) and named["read"](path) == named["expected"](retained, pin)
+                   for path, retained, pin in reports):
+        for path, retained, pin in reports:
+            named["check"](path, retained, pin)
+    else:
+        for path, _, pin in reports:
+            if path.exists() or path.is_symlink():
+                VERIFY["checked"](path, pin)
+
+
+def apply_abi_role(index, trace):
     operation, = trace["operations"]
-    checker = {INIT_OP: CONFORMANCE, INSPECT_OP: INSPECT_CONFORMANCE, OP: SCALAR_CONFORMANCE,
-               CALLER_OP: CALLER_ABI, PAIR_OP: PAIR_PROFILES["witness"], ARGUMENT_OP: PAIR_PROFILES["arguments"]}[operation]
-    fresh = directory / Path(checker["RUNTIME"]).name
-    if fresh.exists() or fresh.is_symlink():
-        VERIFY["checked"](fresh, trace["readbackSha256"])
     agreement, = (item for item in trace["evidence"] if item["declaration"].endswith(".agreement"))
     role, = (item for item in index[operation]["roles"] if item["role"] == "abi-witness")
     require(role["status"] == "missing", "duplicate ABI proof")
@@ -656,8 +669,9 @@ def check_policy_reviews(root, reports):
             VERIFY["checked"](root / path, pin)
 
 
-def review(directory, inventory=None):
+def review(directory, inventory=None, *, live=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
+    check_readbacks(directory, live=live)
     if inventory is not None:
         # Re-read both manifests and their files. Never accept a second copy of
         # sdk-registry.json as evidence for the bytes still on disk.
@@ -702,15 +716,15 @@ def review(directory, inventory=None):
     identity = constructor_identity(index, target, directory)
     conformance = constructor_conformance(index, SDK["ROOT"])
     inspection = inspection_conformance(index, SDK["ROOT"])
-    apply_abi_role(index, directory, conformance)
-    apply_abi_role(index, directory, inspection)
+    apply_abi_role(index, conformance)
+    apply_abi_role(index, inspection)
     scalar = scalar_conformance(index, SDK["ROOT"])
-    apply_abi_role(index, directory, scalar)
+    apply_abi_role(index, scalar)
     caller = caller_conformance(index, SDK["ROOT"])
-    apply_abi_role(index, directory, caller)
+    apply_abi_role(index, caller)
     pairs = [pair_conformance(index, SDK["ROOT"], tag) for tag in PAIR_PROFILES]
     for trace in pairs:
-        apply_abi_role(index, directory, trace)
+        apply_abi_role(index, trace)
     for role in index[INIT_OP]["roles"]:
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")

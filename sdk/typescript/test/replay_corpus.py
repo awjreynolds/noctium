@@ -21,7 +21,8 @@ BINDING_BY_EDITION = {
     EDITION["CELL_REPLY_RECORD_PIN"]: "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c",
     EDITION["TRANSACTION_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
     EDITION["CALL_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
-    EDITION["FINALITY_RECORD_PIN"]: LIVE_GRAPH_SDK["typescript/dist/binding.js"],
+    EDITION["FINALITY_RECORD_PIN"]: "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44",
+    EDITION["CURRENT_RECORD_PIN"]: LIVE_GRAPH_SDK["typescript/dist/binding.js"],
 }
 PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
 PACKED = {
@@ -79,7 +80,7 @@ def verify_replay_workers(build):
         raise ValueError("unexpected SDK replay worker")
 
 
-REPLAY_BROWSER_ADAPTER = "38fcd14126c756ce8f7f83df8b678a63365d2ec9500b426d2e74054cf66968ed"
+REPLAY_BROWSER_ADAPTER = "42e814d6d5d11b8fc7001b6583d6afbce61b5ee1a9aba6da1abdda1fe40517bb"
 REPLAY_NODE_ADAPTER = "aa920583ca542e6c279e32836e7c8a017d7af844d410f353c87518142e57242d"
 
 
@@ -109,7 +110,7 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
 
 def live_fields(summary):
     # The installed Node adapter now owns witness request validation.
-    fields = _audit_fields(summary, bootstrap=True, edition="FINALITY_", standalone_request=False, transaction_host=True)
+    fields = _audit_fields(summary, bootstrap=True, edition="CURRENT_", standalone_request=False, transaction_host=True)
     return fields | followup_fields(summary)
 
 

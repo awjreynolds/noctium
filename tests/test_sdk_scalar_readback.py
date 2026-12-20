@@ -67,7 +67,7 @@ class ScalarReadback(unittest.TestCase):
                          host["FRAME_SHA256"])
         directory = scratch / "scalar-conformance"
         self.assertEqual(checked[directory / "lean.jsonl"], CHECK["FRAMES"])
-        for name, pin in CHECK["CLIENT"].items():
+        for name, pin in CHECK["NAMED"]["client"](CHECK["CLIENT"]).items():
             self.assertEqual(checked[directory / "client" / name], pin, name)
 
     def test_retained_report(self):

@@ -10,6 +10,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 CTOR = runpy.run_path(str(HERE / "check-sdk-constructor-conformance.py"))
 VERIFY = CTOR["VERIFY"]
 MODEL = VERIFY["MODEL"]
@@ -83,13 +84,13 @@ def run_runtime(scratch, directory):
                     binding, frames, results], check=True, cwd=ROOT, timeout=240)
     VERIFY["check"](results, counts["resultsSha256"])
     report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": CTOR["CLIENT"],
+              "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": NAMED["client"](CTOR["CLIENT"]),
               "artifactSha256": CTOR["INSPECT"]["ARTIFACTS"], "framesSha256": INSPECTION_FRAMES,
-              "constructorReadbackSha256": CTOR["READBACK"], **counts}
+              "constructorReadbackSha256": NAMED["digest"](scratch / "constructor-conformance/readback.json"), **counts}
     path = directory / "readback.json"
     with path.open("x") as stream:
         stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    VERIFY["check"](path, READBACK)
+    NAMED["check"](path, ROOT / RUNTIME, READBACK)
 
 
 def replay(scratch, exporter, runtime):
