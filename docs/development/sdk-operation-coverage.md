@@ -787,6 +787,30 @@ Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public
 network identity or the deployment release gate.
 
+## Independent development policy reviews
+
+[Six source reviews](sdk-policy-reviews.json) cover the inputs, success
+conditions, observer and exclusions for each operation at revision
+`22a96a09`. Each reviewer examined a separate operation. The coverage
+checker verifies the review file, exact profile, functional and privacy
+declarations and supporting files. The existing profile verifier checks
+the source and proof provenance. A changed review or supporting file
+stops both policies before ledger replay.
+
+The reviews found no mismatch within the specified scopes. For example,
+two PairCallArguments requests with different flags can expose different
+headers even when successful source outputs agree. PairCaller covers
+claim inspection. The source evaluator rejects foreign dispatch. The
+constructor codec projects the seed from an object before validation,
+whereas the native argument decoder expects exactly one field.
+
+These agent reviews cover development fixtures. The published profile
+bytes and their four missing release gates per operation stay unchanged.
+The reviews do not authorize a release. Run the focused checks with
+`python3 -B -m unittest discover -s tests -p test_sdk_policy_reviews.py`
+and the full CLI checks with
+`python3 -B tests/check-sdk-operation-coverage.py "$report"`.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the

@@ -1105,6 +1105,14 @@ def check_inventory(inventory):
 
 if len(sys.argv) == 3:
     check_inventory(Path(sys.argv[2]))
+# A missing development review must stop the actual coverage entrypoint.
+with patch.dict(COVERAGE["review"].__globals__, POLICY_PIN="0" * 64):
+    try:
+        COVERAGE["review"](DIRECTORY)
+    except ValueError as error:
+        assert "sdk-policy-reviews.json differs from reviewed evidence" in str(error)
+    else:
+        raise AssertionError("SDK coverage skipped independent policy review")
 data = check_reports()
 check_trace_rejections(data)
 check_join(data)

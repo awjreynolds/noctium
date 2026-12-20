@@ -626,6 +626,26 @@ def apply_finality(index, target, operation, record):
     role.update(status="fixture-identity", scope=record["scope"], finality=record)
 
 
+POLICY_REVIEWS = "docs/development/sdk-policy-reviews.json"
+POLICY_PIN = "394e0bd3aaadbe8d5ad591dad6b164a876a08daade0ec6db1f0944c1319070cd"
+
+
+def check_policy_reviews(root, reports):
+    """Bind development review to each verified report without modifying its release gates."""
+    record = json.loads(VERIFY["checked"](root / POLICY_REVIEWS, POLICY_PIN))
+    entries = record["operations"]
+    require(record["releaseApproved"] is False and record["registrySha256"] == SDK["registry_pin"]
+            and entries.keys() == reports.keys() == REPORT_DIRS.keys(), "wrong SDK policy review scope")
+    for op, entry in entries.items():
+        report = reports[op]
+        require(report["operation"] == op
+                and SDK["digest"](VERIFY["RENDER"]["render_json"](report).encode()) == entry["profileSha256"]
+                and [role["policyDeclaration"] for role in report["roles"][:2]] == entry["policies"],
+                f"{op} differs from the reviewed SDK policy")
+        for path, pin in entry["support"].items():
+            VERIFY["checked"](root / path, pin)
+
+
 def review(directory, inventory=None):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
@@ -638,6 +658,7 @@ def review(directory, inventory=None):
     require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
     require(CIRCUITS.keys() == CHECKERS.keys() - {INIT_OP}, "incomplete SDK circuit inventory")
     reports = {op: VERIFY["verify"](op, directory / path) for op, path in REPORT_DIRS.items()}
+    check_policy_reviews(SDK["ROOT"], reports)
     # Reuse only the reviewed role vocabulary and repairs. The Foundation
     # operation set, observer and discharges do not apply to SDK fixtures.
     vocabulary, _, target = FOUNDATION["profile_data"]()

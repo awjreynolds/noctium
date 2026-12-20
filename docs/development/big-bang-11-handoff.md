@@ -240,6 +240,14 @@ focused rerun reproduced the result and state digest. Both the Rust
 test and its cell reader are pinned. This adds one scoped development
 proof and leaves all 24 release gates open.
 
+## Review of six SDK source policies
+
+The [development reviews](sdk-operation-coverage.md#independent-development-policy-reviews)
+bind the six policies to their proof profiles and 15 supporting file
+references. Rechecking the combined replay reproduced the previous
+coverage bytes. All 24 strict findings stay visible. The new check
+runs in both the offline CLI and the live qualification reviewer.
+
 ## Outstanding work
 
 The strict policy reports 24 open gates covering policy review, processor

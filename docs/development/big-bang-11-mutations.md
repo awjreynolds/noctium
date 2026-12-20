@@ -1394,3 +1394,16 @@ skipped binary validation. The retained report test caught skipped exit
 and checkpoint comparisons separately. All 36 private replay tests
 passed after restoration. Seven helper and eleven legacy replay tests
 also passed. The live test confirmed SIGKILL and two recovered commits.
+
+## Independent SDK policy reviews
+
+The five unit tests passed before and after isolated mutations.
+The changed observer test caught removal of the review digest check.
+The scope test caught independent omissions of the release flag and
+registry checks. All six profile cases caught an omitted profile digest.
+The refreshed profile test caught an unchecked privacy declaration.
+All 15 supporting file cases caught missing verification. Bypassing
+the entire review call failed the coverage entrypoint regression.
+The restored CLI reproduced the prior development coverage bytes.
+The full coverage check rejected 24 stale replay bindings. The live
+qualification checker refused 22 altered inputs in the prepared workspace.
