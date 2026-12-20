@@ -1062,3 +1062,12 @@ deployment-only receipts, skipping the composition digest and dropping
 the Markdown pin. The restored checks passed both offline coverage suites,
 65 focused Python tests, the Rust bundle and witness preflights and the
 scalar edition check. The live run finalized both calls at block 10.
+
+## Terminated Chrome workers
+
+The Chrome journal replay caught each isolated change. Omitting the
+terminal write before termination left the wrong phase. Omitting the
+recovery write lost the committed record. Repeating the private exchange
+after a terminal load changed the recovery counters. The restored run
+passed both interruptions. All 46 Python journal tests and the full
+Lean, Rust and Chrome journal script passed.

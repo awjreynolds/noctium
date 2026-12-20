@@ -233,5 +233,6 @@ with its original archive, application and worker digests.
 The [second-call restart](typescript-sdk-replay.md#second-call-across-node-processes)
 now covers an orderly Node process exit and a fresh Chrome worker. On the
 interrupted path each issued one private exchange and none on reload.
-Wider operations, storage implementations and abrupt crash durability
-still require evidence.
+The [IndexedDB worker test](typescript-sdk-replay.md#terminating-a-journal-worker)
+also covers abrupt termination after two durable writes using synthetic
+records. Wider operations and power loss still require evidence.

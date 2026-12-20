@@ -2,6 +2,8 @@
 
 The [15 December 2026 status](development/roadmap-local-qualification-2026-12-15.md) records earlier checks, failed approaches and open qualification limits. The operation reports below include later local results pending review for merge.
 
+The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records local macOS checks for six SDK operations. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught. All 24 release gates stay open. Big Bang 10 has the latest hosted Linux qualification.
+
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
 **A successful source mint credits the recipient by the increase in public supply.** The [circuit equivalence proof](../proofs/ConfidentialTokenMintCompleteness.lean) constructs a native witness for every admitted source mint. The [ledger proof](../proofs/ConfidentialTokenMintPreservation.lean) links the same assignment to all fifteen reads and the encoded successor. An [offline proof](development/mint-proof.md#offline-verification) verifies one native mint. A synthetic funded localnet run finalized the composed mint and checked both exact post-states. Independent deployment certification remains open. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)

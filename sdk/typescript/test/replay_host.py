@@ -54,7 +54,7 @@ def journal_passed(result):
     counts = {
         "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17, "retained": 2,
         "crossedRejected": 6, "competingRetries": 4, "competingRefusals": 6,
-        "terminalRefusals": 12,
+        "terminalRefusals": 12, "workerRecoveries": 2,
     }
     return (type(result) is dict and result.keys() == {"passed", *counts}
             and result["passed"] is True

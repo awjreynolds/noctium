@@ -1373,3 +1373,19 @@ Chrome used a fresh worker and IndexedDB connection as in the preceding
 run. Process and storage assertions run locally. The reports retain the
 worker hashes and public receipts. This test covers an orderly process
 exit after an interrupted call. Abrupt crashes and power loss remain open.
+
+## Terminating a journal worker
+
+Run `CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" bash sdk/typescript/test/journal.sh "$package"` with the private SDK archive.
+The Chrome test opens a new IndexedDB database and uses synthetic records.
+The controller terminates a dedicated worker after the private exchange
+completes, then repeats with a separate attempt after terminal persistence.
+The worker signals completion of the storage transaction and withholds
+the operation reply.
+
+A fresh worker loads each attempt. The accepted attempt reuses the cached
+exchange receipt and persists the terminal record. The committed attempt
+performs no exchange. Both finish at journal revision 5 with one private
+revision and the original receipt. The controller checks the stored bytes,
+private values and counters. The verdict requires `workerRecoveries` equal
+to the integer 2. The browser stays open throughout.

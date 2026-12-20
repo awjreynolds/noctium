@@ -77,7 +77,7 @@ class BrowserJournalVerdict(unittest.TestCase):
         result = {
             "passed": True, "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17,
             "retained": 2, "crossedRejected": 6, "competingRetries": 4,
-            "competingRefusals": 6, "terminalRefusals": 12,
+            "competingRefusals": 6, "terminalRefusals": 12, "workerRecoveries": 2,
         }
         self.assertTrue(journal_passed(result))
         for bad in [None, [], {"passed": True}, dict(result, extra="private")]:
