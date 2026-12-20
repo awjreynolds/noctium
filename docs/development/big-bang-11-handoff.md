@@ -7,6 +7,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The combined development replay finished on 20 December at 06:11 UTC.
+It covered all six operations with the K7 and K8 parameters and the
+SDK boundary checks enabled. All six readbacks matched the retained
+reports. The fresh output reproduced all 14 files used by the four-ledger
+run, its coverage report and the K7 inventory byte for byte. The
+additional scalar callback equivalence and two-writer checks ran
+separately. The restored Python suites passed 254 repository tests
+and 21 SDK tests. See the [mutation log](big-bang-11-mutations.md#native-to-bool-map-reads).
+
 All six operations have scoped ABI agreement evidence. The current
 [coverage review](sdk-operation-coverage.md#read-the-findings) records
 36 development proofs across six operations. Each operation now has
@@ -23,10 +32,8 @@ and five [caller roots](sdk-caller-source.json).
 The syntax drivers rejected 21, 32 and 18 changes respectively.
 The decoders and fixture source locations remain trusted.
 
-The combined K7 and K8 ABI replay passed locally with the SDK boundary
-checks enabled. The added translation and registration steps passed in a
-separate combined replay with both compiler receipts. The final coverage
-and edition checks passed against the new reports. The two pair
+The combined replay included translation and registration with both
+compiler receipts. Coverage and edition checks passed. The two pair
 clients and caller each decoded 131,072 native result and state records.
 The caller checks one recorded claim with a fixed opening and route.
 Foreign dispatch, authentication of caller intent and settlement remain
@@ -222,8 +229,7 @@ the full replay. Both operation rows use the same fixture evidence.
 
 The focused [inspection replay](sdk-operation-coverage.md#inspection-abi)
 verified five kernel roots and all 65,536 native results and successors
-through the generated client. The full scalar run started before this
-addition. The focused checks ran separately. No hosted qualification ran.
+through the generated client. The combined replay repeated these checks.
 
 The [scalar ABI replay](sdk-operation-coverage.md#scalar-conformance)
 checked 65,536 pairs through the generated SDK and Rust. Four kernel
