@@ -110,6 +110,13 @@ The Rust test retried each refused cache read on the same session. Three
 more kernel statements cover independent replies. The new Rust and Lean
 checks passed separately from the full replay at `b3bbbc23`.
 
+The [exhaustive deployment check](sdk-deployment-corpus.json) adds the
+sixth fixture identity. Both builders and the Python encoder agreed on
+65,536 actions under fixed test entropy. Two local replays produced
+identical framed bytes. The funded evidence still covers three seeds.
+The offline reviewer verified the retained reports against the existing
+scalar replay and rejected crossed schemas, artifacts and stale reports.
+
 ## Local checkpoints
 
 | Revision | Scope |
@@ -139,10 +146,11 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `70ee64d3` | Funded deployments at three pinned constructor addresses |
 | `0345ff67` | Funded inspection calls and both local refusal cases |
 | `f1b5fc62` | Seven constructor argument and host projection theorems |
+| `03d98318` | Funded generated Node inspection and per-seed transcript checks |
 
 ## Outstanding work
 
-The strict policy still reports 19 missing roles and 24 open gates. The
+The strict policy now reports 18 missing roles and 24 open gates. The
 supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set

@@ -213,7 +213,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     bash scripts/proofs/check-sdk-inspect-runtime.sh "$scratch"
   fi
   if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+    bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --exhaustive
   fi
   mkdir "$scratch/initializer-inspection"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerInspection.olean" \
@@ -308,6 +308,7 @@ mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mv "$scratch/inspect-report" "$scratch/scalar-report/constructor-inspect"
 cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
 if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
+  cp "$scratch/initializer-deployment/corpus.json" "$scratch/scalar-report/sdk-deployment-corpus.json"
   cp "$scratch/initializer-deployment/report.json" "$scratch/scalar-report/sdk-initializer-deployment.json"
 fi
 # Check the same compiler files again after all proofs and runtime tests, before publication.

@@ -188,6 +188,28 @@ raw bytes at each seed. The checker pins the registry, schema, target and
 artifacts and verifies the addresses from the exported raw tags. This
 covers local preparation of sampled actions.
 
+The [exhaustive report](sdk-deployment-corpus.json) extends the byte
+comparison to all 65,536 UInt16 inputs with fixed test entropy. Both
+Rust builders consume the generated frame at each ordinal. The
+[Python encoder](../../scripts/proofs/sdk-deployment-oracle.py) independently
+reconstructs the amount and spent cells, storage graph, charged state and
+nonce. Two opaque operation-map payloads come from the pinned zero-seed
+fixture. This comparison does not independently derive the verifier key.
+
+The [checker](../../scripts/proofs/check-sdk-deployment-corpus.py) reads
+a little-endian UInt16 seed and UInt32 length before each tagged action.
+It compares every byte, rejects duplicate addresses and hashes the ordered
+binary addresses separately from the framed corpus. Only the compact
+report is retained. Run the scalar replay with
+`NOCTIUM_PAIR_WITNESS_PROOF_SRS` pointing to the pinned K7 parameters
+to repeat the exhaustive comparison.
+
+The offline reviewer checks the retained sample and corpus hashes, SDK
+registry, schema, target, frame count and digest, and embedding files.
+The inspect row supplies the ZKIR identity. This satisfies
+`artifact-bytes` for this fixture. Network identity and the deployment
+gate stay open.
+
 The [funded replay](sdk-initializer-finality.json) follows the same three
 tagged actions onto one disposable Ledger 9 network. The
 [builder](../../scripts/proofs/build-sdk-initializer-finality.sh) regenerates
@@ -209,7 +231,7 @@ state lengths of 1,520, 1,528 and 1,532 bytes in seed order.
 The deployment-only replay stops at these three receipts. The separate
 [inspection run](#funded-inspection-after-deployment) includes a call at
 each address. Neither run establishes general constructor identity for
-release. The strict findings stay open.
+release.
 
 Run the offline report check first. Preflight requires the pinned Lean,
 TypeScript and Rust tools and local proof parameter cache. The funded
@@ -420,7 +442,7 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The reviewer credits 24 operation proofs and reports 43 strict findings.
+The reviewer credits 24 operation proofs and reports 42 strict findings.
 The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.
@@ -600,7 +622,7 @@ operation list and its 18 strict findings stay separate.
 | TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness | 3 |
 | TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity | 3 |
 | ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness | 3 |
-| ConstructorPreflight.constructor | Initialization, full seed release on success and both directions for parsed arguments | 4 |
+| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success and both directions for parsed arguments | 3 |
 
 The registry checks the constructor initializer theorem. The constructor
 row lists each Impact plan containing the initializer and each generated
@@ -649,8 +671,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 24 development proofs and five fixture identities.
-The 19 missing roles and 24 open gates give 43 strict diagnostics.
+The six operations have 24 development proofs and six fixture identities.
+The 18 missing roles and 24 open gates give 42 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

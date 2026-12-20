@@ -364,8 +364,19 @@ def check_reports():
         assert [role["role"] for role in row["roles"]] == COVERAGE["FOUNDATION"]["ASSURANCE_ROLE_NAMES"]
         for role in row["roles"]:
             key = role["role"]
-            if key == "artifact-bytes" and op["kind"] == "entrypoint":
-                assert role["status"] == "fixture-identity"
+            if key == "artifact-bytes":
+                assert role["status"] == "fixture-identity" and "repairAction" not in role
+                if name == CONSTRUCTOR:
+                    evidence = role["evidence"]
+                    assert evidence["scope"] == "fixed-entropy-uint16" and evidence["count"] == 65536
+                    for field, filename in (("sampleReportSha256", "sdk-initializer-deployment.json"),
+                                            ("corpusReportSha256", "sdk-deployment-corpus.json")):
+                        raw = (ROOT / "docs/development" / filename).read_bytes()
+                        assert evidence[field] == COVERAGE["SDK"]["digest"](raw) and evidence[field] in section
+                    assert evidence["addressCorpusSha256"] == json.loads(raw)["addressCorpusSha256"]
+                    assert evidence["addressCorpusSha256"] in section and "Fixed test entropy" in section
+                else:
+                    assert "evidence" not in role
             elif name in reports and key in ("source-policy", "privacy", "native-soundness", "native-completeness"):
                 assert role["status"] == "development-proof"
                 proof = next(item for item in reports[name]["roles"]
@@ -380,7 +391,7 @@ def check_reports():
     for supporting in (init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
-    assert len(diagnostics) == 19
+    assert len(diagnostics) == 18
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -388,7 +399,7 @@ def check_reports():
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 19 + 24
+    assert len(diagnostics) == 18 + 24
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -409,6 +420,34 @@ def check_pin(directory, filename, mutate):
         assert not result.stdout and filename in result.stderr and "differs from reviewed evidence" in result.stderr
     finally:
         path.write_bytes(original)
+
+
+def check_deployment_identity(data, directory):
+    identity = COVERAGE["constructor_identity"]
+    index = {row["operation"]: row for row in data["operations"]}
+    identity(index, data["target"], directory)
+    for op, key in ((CONSTRUCTOR, "schemaSha256"), (CONSTRUCTOR, "operation"), (INSPECT, "operation"),
+                    (INSPECT, "zkir"), (CONSTRUCTOR, "artifactSha256"), (INSPECT, "artifactSha256")):
+        crossed = copy.deepcopy(index)
+        if key == "artifactSha256":
+            path = index[INSPECT]["zkir"] if op == INSPECT else index[INSPECT]["plan"]
+            crossed[op][key][path] = "0" * 64
+        else:
+            crossed[op][key] = "wrong"
+        try:
+            identity(crossed, data["target"], directory)
+        except ValueError:
+            continue
+        raise AssertionError((op, key))
+    for filename in ("sdk-initializer-deployment.json", "sdk-deployment-corpus.json"):
+        path = directory / filename
+        original = (ROOT / "docs/development" / filename).read_bytes()
+        path.write_bytes(original)
+        identity(index, data["target"], directory)
+        path.write_bytes(original + b" ")
+        rejected = run(directory, 2, policy="sdk-strict-v1")
+        assert not rejected.stdout and filename in rejected.stderr and "differs from reviewed evidence" in rejected.stderr
+        path.unlink()
 
 
 def check_join(data):
@@ -742,6 +781,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
         (directory / prefix).mkdir(exist_ok=True)
         for name in paths:
             shutil.copyfile(DIRECTORY / prefix / name, directory / prefix / name)
+    check_deployment_identity(data, directory)
     for change in (
         lambda r: r["sources"][0]["operations"].pop(),
         lambda r: r["sources"][0]["operations"].append(r["sources"][0]["operations"][1]),
@@ -771,5 +811,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, 24 scoped proofs and 43 strict findings. "
+print(f"SDK coverage checked six operations, 24 scoped proofs and 42 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

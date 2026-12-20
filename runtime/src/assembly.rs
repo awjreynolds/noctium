@@ -1800,26 +1800,13 @@ mod tests {
             frames.is_some() == output.is_some(),
             "constructor deployment replay requires both SDK frames and an output directory"
         );
-        let mut sdk_arguments = BTreeMap::new();
-        if let Some(path) = frames {
-            let raw = fs::read_to_string(PathBuf::from(path))?;
-            let mut rows = raw.split_inclusive('\n');
-            for seed in 0..=u64::from(u16::MAX) {
-                let row = rows
-                    .next()
-                    .ok_or_else(|| anyhow!("missing SDK constructor frame {seed}"))?;
-                ensure!(
-                    row == format!("{{\"seedValue\":\"{seed}\"}}\n"),
-                    "noncanonical SDK constructor frame {seed}"
-                );
-                if seeds.contains(&seed) {
-                    let config = format!(r#"{{"inputs":{{}},"state":{row}}}"#);
-                    sdk_arguments
-                        .insert(seed, crate::parse_private_config(config.as_bytes())?.state);
-                }
-            }
-            ensure!(rows.next().is_none(), "extra SDK constructor frame");
-        }
+        let corpus_path = std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS");
+        ensure!(
+            corpus_path.is_none() || frames.is_some(),
+            "deployment corpus requires SDK frames"
+        );
+        let frames = frames.map(fs::read_to_string).transpose()?;
+        let mut rows = frames.as_deref().unwrap_or_default().split_inclusive('\n');
 
         let dir = PathBuf::from(std::env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
         let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
@@ -1851,12 +1838,30 @@ mod tests {
         let mut corpus = Sha256::new();
         let mut actions = Vec::new();
         let ttl = 2_000_000_000;
-        for seed in seeds {
-            let args = if output.is_some() {
-                sdk_arguments
-                    .remove(&seed)
-                    .ok_or_else(|| anyhow!("missing parsed SDK constructor frame {seed}"))?
+        let mut stream = corpus_path
+            .map(fs::File::create_new)
+            .transpose()?
+            .map(std::io::BufWriter::new);
+        for value in 0..=u16::MAX {
+            let seed = u64::from(value);
+            let sample = seeds.contains(&seed);
+            let args = if frames.is_some() {
+                let row = rows
+                    .next()
+                    .ok_or_else(|| anyhow!("missing SDK constructor frame {seed}"))?;
+                ensure!(
+                    row == format!("{{\"seedValue\":\"{seed}\"}}\n"),
+                    "noncanonical SDK constructor frame {seed}"
+                );
+                if !sample && stream.is_none() {
+                    continue;
+                }
+                let config = format!(r#"{{"inputs":{{}},"state":{row}}}"#);
+                crate::parse_private_config(config.as_bytes())?.state
             } else {
+                if !sample {
+                    continue;
+                }
                 BTreeMap::from([("seedValue".into(), json!(seed.to_string()))])
             };
             let single =
@@ -1907,11 +1912,23 @@ mod tests {
             };
             let single_bytes = check_action(&single.intent)?;
             assert_eq!(check_action(&mapped.intent)?, single_bytes);
+            if let Some(writer) = stream.as_mut() {
+                writer.write_all(&value.to_le_bytes())?;
+                writer.write_all(&u32::try_from(single_bytes.len())?.to_le_bytes())?;
+                writer.write_all(&single_bytes)?;
+            }
+            if !sample {
+                continue;
+            }
             actions.push((seed, single_bytes));
             assert_ne!(expected.address(), reference(seed ^ 1, true, 1).address());
             assert_ne!(expected.address(), reference(seed, false, 1).address());
             assert_ne!(expected.address(), reference(seed, true, 2).address());
             corpus.update(expected.address().0.0);
+        }
+        ensure!(rows.next().is_none(), "extra SDK constructor frame");
+        if let Some(mut writer) = stream {
+            writer.flush()?;
         }
         assert_eq!(
             hex::encode(corpus.finalize()),

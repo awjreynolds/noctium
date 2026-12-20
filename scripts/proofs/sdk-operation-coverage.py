@@ -309,6 +309,41 @@ def scalar_registration_trace(index, root):
                           "proposition": role["policyNormalizedProposition"]}]}
 
 
+DEPLOYMENT_REPORT = "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc"
+DEPLOYMENT_CORPUS = "54bb2e13c8cbed4b1dfc276eebff4f750419c78babff1c8f1112090f91f28f1a"
+
+
+def constructor_identity(index, target, directory):
+    """Check fixed-entropy fixtures. Network identity is a separate role."""
+    def retained(name, pin):
+        raw = VERIFY["checked"](SDK["ROOT"] / "docs/development" / name, pin)
+        supplied = directory / name
+        if supplied.exists() or supplied.is_symlink():
+            VERIFY["checked"](supplied, pin)
+        return json.loads(raw)
+
+    sample = retained("sdk-initializer-deployment.json", DEPLOYMENT_REPORT)
+    corpus = retained("sdk-deployment-corpus.json", DEPLOYMENT_CORPUS)
+    ctor, inspect = index[INIT_OP], index[INSPECT_OP]
+    require(sample["operation"] == corpus["operation"] == ctor["operation"] == INIT_OP
+            and inspect["operation"] == INSPECT_OP
+            and sample["releaseCredit"] is corpus["releaseCredit"] is False
+            and sample["registrySha256"] == SDK["registry_pin"]
+            and sample["targetProfile"] == {key: target[key] for key in ("name", "sha256")}
+            and sample["constructorSchemaSha256"] == ctor["schemaSha256"]
+            and sample["artifactSha256"] == inspect["artifactSha256"]
+            and ctor["artifactSha256"] == {k: v for k, v in sample["artifactSha256"].items()
+                                          if k != inspect["zkir"]},
+            "wrong SDK constructor deployment artifacts")
+    require(corpus["sampleReportSha256"] == DEPLOYMENT_REPORT
+            and corpus["count"] == sample["typescriptFrames"]["rows"] == 65536
+            and corpus["framesSha256"] == sample["typescriptFrames"]["sha256"],
+            "wrong SDK constructor deployment corpus")
+    return {"scope": "fixed-entropy-uint16", "count": corpus["count"],
+            "sampleReportSha256": DEPLOYMENT_REPORT, "corpusReportSha256": DEPLOYMENT_CORPUS,
+            "addressCorpusSha256": corpus["addressCorpusSha256"]}
+
+
 def review(directory, inventory=None, *, scalar_registration=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
@@ -351,6 +386,11 @@ def review(directory, inventory=None, *, scalar_registration=False):
             rows.append(row)
     index = SDK["inventory"](rows, "operation", "SDK coverage")
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
+    identity = constructor_identity(index, target, directory)
+    for role in index[INIT_OP]["roles"]:
+        if role["role"] == "artifact-bytes":
+            role.pop("repairAction")
+            role.update(status="fixture-identity", evidence=identity)
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
@@ -460,6 +500,11 @@ def markdown(result):
                 lines.extend([f"[{title}](#{title.lower().replace(' ', '-')})", ""])
         for role in row["roles"]:
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
+            if "evidence" in role:
+                item = role["evidence"]
+                detail = (f"Fixed test entropy, {item['count']} UInt16 deployments. "
+                          f"Sample report `{item['sampleReportSha256']}`, corpus report "
+                          f"`{item['corpusReportSha256']}`, ordered addresses `{item['addressCorpusSha256']}`.")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
         lines.append("")
     for op in REPORT_DIRS:

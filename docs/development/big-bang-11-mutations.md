@@ -698,3 +698,32 @@ test. After restoration, 45 Python tests, 19 Node cases, the Rust native
 cell reader and the funded replay passed. Two fresh networks produced
 12 distinct transactions. Only the second report includes the transcript
 digests.
+
+## Constructor deployment corpus
+
+The first exhaustive Rust pass compared both builders for all 65,536
+seeds. Review identified a shared field conversion in the Rust reference.
+A separate Python encoder now compares every deployment byte, including
+the charged-state copy of the seed. The two operation-map payloads stay
+pinned to the reviewed fixture.
+
+| Bug introduced separately | Check which rejected the change |
+| --- | --- |
+| Narrow the Rust reference amount to eight bits | Deployment address comparison at seed 256 |
+| Encode the seed in big-endian order | Python byte comparison at seed 256 |
+| Extend the compact integer header to 32 | Python byte comparison at seed 32 |
+| Reverse each binary address before hashing | Independent address digest comparison |
+| Omit the inspect artifact comparison | Crossed ZKIR digest in the coverage join |
+| Omit the constructor schema comparison | Crossed schema digest in the coverage join |
+
+The 11 corpus cases cover baseline replay, swapped and missing rows,
+out-of-bounds length, truncated data, extra bytes, crossed samples,
+duplicate addresses, a changed nonce, a 256/257 payload swap and a
+changed retained digest. All passed after restoration. The second Rust
+run reproduced the first corpus byte for byte. The mint case already
+reported stale assembly source before this change. Only the constructor
+test differed from the pinned revision. Updating the live pin restored
+all 41 mint checks. Historical pins stayed unchanged.
+
+Both coverage suites passed with 24 scoped proofs, six fixture identities
+and 42 strict findings. The constructor deployment gate stays open.

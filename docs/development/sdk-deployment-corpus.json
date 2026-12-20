@@ -1,0 +1,10 @@
+{
+  "addressCorpusSha256": "550e538de33271d52d3039e906fd767002a8dd177f0e904f821fc6e72279bbc1",
+  "corpusSha256": "a5ec36b2ac9e4a6dd820d551372b64cf926ba5ada9b9c8cf2c08d59c72a5da9b",
+  "count": 65536,
+  "framesSha256": "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec",
+  "operation": "ConstructorPreflight.constructor",
+  "releaseCredit": false,
+  "sampleReportSha256": "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc",
+  "schemaVersion": 1
+}
