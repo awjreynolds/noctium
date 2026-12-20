@@ -1,0 +1,400 @@
+fn composed_pair_value(amount: &str) -> Json {
+    json!({
+        "kind": "struct",
+        "id": "TypedWitness.Pair",
+        "fields": [
+            {"name": "amount", "value": {"kind": "uint", "maximum": "255", "value": amount}},
+            {"name": "okay", "value": {"kind": "bool", "value": true}}
+        ]
+    })
+}
+
+fn composed_pair_witness(
+    bundle: &crate::artifacts::VerifiedBundle,
+    address: &str,
+    amount: &str,
+    expected: &str,
+    reply_value: Json,
+) -> anyhow::Result<BTreeMap<String, Json>> {
+    use crate::control::{InvocationTarget, Session};
+
+    let control = serde_json::from_slice(bundle.file(Role::WitnessControl)?)?;
+    let binding_digest = artifacts::digest(bundle.file(Role::WitnessBinding)?);
+    let relation = serde_json::from_slice(bundle.file(Role::Circuit)?)?;
+    let request_value = composed_pair_value(amount);
+    let context = serde_json::from_value(json!({
+        "protocolVersion": 1,
+        "namespace": "noctium",
+        "baseRevision": "r0",
+        "attemptId": "f".repeat(64),
+        "commitCapability": "commit",
+        "capabilities": [
+            {"id": "pair", "namespace": "noctium", "keyPrefix": "lookup/", "operations": ["noctium.pair.v1"]},
+            {"id": "private", "namespace": "noctium", "keyPrefix": "cache/", "operations": [crate::host::STAGE]},
+            {"id": "commit", "namespace": "noctium", "keyPrefix": "cache/", "operations": [crate::host::CAS]}
+        ],
+        "operations": [{
+            "operation": "noctium.pair.v1",
+            "argumentSchema": {"request": "Aggregate:t0"},
+            "resultSchema": "Aggregate:t0"
+        }],
+        "providers": [{"input": "pair", "operation": "noctium.pair.v1", "capability": "pair", "arguments": {}}]
+    }))?;
+    let mut session = Session::from_json_with_invocation_target(
+        control,
+        BTreeMap::from([
+            ("expected".into(), json!(expected)),
+            ("request".into(), request_value.clone()),
+        ]),
+        context,
+        Some(&binding_digest),
+        Some(InvocationTarget {
+            contract_address: address.into(),
+            entrypoint: ARGUMENTS.entrypoint.into(),
+        }),
+    )?;
+    let pending = session.advance()?;
+    let request = &pending["request"];
+    ensure!(
+        pending["status"] == "need_host"
+            && request["name"] == "pair"
+            && request["arguments"] == json!([{"name": "request", "type": "Aggregate:t0"}])
+            && session.private_request()?["arguments"] == json!({"request": request_value}),
+        "unexpected pair witness request"
+    );
+    session.resume_typed(serde_json::from_value(json!({
+        "protocolVersion": 2,
+        "requestId": request["requestId"],
+        "attemptId": request["attemptId"],
+        "operation": request["operation"],
+        "capability": request["capability"],
+        "schema": request["schema"],
+        "outcome": "value",
+        "value": reply_value
+    }))?)?;
+    let completed = session.advance()?;
+    ensure!(
+        completed["status"] == "completed" && completed["result"] == reply_value,
+        "pair witness did not complete"
+    );
+    let handoff = session.private_completion(&relation)?;
+    Ok(serde_json::from_value(handoff["inputs"].clone())?)
+}
+
+#[test]
+#[ignore = "requires the authenticated WitnessSource claim bundle, without a node"]
+fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
+    let config: DeploymentConfig =
+        serde_json::from_slice(&fs::read(env::var("NOCTIUM_SDK_PAIR_DEPLOY_CONFIG")?)?)?;
+    let arguments = BoundBundle::open(&config.arguments, &ARGUMENTS)?;
+    let bundle = arguments
+        .bundles
+        .operation(ARGUMENTS.entrypoint)
+        .context("missing claim bundle")?;
+    let address = "a1".repeat(32);
+    let inputs = composed_pair_witness(bundle, &address, "7", "14", composed_pair_value("14"))?;
+    assert_eq!(
+        inputs,
+        BTreeMap::from([
+            ("expected".into(), json!("14")),
+            ("request.amount".into(), json!("7")),
+            ("request.okay".into(), json!("1")),
+            ("$helper7".into(), json!("14")),
+            ("$helper8".into(), json!("1")),
+        ])
+    );
+    assert!(composed_pair_witness(bundle, &address, "7", "14", composed_pair_value("13")).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "finalizes a composed call on an explicitly supplied disposable development ledger"]
+fn sdk_pair_funded_composition() -> anyhow::Result<()> {
+    use crate::{
+        assembly::{CheckedNativeCall, assemble_checked_calls},
+        proof::{CompositionMaterial, PreparedComposition},
+        zkir::IrSource,
+    };
+    use futures::future::pending;
+    use onchain_runtime::context::QueryContext;
+    use transient_crypto::{curve::Fr, proofs::Zkir};
+
+    block_on(async {
+        let setting = |name| env::var(name).with_context(|| format!("missing {name}"));
+        let endpoint = setting("NOCTIUM_SDK_PAIR_DEPLOY_NODE")?;
+        require_loopback(&endpoint)?;
+        let config: DeploymentConfig =
+            serde_json::from_slice(&fs::read(setting("NOCTIUM_SDK_PAIR_DEPLOY_CONFIG")?)?)?;
+        let evidence = setting("NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE")?;
+        ensure!(
+            !Path::new(&evidence).exists(),
+            "composition evidence path already exists"
+        );
+        let [_, arguments, caller] = verified_bundles(&config)?;
+        let cache = ProofCache::new(
+            setting("NOCTIUM_SDK_PAIR_DEPLOY_CACHE")?.into(),
+            endpoint.parse()?,
+        )?;
+        let caller_parameters = cache.parameters(8).await?;
+        let arguments_parameters = cache.parameters(7).await?;
+        ensure!(
+            caller_parameters.sha256()
+                == "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
+                && arguments_parameters.sha256()
+                    == "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+            "wrong pair composition parameters"
+        );
+        let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
+        let (code, metadata) = funded.node.runtime_fingerprint();
+        ensure!(
+            code == RUNTIME_CODE && metadata == RUNTIME_METADATA,
+            "unexpected development runtime"
+        );
+
+        let zero = BTreeMap::from([("total".into(), json!("0"))]);
+        let (arguments_deploy, arguments_evidence) =
+            deploy(&funded, arguments, &ARGUMENTS, &zero, json!(zero)).await?;
+        let route = caller_state(&arguments_deploy.contract_address)?;
+        let route_summary = json!({"route": arguments_deploy.contract_address});
+        let (caller_deploy, caller_evidence) =
+            deploy(&funded, caller, &CALLER, &route, route_summary.clone()).await?;
+        ensure!(
+            arguments_deploy.finalized_height < caller_deploy.height
+                && arguments_deploy.contract_address != caller_deploy.contract_address,
+            "crossed pair deployment receipts"
+        );
+        let arguments_address = ContractAddress(HashOutput(canonical_address(
+            &arguments_deploy.contract_address,
+        )?));
+        let caller_address = ContractAddress(HashOutput(canonical_address(
+            &caller_deploy.contract_address,
+        )?));
+
+        let arguments = BoundBundle::open(&config.arguments, &ARGUMENTS)?;
+        let caller = BoundBundle::open(&config.caller, &CALLER)?;
+        let arguments_bundle = arguments
+            .bundles
+            .operation(ARGUMENTS.entrypoint)
+            .context("missing claim bundle")?;
+        let caller_bundle = caller
+            .bundles
+            .operation(CALLER.entrypoint)
+            .context("missing forward bundle")?;
+        let arguments_circuit = IrSource::load(arguments_bundle.file(Role::Circuit)?)?;
+        let caller_circuit = IrSource::load(caller_bundle.file(Role::Circuit)?)?;
+        ensure!(
+            arguments_circuit.k() == 7 && caller_circuit.k() == 8,
+            "wrong pair composition circuits"
+        );
+
+        let snapshot = funded.node.sync()?;
+        let ttl = snapshot
+            .block
+            .tblock
+            .to_secs()
+            .checked_add(1800)
+            .context("pair intent expiry")?;
+        let arguments_before = snapshot
+            .state
+            .contract
+            .get(&arguments_address)
+            .context("missing deployed claim state")?;
+        let caller_before = snapshot
+            .state
+            .contract
+            .get(&caller_address)
+            .context("missing deployed forward state")?;
+        ensure!(
+            encode(&*arguments_before)? == arguments_deploy.contract_state
+                && encode(&*caller_before)? == caller_deploy.contract_state,
+            "composition snapshot differs from finalized deployments"
+        );
+        let amount = "7";
+        let expected = "14";
+        let opening = 101u64;
+        let claim = crate::prepare(
+            &arguments.plan,
+            &composed_pair_witness(
+                arguments_bundle,
+                &arguments_deploy.contract_address,
+                amount,
+                expected,
+                composed_pair_value(expected),
+            )?,
+            &arguments_before.data,
+            &snapshot.state.parameters,
+            arguments_address,
+        )?;
+        ensure!(
+            claim.returns_json() == BTreeMap::from([("amount".into(), json!(expected))]),
+            "claim returned the wrong amount"
+        );
+        let forward = crate::prepare(
+            &caller.plan,
+            &BTreeMap::from([
+                ("opening".into(), json!(opening.to_string())),
+                ("requestAmount".into(), json!(amount)),
+                ("requestOkay".into(), json!(true)),
+                ("expected".into(), json!(expected)),
+            ]),
+            &caller_before.data,
+            &snapshot.state.parameters,
+            caller_address,
+        )?;
+        let entry = |operation: &Operation| EntryPointBuf(operation.entrypoint.as_bytes().to_vec());
+        let intent = assemble_checked_calls(
+            &[
+                CheckedNativeCall {
+                    execution: &forward,
+                    circuit: &caller_circuit,
+                    initial_context: QueryContext::new(caller_before.data.clone(), caller_address),
+                    entry_point: entry(&CALLER),
+                    communication_commitment_rand: Fr::from(53u64),
+                },
+                CheckedNativeCall {
+                    execution: &claim,
+                    circuit: &arguments_circuit,
+                    initial_context: QueryContext::new(
+                        arguments_before.data.clone(),
+                        arguments_address,
+                    ),
+                    entry_point: entry(&ARGUMENTS),
+                    communication_commitment_rand: Fr::from(opening),
+                },
+            ],
+            &snapshot.state.parameters,
+            ttl,
+            &mut StdRng::from_entropy(),
+        )?;
+        {
+            let mut calls = intent.calls();
+            let first = calls.next().context("intent omitted forward")?;
+            let second = calls.next().context("intent omitted claim")?;
+            ensure!(
+                first.address == caller_address
+                    && first.entry_point == entry(&CALLER)
+                    && second.address == arguments_address
+                    && second.entry_point == entry(&ARGUMENTS)
+                    && first.calls(second)
+                    && calls.next().is_none(),
+                "intent did not link forward to the deployed claim"
+            );
+        }
+        let binding = intent.binding_commitment;
+        let proved = PreparedComposition::from_intent(
+            intent,
+            &snapshot.state,
+            &[
+                CompositionMaterial {
+                    bundle: &caller.bundles,
+                    parameters: &caller_parameters,
+                },
+                CompositionMaterial {
+                    bundle: &arguments.bundles,
+                    parameters: &arguments_parameters,
+                },
+            ],
+        )?
+        .prove_locally(StdRng::from_entropy(), pending())
+        .await
+        .context("prove the funded pair composition")?;
+        ensure!(
+            proved.native().binding_commitment == binding && proved.native().calls().count() == 2,
+            "proof attachment changed the composed intent"
+        );
+
+        let (bound, receipt) = funded
+            .finalize(proved.native())
+            .await
+            .context("finalize the funded pair composition")?;
+        bound.check_receipt(&receipt)?;
+        ensure!(
+            receipt.event == ContractEvent::Call
+                && receipt.contract_address == caller_deploy.contract_address
+                && caller_deploy.finalized_height < receipt.height
+                && bound.contract_event_counts()
+                    == BTreeMap::from([
+                        (caller_deploy.contract_address.clone(), 1),
+                        (arguments_deploy.contract_address.clone(), 1),
+                    ]),
+            "wrong finalized composition identity or call counts"
+        );
+        let arguments_bytes = receipt
+            .secondary_states
+            .get(&arguments_deploy.contract_address)
+            .context("finalized claim state missing")?;
+        ensure!(
+            receipt.secondary_states.len() == 1,
+            "unexpected secondary states"
+        );
+        let caller_after: ContractState<Db> = native_decode(&receipt.contract_state)?;
+        let arguments_after: ContractState<Db> = native_decode(arguments_bytes)?;
+        check_initial_cell(&caller_after, &route_summary)?;
+        check_cells(
+            &arguments_after,
+            &arguments.plan,
+            &BTreeMap::from([("total".into(), json!("14"))]),
+        )?;
+        check_installed_operation(
+            &caller_after,
+            CALLER.entrypoint,
+            caller_bundle.file(Role::VerifierKey)?,
+        )?;
+        check_installed_operation(
+            &arguments_after,
+            ARGUMENTS.entrypoint,
+            arguments_bundle.file(Role::VerifierKey)?,
+        )?;
+        ensure!(
+            funded
+                .node
+                .finalized_contract_state(&receipt.contract_address)?
+                .bytes
+                == receipt.contract_state
+                && &funded
+                    .node
+                    .finalized_contract_state(&arguments_deploy.contract_address)?
+                    .bytes
+                    == arguments_bytes,
+            "finalized head differs from the composition receipt"
+        );
+
+        let report = json!({
+            "schemaVersion": 1,
+            "profile": funded.node.policy.profile,
+            "genesis": funded.node.policy.genesis,
+            "networkId": funded.node.policy.network_id,
+            "runtimeCodeFingerprint": code,
+            "runtimeMetadataFingerprint": metadata,
+            "releaseCredit": false,
+            "deployments": [arguments_evidence, caller_evidence],
+            "call": {
+                "height": receipt.height.to_string(),
+                "blockHash": receipt.block_hash,
+                "finalizedHeight": receipt.finalized_height.to_string(),
+                "finalizedHash": receipt.finalized_hash,
+                "transactionId": receipt.transaction_id,
+                "intentId": receipt.intent_id,
+                "contractAddress": receipt.contract_address,
+                "event": receipt.event,
+                "extrinsicHash": receipt.extrinsic_hash,
+                "extrinsicIndex": receipt.extrinsic_index,
+                "contractStateBytes": receipt.contract_state.len(),
+                "contractStateSha256": artifacts::digest(&receipt.contract_state),
+            },
+            "callee": {
+                "contractAddress": arguments_deploy.contract_address,
+                "contractStateBytes": arguments_bytes.len(),
+                "contractStateSha256": artifacts::digest(arguments_bytes),
+            },
+            "result": {"total": "14", "route": arguments_deploy.contract_address},
+        });
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(evidence)?;
+        file.write_all(&serde_json::to_vec_pretty(&report)?)?;
+        file.write_all(b"\n")?;
+        Ok(())
+    })
+}

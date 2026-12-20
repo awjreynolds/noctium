@@ -164,7 +164,7 @@ class PairFinalityReplay(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong pair manifest"):
             CHECK["check_config"](self.config)
 
-    def replay(self, *, fault=None, preflight=False):
+    def replay(self, *, fault=None, preflight=False, composed=False):
         work = self.root / "work"
         work.mkdir(exist_ok=True)
         report, source = sample(self.pins)
@@ -175,6 +175,12 @@ class PairFinalityReplay(unittest.TestCase):
         report["registrySha256"] = registry_pin
         rust = {key: value for key, value in report.items() if key not in {"start", "registrySha256"}}
         events = []
+        witness = "localnet::tests::sdk_pair_deployment::sdk_pair_funded_witness_preflight"
+        if composed:
+            k7 = self.root / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+            k7.parent.mkdir(parents=True)
+            k7.write_bytes(b"fixture")
+            (work / "params").mkdir()
 
         @contextmanager
         def node(prefix, *, separate_relay_bridge):
@@ -188,6 +194,8 @@ class PairFinalityReplay(unittest.TestCase):
 
         def run(command, *, cwd, env, check, stdout, text, timeout):
             case = CHECK["PREFLIGHT"] if not events else CHECK["CASE"]
+            if composed and events == ["preflight"]:
+                case = witness
             self.assertEqual(command, [*CHECK["CARGO"], case, "--", "--exact", "--ignored",
                                        "--nocapture", "--color", "never"])
             self.assertEqual(cwd, ROOT)
@@ -195,8 +203,8 @@ class PairFinalityReplay(unittest.TestCase):
             staged = Path(env["NOCTIUM_SDK_PAIR_DEPLOY_CONFIG"])
             self.assertEqual(json.loads(staged.read_bytes()), self.settings)
             self.assertEqual(env["CARGO_TARGET_DIR"], str(self.root / "runtime/target"))
-            if case == CHECK["PREFLIGHT"]:
-                events.append("preflight")
+            if case in (CHECK["PREFLIGHT"], witness):
+                events.append("witness" if case == witness else "preflight")
                 self.assertNotIn("NOCTIUM_SDK_PAIR_DEPLOY_NODE", env)
             else:
                 events.append("deploy")
@@ -239,7 +247,7 @@ class PairFinalityReplay(unittest.TestCase):
         output = io.StringIO()
         with (
             patch.dict(CHECK["SDK"], registry_pin=registry_pin),
-            patch.dict(CHECK["AUDIT"], capture_start=capture),
+            patch.dict(CHECK["AUDIT"], capture_start=capture, SRS=sha256(b"fixture").hexdigest()),
             patch.dict(CHECK["COUNTER"], check_chain=audit),
             patch.dict(CHECK["COUNTER"]["CHAIN"], disposable_node=node),
             patch.dict(CHECK["COUNTER"]["FUNDS"], prepare_parameters=params),
@@ -248,7 +256,7 @@ class PairFinalityReplay(unittest.TestCase):
         ):
             args = (work, self.config, registry, {"NOCTIUM_CHECKOUT": str(self.root)}, preflight)
             if fault is None:
-                result = CHECK["run"](*args)
+                result = CHECK["run"](*args, composed=composed)
                 self.assertEqual(result, None if preflight else report)
             else:
                 reasons = {
@@ -266,7 +274,7 @@ class PairFinalityReplay(unittest.TestCase):
         self.assertEqual(output.getvalue(), "")
         if preflight or fault == "preflight":
             capture.assert_not_called()
-            self.assertEqual(events, ["preflight"])
+            self.assertEqual(events, ["preflight", "witness"] if composed else ["preflight"])
         else:
             capture.assert_called_once_with(URL)
             expected = ["preflight", "enter", "deploy"]
@@ -276,6 +284,9 @@ class PairFinalityReplay(unittest.TestCase):
 
     def test_preflight_never_starts_node(self):
         self.replay(preflight=True)
+
+    def test_composed_preflight_checks_witness_before_node(self):
+        self.replay(preflight=True, composed=True)
 
     def test_failed_preflight_stops_before_node(self):
         self.replay(fault="preflight")

@@ -1042,3 +1042,23 @@ caught skipping its digest and trusting the reported control digest
 instead of the selected artifact. All seven Python tests passed again.
 The live replay checked one broadcast, journal recovery and one private
 commit. Its receipt omits private values and revisions.
+
+## Funded caller and callee
+
+Each control ran separately. The Rust witness preflight rejected the
+request amount as the reply and rejected a missing Boolean input slot.
+The composed preflight regression caught skipping this Rust check.
+The first Python mutation harness loaded a separate registry and failed
+before the intended check. Reusing the test registry isolated the failure
+to the missing witness preflight.
+
+`test_crossed_calls` caught a wrong caller, comparing the caller state
+against itself, a call at deployment height, an unchanged callee and a
+wrong result. `test_one_inclusion_two_addresses` caught returning the
+caller snapshot for both addresses.
+
+Coverage rejected assigning composition to PairWitness, borrowing the
+deployment-only receipts, skipping the composition digest and dropping
+the Markdown pin. The restored checks passed both offline coverage suites,
+65 focused Python tests, the Rust bundle and witness preflights and the
+scalar edition check. The live run finalized both calls at block 10.

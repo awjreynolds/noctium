@@ -37,6 +37,12 @@ at block 12 after deploying at block 9. The Rust client dropped the
 submission acknowledgement, reopened its journal and recovered the same
 transaction. One broadcast led to one private commit after finality.
 
+The [funded composition](sdk-pair-deployment-replay.md#funded-caller-and-callee)
+settled PairCaller and PairCallArguments in one transaction at block 10
+after deployments at blocks 4 and 7. The route stayed fixed and the
+callee total reached 14. This direct Rust run covers settlement for one
+fixture. Private recovery across both contracts is still open.
+
 ## Verified on macOS
 
 - The [transaction host replay](typescript-sdk-replay.md#pending-lookup-cancellation)

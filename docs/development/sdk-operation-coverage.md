@@ -763,6 +763,9 @@ The [retained report](sdk-pair-finality.json) binds the caller route
 to the finalized PairCallArguments address. The deployment run submitted no calls. On a separate ledger the
 [funded PairWitness replay](sdk-pair-deployment-replay.md#funded-pairwitness-call)
 verified a call and recovery after a dropped submission acknowledgement.
+The [composed call](sdk-pair-deployment-replay.md#funded-caller-and-callee)
+links PairCaller and PairCallArguments to one inclusion and two snapshots.
+Each role carries both deployments from the same run.
 
 Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public

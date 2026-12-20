@@ -489,6 +489,18 @@ def check_reports():
                 elif name in (PAIR, ARGUMENTS, CALLER):
                     assert record["reportSha256"] == COVERAGE["PAIR_FINALITY_PIN"]
                     assert record["reportSha256"] in section and record["verifierKeySha256"] in section
+                    assert ("composedCall" in record) == (name in (ARGUMENTS, CALLER))
+                    if name in (ARGUMENTS, CALLER):
+                        composed = record["composedCall"]
+                        assert composed["reportSha256"] == COVERAGE["COMPOSED_PIN"]
+                        assert composed["reportSha256"] in section
+                        original = json.loads((ROOT / COVERAGE["COMPOSED_PATH"]).read_bytes())
+                        for field in ("deployments", "call", "callee", "result"):
+                            assert composed[field] == original[field]
+                        callee, caller = composed["deployments"]
+                        assert composed["call"]["contractAddress"] == caller["receipt"]["contractAddress"]
+                        assert composed["callee"]["contractAddress"] == callee["receipt"]["contractAddress"]
+                        assert composed["result"] == {"total": "14", "route": composed["callee"]["contractAddress"]}
                     assert ("fundedCall" in record) == (name == PAIR)
                     if name == PAIR:
                         funded = record["fundedCall"]
@@ -836,9 +848,17 @@ def check_trace_rejections(data):
         root = Path(work)
         path = Path("docs/development/sdk-pair-finality.json")
         (root / path).parent.mkdir(parents=True)
-        for evidence in (path, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
+        composed = Path(COVERAGE["COMPOSED_PATH"])
+        for evidence in (path, composed, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
             shutil.copyfile(ROOT / evidence, root / evidence)
         assert deployments(rows, root) == retained
+        changed = json.loads((ROOT / composed).read_bytes())
+        changed["call"]["transactionId"] = "a" * 64
+        (root / composed).write_text(json.dumps(changed))
+        reject(deployments, rows, root)
+        (root / composed).unlink()
+        reject(deployments, rows, root)
+        shutil.copyfile(ROOT / composed, root / composed)
         report = json.loads((ROOT / path).read_bytes())
         report["deployments"][0]["receipt"]["transactionId"] = "a" * 64
         (root / path).write_text(json.dumps(report))

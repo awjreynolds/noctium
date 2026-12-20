@@ -151,3 +151,28 @@ The Rust host verified the K7 proof against the installed key and checked
 The reopened journal confirmed a single commit after finality. The report
 records the equality check without exporting the private value or revision.
 The replay uses the Rust client and an isolated development provider.
+
+## Funded caller and callee
+
+Use the same bundles and registry. The composed preflight checks both
+parameter sets, the bundle inventory and the witness response before
+starting a node. Add `--preflight` to stop after those checks.
+
+```sh
+python3 -B scripts/proofs/replay-sdk-pair-finality.py \
+  "$w/pair-deploy-bundles/deployments.json" "$w/constructor-conformance/full/sdk-registry.json" \
+  --composed > "$w/pair-composed.json"
+```
+
+The [retained run](sdk-pair-composed-call.json) deployed PairCallArguments
+at block 4 and PairCaller at block 7 on a separate ledger. One intent
+called forward and claim in order at block 10. Rust checked the transaction
+binding and one event per contract. The caller kept its route. The callee
+total rose from 0 to 14. Both installed verifier keys matched their bundles.
+
+Python checked the canonical extrinsic hash and both contract snapshots
+at the same inclusion. Rust supplies the transaction and intent IDs.
+The offline check pins the report bytes. This fixture uses direct witness
+execution. Private journal recovery belongs to the separate PairWitness
+run above. General caller authorization and crash recovery across both
+contracts need separate evidence.
