@@ -578,3 +578,40 @@ Removing the separate deployment check or allowing reused transaction
 and extrinsic IDs across hosts failed the retained pair test. The restored
 suite passed 20 Python tests and nine TypeScript tests. Both fresh ledgers
 finalized at heights 5, 8 and 11 with six distinct transactions.
+
+## Funded constructor checks, 20 December
+
+The builder rejected an existing output directory and missing K7 file.
+Removing each guard in isolation reached directory creation or the compiler
+instead of returning the usage error. Both restored guard checks passed.
+The existing deployment suite rejected registry drift, stale Impact bytes,
+a changed seed frame and altered, crossed or missing tagged actions.
+
+The Rust action preflight rejected a shifted initial amount, a set spent
+flag, the constructor name in place of inspect and reversed address bytes
+in the corpus hash. Independent review found the wrapper originally only
+compiled the test. Preflight now runs the action check and requires the
+exact named test to pass.
+
+| Validator change | Rejecting offline check |
+| --- | --- |
+| Treat numeric zero as false or ignore the deployment evidence pin | Policy |
+| Ignore seed identity, truncate the case list or accept extra case fields | Exact inventory |
+| Accept a different address, size, size type or state digest | Receipt binding |
+| Allow inclusion at the previous finalized height | Receipt binding and starting head |
+| Accept reused transaction, extrinsic or block identifiers | Reused identity |
+| Accept extra report fields | Policy |
+| Accept a zero-test or incorrectly selected Rust run | Exact Rust selection |
+
+Relaxing a redundant length check initially left the strict paired
+iteration in place. The short list still failed. Removing the redundant
+check left one count check. Changing the strict iteration to truncate
+then failed the missing and extra case tests. All changes were isolated
+and the restored checks passed.
+
+The first ledger finalized the three deployments at heights 4, 7 and 10.
+The fresh build and restored replay finalized at 5, 8 and 11. Both runs
+matched the same pinned addresses and state digests. The six transaction
+IDs and six extrinsic hashes were distinct. Only the restored run supplies
+the retained report. All eight constructor tests and twenty related
+counter tests passed.

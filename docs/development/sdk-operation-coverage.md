@@ -170,8 +170,41 @@ executable comparison for the same constructor fixture. It joins the
 65535. The single-operation and operation-map builders produce the same
 raw bytes at each seed. The checker pins the registry, schema, target and
 artifacts and verifies the addresses from the exported raw tags. This
-covers local preparation of sampled actions. Consensus acceptance,
-finalized identity and release approval require separate evidence.
+covers local preparation of sampled actions.
+
+The [funded replay](sdk-initializer-finality.json) follows the same three
+tagged actions onto one disposable Ledger 9 network. The
+[builder](../../scripts/proofs/build-sdk-initializer-finality.sh) regenerates
+the Lean inventory, SDK frames and K7 actions and compares them with the
+retained deployment report. Its SHA-256 binds the public receipts to the
+reviewed operation, target, schema, generated inputs and action addresses.
+
+The [Rust test](../../runtime/tests/sdk_initializer_finality.rs) checks the
+initial amount, unspent flag and sole inspect operation with its pinned
+verifier. It checks the tagged action inside the sealed transaction and
+compares the included transaction bytes with the original. A public
+reference reconstructed from the block must produce the same inclusion
+and state. The [Python replay](../../scripts/proofs/replay-sdk-initializer-finality.py)
+also checks the starting head, canonical block hashes, extrinsic digest
+and position, and the exact state lengths and digests at inclusion and
+finality. Before funding, decoding the pinned deploy actions gave tagged
+state lengths of 1,520, 1,528 and 1,532 bytes in seed order.
+
+This development check covers three deployments. It does not submit an
+inspect call or establish the general constructor identity required for
+release. The strict findings stay open.
+
+Run the offline report check first. Preflight requires the pinned Lean,
+TypeScript and Rust tools and local proof parameter cache. The funded
+replay additionally needs the pinned local node and relay images and
+free loopback port 39944.
+
+```sh
+python3 -B tests/test_sdk_initializer_finality.py
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-sdk-initializer-finality.py --preflight
+python3 -B scripts/proofs/replay-sdk-initializer-finality.py
+```
 
 Another trace links `PairWitness.claim` and `PairCallArguments.claim` to
 [eight checked propositions](sdk-pair-arguments-elaboration.json).
@@ -488,7 +521,7 @@ binding containing the constructor input codec. For example,
 The [initializer proof](../../proofs/SDKInitializerOperation.lean) starts with
 a parsed argument map. The supporting ABI trace covers the fixture's
 projected constructor codec. Broader ABI conformance, elaboration,
-deployment bytes and finalized identity stay open. The constructor has no separate call circuit.
+general deployment byte correspondence and finalized identity stay open. The constructor has no separate call circuit.
 
 The [caller policy](../../proofs/SDKPairCallerPolicy.lean) exposes the route,
 operation selector and commitment digest. Successful calls with a common
