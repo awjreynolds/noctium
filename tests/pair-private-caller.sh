@@ -19,6 +19,13 @@ else
 fi
 mkdir -p "$scratch/imports/tests"
 export LEAN_PATH="$scratch/imports:$(lake --no-build env printenv LEAN_PATH)"
+# The isolated frontend invokes lean directly. Give the Linux loader the
+# toolchain libraries normally supplied by lake env without reordering imports.
+if [[ $(uname -s) == Linux ]]; then
+  lean_lib="$(lean --print-prefix)/lib/lean"
+  test -r "$lean_lib/libLake_shared.so"
+  export LD_LIBRARY_PATH="$lean_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 export NOCTIUM_USE_LEAN_PATH=1
 lean -D Elab.async=false -D warningAsError=true \
   -o "$scratch/imports/tests/WitnessSource.olean" tests/WitnessSource.lean
