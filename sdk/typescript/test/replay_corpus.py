@@ -80,8 +80,9 @@ def verify_replay_workers(build):
         raise ValueError("unexpected SDK replay worker")
 
 
-REPLAY_BROWSER_ADAPTER = "42e814d6d5d11b8fc7001b6583d6afbce61b5ee1a9aba6da1abdda1fe40517bb"
-REPLAY_NODE_ADAPTER = "aa920583ca542e6c279e32836e7c8a017d7af844d410f353c87518142e57242d"
+# Pins for current replay. Retained records keep their original installed bytes.
+REPLAY_BROWSER_ADAPTER = "79303723353d41bd54bb8b777a0a329f551bd57d8168f0fed0a762e86526a599"
+REPLAY_NODE_ADAPTER = "2bb4fc378f793c123384474d86ea295368ab07be9fe14111d16ce566c293bad8"
 
 
 def verify_replay_node_adapter(build):

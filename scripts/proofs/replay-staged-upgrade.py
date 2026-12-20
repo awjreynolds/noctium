@@ -28,6 +28,8 @@ RECOVERY_CASE = "localnet::tests::staged_upgrade::recovers_replacement_and_lock_
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path", "runtime/Cargo.toml",
          "--no-default-features", "--features", "zkir-321,localnet", "--lib"]
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
+PREPARED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-prepared.json"
+PREPARED_PIN = "667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f"
 INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
 INSTALLED_PIN = "4fc03869d8aa784679aa68420cfc6d5087bcf6ea99de19708522caca4244740b"
 NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
@@ -252,6 +254,7 @@ def main():
     modes.add_argument("--live-node-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--check", action="store_true")
+    modes.add_argument("--check-prepared-submission", action="store_true")
     modes.add_argument("--check-installed-recovery", action="store_true")
     modes.add_argument("--check-node-recovery", action="store_true")
     modes.add_argument("--check-recovery", action="store_true")
@@ -261,7 +264,10 @@ def main():
     if args.sdk_archive is not None or args.sdk_sha256 is not None:
         if not (args.live_node_recovery and args.sdk_archive and args.sdk_sha256):
             parser.error("--sdk-archive and --sdk-sha256 require each other and --live-node-recovery")
-    if args.check_installed_recovery:
+    if args.check_prepared_submission:
+        result = check_record(PREPARED_RECORD.read_bytes(), PREPARED_PIN,
+                              lambda report: validate_submission(report, node=True, installed=True))
+    elif args.check_installed_recovery:
         result = check_record(INSTALLED_RECORD.read_bytes(), INSTALLED_PIN, validate_installed_recovery)
     elif args.check_node_recovery:
         result = check_record(NODE_RECORD.read_bytes(), NODE_PIN, validate_node_recovery)

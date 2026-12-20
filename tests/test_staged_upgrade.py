@@ -124,6 +124,20 @@ class StagedUpgradeTests(unittest.TestCase):
             for entry, recovery in zip(entries, base["recoveries"], strict=True)
         ]}
 
+    def test_installed_prepared_submission_record(self):
+        raw = REPLAY["PREPARED_RECORD"].read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["PREPARED_PIN"])
+        report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
+        verify = REPLAY["validate_submission"]
+        rows = verify(report, node=True, installed=True)
+        self.assertEqual([entry["submissionHost"] for entry in report["recoveries"]], ["node", "node"])
+        historic = json.loads(REPLAY["INSTALLED_RECORD"].read_bytes())
+        self.assertNotEqual(rows[0]["contractAddress"], historic["receipts"][0]["contractAddress"])
+        self.assertNotEqual(report["installedSdk"]["archiveSha256"], historic["installedSdk"]["archiveSha256"])
+        del report["installedSdk"]
+        with self.assertRaisesRegex(ValueError, "missing installed SDK"):
+            verify(report, node=True, installed=True)
+
     def test_submission_requires_both_host_identities(self):
         verify = REPLAY["validate_submission"]
         for node, make, host in ((True, self.node_report, "node"), (False, self.recovery_report, "rust")):

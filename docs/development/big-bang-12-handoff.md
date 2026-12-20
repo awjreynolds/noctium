@@ -36,8 +36,8 @@ over the scanned blocks.
 The process exit covers the submitting child. Later restarts reopen durable
 state within the parent process. The parent still holds the owner key,
 funding context and original transaction for comparison. The separate Node
-run below checks recovery in new processes. Schema migration, new maintenance
-submissions from TypeScript and browser qualification remain open.
+run below checks recovery in new processes. The [prepared submission run](#prepared-maintenance-submission) below
+adds Node broadcasts. Schema migration and browser maintenance remain open.
 
 ## Reproduce the checks
 
@@ -243,6 +243,13 @@ from Submitted and the second from AwaitingCas. Both reached Committed.
 Neither recovery resubmitted. This covers host-authorized signed bytes
 for a same-schema upgrade on a development ledger. The TypeScript host
 does not yet construct or sign maintenance proposals.
+
+The [installed submission replay](sdk-staged-upgrade-prepared.json) used a
+second fresh address. The five receipts finalized at 7, 10, 13, 16 and 19.
+The verifier replacement and lock each recorded one Node submission, no
+resubmission and a matching terminal replay. Ledger WASM checked all five
+states. Run `python3 -B scripts/proofs/replay-staged-upgrade.py --check-prepared-submission`
+to verify the retained report and package inventory offline.
 
 ### Prepared submission regression checks
 
