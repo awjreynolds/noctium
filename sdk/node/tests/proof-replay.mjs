@@ -11,7 +11,10 @@ const {binding, client} = await import(join(process.argv[2], "TypedWitness.Scala
 const {runClaim} = await import(join(process.argv[2], "app.js"))
 const fixture = process.env.NOCTIUM_REPLAY_FIXTURE
 const config = {
-  binding, addonPath: resolve("build/node-sdk/noctium_node.node"),
+  binding,
+  addonPath: process.argv[3] === "--scratch-addon"
+    ? join(process.argv[2], "noctium_node.node")
+    : resolve("build/node-sdk/noctium_node.node"),
   runtimePath: process.env.NOCTIUM_RUNTIME,
   bundleDirectory: join(fixture, "bundle"), srsPath: join(fixture, "web/srs"),
   ...k7
