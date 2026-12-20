@@ -1656,3 +1656,46 @@ The retained inventory covers 119 deployments and 269 receipts. The live
 run also checks the chain and audits the receipts with Rust. This test
 covers Chrome main process termination on a development ledger. Renderer
 termination, power loss and other operations require separate evidence.
+
+### Funded PairWitness recovery on Node and Chrome
+
+The [PairWitness host report](sdk-pair-hosts.json) uses the installed
+[processor replay archive](#scalar-recovery-with-the-processor-replay-build)
+and a separate generated PairWitness binding. Both hosts ran the same
+bundled TypeScript client. Each deployed a fresh contract, submitted one
+claim and dropped its acknowledgement. The typed callback checked the
+request and returned the expected pair. The public total changed from 0
+to 14. Both hosts recovered the original transaction without broadcasting
+the claim again.
+
+Node reopened the native target and journal in the same worker. Its
+deployment and claim share a private namespace. The claim advanced r1 to
+r2. A terminal reload checked the same receipt and made zero private
+exchanges. Chrome terminated the submitting worker and opened the same
+IndexedDB journal in a new worker. Deployment uses a separate namespace
+there, so the claim advanced r0 to r1. Both drivers checked the absence
+of a claim write before acceptance and one exchange after acceptance.
+
+The Python runner checked inclusion and cold state against each local
+node. The [read-only Rust auditor](sdk-pair-deployment-replay.md#independent-pairwitness-receipt-and-proof-audit)
+rejected a changed call extrinsic hash before accepting the real pair,
+then matched the public receipts and verified the proof. The two host
+runs and both prior native records have four distinct deployments and
+eight receipts. Only the local drivers inspect private state. These
+checks cover development finality and grant no release credit.
+
+For a live run, follow the [bundle instructions](sdk-pair-deployment-replay.md#generate-the-bundles-offline)
+and build the PairWitness receipt auditor. Use the same environment as
+the scalar processor replay, including the K7 fixture, parameters, Chrome
+and local native runtime. Set `prepared` to the absolute directory from
+`prepare-localnet.sh` with the current SDK coverage report. The first
+command checks the retained report offline. The preflight rechecks the
+archive, binding and bundle and builds the typed client. The final command
+uses port 39944 for one development ledger at a time.
+
+```sh
+python3 -B sdk/typescript/test/replay_pair_hosts.py --check
+bundle="$w/pair-deploy-bundles/pair-witness"
+python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle" --preflight
+python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle"
+```

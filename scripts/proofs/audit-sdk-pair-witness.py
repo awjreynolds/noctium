@@ -72,6 +72,7 @@ def validate_audit_report(report, *, retained=None):
             and all(original[key]["contractStateSha256"] == other[key]["contractStateSha256"]
                     for key in ("deployment", "receipt")),
             "changed PairWitness identity or canonical state")
+
     def identities(data):
         return {data[key][field] for key in ("deployment", "receipt")
                 for field in ("transactionId", "intentId", "extrinsicHash", "blockHash", "finalizedHash")}
@@ -80,6 +81,25 @@ def validate_audit_report(report, *, retained=None):
     require(original["deployment"]["contractAddress"] != other["deployment"]["contractAddress"],
             "reused retained PairWitness contract")
     return pair
+
+
+def audit_pair(auditor, endpoint, srs, projected):
+    negative = json.loads(json.dumps(projected))
+    value = negative["call"]["extrinsicHash"]
+    negative["call"]["extrinsicHash"] = ("0" if value[0] != "0" else "1") + value[1:]
+    rejected = subprocess.run([str(auditor), endpoint, str(srs)],
+                              input=json.dumps(negative, separators=(",", ":")).encode(),
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=180, env={})
+    require(rejected.returncode == 1 and rejected.stdout == b"",
+            "PairWitness public auditor accepted a false extrinsic")
+    result = subprocess.run([str(auditor), endpoint, str(srs)],
+                            input=json.dumps(projected, separators=(",", ":"), allow_nan=False).encode(),
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=180, env={})
+    require(len(result.stdout) <= 4096, "oversized PairWitness public audit")
+    audited = SDK["ART"]["strict_json"](result.stdout, "PairWitness public audit")
+    require(exact_json(audited, projected) and type(audited) is dict
+            and set(audited) == {"deployment", "call"}, "PairWitness public audit mismatch")
+    return audited
 
 
 def run(work, bundle, registry, auditor, env, *, preflight=False):
@@ -102,21 +122,7 @@ def run(work, bundle, registry, auditor, env, *, preflight=False):
         rows = REPLAY["validate_receipts"](original, start)
         COUNTER["check_chain"](rows, start)
         projected = project(original)
-        negative = json.loads(json.dumps(projected))
-        value = negative["call"]["extrinsicHash"]
-        negative["call"]["extrinsicHash"] = ("0" if value[0] != "0" else "1") + value[1:]
-        rejected = subprocess.run([str(auditor), endpoint, str(srs)],
-                                  input=json.dumps(negative, separators=(",", ":")).encode(),
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=180, env={})
-        require(rejected.returncode == 1 and rejected.stdout == b"",
-                "PairWitness public auditor accepted a false extrinsic")
-        result = subprocess.run([str(auditor), endpoint, str(srs)],
-                                input=json.dumps(projected, separators=(",", ":"), allow_nan=False).encode(),
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=180, env={})
-        require(len(result.stdout) <= 4096, "oversized PairWitness public audit")
-        audited = SDK["ART"]["strict_json"](result.stdout, "PairWitness public audit")
-        require(exact_json(audited, projected) and type(audited) is dict
-                and set(audited) == {"deployment", "call"}, "PairWitness public audit mismatch")
+        audited = audit_pair(auditor, endpoint, srs, projected)
         require(file_digest(auditor) == auditor_pin, "changed PairWitness public auditor")
         require(REPLAY["bundle_inputs"](bundle, registry) == inputs, "changed PairWitness inputs")
     original.update(start=start, registrySha256=SDK["registry_pin"], schemaVersion=1, releaseCredit=False)

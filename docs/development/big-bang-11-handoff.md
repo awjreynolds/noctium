@@ -60,6 +60,14 @@ Coverage now includes this separate record. Regenerate sdk-coverage.json
 for new prepared runs. The previous prepared archive keeps its own report.
 See the [mutation results](big-bang-11-mutations.md#independent-pairwitness-audit).
 
+The [installed PairWitness replay](typescript-sdk-replay.md#funded-pairwitness-recovery-on-node-and-chrome)
+used the same generated client and archive on Node and Chrome. Node
+deployed at 5 and called at 8. Chrome deployed at 4 and called at 7.
+Each recovered after one lost submission acknowledgement and committed
+one private write. Both passed the independent Rust receipt audit.
+The [public record](sdk-pair-hosts.json) joins two native runs for four
+deployments and eight distinct receipts. See the [mutation log](big-bang-11-mutations.md#installed-pairwitness-transaction-hosts).
+
 The [funded composition](sdk-pair-deployment-replay.md#funded-caller-and-callee)
 settled PairCaller and PairCallArguments in one transaction at block 10
 after deployments at blocks 4 and 7. The route stayed fixed and the

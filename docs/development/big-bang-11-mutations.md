@@ -1655,3 +1655,32 @@ of the prepared SDK policy rejected 23 altered inputs.
   required a failure with empty output before checking the valid pair.
   The Rust verifier rejected each single-field change to the 22 public
   inputs. The public check makes no claim about private commit timing.
+
+## Installed PairWitness transaction hosts
+
+The restored suites passed 281 repository Python tests, 57 SDK Python
+tests and 22 JavaScript tests. The retained run followed an earlier
+combined trial during which a worker briefly mutated the shared validator.
+The retained run used restored sources throughout. Both combined runs
+passed offline review with distinct deployments and receipts.
+
+- The host config fixture caught changing the callback operation to v2.
+  The fresh-state test caught starting at 1. The generated-client tests
+  caught requiring two callbacks, omitting the request ID upper bound,
+  skipping receipt height progression and skipping the finalized total.
+- The Node finalized-state test caught dropping the state digest check
+  with a same-length replacement. The browser wire test caught allowing
+  the wrong pair amount. The test harness clones values across JavaScript
+  contexts to compare their contents and preserve primitive types.
+- Removing the broadcast count comparison initially survived. The old
+  case checked only the integer type. The host-count test now rejects
+  zero and two. Omitting the restart flag comparison also survived since
+  the original test removed the field entirely. The test now rejects
+  false and integer 1. Distinctness tests caught omitted receipt checks.
+  The length test caught accepting oversized states. A wrong state pin
+  failed the valid-host fixture.
+- The offline review tests caught ignoring the report pin, loose boolean
+  and number equality, allowing extra host fields and skipping cross-host
+  identity checks. The fresh-ledger test caught skipping the Python chain
+  check and skipping the independent Rust auditor in separate trials.
+  Both live audits also rejected a changed call extrinsic hash.
