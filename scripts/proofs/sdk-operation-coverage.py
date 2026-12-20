@@ -545,6 +545,39 @@ FINALIZED = runpy.run_path(str(HERE / "check-sdk-finalized-identity.py"))
 SCALAR_FINALIZED = runpy.run_path(str(HERE / "check-sdk-scalar-deployed-identity.py"))
 
 
+PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
+PAIR_FINALITY_PIN = "1b8ada96d20c13f0e1c600cc240c3246dfbeef4b6ccc8a9d02ba4cdb9eb86be8"
+
+
+def retained_pair_identities(index, target, registry, root):
+    """Check the original three receipts as one run, including the actual callee address."""
+    checker = PAIR_FINALITY
+    raw = VERIFY["checked"](root / "docs/development/sdk-pair-finality.json", PAIR_FINALITY_PIN)
+    report = json.loads(raw)
+    source = SDK["inventory"](registry["sources"], "source", "SDK source")["WitnessSource"]
+    checker["validate"](report, source)
+    roles = {}
+    for entry in report["deployments"]:
+        op = entry["operation"]
+        row = index[op]
+        check_subject(op, row)
+        require(row["sourceSha256"] == entry["sourceSha256"]
+                and row["artifactSha256"] == artifacts(source, row)
+                and entry["compilerManifestSha256"] == row["artifactSha256"]["noctium.json"]
+                and entry["planSha256"] == row["artifactSha256"][row["plan"]]
+                and entry["circuitSha256"] == row["artifactSha256"][row["zkir"]]
+                and report["profile"] == target["name"] and registry["targetSha256"] == target["sha256"],
+                "wrong deployed pair artifacts")
+        roles[op] = {
+            "scope": "retained-pair-ledger-9-deployment", "operation": op, "releaseCredit": False,
+            "targetProfile": {k: target[k] for k in ("name", "sha256")},
+            "registrySha256": report["registrySha256"], "genesis": report["genesis"],
+            "artifactSha256": row["artifactSha256"], "reportSha256": PAIR_FINALITY_PIN,
+            "verifierKeySha256": entry["installedVerifierSha256"], "deployment": entry,
+        }
+    return roles
+
+
 def apply_finality(index, target, operation, record):
     """Credit a retained disposable-node deployment only on its exact registry row."""
     row = index[operation]
@@ -623,6 +656,9 @@ def review(directory, inventory=None):
     for op in (INIT_OP, INSPECT_OP):
         apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
     apply_finality(index, target, OP, SCALAR_FINALIZED["check"](index, target, SDK["registry_pin"]))
+    pair_identities = retained_pair_identities(index, target, registry, SDK["ROOT"])
+    for op in (PAIR_OP, ARGUMENT_OP, CALLER_OP):
+        apply_finality(index, target, op, pair_identities[op])
     sources = {scope: source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS}
     registration = scalar_registration_trace(index, SDK["ROOT"])
     pair_registration = pair_registration_trace(index, SDK["ROOT"])
@@ -780,8 +816,8 @@ def markdown(result):
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
             if "finality" in role:
                 record = role["finality"]
-                key = record["verifierKeySha256"] if row["operation"] == OP else record["inspectVerifierSha256"]
-                pins = ([record["reportSha256"]] if row["operation"] == OP
+                key = record.get("verifierKeySha256") or record["inspectVerifierSha256"]
+                pins = ([record["reportSha256"]] if "reportSha256" in record
                         else list(record["finalityReportSha256"].values()))
                 detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "
                           f"Verifier `{key}`. Finality SHA-256 " + ", ".join(f"`{pin}`" for pin in pins) +

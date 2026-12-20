@@ -1005,3 +1005,27 @@ and network genesis, accepting zero as false for release credit and changing
 the recorded scope. All 13 focused deployment tests passed again on restored
 code. The checks use retained local evidence. No new chain or verifier
 generation was required for these comparisons.
+
+## Pair deployment identity
+
+The bundle tests caught bypasses of the registry pin and the selected
+artifact check. A crossed real verifier failed its digest check. The Rust
+tests caught reversed address bytes, a same-length verifier substitution,
+an ignored genesis and reversed receipt order. The shared Cargo wrapper
+placed a test variant in the generated output directory. A production
+rebuild removed every mutation module. All three offline tests and the
+real bundle preflight passed on the restored executable.
+
+The Python tests caught ignored release credit, an unchecked installed key,
+a route to the wrong claim, unchecked chronology, unchecked artifact bytes,
+missing post-audit input validation and duplicate successful test selection.
+The coverage checks caught ignoring the full artifact map and accepting a
+different transaction ID without verifying the retained digest.
+
+The restored live replay finalized all three deployments on a second
+disposable ledger. Both ledgers used the same key identities and different
+contract addresses. A third run added a direct aligned-cell comparison. The state test caught
+an expected total changed from zero to one and a reversed route byte order
+in separate builds. All three Rust checks passed after restoration. The
+third report is retained. Comparing all three reports showed nine distinct
+addresses and the same three installed verifier digests.

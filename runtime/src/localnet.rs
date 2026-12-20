@@ -2401,6 +2401,11 @@ mod tests {
         include!("localnet/caller_artifact_test.rs");
     }
 
+    #[cfg(feature = "zkir-321")]
+    mod sdk_pair_deployment {
+        include!("localnet/sdk_pair_deployment_test.rs");
+    }
+
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ir_maintenance {
         include!("localnet/ir_maintenance_test.rs");

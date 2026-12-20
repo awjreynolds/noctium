@@ -11,13 +11,14 @@ All six operations have scoped ABI agreement evidence. The current
 [coverage review](sdk-operation-coverage.md#read-the-findings) records
 36 development proofs across six operations. Each operation now has
 fixture-specific elaboration evidence. [Retained deployments](sdk-operation-coverage.md#retained-deployment-identity)
-cover ScalarWitness, constructor and inspection on disposable ledgers.
-Three pair identities and 24 open gates give 27 strict findings. The [scalar edition](sdk-scalar-edition-finality.json)
+cover all six operations on disposable ledgers. The three [pair deployments](sdk-pair-deployment-replay.md)
+passed on three fresh ledgers. The caller route points to the deployed callee.
+Four release gates per operation give 24 strict findings. The [scalar edition](sdk-scalar-edition-finality.json)
 binds the retained local identity, registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
 alongside the earlier ABI proof and readback hashes.
 
 Fresh kernels checked two [constructor roots](sdk-constructor-agreement.json),
-four [pair roots](sdk-pair-source.json) three [pair registration roots](sdk-pair-registration.json)
+four [pair roots](sdk-pair-source.json), three [pair registration roots](sdk-pair-registration.json)
 and five [caller roots](sdk-caller-source.json).
 The syntax drivers rejected 21, 32 and 18 changes respectively.
 The decoders and fixture source locations remain trusted.
@@ -186,6 +187,10 @@ registered roles in each existing proof profile stay unchanged.
 | `f1f4591d` | Fixed constructor source reconstruction and 21 syntax controls |
 | `5ca924e1` | Scalar witness callback, native transcript and total agreement |
 | `4c7354d6` | Root Cell reads for validated schema 2 plans |
+| `0980ec82` | Pair and caller ABI agreement |
+| `194af7e7` | Scalar registration replay and constructor translation |
+| `6aa2e53f` | Pair registration and caller route preservation |
+| `9dc8f73c` | Retained ScalarWitness and ConstructorPreflight identity |
 
 The [constructor source check](sdk-operation-coverage.md#constructor-source-reconstruction)
 passed 21 rejection controls and six fresh kernel checks separately from
@@ -207,7 +212,8 @@ proof and leaves all 24 release gates open.
 
 ## Outstanding work
 
-The strict policy now reports 12 missing roles and 24 open gates. The
+The strict policy reports 24 open gates covering policy review, processor
+agreement, host behavior and deployment qualification. The
 supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set

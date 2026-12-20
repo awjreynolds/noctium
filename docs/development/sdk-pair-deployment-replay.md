@@ -1,0 +1,132 @@
+# SDK Pair deployment replay
+
+Run these commands from the repository root. The bundle replay uses the
+existing Lean compiler for source revision
+`6aa2e53fa40eeca70a112cafb236d306c88c4362`, the locked Rust 1.100.0 bundle
+tool with `zkir-321`, and the cached Darwin ARM64 ZKIR build under
+`build/experiments/1608-zkir` in the shared checkout. The ZKIR build manifest
+records native revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`. The builder
+checks the manifest digest, binary digest, and reported CLI version. The
+compiler revision argument records the source revision, and the separate
+registry check verifies the compiler output bytes.
+
+## Generate the bundles offline
+
+Use the shared caches selected by `scripts/noctium-dev-env.sh`. Install the
+toolchain and populate those caches before running the replay. The existing
+`noctium-bundle` executable must support the `zkir-321` target. If it needs
+rebuilding from the local Cargo cache, run the following after sourcing the
+environment script.
+
+```sh
+cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --bin noctium-bundle
+```
+
+The commands below create a fresh output directory per run and retain the
+same directory structure as the original replay.
+
+```sh
+source scripts/noctium-dev-env.sh
+mkdir -p build/experiments
+w=$(mktemp -d "$(pwd -P)/build/experiments/sdk-pair-deployment.XXXXXX")
+mkdir -p "$w/scalar-conformance" "$w/constructor-conformance/full"
+
+.lake/build/bin/noctium compile tests/WitnessSource.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --emit control --bindings typescript \
+  --output "$w/scalar-conformance/first"
+
+bash scripts/proofs/check-sdk-inventory.sh "$w/constructor-conformance/full" \
+  "$w/scalar-conformance/first"
+
+python3 -B scripts/proofs/build-sdk-pair-deployments.py \
+  --registry "$w/constructor-conformance/full/sdk-registry.json" \
+  --artifacts "$w/scalar-conformance/first" \
+  --parameters "$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321" \
+  --zkir "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir/bin/zkir" \
+  --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle" \
+  --compiler-revision 6aa2e53fa40eeca70a112cafb236d306c88c4362 \
+  --output "$w/pair-deploy-bundles"
+```
+
+The original run used the reviewed registry and compiler artifacts under
+`build/experiments/bb11`. A fresh emission from the existing compiler matched
+`scalar-conformance/first` byte for byte before bundle assembly. The registry
+SHA-256 is
+`64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac`.
+The builder checks the source, full compiler metadata, operation Impact
+plan, ZKIR and TypeScript bytes against the registry. It also checks the
+witness binding and witness control bytes for each claim. All three bundles
+retain the original `noctium.json`. The builder checks the target profile,
+runtime header, and `tests/deployment57-public/ledger.params` separately.
+
+| Operation | Bundle directory | Circuit size |
+| --- | --- | --- |
+| `TypedWitness.PairWitness.claim` | `pair-witness` | K7, 86 rows |
+| `TypedWitness.PairCallArguments.claim` | `pair-arguments` | K7, 108 rows |
+| `TypedWitness.PairCaller.forward` | `pair-caller` | K8, 234 rows |
+
+Key generation uses copies of only the checked `bls_midnight_2p7` and
+`bls_midnight_2p8` files in an isolated `MIDNIGHT_PP` directory. The Rust
+bundle CLI assembles each bundle and verifies it against its manifest digest.
+The final `deployments.json` maps each qualified operation to its absolute
+bundle directory and `manifestSha256`. The finality runner checks those
+manifest digests and verifier keys against its own pins.
+
+## Check the negative controls
+
+```sh
+NOCTIUM_PAIR_DEPLOYMENT_REGISTRY="$w/constructor-conformance/full/sdk-registry.json" \
+NOCTIUM_PAIR_DEPLOYMENT_ARTIFACTS="$w/scalar-conformance/first" \
+NOCTIUM_PAIR_DEPLOYMENT_CONFIG="$w/pair-deploy-bundles/deployments.json" \
+python3 -B tests/test_sdk_pair_deployments.py -v
+```
+
+All four focused tests passed. The tests reject a changed registry, changes
+to a circuit, witness control or TypeScript binding, and a verifier key
+copied from the other claim bundle. The crossed verifier produces
+`digest_mismatch`. During mutation testing, bypassing the registry check
+failed the altered-registry test. Bypassing the selected artifact check
+failed all three altered-artifact subcases. Both mutations ran separately
+in memory. The unchanged builder passed all four tests again.
+
+## Run the deployment replay
+
+Preflight checks the registry, pair bundle pins and local funding inputs,
+then runs the Rust bundle preflight offline.
+
+```sh
+python3 -B scripts/proofs/replay-sdk-pair-finality.py \
+  "$w/pair-deploy-bundles/deployments.json" "$w/constructor-conformance/full/sdk-registry.json" --preflight
+```
+
+The live run additionally requires the pinned node and relay Docker images
+in the local image cache, an available Docker daemon, and a free loopback
+port 39944. The runner creates a disposable Ledger 9 development node and
+its relay. A successful run writes the validated deployment report to stdout.
+
+```sh
+python3 -B scripts/proofs/replay-sdk-pair-finality.py \
+  "$w/pair-deploy-bundles/deployments.json" "$w/constructor-conformance/full/sdk-registry.json" \
+  > "$w/pair-deployment-finality.json"
+```
+
+The runner verifies three ordered deployment receipts, the
+installed V3 verifier bytes, initial totals of zero, and the caller route
+pointing to the deployed PairCallArguments contract. Two independent builds produced identical bundle files. Three fresh
+ledgers finalized all three deployments, first at heights 12, 15 and 18
+then at 5, 8 and 11, and finally at 5, 8, 11. Each run used three new
+addresses. All three produced the same verifier digests. The [retained third
+run](sdk-pair-finality.json) includes the three addresses, block and
+extrinsic identities and final state digests. The claim states each occupied
+1,482 bytes. The caller state occupied 1,552 bytes.
+
+The Python runner rechecked starting and finalized block identities, exact
+extrinsic positions and state bytes at inclusion and finality. The ledger
+supplied finality. No claims or foreign calls were dispatched. These
+development receipts grant no release credit.
+
+The last run also checked the aligned cell in each finalized ledger directly
+against the expected zero field or the raw callee address bytes. This
+comparison does not reuse the plan-driven state constructor.

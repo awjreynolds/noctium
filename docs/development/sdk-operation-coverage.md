@@ -757,6 +757,11 @@ and compares the two regenerated state identities to the independently
 compiler metadata digest from the bundle manifest digest. The historical
 Rust receipt identifies a separate deployment.
 
+The [pair replay](sdk-pair-deployment-replay.md) rebuilt the three
+authenticated bundles and deployed the two claims before the caller.
+The [retained report](sdk-pair-finality.json) binds the caller route
+to the finalized PairCallArguments address. No call was submitted.
+
 Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public
 network identity or the deployment release gate.
@@ -770,9 +775,9 @@ operation list and its 18 strict findings stay separate.
 | Operations | Recorded evidence | Missing roles |
 | --- | --- | ---: |
 | TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement, fixture elaboration, retained local deployment | 0 |
-| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scoped ABI agreement, fixture elaboration | 1 |
-| TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness, scoped ABI agreement, fixture elaboration | 1 |
-| TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity, scoped ABI agreement, fixture elaboration | 1 |
+| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scoped ABI agreement, fixture elaboration, retained local deployment | 0 |
+| TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness, scoped ABI agreement, fixture elaboration, retained local deployment | 0 |
+| TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity, scoped ABI agreement, fixture elaboration, retained local deployment | 0 |
 | ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement, fixture elaboration, retained local deployment | 0 |
 | ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback, fixture elaboration, retained local deployment | 0 |
 
@@ -824,7 +829,8 @@ lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
 The six operations have 36 development proofs and six fixture identities.
-Three missing deployed identities and 24 open gates give 27 strict diagnostics.
+All six fixtures have local deployment identities. Four open gates on each
+operation give 24 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare
