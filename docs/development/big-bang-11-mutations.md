@@ -1504,3 +1504,21 @@ the valid preimage instead failed the unexpected acceptance check.
 Expecting an unrelated error failed the exact assertion check. After
 restoration, six proofs verified and 18 direct assertions failed during
 preprocessing.
+
+## Processor replay retention
+
+The 12 focused tests passed before and after the isolated changes.
+
+| Change | Detecting check |
+| --- | --- |
+| Allow a path ending in processor-crash | Shell record selection refuses paths |
+| Force the Python selector to the historical crash run | Python record forwarding |
+| Accept integer 1 as termination evidence | Replay graph requires a Boolean |
+| Accept another scenario name for the processor record | Distinct build identities |
+| Use the map build digest for the new run | Retained receipt validation |
+| Load the old offline proof comparison | K7 comparison digest |
+| Load the old native report with the new pin | Native audit digest |
+| Skip auditor equality for the new run | Crash report test swaps the complete native report and pin |
+
+Independent review prompted the last test. The restored aggregate also
+rejected 20 individual changes to the new native evidence.

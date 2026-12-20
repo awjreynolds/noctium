@@ -7,7 +7,8 @@ import runpy
 import sys
 
 from replay_corpus import (
-    CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME, INTERRUPTED_NAME, PROCESS_NAME, ROOT, receipt_chains,
+    CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME,
+    INTERRUPTED_NAME, PROCESS_NAME, ROOT, receipt_chains,
 )
 
 HISTORY = runpy.run_path(str(ROOT / "scripts/proofs/check-k7-retained-sdk-evidence.py"))
@@ -67,6 +68,8 @@ LOSS_PIN = "08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773"
 
 # Each SDK report must use the receipt auditor from its paired native run.
 NATIVE_RUNS = {
+    PROCESSOR_CRASH_NAME: ("native-k7-processor-crash-2026-12-20.json",
+                           "41ed00882d580fd1d4b0af68ec46def5eb51a2d76901498f5fb161a6e61fb9a2", True, False),
     "audit": ("native-k7-audit-2026-12-18.json", NATIVE_PIN, True, False),
     "delayed": ("native-k7-all-2026-12-18.json", ALL_NATIVE_PIN, False, False),
     "progress": ("native-k7-loss-2026-12-18.json", LOSS_PIN, False, True),
@@ -179,15 +182,19 @@ def main(directory):
             result.update(controls)
         else:
             label = {"progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination",
-                     MAP_CRASH_NAME: "mapNodeTermination"}[name]
+                     MAP_CRASH_NAME: "mapNodeTermination",
+                     PROCESSOR_CRASH_NAME: "processorNodeTermination"}[name]
             REQUIRE(label not in result, "duplicate native comparison label")
             result[label] = controls
         report = (ROOT / "docs/development" / filename).read_bytes()
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
-    expected_deployments = 4 * len(sdk_reports) + 14  # Three two-host and two four-host native runs.
-    second_call_reports = {FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME} & sdk_reports.keys()
+    expected_deployments = 4 * len(sdk_reports) + 16  # Four two-host and two four-host native runs.
+    second_call_reports = {
+        FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME,
+        CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME,
+    } & sdk_reports.keys()
     expected_calls = expected_deployments + 4 * len(second_call_reports)
     REQUIRE(result["distinctAcrossRuns"] == {
         "deployments": expected_deployments, "receipts": expected_deployments + expected_calls,

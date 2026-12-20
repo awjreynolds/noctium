@@ -74,32 +74,51 @@ class RetainedCrashReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(raw, pin, sdk_name=corpus.CRASH_NAME)
 
-    def test_map_archive_has_a_separate_native_and_sdk_pair(self):
-        name = corpus.MAP_CRASH_NAME
-        raw, pin = SDK["head_report"](name), SDK["HEAD_REPORTS"][name]
-        current = json.loads(raw)
-        result = HOSTS["native_controls"](raw, pin, sdk_name=name)
-        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (6, 16))
-        self.assertEqual(result["nativeAuditSha256"], HOSTS["NATIVE_RUNS"][name][1])
-        self.assertEqual(result["sdkAuditSha256"], pin)
-        self.assertFalse(result["releaseApproved"])
-        old = corpus.CRASH_NAME
-        self.assertNotEqual(current["buildSha256"]["archive"], self.crash["buildSha256"]["archive"])
-        with self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
-            HOSTS["native_controls"](raw, pin, sdk_name=old)
-        with patch.dict(HOSTS["NATIVE_RUNS"], {name: HOSTS["NATIVE_RUNS"][old]}):
-            with self.assertRaises(ValueError):
-                HOSTS["native_controls"](raw, pin, sdk_name=name)
+    def test_crash_reports_keep_separate_native_sdk_and_k7_evidence(self):
+        names = (corpus.CRASH_NAME, corpus.MAP_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME)
+        raw_reports = {name: SDK["head_report"](name) for name in names}
+        reports = {name: json.loads(raw) for name, raw in raw_reports.items()}
+        self.assertNotEqual(reports[corpus.MAP_CRASH_NAME]["buildSha256"]["archive"],
+                            self.crash["buildSha256"]["archive"])
         native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
         _, profile, rows = native["subject"]()
-        auditor = current["buildSha256"]["receiptAuditor"]
-        with self.assertRaises(ValueError):
-            native["sdk_pairs"](current, auditor, profile, deepcopy(rows), pin=SDK["HEAD_REPORTS"][old])
-        check = SDK["check_k7_comparison"]
-        for source, target in ((name, old), (old, name)):
-            report = json.loads(SDK["head_report"](source))
-            with self.subTest(source=source), self.assertRaises(ValueError):
-                check(report["buildSha256"], SDK["K7_REPORTS"][target][0].read_bytes(), target)
+        check_comparison = SDK["check_k7_comparison"]
+        for name in (corpus.MAP_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME):
+            with self.subTest(name=name):
+                raw, pin, current = raw_reports[name], SDK["HEAD_REPORTS"][name], reports[name]
+                build = current["buildSha256"]
+                result = HOSTS["native_controls"](raw, pin, sdk_name=name)
+                self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (6, 16))
+                self.assertEqual(result["nativeAuditSha256"], HOSTS["NATIVE_RUNS"][name][1])
+                self.assertEqual(result["sdkAuditSha256"], pin)
+                self.assertFalse(result["releaseApproved"])
+                check_comparison(build, SDK["K7_REPORTS"][name][0].read_bytes(), name)
+
+                for other in reports.keys() - {name}:
+                    with self.subTest(other=other):
+                        other_build = reports[other]["buildSha256"]
+                        self.assertNotEqual(build, other_build)
+                        with self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                            HOSTS["native_controls"](raw, pin, sdk_name=other)
+                        with self.assertRaises(ValueError):
+                            native["sdk_pairs"](current, build["receiptAuditor"], profile, deepcopy(rows),
+                                                pin=SDK["HEAD_REPORTS"][other])
+                        with self.assertRaises(ValueError):
+                            check_comparison(other_build, SDK["K7_REPORTS"][name][0].read_bytes(), name)
+                        with self.assertRaises(ValueError):
+                            check_comparison(build, SDK["K7_REPORTS"][other][0].read_bytes(), other)
+
+        for name, wrong in ((corpus.MAP_CRASH_NAME, corpus.CRASH_NAME),
+                            (corpus.PROCESSOR_CRASH_NAME, corpus.MAP_CRASH_NAME)):
+            with self.subTest(name=name, wrong_native=wrong), patch.dict(
+                HOSTS["NATIVE_RUNS"], {name: HOSTS["NATIVE_RUNS"][wrong]}
+            ):
+                with self.assertRaisesRegex(ValueError, "invalid retained K7 audit"):
+                    HOSTS["native_controls"](raw_reports[name], SDK["HEAD_REPORTS"][name], sdk_name=name)
+
+        chains = HOSTS["receipt_chains"]
+        all_chains = [chain for report in reports.values() for chain in chains(report)]
+        self.assertEqual(HOSTS["distinct_receipts"](all_chains), {"deployments": 12, "receipts": 36})
 
     def test_second_call_receipts_are_distinct_from_process_replay(self):
         chains = HOSTS["receipt_chains"]

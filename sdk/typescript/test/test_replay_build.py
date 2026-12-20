@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 import replay_build
 
+RECORDS = ("crash", "map-crash", "processor-crash")
+
 
 class ReplayBuild(unittest.TestCase):
     def test_python_passes_the_selected_record_to_comparison(self):
@@ -25,8 +27,8 @@ class ReplayBuild(unittest.TestCase):
                 patch.object(replay_build, "compare_build", return_value={}) as compare,
                 redirect_stdout(StringIO()),
             ):
-                for args, record in (([], "crash"), (["--record", "crash"], "crash"),
-                                     (["--record", "map-crash"], "map-crash")):
+                selections = [([], "crash"), *((["--record", name], name) for name in RECORDS)]
+                for args, record in selections:
                     with self.subTest(args=args):
                         compare.reset_mock()
                         replay_build.main([directory, *args])
@@ -50,11 +52,13 @@ class ReplayBuild(unittest.TestCase):
             (test / "replay_build.py").write_text(
                 "import sys\nprint(' '.join(sys.argv[2:]))\n"
             )
-            for args in ([], ["--record", "crash"], ["--record", "map-crash"]):
+            for args in ([], *(["--record", name] for name in RECORDS)):
                 with self.subTest(args=args):
                     result = subprocess.run(["bash", wrapper, *args], capture_output=True, text=True, check=True)
                     self.assertEqual(result.stdout.strip(), " ".join(args))
-            result = subprocess.run(["bash", wrapper, "--record", "../map-crash"],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 2)
-            self.assertIn("usage:", result.stderr)
+            for name in RECORDS:
+                with self.subTest(path=name):
+                    result = subprocess.run(["bash", wrapper, "--record", f"../{name}"],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("usage:", result.stderr)

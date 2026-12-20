@@ -49,13 +49,13 @@ evidence of deployment, settlement or a browser session.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [map edition termination build](#scalar-recovery-with-the-map-capable-archive),
+To check whether a checkout reproduces the [processor replay build](#scalar-recovery-with-the-processor-replay-build),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
 
 ```sh
-bash sdk/typescript/test/compare-replay-build.sh --record map-crash
+bash sdk/typescript/test/compare-replay-build.sh --record processor-crash
 ```
 
 This command builds a new archive and uses the same preparation steps as
@@ -1508,4 +1508,41 @@ python3 -B scripts/proofs/check-native-k7-audit.py \
   --sha256 dad023ed1c619ac93e8fa14a2b2d41bbbe3d3e241542db4170b90b515d2b873e \
   --sdk docs/development/sdk-scalar-map-crash-2026-12-20.json \
   --sdk-sha256 ed58286e9e6ff19224e15d593cba4927516ce0b3f6ce7db500cb84f179080656
+```
+
+### Scalar recovery with the processor replay build
+
+The [ScalarWitness ledger report](sdk-scalar-processor-crash-2026-12-20.json)
+records four new development ledgers. Node terminated after durable
+acceptance on the lost acknowledgement schedule. Chrome restarted its
+worker. Both recovered the original call, then finalized a second call.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 8 | 9 | 12 |
+| Lost acknowledgement | Node | 7 | 7 | 10 |
+| Lost acknowledgement | Chrome | 7 | 7 | 10 |
+
+The archive SHA-256 is
+`c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c`.
+This run uses the same scalar development edition as the map run.
+Only `web/noctium_witness_bg.wasm` changed among the 26 installed files.
+The native runtime, browser provider and receipt auditor also changed.
+Keep the earlier records under `crash` and `map-crash`. The default
+build comparison still selects `crash`.
+
+The [offline K7 comparison](sdk-k7-processor-crash-2026-12-20.json)
+matched all eight shared build inputs. The [native run](native-k7-processor-crash-2026-12-20.json)
+used the same auditor on two additional Rust and C++ ledgers. The
+combined audit checked six deployments and 16 receipts. The receipt
+report covers ScalarWitness. The [processor matrices](sdk-operation-coverage.md#scalar-processor-comparison)
+have separate checks and digests.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-processor-crash-2026-12-20.json --base-only \
+  --sha256 41ed00882d580fd1d4b0af68ec46def5eb51a2d76901498f5fb161a6e61fb9a2 \
+  --sdk docs/development/sdk-scalar-processor-crash-2026-12-20.json \
+  --sdk-sha256 a77c06f13b9dd1a3489af0614f89889cc3bebeb45d2e564f0436fa22a2d758c3
 ```

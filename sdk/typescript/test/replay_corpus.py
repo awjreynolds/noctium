@@ -356,6 +356,12 @@ RETAINED_CRASH_WORKERS = {
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
+PROCESSOR_CRASH_NAME = "processor-crash"
+PROCESSOR_CRASH_APPLICATION = CRASH_APPLICATION
+PROCESSOR_CRASH_RECOVERY = CRASH_RECOVERY
+PROCESSOR_CRASH_ARCHIVE = "c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c"
+PROCESSOR_CRASH_BUILD = "b9e894f110e754909b071eac25fc7a94023dfb043f4159d712b6ab065a20da07"
+
 MAP_CRASH_NAME = "map-crash"
 MAP_CRASH_APPLICATION = CRASH_APPLICATION
 MAP_CRASH_RECOVERY = CRASH_RECOVERY
@@ -476,6 +482,15 @@ def retained_crash_fields(summary):
         summary, archive=CRASH_ARCHIVE, application=CRASH_APPLICATION,
         recovery=CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
         build_pin=CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="CALL_HOST_",
+    )
+
+
+def retained_processor_crash_fields(summary):
+    """Validate the Node termination run on the processor replay build."""
+    return _retained_crash_fields(
+        summary, archive=PROCESSOR_CRASH_ARCHIVE, application=PROCESSOR_CRASH_APPLICATION,
+        recovery=PROCESSOR_CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
+        build_pin=PROCESSOR_CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="FINALITY_",
     )
 
 
@@ -612,6 +627,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(PROCESSOR_CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
+        (PROCESSOR_CRASH_NAME, retained_processor_crash_fields),
     _retained_build(MAP_CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
         (MAP_CRASH_NAME, retained_map_crash_fields),
     _retained_build(CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):

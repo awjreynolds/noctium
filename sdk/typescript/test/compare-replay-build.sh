@@ -2,8 +2,8 @@
 # Rebuild the current checkout. Never start a ledger or accept a prebuilt SDK archive here.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-if ! [[ $# -eq 0 || ($# -eq 2 && $1 == --record && ($2 == crash || $2 == map-crash)) ]]; then
-  echo "usage: bash sdk/typescript/test/compare-replay-build.sh [--record {crash,map-crash}]" >&2
+if ! [[ $# -eq 0 || ($# -eq 2 && $1 == --record && ($2 == crash || $2 == map-crash || $2 == processor-crash)) ]]; then
+  echo "usage: bash sdk/typescript/test/compare-replay-build.sh [--record {crash,map-crash,processor-crash}]" >&2
   exit 2
 fi
 source scripts/noctium-dev-env.sh

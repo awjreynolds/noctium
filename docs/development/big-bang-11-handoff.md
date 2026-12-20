@@ -7,14 +7,22 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
-The combined development replay finished on 20 December at 06:11 UTC.
-It covered all six operations with the K7 and K8 parameters and the
-SDK boundary checks enabled. All six readbacks matched the retained
-reports. The fresh output reproduced all 14 files used by the four-ledger
-run, its coverage report and the K7 inventory byte for byte. The
-additional scalar callback equivalence and two-writer checks ran
-separately. The restored Python suites passed 254 repository tests
-and 21 SDK tests. See the [mutation log](big-bang-11-mutations.md#native-to-bool-map-reads).
+The 20 December local run finished SDK preparation at 07:52 UTC and
+the [four-ledger replay](typescript-sdk-replay.md#scalar-recovery-with-the-processor-replay-build)
+at 07:58 UTC. The combined check used both K7 and K8 and the SDK
+boundary checks. All six readback reports matched the retained bytes
+across 589,824 records. The installed scalar WASM matched 512 rows.
+The prepared policy refused 23 altered inputs. The pair, caller and
+inspect processor matrices ran separately against the same archive.
+
+A separate rebuild matched all 32 build inputs and 26 installed files.
+The two native ledgers brought this run to six deployments and 16
+receipts. The aggregate inventory checked 116 distinct deployments and
+260 receipts. The [mutation log](big-bang-11-mutations.md#processor-replay-retention)
+covers record selection and cross-run refusals. The restored suites
+passed 259 repository tests and 21 SDK tests. The Linux ARM64 builder
+had 1,244,660 KiB available against a minimum of 2,097,152 KiB. The
+development containers stayed running. No new Linux result is claimed.
 
 All six operations have scoped ABI agreement evidence. The current
 [coverage review](sdk-operation-coverage.md#read-the-findings) records
@@ -357,7 +365,7 @@ The historical termination record keeps its original edition and archive.
 
 The [native companion](native-k7-map-crash-2026-12-20.json) added two
 fresh ledgers. Rust and C++ used the same receipt auditor as the SDK.
-The aggregate K7 inventory now covers 110 deployments and 244 receipts.
+At the map checkpoint the inventory covered 110 deployments and 244 receipts.
 The independent comparison rejected 20 altered inputs. Full Linux
 qualification and all 24 strict release checks remain open for this batch.
 
