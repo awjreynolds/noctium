@@ -41,6 +41,8 @@ use std::{
 mod counter;
 #[path = "typed_witness_localnet/guarded.rs"]
 mod guarded;
+#[path = "typed_witness_localnet/pair.rs"]
+mod pair;
 
 const LOOKUP: &str = "noctium.lookup.v1";
 const KEY: &str = "cache/last";
@@ -64,6 +66,8 @@ fn attempt_id() -> String {
     hex::encode(bytes)
 }
 
+type CallAudit = fn(&[u8], &ContractState<Db>, &str, &str) -> Result<()>;
+
 struct Host<'a> {
     node: &'a Node,
     policy: &'a NetworkPolicy,
@@ -72,6 +76,7 @@ struct Host<'a> {
     store: &'a DirectoryJournal,
     namespace: &'a str,
     key: &'a str,
+    audit_call: Option<CallAudit>,
 }
 
 impl Host<'_> {
@@ -397,15 +402,8 @@ impl Host<'_> {
                         self.private_value()? == previous,
                         "private value changed before finality"
                     );
-                    if self.key == guarded::KEY
-                        && let Some(x) = staged
-                    {
-                        guarded::audit_call(&client.transaction()?, &accepted, address, x)?;
-                    }
-                    if self.key == counter::KEY
-                        && let Some(count) = staged
-                    {
-                        counter::audit_call(&client.transaction()?, &accepted, address, count)?;
+                    if let (Some(audit), Some(value)) = (self.audit_call, staged) {
+                        audit(&client.transaction()?, &accepted, address, value)?;
                     }
                     finality_checked = true;
                     client.command(Command::Commit)?;
@@ -617,6 +615,7 @@ enum Scenario {
     Scalar,
     Guarded,
     Counter,
+    Pair,
 }
 
 async fn run(scenario: Scenario) -> Result<Json> {
@@ -630,22 +629,28 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let compiler_revision = bundle.manifest().compiler.source_revision.clone();
     let control_sha256 = artifacts::digest(bundle.file(Role::WitnessControl)?);
     let plan_sha256 = artifacts::digest(bundle.file(Role::Plan)?);
-    let (key, entrypoint, cell) = match scenario {
+    let pair_identity = if scenario == Scenario::Pair {
+        Some(pair::check_bundle(&bundle, &bundle_pin)?)
+    } else {
+        None
+    };
+    let (key, entrypoint, cell, audit_call): (_, _, _, Option<CallAudit>) = match scenario {
         Scenario::Scalar => {
             ensure!(
                 circuit_sha256 == EXPECTED_CIRCUIT_SHA256,
                 "bundle circuit differs from published K7 typed-witness receipts"
             );
-            (KEY, "claim", "total")
+            (KEY, "claim", "total", None)
         }
         Scenario::Guarded => {
             guarded::check_bundle(&bundle)?;
-            (guarded::KEY, "claim", "total")
+            (guarded::KEY, "claim", "total", Some(guarded::audit_call))
         }
         Scenario::Counter => {
             counter::check_bundle(&bundle)?;
-            (counter::KEY, "advance", "count")
+            (counter::KEY, "advance", "count", Some(counter::audit_call))
         }
+        Scenario::Pair => (KEY, "claim", "total", Some(pair::audit_call)),
     };
     let cache = ProofCache::new(
         required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?.into(),
@@ -664,13 +669,20 @@ async fn run(scenario: Scenario) -> Result<Json> {
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
     };
+    let endpoint = required_env("NOCTIUM_TYPED_WITNESS_NODE")?;
+    if scenario == Scenario::Pair {
+        pair::check_endpoint(&endpoint)?;
+    }
     let node = Node::connect(
-        &required_env("NOCTIUM_TYPED_WITNESS_NODE")?,
+        &endpoint,
         policy.clone(),
         Duration::from_secs(30),
         64 * 1024 * 1024,
         100_000,
     )?;
+    if scenario == Scenario::Pair {
+        pair::check_runtime(&node)?;
+    }
     let mut seed = [0u8; 32];
     seed[31] = 1;
     node.attach_dust_seed(&seed)?;
@@ -698,6 +710,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         store: &store,
         namespace: &namespace,
         key,
+        audit_call,
     };
     ensure!(
         host.private_value()?.is_none(),
@@ -730,6 +743,26 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "wrong deployment receipt"
     );
 
+    if let Some(mut identity) = pair_identity {
+        identity.extend(
+            pair::call(
+                &host,
+                &target,
+                initial,
+                &parameters,
+                ttl,
+                &descriptor,
+                &plan,
+            )
+            .await?,
+        );
+        identity.insert("deployment".into(), deployment_receipt);
+        identity.insert("genesis".into(), json!(policy.genesis));
+        identity.insert("profile".into(), json!(policy.profile));
+        identity.insert("parametersSha256".into(), json!(parameters.sha256()));
+        identity.insert("compilerRevision".into(), json!(compiler_revision));
+        return Ok(Json::Object(identity));
+    }
     if scenario == Scenario::Counter {
         let calls = counter::calls(
             &host,
@@ -936,6 +969,7 @@ async fn run_block_time() -> Result<Json> {
         store: &store,
         namespace: &namespace,
         key: KEY,
+        audit_call: None,
     };
     ensure!(
         host.private_value()?.is_none(),

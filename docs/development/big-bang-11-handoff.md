@@ -23,15 +23,19 @@ and five [caller roots](sdk-caller-source.json).
 The syntax drivers rejected 21, 32 and 18 changes respectively.
 The decoders and fixture source locations remain trusted.
 
-A local K7 and K8 replay passed with the constructor conformance driver.
-The [inspection](sdk-operation-coverage.md#inspection-abi),
-[scalar](sdk-operation-coverage.md#scalar-conformance) and
-[pair and caller](sdk-operation-coverage.md#pair-and-caller-conformance)
-drivers then passed separately against the pinned inputs. The two pair
+The combined K7 and K8 ABI replay passed locally with the SDK boundary
+checks enabled. The added translation and registration steps passed in a
+separate combined replay with both compiler receipts. The final coverage
+and edition checks passed against the new reports. The two pair
 clients and caller each decoded 131,072 native result and state records.
 The caller checks one recorded claim with a fixed opening and route.
 Foreign dispatch, authentication of caller intent and settlement remain
 outside these checks. See the [mutation log](big-bang-11-mutations.md#pair-claims-and-caller-abi).
+
+A separate [funded PairWitness call](sdk-pair-witness-call.json) finalized
+at block 12 after deploying at block 9. The Rust client dropped the
+submission acknowledgement, reopened its journal and recovered the same
+transaction. One broadcast led to one private commit after finality.
 
 ## Verified on macOS
 
@@ -191,6 +195,7 @@ registered roles in each existing proof profile stay unchanged.
 | `194af7e7` | Scalar registration replay and constructor translation |
 | `6aa2e53f` | Pair registration and caller route preservation |
 | `9dc8f73c` | Retained ScalarWitness and ConstructorPreflight identity |
+| `4f1861c3` | Three pair deployments with direct finalized cell checks |
 
 The [constructor source check](sdk-operation-coverage.md#constructor-source-reconstruction)
 passed 21 rejection controls and six fresh kernel checks separately from

@@ -130,3 +130,24 @@ development receipts grant no release credit.
 The last run also checked the aligned cell in each finalized ledger directly
 against the expected zero field or the raw callee address bytes. This
 comparison does not reuse the plan-driven state constructor.
+
+## Funded PairWitness call
+
+Use the bundles built above. Run each funded replay separately so the
+disposable Ledger 9 node owns port 39944 for the duration of its run.
+
+```sh
+python3 -B scripts/proofs/replay-sdk-pair-witness-call.py \
+  "$w/pair-deploy-bundles/pair-witness" "$w/constructor-conformance/full/sdk-registry.json" \
+  > "$w/witness-call.json"
+```
+
+The [retained call](sdk-pair-witness-call.json) used a new ledger. The
+deployment finalized at height 9 and the call at 12. The typed provider
+ran once. The client dropped the submission acknowledgement, reopened
+its journal and recovered the original transaction without rebroadcast.
+The Rust host verified the K7 proof against the installed key and checked
+20 Impact fields before the private commit. The ledger total reached 14.
+The reopened journal confirmed a single commit after finality. The report
+records the equality check without exporting the private value or revision.
+The replay uses the Rust client and an isolated development provider.

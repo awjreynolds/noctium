@@ -760,7 +760,9 @@ Rust receipt identifies a separate deployment.
 The [pair replay](sdk-pair-deployment-replay.md) rebuilt the three
 authenticated bundles and deployed the two claims before the caller.
 The [retained report](sdk-pair-finality.json) binds the caller route
-to the finalized PairCallArguments address. No call was submitted.
+to the finalized PairCallArguments address. The deployment run submitted no calls. On a separate ledger the
+[funded PairWitness replay](sdk-pair-deployment-replay.md#funded-pairwitness-call)
+verified a call and recovery after a dropped submission acknowledgement.
 
 Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public

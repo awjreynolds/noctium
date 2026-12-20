@@ -327,7 +327,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   mkdir "$scratch/pair-registration"
   python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter"
   python3 -B -m unittest tests.test_sdk_pair_registration
-  python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
+  python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
   python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"

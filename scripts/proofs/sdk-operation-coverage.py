@@ -546,6 +546,7 @@ SCALAR_FINALIZED = runpy.run_path(str(HERE / "check-sdk-scalar-deployed-identity
 
 
 PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
+PAIR_FUNDED = runpy.run_path(str(HERE / "replay-sdk-pair-witness-call.py"))
 PAIR_FINALITY_PIN = "1b8ada96d20c13f0e1c600cc240c3246dfbeef4b6ccc8a9d02ba4cdb9eb86be8"
 
 
@@ -556,6 +557,7 @@ def retained_pair_identities(index, target, registry, root):
     report = json.loads(raw)
     source = SDK["inventory"](registry["sources"], "source", "SDK source")["WitnessSource"]
     checker["validate"](report, source)
+    funded = PAIR_FUNDED["check_retained"](source, root=root)
     roles = {}
     for entry in report["deployments"]:
         op = entry["operation"]
@@ -575,6 +577,11 @@ def retained_pair_identities(index, target, registry, root):
             "artifactSha256": row["artifactSha256"], "reportSha256": PAIR_FINALITY_PIN,
             "verifierKeySha256": entry["installedVerifierSha256"], "deployment": entry,
         }
+    roles[PAIR_OP]["fundedCall"] = {
+        "reportSha256": PAIR_FUNDED["REPORT_PIN"],
+        "deployment": funded["deployment"], "receipt": funded["receipt"],
+        "privateCommits": funded["privateCommits"], "recovery": funded["recovery"],
+    }
     return roles
 
 
@@ -819,6 +826,8 @@ def markdown(result):
                 key = record.get("verifierKeySha256") or record["inspectVerifierSha256"]
                 pins = ([record["reportSha256"]] if "reportSha256" in record
                         else list(record["finalityReportSha256"].values()))
+                if "fundedCall" in record:
+                    pins.append(record["fundedCall"]["reportSha256"])
                 detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "
                           f"Verifier `{key}`. Finality SHA-256 " + ", ".join(f"`{pin}`" for pin in pins) +
                           ". The original node supplied finality. No release credit.")

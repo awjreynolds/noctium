@@ -1029,3 +1029,16 @@ an expected total changed from zero to one and a reversed route byte order
 in separate builds. All three Rust checks passed after restoration. The
 third report is retained. Comparing all three reports showed nine distinct
 addresses and the same three installed verifier digests.
+
+## Funded PairWitness call
+
+Rust controls caught a crossed callback, premature staging, the wrong
+committed type and a changed amount in the 20-field statement. The two
+restored Rust tests and the real bundle preflight passed. The Python
+tests caught an unchanged successor, an early private commit, omitted
+canonical block or final input checks, a wrong endpoint, open journal
+permissions and duplicate output markers. The retained-report test
+caught skipping its digest and trusting the reported control digest
+instead of the selected artifact. All seven Python tests passed again.
+The live replay checked one broadcast, journal recovery and one private
+commit. Its receipt omits private values and revisions.

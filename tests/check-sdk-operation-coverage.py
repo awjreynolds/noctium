@@ -489,6 +489,12 @@ def check_reports():
                 elif name in (PAIR, ARGUMENTS, CALLER):
                     assert record["reportSha256"] == COVERAGE["PAIR_FINALITY_PIN"]
                     assert record["reportSha256"] in section and record["verifierKeySha256"] in section
+                    assert ("fundedCall" in record) == (name == PAIR)
+                    if name == PAIR:
+                        funded = record["fundedCall"]
+                        assert funded["reportSha256"] in section
+                        assert funded["deployment"]["contractAddress"] == funded["receipt"]["contractAddress"]
+                        assert funded["privateCommits"] == funded["recovery"]["broadcasts"] == 1
                     entry = record["deployment"]
                     assert entry["operation"] == name and entry["installedVerifierSha256"] == record["verifierKeySha256"]
                     assert entry["receipt"]["event"] == "Deploy"
@@ -830,6 +836,9 @@ def check_trace_rejections(data):
         root = Path(work)
         path = Path("docs/development/sdk-pair-finality.json")
         (root / path).parent.mkdir(parents=True)
+        for evidence in (path, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
+            shutil.copyfile(ROOT / evidence, root / evidence)
+        assert deployments(rows, root) == retained
         report = json.loads((ROOT / path).read_bytes())
         report["deployments"][0]["receipt"]["transactionId"] = "a" * 64
         (root / path).write_text(json.dumps(report))
