@@ -1,0 +1,37 @@
+{
+  "readbacks": {
+    "sdk-caller-readback.json": {
+      "count": 131072,
+      "operation": "TypedWitness.PairCaller.forward",
+      "sha256": "399eecba6df95f71ee8ab405a5d648df72cc869752bee3bdd0059fad1aea8961"
+    },
+    "sdk-constructor-readback.json": {
+      "count": 65536,
+      "operation": "ConstructorPreflight.constructor",
+      "sha256": "5f24480c80dc51402cfbeae5e195456b68e20949873262770ea1e842ab2ecb39"
+    },
+    "sdk-inspect-readback.json": {
+      "count": 65536,
+      "operation": "ConstructorPreflight.inspect",
+      "sha256": "2be7df45404cb6e760df0fcc7d5b83f5d7e1cdf1fa4a36e10c79b218c37f1173"
+    },
+    "sdk-pair-arguments-readback.json": {
+      "count": 131072,
+      "operation": "TypedWitness.PairCallArguments.claim",
+      "sha256": "29c4d62e02f1be595577ba2926fe5ab42404bff21e53f01ab499e208b13dcfd5"
+    },
+    "sdk-pair-witness-readback.json": {
+      "count": 131072,
+      "operation": "TypedWitness.PairWitness.claim",
+      "sha256": "ed09f54d635dd5de375d16ec014120802484e8f21ea36b8ece8304d51fa2685e"
+    },
+    "sdk-scalar-readback.json": {
+      "count": 65536,
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "sha256": "219397844e5b339badcdd3f7e776a704087e38aa908440852f580db114ed5cbd"
+    }
+  },
+  "releaseCredit": false,
+  "schemaVersion": 1,
+  "totalCount": 589824
+}

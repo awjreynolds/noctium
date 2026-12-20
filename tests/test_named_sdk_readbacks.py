@@ -21,6 +21,17 @@ CONSTRUCTOR = "sdk-constructor-readback.json"
 INSPECT = "sdk-inspect-readback.json"
 
 
+class MeasuredReadbacks(unittest.TestCase):
+    def test_retained_summary_matches_all_six_measured_reports(self):
+        directory = ROOT / "docs/development/sdk-named-readbacks-2026-12-20"
+        actual = SUMMARIZE(directory)
+        self.assertEqual(actual["totalCount"], 589824)
+        self.assertIs(actual["releaseCredit"], False)
+        self.assertEqual({k: v["count"] for k, v in actual["readbacks"].items()}, COUNTS)
+        self.assertEqual((directory / "summary.json").read_bytes(),
+                         (json.dumps(actual, indent=2, sort_keys=True) + "\n").encode())
+
+
 class NamedSDKReadbacks(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

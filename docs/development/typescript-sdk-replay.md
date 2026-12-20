@@ -998,6 +998,20 @@ reviewed binding and ABI expectations, then prints the measured SHA-256
 and row count for each file. The existing ABI reports keep their original
 hashes. Matching bytes alone do not establish when a runtime ran.
 
+The [20 December measured summary](sdk-named-readbacks-2026-12-20/summary.json)
+covers 589,824 inputs. Constructor, inspection and scalar each accounted
+for 65,536 inputs. PairWitness, PairCallArguments and PairCaller each
+accounted for 131,072. The new reports retain the named-result binding.
+The inspection report references the constructor bytes from the same run.
+The original ABI evidence stays under its earlier binding.
+
+To check the retained reports without a ledger, run
+
+```sh
+reports=docs/development/sdk-named-readbacks-2026-12-20
+python3 -B scripts/proofs/check-named-sdk-readbacks.py "$reports" | cmp - "$reports/summary.json"
+```
+
 ## Delayed acceptance
 
 The [delayed replay](sdk-scalar-delayed-2026-12-18.json) used four new

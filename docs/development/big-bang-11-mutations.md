@@ -1832,3 +1832,12 @@ All ten changes failed their targeted tests. The restored suites passed
 32 focused tests and 64 SDK replay tests. Shell syntax, actionlint and
 the diff check passed locally. The workflow tests inspect the Linux job
 and use local stand-ins for expensive stages.
+
+## Measured readback summary
+
+The test `test_retained_summary_matches_all_six_measured_reports`
+caught three independent changes to the summary result in memory.
+The first replaced the input total with the number of files. The
+second granted release credit. The third substituted a zero digest
+for the measured inspection report. All six summary tests passed
+after restoration. No measured file changed during these checks.
