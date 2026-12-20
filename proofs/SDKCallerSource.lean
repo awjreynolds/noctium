@@ -121,6 +121,44 @@ theorem inspection :
   rw [declared]
   exact congrArg some (SDKPairCallerVerification.evaluation ctx modulus f route ok)
 
+/-- The read completes before inspection. Preserve the resulting ledger even
+when the hash oracle refuses or returns a noncanonical value. -/
+def observeState (op : Entrypoint) (ctx : EvalContext) (f : Forward) (route : List Nat) :
+    Except String (EvalEnv × LedgerState × Except String SDKPairCallerVerification.Observation) := do
+  let [readOp, callOp] := op.effects | throw "expected read and claim"
+  let outputs ← op.circuit.run ctx f.env
+  let (env, after) ← runEffectWithEnv ctx readOp (outputs ++ f.env) (routeState route)
+  return (env, after, inspect ctx env callOp)
+
+theorem route_preserved :
+    reviewed.scope ++ "." ++ reviewed.callee = SDKPairArgumentsVerification.subject.contract.name ∧
+    reviewed.selector = SDKPairArgumentsVerification.subject.entry.name ∧
+    ∃ s, interpret reviewed s = some TypedWitness.PairCaller ∧
+      ∀ (ctx : EvalContext), ctx.modulus = Field.modulus →
+      ∀ (f : Forward) (route : List Nat), Address route →
+        (select reviewed s).map (fun op => observeState op ctx f route) =
+          some (.ok (routed f route, routeState route,
+            claim ctx route (EntryPointHash.hash SDKPairArgumentsVerification.subject.entry.name)
+              [f.opening.val, f.request.amount.val, f.request.okay.toNat, f.expected.val])) := by
+  obtain ⟨s, _, declared⟩ := exact_declaration
+  refine ⟨rfl, rfl, s, declared, ?_⟩
+  intro ctx modulus f route ok
+  have selector : operation = EntryPointHash.hash SDKPairArgumentsVerification.subject.entry.name := by
+    change operation = EntryPointHash.hash "claim"
+    decide +kernel
+  unfold select
+  rw [declared, ← selector]
+  change some (observeState caller ctx f route) = _
+  unfold observeState
+  change some ((caller.circuit.run ctx f.env) >>= _) = _
+  rw [caller_run ctx modulus f]
+  change some ((runEffectWithEnv ctx caller.effects[0] f.env (routeState route)) >>= _) = _
+  rw [route_read ctx f route ok]
+  change some (Except.ok (routed f route, routeState route,
+    inspect ctx (routed f route) caller.effects[1])) = _
+  rw [inspect_caller ctx modulus f route ok]
+  rfl
+
 theorem dispatch_rejected :
     ∃ s, interpret reviewed s = some TypedWitness.PairCaller ∧
       ∀ (ctx : EvalContext), ctx.modulus = Field.modulus →
@@ -144,7 +182,7 @@ set_option pp.funBinderTypes true
 
 run_cmd do
   let mut rows := #[]
-  for root in [``exact_declaration, ``inspection, ``dispatch_rejected, ``crossed_arguments] do
+  for root in [``exact_declaration, ``inspection, ``route_preserved, ``dispatch_rejected, ``crossed_arguments] do
     let .thmInfo info ← getConstInfo root | throwError "expected a theorem {root}"
     let axioms ← Lean.collectAxioms root
     for ax in axioms do

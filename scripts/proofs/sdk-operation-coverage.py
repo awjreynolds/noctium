@@ -503,7 +503,23 @@ def apply_abi_role(index, directory, trace):
                 readbackSha256=trace["readbackSha256"])
 
 
+PAIR_REGISTRATION = runpy.run_path(str(HERE / "check-sdk-pair-registration.py"))
+
+
+def pair_registration_trace(index, root):
+    checker = PAIR_REGISTRATION
+    trace = pair_trace(index, root, PAIR_OP, checker, "pair-registration")
+    artifacts = {op: index[op]["artifactSha256"] for op in trace["operations"]}
+    checker["check_replay_receipt"](root, artifacts)
+    trace["replaySha256"] = checker["REPLAY_RECEIPT_SHA256"]
+    trace["supportSha256"] = {**trace["supportSha256"], checker["REPLAY_RECEIPT"]: trace["replaySha256"]}
+    return trace
+
+
 ELABORATION_ROOTS = {
+    PAIR_OP: ("pair-registration", "Noctium.SDKPairRegistration.witness_preservation"),
+    ARGUMENT_OP: ("pair-registration", "Noctium.SDKPairRegistration.arguments_preservation"),
+    CALLER_OP: ("caller-source", "Noctium.SDKCallerSource.route_preserved"),
     OP: ("scalar-registration", "Noctium.SDKScalarRegistration.preservation"),
     INIT_OP: ("constructor-agreement", "Noctium.SDKConstructorElaborationAgreement.initializer_agreement"),
     INSPECT_OP: ("constructor-agreement", "Noctium.SDKConstructorElaborationAgreement.inspect_agreement"),
@@ -521,7 +537,7 @@ def apply_elaboration(index, trace, operation):
     role.pop("repairAction")
     role.update(status="development-proof", proofDeclaration=declaration,
                 scope=trace["scope"], reportSha256=trace["reportSha256"])
-    if operation == OP:
+    if operation in (OP, PAIR_OP, ARGUMENT_OP):
         role["replaySha256"] = trace["replaySha256"]
 
 
@@ -583,14 +599,19 @@ def review(directory, inventory=None):
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
-    sources = [source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS]
+    sources = {scope: source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS}
     registration = scalar_registration_trace(index, SDK["ROOT"])
-    fresh = directory / "sdk-scalar-registration-replay.json"
-    if fresh.exists() or fresh.is_symlink():
-        VERIFY["checked"](fresh, registration["replaySha256"])
+    pair_registration = pair_registration_trace(index, SDK["ROOT"])
+    for trace in (registration, pair_registration):
+        fresh = directory / f"sdk-{trace['scope']}-replay.json"
+        if fresh.exists() or fresh.is_symlink():
+            VERIFY["checked"](fresh, trace["replaySha256"])
     apply_elaboration(index, registration, OP)
+    for op in (PAIR_OP, ARGUMENT_OP):
+        apply_elaboration(index, pair_registration, op)
+    apply_elaboration(index, sources["caller-source"], CALLER_OP)
     for op in (INIT_OP, INSPECT_OP):
-        apply_elaboration(index, sources[0], op)
+        apply_elaboration(index, sources["constructor-agreement"], op)
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
@@ -611,7 +632,7 @@ def review(directory, inventory=None):
                                  scalar_body_trace(index, SDK["ROOT"]),
                                  scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection,
                                  constructor_source_trace(index, SDK["ROOT"]), scalar, *pairs, caller,
-                                 *sources, registration],
+                                 *sources.values(), pair_registration, registration],
             "operations": rows}
     return result
 
@@ -639,6 +660,7 @@ TRACE_TITLES = {
     "constructor-agreement": "Constructor and inspection translation",
     "pair-source": "Pair wrapper translation",
     "caller-source": "Caller wrapper translation",
+    "pair-registration": "Pair registration",
     "scalar-registration": "Scalar registration",
     "decoded-operations": "Constructor and inspection proof",
     "initializer-abi": "Constructor ABI",
@@ -677,6 +699,8 @@ TRACE_SCOPES = {
     "pair-source": "Reviewed pair wrappers and typed circuit only. Helper compilation is outside this proof.",
     "caller-source": "Reviewed private circuit and commitment wrapper. Inspection assumes a valid route. "
                      "Dispatch is rejected.",
+    "pair-registration": "Both compiled wrappers, projected provider schedule and emitted control plans. "
+                         "Syntax decoding is trusted. No durable private commit or header authentication.",
     "scalar-registration": "Conditional theorem and compiler replay receipt for this fixture only. The source decoders are trusted. "
                            "The separate replay runs the compiler gate and compares the emitted host plan.",
     "decoded-operations": "Retained evidence for decoded operations only.",

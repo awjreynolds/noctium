@@ -47,7 +47,7 @@ def check_outputs(directory, baseline):
     assert not dev_json.stderr and not dev_markdown.stderr
     assert dev_json.stdout == opt_json.stdout and dev_markdown.stdout == opt_markdown.stdout
     assert default_json.stderr == default_markdown.stderr == opt_json.stderr == opt_markdown.stderr
-    assert len(default_json.stderr.splitlines()) == 33
+    assert len(default_json.stderr.splitlines()) == 30
     assert all(line.startswith(strict + " ") for line in default_json.stderr.splitlines())
 
     assert json.loads(default_json.stdout) == baseline
@@ -160,6 +160,17 @@ def main():
         path = shadow / "sdk-scalar-registration-replay.json"
         path.write_bytes((ROOT / REGISTRATION["REPLAY_RECEIPT"]).read_bytes())
         assert COVERAGE["review"](shadow) == baseline
+        pair = shadow / "sdk-pair-registration-replay.json"
+        pair.write_bytes((ROOT / COVERAGE["PAIR_REGISTRATION"]["REPLAY_RECEIPT"]).read_bytes())
+        assert COVERAGE["review"](shadow) == baseline
+        pair.write_bytes(path.read_bytes())
+        try:
+            COVERAGE["review"](shadow)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("scalar receipt substituted for the pair receipt")
+        pair.unlink()
         path.write_bytes((ROOT / REGISTRATION["RETAINED"]).read_bytes())
         try:
             COVERAGE["review"](shadow)
@@ -167,7 +178,7 @@ def main():
             pass
         else:
             raise AssertionError("conditional proof substituted for the compiler replay receipt")
-    print("SDK registration coverage checked JSON and Markdown, reported 33 strict findings, "
+    print("SDK registration coverage checked JSON and Markdown, reported 30 strict findings, "
           "and rejected crossed or missing fixture inputs.")
 
 

@@ -9,15 +9,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 All six operations have scoped ABI agreement evidence. The current
 [coverage review](sdk-operation-coverage.md#read-the-findings) records
-33 development proofs across six operations. ScalarWitness, the constructor
-and inspection have fixture-specific elaboration evidence. The pair wrappers
-and caller still need elaboration credit. Each operation needs finalized
-identity and four further gates. The [scalar edition](sdk-scalar-edition-elaboration.json)
+36 development proofs across six operations. Each operation now has
+fixture-specific elaboration evidence. Finalized identity and four further
+gates per operation account for the 30 open strict findings. The [scalar edition](sdk-scalar-edition-elaboration.json)
 binds the registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
 alongside the earlier ABI proof and readback hashes.
 
 Fresh kernels checked two [constructor roots](sdk-constructor-agreement.json),
-four [pair roots](sdk-pair-source.json) and four [caller roots](sdk-caller-source.json).
+four [pair roots](sdk-pair-source.json) three [pair registration roots](sdk-pair-registration.json)
+and five [caller roots](sdk-caller-source.json).
 The syntax drivers rejected 21, 32 and 18 changes respectively.
 The decoders and fixture source locations remain trusted.
 
@@ -121,8 +121,8 @@ plan and six files. A separate validator exercised 24 program variants.
 The full six-operation replay at `b3bbbc23` passed with the registration,
 translation and callback checks. The run verified 24 scoped proofs and
 reported 43 outstanding strict findings.
-The optional coverage view adds one conditional theorem to the fixture
-evidence. The default proof and strict findings counts stay unchanged.
+The current default view joins the conditional theorem to the executed
+compiler check and the selected artifact hashes.
 
 The [callback replay](sdk-operation-coverage.md#recorded-callbacks-and-sdk-fields)
 used the compiled fixture from the interruption run. Six additional kernel

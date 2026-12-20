@@ -1,0 +1,31 @@
+{
+  "diagnosticSha256": "f6b87862bc2ef40401b651044c5d340ce7e8a9d953cdc6d56cf1df6d820fc419",
+  "operations": {
+    "TypedWitness.PairCallArguments.claim": {
+      "artifactSha256": {
+        "TypedWitness.PairCallArguments.claim.impact.json": "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab",
+        "TypedWitness.PairCallArguments.claim.witness.control.json": "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d",
+        "TypedWitness.PairCallArguments.claim.witness.json": "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544",
+        "TypedWitness.PairCallArguments.claim.zkir": "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc",
+        "bindings/typescript/TypedWitness.PairCallArguments.claim.ts": "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3",
+        "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+      },
+      "entrypointIndex": 0
+    },
+    "TypedWitness.PairWitness.claim": {
+      "artifactSha256": {
+        "TypedWitness.PairWitness.claim.impact.json": "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048",
+        "TypedWitness.PairWitness.claim.witness.control.json": "e7b50e68dab10019d65ed30376c4acc3125731d2211b02822bab2102dd359eeb",
+        "TypedWitness.PairWitness.claim.witness.json": "3546da7ec46ddb5def530d194b0f1c4f85a3c2874aaf7308aa3dc537f441f7ad",
+        "TypedWitness.PairWitness.claim.zkir": "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab",
+        "bindings/typescript/TypedWitness.PairWitness.claim.ts": "e78796caeca6a26b1a2e07e93ef114778868b237aba5b570da8019c966b5ab00",
+        "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+      },
+      "entrypointIndex": 0
+    }
+  },
+  "proofReportSha256": "6c71628ae4023a9508c9c02fc5afb33c22740128f39d0c664006bc4b66bf5e4a",
+  "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+  "schemaVersion": 1,
+  "sourceReportSha256": "e1ff4081341a3adb37fa729453e6c57bd638f5ebe79d8560986dec6a3b4ad0cf"
+}

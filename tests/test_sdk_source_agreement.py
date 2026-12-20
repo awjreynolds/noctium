@@ -23,7 +23,7 @@ EXPECTED = {
     ),
     "caller-source": (
         "SDKCallerSource", "WitnessSource", "SDKCallerSource",
-        ("exact_declaration", "inspection", "dispatch_rejected", "crossed_arguments"),
+        ("exact_declaration", "inspection", "route_preserved", "dispatch_rejected", "crossed_arguments"),
     ),
 }
 

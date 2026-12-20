@@ -959,3 +959,28 @@ accepting duplicate roots, substituting inspection for initialization and
 overwriting an existing credit. All 18 source, registration and role tests
 passed again after restoration. The two offline coverage suites passed with
 33 development proofs, 33 strict findings and 24 rejected stale bindings.
+
+## Pair registration and caller route
+
+The first pair gate accepted a binding built with the wrong lowering options.
+The emitted ZKIR comparison exposed extra range constraints. Using production
+pruning, ledger read bindings and call inputs restored byte agreement.
+The circuit round trip caught reversed constraints. The gate caught swapped
+provider slots and binding the first wrapper twice. The preservation proof
+caught staging the request amount. The two corollaries caught retaining the
+old total and reversing argument slots.
+
+The executable checks caught a crossed wrapper, ineffective stage and route
+mutations and a valid reply supplied in refusal cases. Each altered control,
+witness binding and ZKIR file failed separately for each operation.
+The replay tests caught a crossed artifact map, delayed input validation,
+ignored compiler diagnostics, skipped kernel audit, stale artifact snapshots
+and a changed report after audit. Fresh replay reproduced both retained files.
+
+The caller route theorem caught clearing the route cell, inspecting an
+unrouted environment and hashing the caller name. The role tests caught a
+swapped pair theorem, substituting the joint gate for a wrapper proof, a
+missing receipt digest and replacing route preservation with inspection.
+The offline coverage test also caught a scalar receipt in the pair slot
+when the reviewer skipped checking the fresh pair receipt. All 27 focused
+tests and both coverage suites passed on restored code.

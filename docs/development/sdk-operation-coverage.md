@@ -523,20 +523,30 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The updated reviewer credits 33 development proofs and reports 33 strict
-findings: nine missing roles and 24 open gates. Three elaboration roles remain
-open for PairWitness, PairCallArguments and PairCaller. Six deployed identity
-roles remain open. The check starts from elaborated declarations. Frontend
-correctness, caller intent, deployed verifier identity and processor execution
-still require separate evidence.
+## Source translation and registration
 
-The scalar registration trace now checks a compiler replay receipt by default.
-`--scalar-registration` remains accepted as a compatibility no-op. Constructor
-agreement supports both constructor and inspect elaboration roles. Pair-source
-and caller-source traces provide supporting evidence only. Ten new roots passed
-fresh-kernel checks, with syntax rejection controls passing for constructor
-(21), pair (32) and caller (18). These traces preserve their fixture-specific
-scopes and do not establish deployed identities.
+All six operations have fixture-specific elaboration evidence. The constructor
+and inspection share two [translation proofs](sdk-constructor-agreement.json).
+The scalar registration trace checks a compiler replay receipt by default.
+The earlier `--scalar-registration` flag leaves the output unchanged.
+
+The [pair wrapper proofs](sdk-pair-source.json) reconstruct the two contracts
+from reviewed syntax. The [registration theorem and its two corollaries](sdk-pair-registration.json)
+relate the provider schedule, compiled circuit, argument order, writes and
+refusals to both claims. The [execution receipt](sdk-pair-registration-replay.json)
+binds the compiler check to the six artifacts per operation. The driver
+compares each control plan, witness binding and ZKIR file with production
+output. No durable storage commit or header authentication follows.
+
+The [caller evidence](sdk-caller-source.json) covers the route read, unchanged
+ledger and claim operands, including the selector derived from the callee
+entry name. Inspection assumes a valid 32-byte route and the selected field
+modulus. The reference evaluator rejects foreign dispatch.
+
+Fresh kernels checked 14 roots across these four reports. The constructor,
+pair and caller syntax drivers rejected 21, 32 and 18 changes respectively.
+These checks trust the restricted decoders. They leave general compiler
+correctness, caller intent, deployed identity and settlement open.
 
 ## Scalar conformance
 
@@ -738,12 +748,12 @@ operation list and its 18 strict findings stay separate.
 
 | Operations | Recorded evidence | Missing roles |
 | --- | --- | ---: |
-| TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement | 2 |
-| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scoped ABI agreement | 2 |
-| TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness, scoped ABI agreement | 2 |
-| TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity, scoped ABI agreement | 2 |
-| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement | 2 |
-| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback | 2 |
+| TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement, fixture elaboration | 1 |
+| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scoped ABI agreement, fixture elaboration | 1 |
+| TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness, scoped ABI agreement, fixture elaboration | 1 |
+| TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity, scoped ABI agreement, fixture elaboration | 1 |
+| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement, fixture elaboration | 1 |
+| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback, fixture elaboration | 1 |
 
 The registry checks the constructor initializer theorem. The constructor
 row lists each Impact plan containing the initializer and each generated
@@ -751,7 +761,7 @@ binding containing the constructor input codec. For example,
 `ConstructorPreflight.inspect.ts` encodes the `seedValue` argument.
 The [initializer proof](../../proofs/SDKInitializerOperation.lean) starts with
 a parsed argument map. The supporting ABI trace covers the fixture's
-projected constructor codec. Broader ABI conformance, elaboration,
+projected constructor codec. Broader ABI conformance, general elaboration,
 general deployment byte correspondence and finalized identity stay open. The constructor has no separate call circuit.
 
 The [caller policy](../../proofs/SDKPairCallerPolicy.lean) exposes the route,
@@ -792,8 +802,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 33 development proofs and six fixture identities.
-The nine missing roles and 24 open gates give 33 strict diagnostics.
+The six operations have 36 development proofs and six fixture identities.
+The six missing roles and 24 open gates give 30 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

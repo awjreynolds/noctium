@@ -108,11 +108,12 @@ def check_reports():
     (trace, init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
      staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace, conformance, inspection,
      ctor_source, scalar_abi, witness_read, argument_read, caller_read,
-     constructor_agreement, pair_source, caller_source, registration) = data["supportingTraces"]
+     constructor_agreement, pair_source, caller_source, pair_registration, registration) = data["supportingTraces"]
     for related, scope, subjects, roots in (
         (constructor_agreement, "constructor-agreement", [CONSTRUCTOR, INSPECT], 2),
         (pair_source, "pair-source", [PAIR, ARGUMENTS], 4),
-        (caller_source, "caller-source", [CALLER], 4),
+        (caller_source, "caller-source", [CALLER], 5),
+        (pair_registration, "pair-registration", [PAIR, ARGUMENTS], 3),
     ):
         assert related["scope"] == scope and related["operations"] == subjects
         assert len(related["evidence"]) == roots
@@ -476,15 +477,19 @@ def check_reports():
                     assert evidence["addressCorpusSha256"] in section and "Fixed test entropy" in section
                 else:
                     assert "evidence" not in role
-            elif key == "elaboration" and name in (SCALAR, CONSTRUCTOR, INSPECT):
-                selected = registration if name == SCALAR else constructor_agreement
+            elif key == "elaboration":
+                selected = {SCALAR: registration, CONSTRUCTOR: constructor_agreement, INSPECT: constructor_agreement,
+                            PAIR: pair_registration, ARGUMENTS: pair_registration, CALLER: caller_source}[name]
                 declaration = {SCALAR: "Noctium.SDKScalarRegistration.preservation",
+                               PAIR: "Noctium.SDKPairRegistration.witness_preservation",
+                               ARGUMENTS: "Noctium.SDKPairRegistration.arguments_preservation",
+                               CALLER: "Noctium.SDKCallerSource.route_preserved",
                                CONSTRUCTOR: "Noctium.SDKConstructorElaborationAgreement.initializer_agreement",
                                INSPECT: "Noctium.SDKConstructorElaborationAgreement.inspect_agreement"}[name]
                 expected = {"role": key, "status": "development-proof", "scope": selected["scope"],
                             "reportSha256": selected["reportSha256"], "proofDeclaration": declaration}
-                if name == SCALAR:
-                    expected["replaySha256"] = registration["replaySha256"]
+                if name in (SCALAR, PAIR, ARGUMENTS):
+                    expected["replaySha256"] = selected["replaySha256"]
                 assert role == expected and declaration in section
                 proofs.append(declaration)
             elif name in pair_reads and key == "abi-witness":
@@ -528,11 +533,11 @@ def check_reports():
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    assert len(proofs) == len(set(proofs)) == 33
+    assert len(proofs) == len(set(proofs)) == 36
     for supporting in (init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
-    assert len(diagnostics) == 9
+    assert len(diagnostics) == 6
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -540,7 +545,7 @@ def check_reports():
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 9 + 24
+    assert len(diagnostics) == 6 + 24
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -887,6 +892,13 @@ def check_trace_rejections(data):
     changed[CALLER]["artifactSha256"]["noctium.json"] = "0" * 64
     reject(linked_pair, changed, ROOT)
 
+    pair_checker = COVERAGE["PAIR_REGISTRATION"]
+    for op in (PAIR, ARGUMENTS):
+        for name in rows[op]["artifactSha256"]:
+            changed = copy.deepcopy(rows)
+            changed[op]["artifactSha256"][name] = "0" * 64
+            reject(COVERAGE["pair_registration_trace"], changed, ROOT)
+
     checks = (
         (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
         (initializer_abi, COVERAGE["INITIALIZER_ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
@@ -912,6 +924,9 @@ def check_trace_rejections(data):
         *((lambda rows, root, scope=scope: COVERAGE["source_agreement"](rows, root, scope),
            checker, ("SOURCE", "FRAME", "RETAINED"))
           for scope, checker in COVERAGE["SOURCE_PROFILES"].items()),
+        (COVERAGE["pair_registration_trace"],
+         pair_checker,
+         ("SOURCE", "FRAME", "RETAINED", "REPLAY_RECEIPT")),
     )
     # The registration checker independently varies the last trace and its receipt.
     assert data["supportingTraces"][-1]["scope"] == "scalar-registration"
@@ -1008,5 +1023,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, 33 scoped proofs and 33 strict findings. "
+print(f"SDK coverage checked six operations, 36 scoped proofs and 30 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")
