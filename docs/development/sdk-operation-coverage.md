@@ -860,8 +860,9 @@ permission values. Lean reported six successes, twelve permission
 failures and six spent guards. The [native check](../../runtime/tests/sdk_inspect_matrix.rs)
 uses the first accepted call to obtain spent state. It checks the initial
 cells, return, successor cells and 40 statement fields. Six K7 proofs
-verified. The native checker rejected the other 18 calls with one generic
-error. The test infers the reason from the reads and assertion order.
+verified. The upstream prover rejected all 18 invalid assignments during
+preprocessing with a failed direct assertion. The native checker rejected
+the same 18 calls with one generic error. The test infers the reason from the reads and assertion order.
 
 The [TypeScript test](../../sdk/typescript/test/caller-inspect-processor.mjs)
 checks one read and one proof request per row, six synthetic result decodes

@@ -31,6 +31,7 @@ struct InspectProver {
     proving_key: ProverKey<IrSource>,
     verifier_key: VerifierKey,
     verified: usize,
+    rejected: usize,
 }
 
 impl InspectProver {
@@ -47,7 +48,25 @@ impl InspectProver {
             proving_key,
             verifier_key,
             verified: 0,
+            rejected: 0,
         })
+    }
+
+    fn reject(&mut self, circuit: &IrSource, execution: &Execution) -> Result<()> {
+        let Err(error) = block_on(circuit.prove(
+            OsRng,
+            &self.parameters,
+            self.proving_key.clone(),
+            &execution.preimage,
+        )) else {
+            anyhow::bail!("upstream prover accepted an invalid inspect assignment");
+        };
+        ensure!(
+            error.root_cause().to_string() == "Failed direct assertion",
+            "unexpected inspect prover refusal: {error:#}"
+        );
+        self.rejected += 1;
+        Ok(())
     }
 
     fn verify(
@@ -288,6 +307,9 @@ fn inspect_processor_matrix() -> Result<()> {
                     let execution = prepare_call(state, allow).with_context(label)?;
                     row.check_outcome(&execution, &circuit, expected)
                         .with_context(label)?;
+                    if let Some(prover) = &mut prover {
+                        prover.reject(&circuit, &execution).with_context(label)?;
+                    }
                 }
             }
         }
@@ -301,7 +323,9 @@ fn inspect_processor_matrix() -> Result<()> {
     if let Some(prover) = prover {
         let verified = prover.verified;
         assert_eq!(verified, 6, "incomplete inspect proof coverage");
-        println!("\nConstructorPreflight K7 verified {verified}");
+        let rejected = prover.rejected;
+        assert_eq!(rejected, 18, "incomplete inspect rejection coverage");
+        println!("\nConstructorPreflight K7 verified {verified} rejected {rejected}");
     }
     Ok(())
 }

@@ -62,7 +62,7 @@ for name in caller inspect; do
   grep -Fxq "test ${name}_processor_matrix ... ok" "$scratch/$name.log"
 done
 grep -Fxq 'PairCaller K8 verified 72' "$scratch/caller.log"
-grep -Fxq 'ConstructorPreflight K7 verified 6' "$scratch/inspect.log"
+grep -Fxq 'ConstructorPreflight K7 verified 6 rejected 18' "$scratch/inspect.log"
 node sdk/typescript/test/caller-inspect-processor.mjs "$work" | tee "$scratch/abi.json"
 expected='{"typeScriptAbi":{"PairCaller":{"inputFrames":72},"ConstructorPreflight":{"inputFrames":24,"decodedResultFixtures":6}}}'
 [[ $(cat "$scratch/abi.json") == "$expected" ]]

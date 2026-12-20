@@ -278,7 +278,7 @@ This comparison used local previews and required no ledger.
 
 The [standalone comparison](sdk-operation-coverage.md#caller-and-inspection-processor-comparison)
 verified 72 caller proofs and six inspect proofs against the prepared SDK
-archive beginning `c72f6c5f`. The native checker rejected 18 inspect cases.
+archive beginning `c72f6c5f`. The native checker and upstream K7 prover both rejected 18 inspect cases.
 The installed clients handled all 96 input frames with synthetic transport
 replies. See the [mutation results](big-bang-11-mutations.md#caller-and-inspection-processor-matrices).
 These tests ran separately from the integrated development replay.

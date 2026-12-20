@@ -1497,3 +1497,10 @@ The inspect loop counted successful cases outside the verifier. Both
 counters now advance inside the verifier after successful verification.
 The same mutations failed the proof coverage assertions at 48 of 72
 and five of six respectively. Each restored native matrix passed.
+
+The inspect matrix also submits each invalid assignment to the upstream
+K7 prover. Skipping spent calls failed the rejection count. Submitting
+the valid preimage instead failed the unexpected acceptance check.
+Expecting an unrelated error failed the exact assertion check. After
+restoration, six proofs verified and 18 direct assertions failed during
+preprocessing.
