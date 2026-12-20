@@ -74,7 +74,7 @@ for new receipt evidence.
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
 compares nine Node and browser files against the checkout, including both
-proof declarations. It checks the [edition](sdk-scalar-edition-named-result.json)
+proof declarations. The checker uses the [worker reply edition](sdk-scalar-edition-worker-reply.json)
 pins for the binding and transaction host sources, then compiles a private
 copy. The JavaScript and declarations for all four TypeScript modules must
 match the installed package. Retained reports pin the native binaries

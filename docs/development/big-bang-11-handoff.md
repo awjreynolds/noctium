@@ -13,6 +13,7 @@ edition. An unclassified exception after dispatch now preserves the
 attempt ID and requires recovery. A failure opening the worker still
 allows retry. The Rust client checks the signed call target before
 binding a journal. See the [regression results](big-bang-11-mutations.md#worker-reply-loss-and-rust-call-identity).
+The [replay checks](typescript-sdk-replay.md#run-the-check) use the new edition.
 The historical named-result receipts and browser bundle retain their
 original pins. They give no funded qualification to the newer build.
 

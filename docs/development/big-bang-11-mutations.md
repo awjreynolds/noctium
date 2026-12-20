@@ -2013,3 +2013,9 @@ only checkpointed calls and binding a journal before rejecting the wrong
 entrypoint. The first allowed a mismatched target. The second left a journal
 after refusal. The restored client suite passed 59 tests with two
 fixture-dependent tests ignored.
+
+The named-result record retains its own application graph. In three
+separate in-memory changes, `test_crash_records_have_distinct_build_identities`
+caught a wrong application output, installed transaction host and recovery
+source digest. The restored graph suite passed 6/6. The previous build
+passes its original graph checks and fails current graph validation.
