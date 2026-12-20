@@ -7,25 +7,65 @@ assurance and private-state evidence. The replay carries no release approval.
 
 The [four native K9 hosts](private-claim-receipt-replay.md) exercise a
 different operation. `PrivateClaim.claim` stores spent keys in a map from
-Native to Bool. The TypeScript generator supports cell reads only. The
-reviewed native bundle also lacks the typed witness binding and control
-files used by the Node and browser workers. The [binding test](../../tests/typescript-bindings.sh)
-checks the compiler rejects this request without publishing partial output
-and retains the map in the native plan.
+Native to Bool. The TypeScript generator now exposes this field as
+`state.spent.get(key)`. A missing entry returns `undefined`. Stored
+`false` and `true` remain distinct. The [binding test](../../tests/typescript-bindings.sh)
+checks the generated type and the unmodified native plan. PrivateClaim
+has no host witness or control plan. Its native K9 transactions do not
+qualify the generated client for live transactions on Node or Chrome.
+
+## Reading a spent key
+
+Run `bash tests/typescript-map-readback.sh` with `CHROME` set to a local
+browser executable after building the CLI and installing SDK dependencies.
+The test compiles PrivateClaim, checks the native execution against its
+circuit and reads the root cells and map from two serialized snapshots.
+Node and headless Chrome run the same bundled client against the recorded
+Rust responses. Receipt metadata is synthetic. This test does not submit
+a transaction or establish network finality.
+
+A [funded map counter](typed-witnesses.md#recovering-a-map-on-two-hosts)
+exercises the actual Node and WebAssembly lookup against finalized receipts.
+The counter uses a typed wallet witness. PrivateClaim uses a different
+circuit and has no such witness.
+
+## Reading cells from plans with shared bindings
+
+Node and Web pass the plan and tagged snapshot to the same native
+[Cell getter](../../runtime/src/collection_ffi.rs). A version 2 Impact
+plan with shared circuit bindings now passes through the runtime
+environment validator for root Cell reads. The request ABI stays at
+version 1. The getter checks the target profile, both digests, declared
+cell type and stored encoding. A version 1 plan with shared bindings
+fails. The map getter also admits a version 2 root map with Native keys, Bool
+values and no parent keys. Other collection reads still require version 1
+plans.
+
+The [pair cell tests](../../runtime/tests/sdk_pair_cell.rs) exercise both
+generated pair contracts at 0 and 255. They reject 256, mismatched
+digests, malformed bindings, schema changes and version 2 map size.
+These tests exercise the native interface directly. They give no
+evidence of deployment, settlement or a browser session.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [recovery dispatch build](#recovery-dispatch),
+Use checkout `bfe8ddf5` for this comparison and for the named-result
+PairWitness, PairCallArguments, inspection and termination preflights
+and live runs. Match the original tool versions. The worker reply change
+in `dac9f8f0` produces a different archive and application graph. Offline
+checks for retained reports still run on the current checkout.
+
+To reproduce the [named-result SDK build](#scalar-recovery-with-the-named-result-sdk),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
 
 ```sh
-bash sdk/typescript/test/compare-replay-build.sh
+bash sdk/typescript/test/compare-replay-build.sh --record named-crash
 ```
 
 This command builds a new archive and uses the same preparation steps as
-the live replay. It compares 31 inputs, including the inventory of 24
+the live replay. It compares 32 inputs, including the inventory of 26
 installed files, the generated binding, the application graph, the native
 runtime and the receipt auditor. It also compares the operation profile,
 protocol versions and tool versions. A changed tool version alone fails
@@ -39,10 +79,12 @@ for new receipt evidence.
 ## Run the check
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
-compares four Node modules with their checkout sources. It compares
-`binding.js`, `index.js` and `transaction.js` with the isolated TypeScript
-build. The check permits platform-specific native binaries. Retained
-reports still identify the exact archive used by each run.
+compares nine Node and browser files against the checkout, including both
+proof declarations. The checker uses the [worker reply edition](sdk-scalar-edition-worker-reply.json)
+pins for the binding and transaction host sources, then compiles a private
+copy. The JavaScript and declarations for all four TypeScript modules must
+match the installed package. Retained reports pin the native binaries
+separately for each build.
 
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
@@ -114,22 +156,184 @@ The installed transaction check generates one
 [client](../../sdk/typescript/test/proof/app.ts), [recovery code](../../sdk/typescript/test/proof/recover.ts)
 and generated binding once against one installation. Node imports the same
 JavaScript files the loopback server serves to Chrome. Each worker supplies
-its host setup and providers. The WASM driver retains
-a proved call to start its deployment. The stateful Node driver uses the
-finalized deployment state as the input to the call proof.
+its host setup and providers. Both workers take the state handle from the
+finalized deployment. Each subsequent attempt needs the handle returned by
+the previous attempt on the same target.
 
 The source workflow and installed transaction replay check the reviewed
 SHA-256 digests of all three TypeScript inputs before bundling. Changing a
 client requires reviewing its source and updating its pin. The check rejects
 a platform branch, a duplicate ABI type and a handwritten binding change.
-It also restricts the build inputs to those files and the two portable SDK
-modules, and rejects external imports. These checks cover the reviewed
-fixture. They do not classify arbitrary TypeScript programs.
+The only SDK modules in this graph are `index.js`, `binding.js` and
+`transaction-host.js`. The graph check requires the exact three entry
+outputs and both shared chunks. It rejects external imports. These checks
+cover this fixture.
 
 The two clean proof installs still check Node and browser module resolution
 separately. The shared `protocolVersions` object describes SDK support.
 It does not query a running native library. The proof workers check their
 own wire format separately.
+
+## Transaction host
+
+Use the [worker examples](../../sdk/typescript/README.md#use-the-transaction-host-inside-a-worker)
+to connect the generated client. The runtime authenticates the artifacts.
+The factory checks the versions, address format and generated binding
+before dispatch. The original openTransactionHost and openCallHost require
+the generated unit result codec. They reject a named result before dispatch.
+For a declared result, pass the generated binding and schema.result to
+openResultTransactionHost or openResultCallHost. The client checks codec
+identity. The host snapshots and decodes the wire value before submission.
+The application receives the decoded value only after a checked receipt.
+
+The [generated inspection replay](sdk-operation-coverage.md#generated-inspection-client)
+uses the public transport interface in a separate Node test. Rust submits
+the transactions and reads the finalized cells. The generated client
+decodes the returned amount. This test leaves the unit check in place.
+
+Each operation uses the signal selected at entry. The factory checks for
+cancellation again after the asynchronous open. An abort during a pending
+witness callback lets the worker cancel the unprepared witness and retrieve
+its original state. Proof preparation consumes that state. Chrome waits
+for a pending native proof to settle before freeing the result. Aborting
+at this point does not restore the old witness.
+
+A receipt must match the attempt and target and carry a valid inclusion
+height and state digest. If validation or detachment fails after submission,
+the host reports `uncertain` with the attempt ID. Close the fresh host and
+recover from the saved transaction. Starting another recovery revokes
+access to the previous reader, even during a pending read.
+
+## Pending lookup cancellation
+
+The [19 December transaction host replay](sdk-scalar-transaction-host-2026-12-19.json)
+used four fresh Ledger 9 development networks on macOS. Node and Chrome
+each ran the same generated submit sequence after deployment.
+
+1. Answer two cache requests. Abort the first lookup with the callback
+   still pending. Check the request IDs, absence of a lookup reply and
+   unchanged private journals. Recover the original state handle before
+   proof preparation.
+2. Use the returned handle on a distinct attempt. Refuse the lookup,
+   check the correlated failure and recover the state again.
+3. Submit the accepted call with a new attempt ID. Recover the original
+   receipt and verify a single private commit. The normal Node call entered
+   block 8 and recovered at head 9. Chrome advanced from 9 to 10. With the
+   submission acknowledgement withheld, Node recovered at 7 and Chrome at 8.
+
+Each worker reported both controls in both schedules. Offline tests
+separately held and released late callbacks to check native cleanup.
+The [paired K7 comparison](sdk-k7-transaction-host-2026-12-19.json)
+matched eight shared inputs. The archive SHA-256 was
+`f39498ba316b4e5a9c15b82a3bcef7013e4836fb4903e4e33352cf0761078541`.
+Two local builds with file creation masks 022 and 077 produced identical
+archive bytes. The packer assigns permissions to private staging copies
+before creating the archive. The installed checker rejects changed modes.
+
+## Independent callback replies
+
+The [installed consumer](../../sdk/typescript/test/installed/consumer.ts)
+runs six asynchronous refusal cases in both Node and Chrome. Each changes
+a valid byte. The three cache reads return zero in turn. The lookup cases
+change only the first reply, only the second or both. The client checks
+every callback name and returned value. Cache refusal stops after one,
+two or four callbacks. Lookup refusal consumes all five. Each run reports
+`invalid_reply` with only witness progress. A fresh worker on the same
+adapter then verifies the correct claim.
+
+The [Rust session test](../../runtime/tests/witness_control.rs) uses
+freshly emitted control. At each cache read a wrong reply preserves the
+pending request, its identifier, private arguments and staged write. Rust
+accepts a corrected reply on the same session. The installed proof workers
+end the attempt on rejection. With either lookup wrong, Rust refuses
+private completion. With both correct, the final private write contains 14.
+
+On 20 December the installed tests used the archive from the
+[interruption replay](#interrupting-the-second-call-before-private-commit).
+Both successful proofs returned 4,126 public bytes. The negative cases
+use local proof workers and require no ledger. They establish no signing,
+submission or settlement guarantees. See the
+[Lean checks](sdk-operation-coverage.md#independent-callback-replies)
+for the difference between supplied replies and a pure provider.
+
+The [512-case replay](../../sdk/typescript/test/scalar-processor-matrix.mjs)
+uses Node to load the installed WebAssembly witness with the generated
+TypeScript client. It checks the [Lean matrix](sdk-operation-coverage.md#scalar-processor-comparison)
+digest and verifies request identities, argument values, staged writes,
+callback counts and final status. The test adapter stops before proving.
+The native K7 test verifies proofs separately. The live reviewer checks
+the matrix again before submission and before printing results.
+
+To replay the installed comparison in a newly prepared SDK directory,
+run the following from the repository root.
+
+```sh
+NOCTIUM_SCALAR_MATRIX="$work/scalar-profile/sdk-scalar-matrix.tsv" \
+  node sdk/typescript/test/scalar-processor-matrix.mjs "$work"
+```
+
+## Staged witness refusal
+
+The shared [application](../../sdk/typescript/test/proof/app.ts) exercises
+the generated submit path after deployment. It stages a witness on a distinct
+refused attempt, then runs the accepted call on its own attempt. Both hosts
+check two `private` callbacks followed by `lookup`, with three distinct
+request IDs correlated to the refused attempt. The later accepted call keeps
+the established five callback sequence.
+
+Node delivers a correlated terminal frame with outcome `error` and code
+`provider_failed` for the final lookup. The witness accepts the frame and
+reports `failed`. The SDK error keeps the fixed code and message, and omits
+the provider diagnostic, cause, stack and attempt ID. Node hashes both
+private journals before refusal, confirms neither file changes and checks
+the private namespace remains empty.
+
+In the [19 December refusal run](sdk-scalar-staged-refusal-2026-12-19.json),
+Chrome exercised the thrown SDK error path. Its instrumented WASM witness
+receives the SDK's `provider_failed` error and is abandoned before proof
+preparation. The trace rejects any call to `prepareProof`. Chrome also checks
+the private state revision and values stay fixed, with no attempt, CAS or
+checkpoint records and no increase in journal CAS counts. The later accepted
+transaction commits once. The evidence projection requires
+`stagedWitnessRefused` from each host, and the publication checker requires
+`stagedWitnessRefusedOnBothHosts`.
+
+The refusal run records shared application pin
+`942347e8a564d36ab0962c32e80abc84692b59ba44f66e6b8384c3f64a8e85a2`.
+Historical qualification records keep their original application pin,
+`9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd`.
+The historical checker validates the reviewed bytes for each run. Live
+publication checks require the current application and emitted JavaScript.
+The [matching K7 comparison](sdk-k7-staged-refusal-2026-12-19.json) joins
+the archive, application, binding, fixture, native runtime, addon, WASM and
+parameters. Four local ledgers produced eight audited receipts. Normal Node
+and Chrome calls entered blocks 8 and 9, then recovered at heads 9 and 10.
+With a lost acknowledgement, Node recovered at height 7 and Chrome at 9.
+Each successful call committed once. The Chrome refusal probe used a separate
+witness from the successful proof in this run. These receipts establish
+the development scenario only.
+
+## Retrying from the deployed state
+
+The [retained target run](sdk-scalar-retained-target-2026-12-19.json)
+changed the Chrome sequence. Chrome waited for deployment finality and a
+durable commit before taking the opaque checkpoint. The first lookup
+failed after the cache write. The browser delivered the correlated
+`provider_failed` reply to WASM, observed `execution_rejected` twice,
+and cancelled the unprepared witness. The next attempt used the returned
+checkpoint. Node exercised the matching native handoff. Neither worker
+recorded a private commit for the refused attempt.
+
+The scalar witness returns 14 to the circuit. The contract writes 14 to
+`total` and has no application return value. The first Chrome trial
+confused those results and rejected a valid completion. The corrected
+contract adapter keeps the witness result in WASM and exposes completion
+alone. Both normal calls entered block 9 and recovered at head 10. After
+a lost acknowledgement, Node recovered at height 7 and Chrome at 8.
+The [K7 comparison](sdk-k7-retained-target-2026-12-19.json) matched the
+same eight build inputs as the ledger run. The independent build check
+matched all 30 fields and 24 installed files. These results cover four
+local development ledgers on macOS.
 
 The proof workers and the WASM transaction driver check ABI 1 on each
 advance, including completion. For typed callbacks they compare the public
@@ -787,6 +991,33 @@ from the older Chrome receipt. Swift and Android used different bundle
 manifests. Their historical results give no current physical-device or
 release assurance.
 
+The full K7 audit also compares the SDK report names with the registered
+build scenarios. Two runs share the recovery-dispatch build, so the
+checker requires the separate recovery-repeat report. The aggregate
+requires each native companion and its original recovery mode. See the
+[omission tests](big-bang-11-mutations.md#k7-receipt-inventory-and-named-readback-summary).
+
+For a current named-result replay, run
+`python3 -B scripts/proofs/check-named-sdk-readbacks.py "$work/scalar-profile"`.
+The checker requires all six runtime reports, compares each with the
+reviewed binding and ABI expectations, then prints the measured SHA-256
+and row count for each file. The existing ABI reports keep their original
+hashes. Matching bytes alone do not establish when a runtime ran.
+
+The [20 December measured summary](sdk-named-readbacks-2026-12-20/summary.json)
+covers 589,824 inputs. Constructor, inspection and scalar each accounted
+for 65,536 inputs. PairWitness, PairCallArguments and PairCaller each
+accounted for 131,072. The new reports retain the named-result binding.
+The inspection report references the constructor bytes from the same run.
+The original ABI evidence stays under its earlier binding.
+
+To check the retained reports without a ledger, run
+
+```sh
+reports=docs/development/sdk-named-readbacks-2026-12-20
+python3 -B scripts/proofs/check-named-sdk-readbacks.py "$reports" | cmp - "$reports/summary.json"
+```
+
 ## Delayed acceptance
 
 The [delayed replay](sdk-scalar-delayed-2026-12-18.json) used four new
@@ -849,10 +1080,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares fourteen TypeScript reports, including the
-[cell reply replay](sdk-scalar-cell-reply-2026-12-18.json), and three native
-reports for the same K7 operation. The checker verifies 66 distinct
-deployment addresses and 132 distinct transaction IDs and extrinsic hashes.
+compares 22 TypeScript reports, including the
+[process restart replay](sdk-scalar-process-2026-12-20.json), and three native
+reports for the same K7 operation. The checker verifies 98 distinct
+deployment addresses, 212 transaction IDs and 212 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1047,3 +1278,650 @@ Each call committed private state once. The live auditor checked eight new
 receipts before teardown. The publication checker subsequently reproduced
 both public rows from the audited heights and checked all nine recovery
 controls. This run gives no Linux timing or release approval.
+
+## Restarting a worker with a saved contract
+
+A restarted worker needs the authenticated contract artifacts, the original
+initial state configuration and access to the trusted journal. Keep the
+deployment and call checkpoints separate. Each checkpoint identifies an
+attempt, transaction and contract address. Keep private recovery contexts
+inside the journal's trust boundary.
+
+1. Node passes a descriptor containing `target`, `client`, `transactionId`
+   and `contractAddress` to `Target.restore`, plus the deployment attempt ID.
+   Chrome uses `BrowserContractTarget.restoreDeployment` and supplies the
+   journal load callback. Each path checks the saved deployment against
+   the full client policy, transaction and address before returning a target.
+   The restored target refuses a second deployment.
+2. For the saved Call, Node uses `Target.recoverCall(attemptId, transactionId,
+   clientDescriptor, recoveryContext)`. Chrome uses
+   `target.recoverClient(transactionId, descriptor, context)` with the
+   attempt ID in the context. The checked reload matches the signed Call,
+   entrypoint and target before observation. Native recovery also checks
+   the immutable record digest when the client reloads through its host.
+3. The client must observe finality and confirm the durable private commit
+   before releasing one state handle. Plain `Client.recover` supplies no
+   target binding. Use the checked recovery path to continue a contract.
+
+The initial restart replay starts a new witness with the recovered state and cancels at the
+first pending private read. The journal must stay unchanged. This check
+ends before the next private reply, proof preparation or submission.
+
+The [19 December restart report](sdk-scalar-target-reuse-2026-12-19.json)
+covers four fresh local Ledger 9 networks. Both normal calls entered
+block 8 and recovered at head 9. After a lost submission acknowledgement,
+Node recovered at 7 and Chrome at 8. Each host retained one private commit
+per call. The [K7 comparison](sdk-k7-target-reuse-2026-12-19.json) matches
+all eight shared build inputs. The earlier transaction host record retains
+its original archive and worker digests.
+
+## Finalizing a second call after recovery
+
+The [second call report](sdk-scalar-followup-2026-12-19.json) uses the
+same SDK archive as the earlier restart run. The application, workers and
+receipt auditor changed. The [K7 comparison](sdk-k7-followup-2026-12-19.json)
+matches the new report on all eight shared inputs. A separate rebuild
+matched 32 build inputs and 26 installed files.
+
+The application uses the state returned by cancellation on a new attempt.
+The generated client submits one Call without deploying again. The second
+witness stages 1 and reads the stage three times. Two lookup replies
+produce 18. The original private value stays 14 until the new commit.
+Node saves the new checkpoint in a separate directory. Chrome waits for
+the IndexedDB write and verifies the stored identity and recovery context
+before broadcast. Each worker preserves the original checkpoint.
+
+| First submission | Host | First inclusion | Recovered head | Second inclusion | Private revision after each Call |
+| --- | --- | ---: | ---: | ---: | --- |
+| Normal | Node | 8 | 9 | 12 | r2, r3 |
+| Normal | Chrome | 8 | 9 | 12 | r1, r2 |
+| Lost acknowledgement | Node | 7 | 7 | 10 | r2, r3 |
+| Lost acknowledgement | Chrome | 8 | 8 | 11 | r1, r2 |
+
+Each row used a fresh local Ledger 9 network on macOS. The acknowledgement
+loss applies to the first Call only. Both Calls share their deployment
+address and each commits private state once. Node uses one namespace for
+deployment and calls. Chrome keeps the deployment in a separate namespace.
+
+The Python verifier rechecks the canonical parent of the second inclusion
+and all three receipts before teardown. The Rust auditor checks both
+proofs and the predecessor and successor state bytes. The second parent
+contains total 14. The finalized second state contains total 18. The logs
+retain twelve public receipts across the four networks. The report
+does not establish recovery from another crash during the second Call.
+
+## Recovering a committed second call
+
+The [call-only host replay](sdk-scalar-call-host-2026-12-20.json) and
+[K7 comparison](sdk-k7-call-host-2026-12-20.json) share eight measured
+inputs. The [new edition](sdk-scalar-edition-call-host.json) changes the
+transaction host source. An independent build matched 32 inputs and 26
+installed files. The installed consumer passed in Node and Chrome.
+
+The application calls `openCallHost` with the expected attempt ID and a
+worker for the existing deployment. A deployment request fails before
+worker I/O. The host checks the attempt before submitting and retires
+when submission starts, including a rejected or conflicted outcome.
+
+Node closed the original target and client, restored the deployment and
+opened two fresh clients from the second checkpoint in the same recovery
+process. Chrome closed the original journal and launched a fresh worker
+with its own IndexedDB connection. Both checked the same inclusion,
+read total 18 and preserved the earlier journal entries. Neither submitted
+again. The four local Ledger 9 networks produced twelve audited receipts.
+On both hosts the first Call entered block 8. Normal recovery observed
+head 9 before the second inclusion at 12. When the first acknowledgement
+was lost, recovery observed head 8 and the second Call entered block 11.
+
+This run reopened a committed second Call. The evidence does not cover
+an interruption before the second private commit.
+
+## Interrupting the second call before private commit
+
+The [interrupted replay](sdk-scalar-interrupted-2026-12-20.json) uses the
+same 26-file archive as the call-only host replay. Both workers and the
+shared application changed. The [K7 comparison](sdk-k7-interrupted-2026-12-20.json)
+agrees on all eight shared inputs. A separate rebuild reproduced all 32
+build inputs. Four fresh local Ledger 9 networks on macOS produced twelve
+audited receipts.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion | Second private revision |
+| --- | --- | ---: | ---: | ---: | --- |
+| Normal | Node | 8 | 9 | 12 | r3 |
+| Normal | Chrome | 8 | 9 | 12 | r2 |
+| Lost acknowledgement and interruption | Node | 7 | 7 | 10 | r3 |
+| Lost acknowledgement and interruption | Chrome | 7 | 7 | 10 | r2 |
+
+The normal schedule reopened a committed second Call. In the other
+schedule the first Call lost its submission acknowledgement. After
+recovering the first Call, the application submitted the second Call
+and aborted during its Accepted callback. The second receipt already
+identified the inclusion. Private state still held 14. Both hosts
+checked the durable entry and the absence of a private exchange.
+
+Node closed the interrupted client, restored the target and opened fresh
+handles inside the first recovery process. Chrome closed the writer's
+journal and started a worker with a new IndexedDB connection. Each host
+observed the original transaction, issued one private compare-and-exchange
+request and read total 18. A further reload issued no exchange request.
+The logical journal entries and revisions stayed unchanged. An idempotent
+persist still permits rewriting the same bytes.
+
+The workers verify the interruption and request counts during the run.
+The live reviewer requires the interruption flag on the dropped schedule
+and requires false on the normal schedule. The public reports retain
+receipts and worker hashes. They omit the flag, request counts, private
+values and revisions, journal comparisons and restart details. Those
+observations rely on the worker assertions during replay.
+
+
+## Second call across Node processes
+
+The [restart replay](sdk-scalar-process-2026-12-20.json) used four new
+local Ledger 9 networks. Only the Node worker changed among 32 build inputs.
+The [K7 comparison](sdk-k7-process-2026-12-20.json) matched all eight shared
+inputs. The Rust auditor checked twelve public receipts.
+
+The first recovery process restored the original deployment, recovered the
+first call and submitted the second. Before exit the worker saved a private
+handoff with the public receipt, restore lifetime, process ID and journal
+digest. The parent waited for a successful close before starting the next
+process. The second process checked the writer ID and journal digest,
+opened the same store and restored the deployment and saved call.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 8 | 9 | 12 |
+| Lost acknowledgement and interruption | Node | 7 | 7 | 10 |
+| Lost acknowledgement and interruption | Chrome | 7 | 7 | 10 |
+
+In the normal schedule both reloads used the committed receipt. In the
+interrupted schedule the writer stopped after durable acceptance. The
+new process observed the same inclusion and issued one private exchange,
+advancing revision r2 to r3 and total 14 to 18. Reloading issued none.
+Chrome used a fresh worker and IndexedDB connection as in the preceding
+run. Process and storage assertions run locally. The reports retain the
+worker hashes and public receipts. This test covers an orderly process
+exit after an interrupted call. Abrupt crashes and power loss remain open.
+
+## Terminating a journal worker
+
+Run `CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" bash sdk/typescript/test/journal.sh "$package"` with the private SDK archive.
+The Chrome test opens a new IndexedDB database and uses synthetic records.
+The controller terminates a dedicated worker after the private exchange
+completes, then repeats with a separate attempt after terminal persistence.
+The worker signals completion of the storage transaction and withholds
+the operation reply.
+
+A fresh worker loads each attempt. The accepted attempt reuses the cached
+exchange receipt and persists the terminal record. The committed attempt
+performs no exchange. Both finish at journal revision 5 with one private
+revision and the original receipt. The controller checks the stored bytes,
+private values and counters. The verdict requires `workerRecoveries` equal
+to the integer 2. The browser stays open throughout.
+
+## Terminating the Node writer
+
+Set `NOCTIUM_CRASH_AFTER_ACCEPTANCE=1` when running the local ledger check
+above. The default keeps the orderly restart. The option changes the
+dropped-acknowledgement Node schedule only.
+
+After durable acceptance of the second call, the worker checks the
+journal is awaiting the private exchange and saves the restart record.
+The worker blocks on a private latch so a delayed output flush cannot
+trigger cleanup. The process ends by SIGKILL. The parent requires the
+matching writer PID, the signal and no exit code. A new process verifies
+the journal digest, restores the deployment and finishes the pending
+exchange. The next recovery must issue no further exchange.
+
+The public summary includes `nodeTerminatedAfterAcceptance` only for
+the requested schedule. The test covers loss of one process after a
+completed journal write. The operating system and ledger keep running.
+
+The [retained run](sdk-scalar-crash-2026-12-20.json) used four separate
+development ledgers. A Rust observer checked twelve receipts. The
+[K7 comparison](sdk-k7-crash-2026-12-20.json) used the same native runtime
+and SDK archive. The build comparison matched all 32 inputs, including
+26 installed files. The earlier orderly restart retains its own worker
+and binary digests.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 7 | 8 | 11 |
+| Dropped reply and process termination | Node | 7 | 7 | 10 |
+| Dropped reply and worker restart | Chrome | 7 | 7 | 10 |
+
+The [fresh Rust and C++ recovery audit](native-k7-crash-2026-12-20.json)
+used two further ledgers. Both native clients recovered the original
+transaction after a lost submission acknowledgement. The Rust observer
+executable matched the SDK replay byte for byte. The C++ host loaded a
+separately built runtime. Its digest differs from the Node runtime.
+
+Verify the six deployments and sixteen receipts together from the
+repository root.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-crash-2026-12-20.json --base-only \
+  --sha256 9c2602df0f11f6bd0ae7203a9d774260a6cbf656aa0bbcfd5a01af8afc1c5b1e \
+  --sdk docs/development/sdk-scalar-crash-2026-12-20.json \
+  --sdk-sha256 a60de6ec0f707d1c0e88e4e9a9fd2b52eec3a271a3ff3cb4232116377b8455c0
+```
+
+### Scalar recovery with the map-capable archive
+
+The [four-ledger replay](sdk-scalar-map-crash-2026-12-20.json) exercised
+ScalarWitness at K7 on the same archive as the [K8 map counter](sdk-map-counter-finality.json).
+Each run used separate development ledgers. The Node writer terminated
+after durable acceptance on the dropped-reply schedule. The browser
+restarted its worker. Both recovered without resubmitting.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 9 | 10 | 13 |
+| Lost acknowledgement | Node | 7 | 7 | 10 |
+| Lost acknowledgement | Chrome | 7 | 7 | 10 |
+
+The [K7 comparison](sdk-k7-map-crash-2026-12-20.json) matched the eight
+shared inputs. The prepared package matched all 32 build inputs and
+26 installed files. To compare a fresh build with the map edition, run
+`bash sdk/typescript/test/compare-replay-build.sh --record map-crash`.
+The default now selects the named-result report. A build comparison
+does not start a ledger or grant release approval.
+
+The [native companion](native-k7-map-crash-2026-12-20.json) used two
+more fresh ledgers for Rust and C++. Both recovered after a lost reply.
+The receipt auditor matched the SDK run byte for byte. The C++ and Node
+runtime digests differ. The joint check covered six deployments and
+sixteen receipts and rejected twenty altered inputs. This evidence
+covers K7 ScalarWitness, separate from the K8 map operation.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-map-crash-2026-12-20.json --base-only \
+  --sha256 dad023ed1c619ac93e8fa14a2b2d41bbbe3d3e241542db4170b90b515d2b873e \
+  --sdk docs/development/sdk-scalar-map-crash-2026-12-20.json \
+  --sdk-sha256 ed58286e9e6ff19224e15d593cba4927516ce0b3f6ce7db500cb84f179080656
+```
+
+### Scalar recovery with the processor replay build
+
+The [ScalarWitness ledger report](sdk-scalar-processor-crash-2026-12-20.json)
+records four new development ledgers. Node terminated after durable
+acceptance on the lost acknowledgement schedule. Chrome restarted its
+worker. Both recovered the original call, then finalized a second call.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 8 | 9 | 12 |
+| Lost acknowledgement | Node | 7 | 7 | 10 |
+| Lost acknowledgement | Chrome | 7 | 7 | 10 |
+
+The archive SHA-256 is
+`c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c`.
+This run uses the same scalar development edition as the map run.
+Only `web/noctium_witness_bg.wasm` changed among the 26 installed files.
+The native runtime, browser provider and receipt auditor also changed.
+The selector for this historical build is `processor-crash`. The current
+checkout defaults to `named-crash` and requires a different archive.
+
+The [offline K7 comparison](sdk-k7-processor-crash-2026-12-20.json)
+matched all eight shared build inputs. The [native run](native-k7-processor-crash-2026-12-20.json)
+used the same auditor on two additional Rust and C++ ledgers. The
+combined audit checked six deployments and 16 receipts. The receipt
+report covers ScalarWitness. The [processor matrices](sdk-operation-coverage.md#scalar-processor-comparison)
+have separate checks and digests.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-processor-crash-2026-12-20.json --base-only \
+  --sha256 41ed00882d580fd1d4b0af68ec46def5eb51a2d76901498f5fb161a6e61fb9a2 \
+  --sdk docs/development/sdk-scalar-processor-crash-2026-12-20.json \
+  --sdk-sha256 a77c06f13b9dd1a3489af0614f89889cc3bebeb45d2e564f0436fa22a2d758c3
+```
+
+### Scalar recovery with the named-result SDK
+
+The [four-ledger run](sdk-scalar-named-crash-2026-12-20.json) used the
+[named-result edition](sdk-scalar-edition-named-result.json) and archive
+`3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`.
+The operation here is still ScalarWitness.claim. The [named call
+replay](#named-results-on-node-and-chrome) exercises PairCallArguments.
+
+| Scenario | Host | Deployment | First call | Second call |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 5 | 8 | 12 |
+| Normal | Chrome | 5 | 8 | 12 |
+| Lost acknowledgement | Node | 5 | 8 | 11 |
+| Lost acknowledgement | Chrome | 4 | 7 | 10 |
+
+Both normal runs observed head 9 after inclusion at 8. In the dropped
+run, Node terminated after acceptance. The restarted client recovered
+the transaction and both hosts committed once per call. The preflight
+refused 23 changed inputs and three invalid readback sets. The
+[measured readbacks](sdk-named-readbacks-2026-12-20/summary.json)
+cover the six operation fixtures. The separate [K7 comparison](sdk-k7-named-crash-2026-12-20.json)
+matched all eight shared inputs. [Rust and C++](native-k7-named-crash-2026-12-20.json)
+each deployed at 5, called at 8 and recovered from a lost submission
+acknowledgement. Their receipt auditor matched the SDK auditor.
+The combined run contributes six deployments and 16 receipts.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-named-crash-2026-12-20.json --base-only \
+  --sha256 92b0cfbebb77553942a2b5be63fc8d2be5604992972a0974e1b7290d1cc35e26 \
+  --sdk docs/development/sdk-scalar-named-crash-2026-12-20.json \
+  --sdk-sha256 2f82ee5adafe75a23ecba1b60d1a6134f957d7c7d42c2f5e2dae9a75da7eac19
+```
+
+The browser interruption runs below still use the processor build.
+Their offline inventory counts include the new receipts. Replaying
+those historical live commands requires the matching checkout.
+
+### Terminating a funded Chrome writer
+
+The [public report](sdk-browser-worker-interruption.json) covers one
+ScalarWitness deployment at block 5, a call at 8 and a second call at 11.
+The run used the [processor replay build](#scalar-recovery-with-the-processor-replay-build)
+and a separate page and worker entry point. The package, generated
+client and original recovery worker stayed unchanged.
+
+After losing the submission acknowledgement, the writer stored
+`Uncertain` at revision 3. IndexedDB then committed the `initialRetry`
+marker with the revision 2 predecessor. The [writer](../../sdk/typescript/test/interrupt-browser-writer.mjs)
+reread the marker, checkpoint and pending attempt, checked identity
+and digest, and found no private exchange or state for the call.
+It held an exclusive Web Lock and suspended the save before returning
+to the caller.
+
+The [page](../../sdk/typescript/test/interrupt-browser.html) observed
+the held lock, terminated the writer and reacquired the same lock
+before starting recovery. The fresh worker opened the same IndexedDB
+database. The page matched the finalized first call to the writer's
+transaction ID. The Rust auditor verified all three receipts against
+the live development ledger before shutdown.
+
+Run the offline check from the repository root. For another funded run,
+use the environment from [Run the check](#run-the-check) and a directory
+prepared with `prepare-localnet.sh` matching the retained build.
+The live command starts one fresh disposable ledger.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_interruption.py --check
+python3 -B sdk/typescript/test/replay_browser_interruption.py --live "$work"
+```
+
+The offline check verifies the report, both driver hashes, receipt
+structure and distinct identities across 123 deployments and 279 receipts.
+Only the live run observes worker termination and checks inclusion on
+the node. Chrome and the page stay alive. Browser process death,
+device power loss and a crash before the retry marker commits are
+outside this schedule.
+
+### Recovering after Chrome main process termination
+
+The [retained process report](sdk-browser-process-interruption.json)
+covers a deployment at block 5, a first call at 8 and a follow-up at 11.
+The [controller](../../sdk/typescript/test/browser_process_driver.py)
+started headless Chrome with a disposable profile. The writer parked
+after the same durable `Uncertain` record and retry marker used in the
+[worker test](#terminating-a-funded-chrome-writer). The page checked the
+writer's exclusive Web Lock and sent the transaction ID. The controller
+sent SIGKILL to the Chrome main process, waited for the SIGKILL exit
+status and launched a distinct process on the same profile and origin.
+
+The new page acquired the lock before opening the journal. This shows
+lock availability on restart. The test does not track renderer exit
+times. The provider and development ledger stayed alive throughout.
+Provider failure, machine power loss and interruption before the retry
+marker commits are outside this test.
+
+The [provider proxy](../../sdk/typescript/test/browser_process_server.py)
+hashed each submitted transaction and matched the three IDs in order to
+the receipts checked by the Rust auditor. The original browser submitted
+the deployment and first call. The replacement observed finality for the
+first call before submitting the follow-up. It never resubmitted the
+first call. The proxy discarded request bodies and kept only the digests
+needed for these comparisons.
+
+Use the same prepared SDK and environment as the worker test. The first
+command checks the retained evidence offline, including both browser
+reports and all earlier K7 runs. The second starts a fresh development
+ledger and an isolated Chrome profile.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_process.py --check
+python3 -B sdk/typescript/test/replay_browser_process.py --live "$work"
+```
+
+The offline inventory contains 124 distinct deployment addresses and
+282 distinct receipts. The live command additionally rejects reuse of
+the retained process run. Neither command changes the release policy.
+
+### Chrome restart after second call acceptance
+
+The [retained replay](sdk-browser-accepted-interruption.json) deployed at
+block 4 and settled two ScalarWitness calls at blocks 7 and 10. A test
+worker reopened the journal and held the exclusive writer lock after
+durable Accepted. The second private exchange had yet to run. The first
+call had left revision r1 and total 14.
+
+The driver verified SIGKILL of the isolated Chrome main process and
+waited for a later finalized head. A new Chrome process opened the same
+profile and origin, probed the lock and started the original recovery
+worker. At head 11 the worker recovered the inclusion at block 10, made
+one private exchange to r2 and total 18, then reloaded without another
+exchange. The provider saw three submissions before termination and
+only two observations of the second transaction after restart.
+
+Use the prepared SDK directory and environment from the preceding run.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_accepted.py --check
+python3 -B sdk/typescript/test/replay_browser_accepted.py --live "$work"
+```
+
+The offline check verifies the pinned public report, driver sources,
+history and consistent block identities across all reported heights.
+The retained inventory covers 125 deployments and 285 receipts. The live
+run also checks the chain and audits the receipts with Rust. This test
+covers Chrome main process termination on a development ledger. Renderer
+termination, power loss and other operations require separate evidence.
+
+### Funded PairWitness recovery on Node and Chrome
+
+The [PairWitness host report](sdk-pair-hosts.json) uses the installed
+[processor replay archive](#scalar-recovery-with-the-processor-replay-build)
+and a separate generated PairWitness binding. Both hosts ran the same
+bundled TypeScript client. Each deployed a fresh contract, submitted one
+claim and dropped its acknowledgement. The typed callback checked the
+request and returned the expected pair. The public total changed from 0
+to 14. Both hosts recovered the original transaction without broadcasting
+the claim again.
+
+Node reopened the native target and journal in the same worker. Its
+deployment and claim share a private namespace. The claim advanced r1 to
+r2. A terminal reload checked the same receipt and made zero private
+exchanges. Chrome terminated the submitting worker and opened the same
+IndexedDB journal in a new worker. Deployment uses a separate namespace
+there, so the claim advanced r0 to r1. Both drivers checked the absence
+of a claim write before acceptance and one exchange after acceptance.
+
+The Python runner checked inclusion and cold state against each local
+node. The [read-only Rust auditor](sdk-pair-deployment-replay.md#independent-pairwitness-receipt-and-proof-audit)
+rejected a changed call extrinsic hash before accepting the real pair,
+then matched the public receipts and verified the proof. The two host
+runs and both prior native records have four distinct deployments and
+eight receipts. Only the local drivers inspect private state. These
+checks cover development finality and grant no release credit.
+
+For a live run, follow the [bundle instructions](sdk-pair-deployment-replay.md#generate-the-bundles-offline)
+and build the PairWitness receipt auditor. Use the same environment as
+the named-result scalar replay, including the K7 fixture, parameters, Chrome
+and local native runtime. Set `prepared` to the absolute directory from
+`prepare-localnet.sh` with the current SDK coverage report. The first two
+commands check the processor and named-result records offline. The preflight rechecks the
+archive, binding and bundle and builds the typed client. The final command
+uses port 39944 for one development ledger at a time.
+
+```sh
+python3 -B sdk/typescript/test/replay_pair_hosts.py --check
+python3 -B sdk/typescript/test/replay_pair_hosts.py --check-named
+bundle="$w/pair-deploy-bundles/pair-witness"
+python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle" --preflight
+python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle"
+```
+
+The [current PairWitness run](sdk-pair-hosts-named.json) used the SDK
+archive beginning `3574cc3d`. Node finalized at heights 5 and 8. Chrome
+finalized at 4 and 7 on a separate ledger. Both passed the native
+receipt and proof audit. The binding stayed unchanged. The client and
+local macOS auditor hashes changed. Live preflight requires the reviewed
+client and auditor from this run. The offline review checks six distinct
+deployments and twelve receipts across both editions and two native runs.
+
+## Named results on Node and Chrome
+
+The PairCallArguments generated client declares one amount. The private
+provider returns a pair. The proof owner exposes only the declared output
+from the checked execution. Ordinary witness completion stays redacted.
+The native worker reads the result buffer before starting the call client
+and wipes the bytes after decoding. The browser adapter follows the same
+order. A local proof alone gives no settlement guarantee.
+
+The [replay](../../sdk/typescript/test/replay_pair_results.py) uses the
+prepared compiler directory, the pair-arguments bundle and a fresh install
+of the named result SDK. The install directory needs sdk.tgz, node_modules
+and the four matching noctium_witness files under web. Run the package
+checker first. Build the independent auditor before either live run.
+Use the local replay environment with the development
+provider, Chrome and the K7 parameters.
+
+```sh
+python3 -B sdk/typescript/test/check-replay-package.py "$installed" "$installed/sdk.tgz"
+cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
+  --no-default-features --features localnet,zkir-321 --example sdk_pair_result_receipt_audit
+python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundles/pair-arguments" "$installed"
+python3 -B -m unittest tests/test_sdk_pair_results.py
+```
+
+Each host gets a fresh ledger. The replay checks the callback, the result
+value, one call broadcast and one private write. The Python reader checks
+canonical blocks, inclusion and finalized state against the live ledger.
+The [public record](sdk-pair-results.json) excludes the result and journal.
+The original [map edition](sdk-scalar-edition-map.json) still identifies
+the earlier recovery runs. The new edition changes only the binding and
+transaction host source hashes. This run covers uninterrupted calls.
+
+## Recovering a named call
+
+Run the same named replay with `--recovery` to lose the submission
+acknowledgement on both hosts. Use a separate run without the flag as
+the control. The [combined record](sdk-pair-result-recovery.json)
+uses archive `473f3e630e5d` for all four fresh ledgers.
+
+| Scenario | Node deployment and call | Chrome deployment and call |
+| --- | --- | --- |
+| Uninterrupted | 5 and 8 | 5 and 8 |
+| Lost acknowledgement | 4 and 7 | 5 and 8 |
+
+The worker verified the local return before broadcast. The generated
+client received an uncertain error with the original attempt ID and
+no return value. Node reopened the journal twice. Its terminal replay
+left the journal unchanged. Chrome restarted the worker once. Both
+recovered the original transaction and read 14 from the finalized total.
+Each host broadcast once and committed one private write. The recovery
+receipt has no application return field. A finalized state read only
+establishes the value of the selected cell.
+
+The public record pins the generated client and driver files. The offline
+test compares all eight receipts and four deployment addresses. Python
+also checked each inclusion, finalized block and state against its live
+node. This check does not independently reverify the call proof.
+The later package rebuild changed only README.md among the 26 files.
+
+## Independent named call audit
+
+The [four fresh ledger runs](sdk-pair-result-audit.json) used the documented
+package 3574cc3dec07. Node and Chrome each deployed at 4 and called at 7
+in the uninterrupted runs. With lost acknowledgements both deployed at
+5 and called at 8. These runs use the commands above, once per mode.
+
+Before teardown, Python checks the canonical blocks, extrinsic inclusion
+and state. A separate read-only Rust process receives only the public
+receipt pair, the loopback endpoint and K7 parameters. It reconstructs
+the transaction identity and checks finality against the development
+node. The pre-call state must match deployment and only the total changes
+from 0 to 14. The program verifies the proof under the deployed key
+with both the K7 and standard ledger verifier parameters. It rejects
+a changed extrinsic hash and each of 22 individually altered statement
+fields. The public proof authenticates the communication commitment.
+The worker checks the clear return and the private journal independently.
+
+The [named](../../runtime/examples/sdk_pair_result_receipt_audit.rs) and
+[unit](../../runtime/examples/sdk_pair_witness_receipt_audit.rs) entry points
+share the receipt implementation. Each fixes its own verifier key and
+state hashes. No CLI argument selects a different contract profile.
+
+Run the offline check with `python3 -B sdk/typescript/test/check_pair_result_audit.py`.
+It checks the reviewed build and public fields and rejects reused addresses
+or receipts across all ten named-call deployments. It does not replay the
+ledger or assign proof verification to the earlier six calls.
+
+## Chrome restart after the private write
+
+The [retained run](sdk-browser-exchanged-interruption.json) uses the
+named-result SDK. The disposable ledger finalized deployment at height
+5 and calls at 8 and 11. The second call reached Accepted. The
+[writer](../../sdk/typescript/test/park-exchanged.mjs) waited for the real
+IndexedDB transaction, checked the unchanged Accepted row, the private
+receipt and r2 value 18, then held the reply inside the journal adapter.
+The page required the durableExchanged signal and an exclusive lock
+before notifying the shared process controller.
+
+The controller killed the Chrome main process with SIGKILL. A new
+process reopened the same profile and origin. The first observation
+and terminal reload both saw finalized height 12. Recovery reused one
+cached receipt, created none, preserved the stored values and submitted
+nothing. The native auditor checked the three public receipts. This
+exercise covers browser process death with a surviving provider.
+Power loss and interrupted contract upgrades need separate tests.
+
+Run the retained check or repeat on a disposable ledger with the current
+qualified SDK directory and the usual Chrome and parameter settings.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_exchanged.py --check
+python3 -B sdk/typescript/test/replay_browser_exchanged.py --live "$work"
+```
+
+The offline check counts 126 deployments and 288 receipts including
+the three earlier interruption records. The initial trial used the shared
+Accepted signal. Only the second run with a distinct signal enters the count.
+
+## Reproduce the named result clients
+
+The PairCallArguments preflight checks the qualified SDK build, including
+the native runtime, archive and installed files. The browser adapter
+build runs relative to the staged package. An absolute path from a
+different directory changed the source labels emitted by esbuild.
+Both modes now reproduce all seven reviewed browser assets. Each
+comparison also checks the binding, generated client, drivers, auditor
+and scenario against the [retained audit](sdk-pair-result-audit.json).
+
+Use the prepared named-result directory for both SDK arguments when
+checking a single installation. A separate installation must match
+the same archive and file digests.
+
+```sh
+bundle="$w/pair-deploy-bundles/pair-arguments"
+python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundle" "$prepared" --preflight
+python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundle" "$prepared" --preflight --recovery
+```
+
+These commands do not start a ledger. The four prior audited calls
+keep their original scope. Their retained reports omit the adapter hash.

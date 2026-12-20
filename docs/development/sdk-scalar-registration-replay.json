@@ -1,0 +1,17 @@
+{
+  "artifactSha256": {
+    "TypedWitness.ScalarWitness.claim.impact.json": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+    "TypedWitness.ScalarWitness.claim.witness.control.json": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
+    "TypedWitness.ScalarWitness.claim.witness.json": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5",
+    "TypedWitness.ScalarWitness.claim.zkir": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+    "bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+    "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+  },
+  "bodyReportSha256": "d10a1af547b26eccd2f3b5d286e11fc58a429f36f1b95ef60db11404ca6c2e63",
+  "diagnosticSha256": "1ea6c71b63504f03b00b5b0a13ecada505619da6f0ee3e396f60a33e696cf534",
+  "entrypointIndex": 0,
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "proofReportSha256": "fc185bd289cc35e843c647e9e7d11d7c319cb2219e6b02edb20eae2c050323ec",
+  "schemaVersion": 1,
+  "wrapperReportSha256": "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
+}

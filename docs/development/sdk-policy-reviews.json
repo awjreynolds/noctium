@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "reviewedRevision": "22a96a09fda12195f8cd85513674a8a4983e15d0",
+  "review": "Six separate agent reviews of source, specification, admitted inputs, observer and proof scope. No mismatch found within the recorded scopes.",
+  "releaseApproved": false,
+  "exclusions": "No release sign-off, processor equivalence, host qualification, journal durability, timing, proof metadata or settlement assurance.",
+  "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+  "operations": {
+    "TypedWitness.ScalarWitness.claim": {
+      "profileSha256": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
+      "policies": [
+        "Noctium.SDKScalarVerification.policy",
+        "Noctium.SDKScalarVerification.policy"
+      ],
+      "support": {
+        "proofs/SDKScalarObserver.lean": "7b92e6a57b2bf3cb02f177175943d5158b1176d7a1d02bd3e3bc7cfee83b0eba",
+        "proofs/SDKScalarIndependentReplies.lean": "480b0591e3f803f2570251e08a96611825ea13fe9d39d2722528d98905806cf0",
+        "proofs/SDKScalarControlElaboration.lean": "7ac11b8520bd96fce18b270f86d2d79240d5c00c5e8f5b1f52a001b150d011ea",
+        "docs/development/sdk-scalar-policy-review.json": "1c758fe78b031ce15e70583be40969f738149bff7b5b5b4916aed6632111378b"
+      },
+      "admission": "Standard field modulus, initial total zero, any prior UInt8 total, public UInt8 expected, private UInt8 seed and five independent UInt8 replies.",
+      "success": "All three reads equal one and both lookups equal expected. Return expected and set total to expected.",
+      "observer": "Successful source outputs and final ledger agree for equal context, public input and prior ledger. Success reveals joint reply validity.",
+      "example": "With expected 14 and seed 3, change only the last lookup from 14 to 13 after valid replies. Success becomes refusal.",
+      "limits": "The full schedule sends the seed twice. Neither lookup truth nor a relationship between seed and result follows. Earlier failures can truncate the schedule."
+    },
+    "TypedWitness.PairWitness.claim": {
+      "profileSha256": "1673760f9b8f4a2522bc7c7cb442eff7c96afaa327cba632244cf53a8da3f9c0",
+      "policies": [
+        "Noctium.SDKPairWitnessVerification.policy",
+        "Noctium.SDKPairWitnessVerification.policy"
+      ],
+      "support": {
+        "proofs/SDKPairProvider.lean": "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982",
+        "proofs/SDKPairWitnessControl.lean": "09398d8d11c042ca2a9c3e553eb9d8588bfa93be81c4ec53290244f2e4194540",
+        "proofs/SDKPairObservers.lean": "b33c0a8004d4d0b30f41d59a567619728516265936232d46e4af7d8cd01c5306"
+      },
+      "admission": "Standard field modulus, initial total zero, any prior UInt8 total, public UInt8 expected and independent private request and reply pairs of UInt8 and Bool.",
+      "success": "Reply amount equals expected and reply flag is true. The circuit discloses (expected, true) and sets total to expected. The entrypoint returns no value.",
+      "observer": "Successful source outputs and final ledger agree for equal context, expected and prior ledger. Provider traffic and refusals are excluded.",
+      "example": "With expected 255 and reply (255, true), requests (0, false) and (255, true) agree at the source observer. The provider distinguishes them.",
+      "limits": "The host model assumes an authorized provider, typed replies, an empty journal and staging permission. A false reply flag prevents staging."
+    },
+    "TypedWitness.PairCallArguments.claim": {
+      "profileSha256": "d4af7f7bdc72a74f3e3527eb807a1430d145547acce0b046a7685fccd5a3934c",
+      "policies": [
+        "Noctium.SDKPairArgumentsVerification.policy",
+        "Noctium.SDKPairArgumentsVerification.policy"
+      ],
+      "support": {
+        "proofs/SDKPairObservers.lean": "b33c0a8004d4d0b30f41d59a567619728516265936232d46e4af7d8cd01c5306",
+        "proofs/SDKPairArgumentsBridge.lean": "d2575a6151e9fed1e9fcfd6264920b0a67a463712b3da5394c7abefa48ddc347"
+      },
+      "admission": "Standard field modulus, initial total zero, any prior UInt8 total, public UInt8 expected and independent private request and reply pairs of UInt8 and Bool.",
+      "success": "Reply amount equals expected and reply flag is true. Select request amount then flag as call arguments. Return expected as UInt8 and set total to expected.",
+      "observer": "Successful source outputs and final ledger agree for equal context, expected and prior ledger. Excludes opened arguments, commitments, provider traffic and failures.",
+      "example": "With expected 14 and reply (14, true), requests (7, true) and (255, false) yield equal source observations and distinct argument headers.",
+      "limits": "Decoded soundness requires HeaderMatches. Completeness constructs the header. The policy assumes supplied reply fields."
+    },
+    "TypedWitness.PairCaller.forward": {
+      "profileSha256": "c18389c9ca4ec8712cfe4e8050ddacc48a2aa942d778af6a375dd3986bf6d2e0",
+      "policies": [
+        "Noctium.SDKPairCallerVerification.Functional",
+        "Noctium.SDKPairCallerVerification.Privacy"
+      ],
+      "support": {
+        "proofs/SDKCallerObservers.lean": "a31ac546d2a95619285b78e095dd9fe504581b0de467316fbcb50f3238fe3a6c",
+        "proofs/SDKPairComposition.lean": "2e4dd459f3f56f12b3c696c33b60071be04ecf5d1f24f07ae019bdf8ed8ddc4e"
+      },
+      "admission": "Standard field modulus, one 32-byte route, a private field opening, UInt8 request amount, Boolean request flag and independent UInt8 expected.",
+      "success": "Inspection requires a canonical transient hash result. The claim exposes route, fixed operation selector and digest. No return or ledger update.",
+      "observer": "For equal context and route, two successful observations agree exactly when the released digests agree.",
+      "example": "A false request flag and differing request and expected amounts still permit inspection with a canonical hash result. The reference evaluator rejects foreign dispatch.",
+      "limits": "Decoded transfer requires HashAgrees. Inspection gives no guarantee of foreign execution, hiding or binding."
+    },
+    "ConstructorPreflight.inspect": {
+      "profileSha256": "5923c0ec9ee77fda5e4d7fa300b21bc11093fc1a4a4ba20597bec515d07a5e93",
+      "policies": [
+        "Noctium.SDKConstructorInspectVerification.policy",
+        "Noctium.SDKConstructorInspectVerification.policy"
+      ],
+      "support": {
+        "proofs/SDKConstructorInspectBridge.lean": "0bfd5d84a9ab399741ff7d666a946309195243a3de0f5f27ee8be46916fe438d",
+        "Noctium/Verification.lean": "e354e36cbe9e46b787675343344a52a6c6af626d097a257c8486e8dc02079dbc"
+      },
+      "admission": "Standard field modulus, public Boolean allowCall, Boolean spent and UInt16 initialAmount. Both spent states qualify regardless of history.",
+      "success": "AllowCall must be true and spent false. Return initialAmount as amountResult, preserve the amount and set spent to true.",
+      "observer": "All source outcomes including error strings agree for identical context, public input and prior ledger. There are no private inputs.",
+      "example": "With spent true, false permission fails the circuit constraint. True permission instead fails the transition guard.",
+      "limits": "Decoded rejection proves no agreement on error text. The observer gives no secrecy across different amounts and assumes the prior state."
+    },
+    "ConstructorPreflight.constructor": {
+      "profileSha256": "4d19695ab3af5cdbc9a129a9a982221fbd6337099c956e2521f54922bd183a9a",
+      "policies": [
+        "Noctium.SDKInitializerVerification.Functional",
+        "Noctium.SDKInitializerVerification.Privacy"
+      ],
+      "support": {
+        "proofs/SDKInitializerABI.lean": "92c52e2e42fcf101f942ddbbe091703b9729e75802036a2afb3d010c38341811",
+        "proofs/SDKInitializerBridge.lean": "7cc42dbab686758e0232a14dc99d995f76504da9173158db8dab2cf8e3745dfb"
+      },
+      "admission": "Standard field modulus and a natural seed. Successful seeds range from 0 to 65535 inclusive.",
+      "success": "Disclose the seed, initialize initialAmount to the seed and spent to false. Larger seeds yield the same noncanonical seedValue error.",
+      "observer": "Full source outcomes distinguish all successful seeds and group all overflows together.",
+      "example": "Projecting seedValue from an object with an extra field accepts the string 7. Supplying both fields directly to the native singleton decoder fails.",
+      "limits": "Agreement starts with a checked plan and parsed arguments. Duplicate key handling, parsing and inspection execution are separate."
+    }
+  }
+}

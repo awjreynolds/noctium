@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Noctium browser process interruption</title>
+<body data-result="pending">
+<script type="module">
+    const query = new URL(location.href).searchParams
+    const phase = query.get("phase")
+    const runId = query.get("runId")
+    const lockName = `noctium-writer-${runId}`
+    let markerPending = false
+    let workerRestarted = false
+    let reported = false
+
+    function isRecord(value) {
+        return value !== null && typeof value === "object" && !Array.isArray(value)
+    }
+
+    function isHex(value, length) {
+        return typeof value === "string" && value.length === length && /^[0-9a-f]+$/.test(value)
+    }
+
+    function report(data, status) {
+        if (reported) return
+        let body
+        try {
+            body = JSON.stringify(data)
+        } catch {
+            fail()
+            return
+        }
+        reported = true
+        document.body.dataset.result = status
+        document.body.textContent = body
+        void fetch("./result", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+        }).catch(() => { document.body.dataset.result = "failed" })
+    }
+
+    function fail() {
+        report({ passed: false, workerRestarted, error: "browser_recovery_failed" }, "failed")
+    }
+
+    function start(path, onMessage, resume = false) {
+        const url = new URL(path, location.href)
+        url.search = `?localnet=1&report=1&runId=${runId}${resume ? "&resume=1" : ""}`
+        const worker = new Worker(url, { type: "module" })
+        worker.onmessage = ({ data }) => onMessage(data)
+        worker.onerror = fail
+        worker.onmessageerror = fail
+    }
+
+    async function writerMarker(marker) {
+        if (reported) return
+        if (markerPending || !isRecord(marker) || Object.keys(marker).length !== 2
+            || !Object.hasOwn(marker, "stage") || !Object.hasOwn(marker, "transactionId")
+            || marker.stage !== "durableUncertain" || !isHex(marker.transactionId, 64)) {
+            fail()
+            return
+        }
+        markerPending = true
+        try {
+            const { held } = await navigator.locks.query()
+            if (!held.some(lock => lock.name === lockName && lock.mode === "exclusive")) {
+                fail()
+                return
+            }
+            // The controller kills Chrome while the writer holds this lock.
+            report({ stage: "durableUncertain", transactionId: marker.transactionId }, "durableUncertain")
+        } catch {
+            fail()
+        }
+    }
+
+    function recoveryResult(result) {
+        if (!isRecord(result) || result.passed !== true || Object.hasOwn(result, "restart")
+            || Object.hasOwn(result, "stage") || Object.hasOwn(result, "error")
+            || !isHex(result.finality?.call?.transactionId, 64)) {
+            fail()
+            return
+        }
+        report({ ...result, workerRestarted: true, writerLockAvailableOnRestart: true }, "passed")
+    }
+
+    async function main() {
+        if (query.size !== 2 || !isHex(runId, 32) || (phase !== "write" && phase !== "recover")) {
+            fail()
+            return
+        }
+        if (phase === "write") {
+            start("./interrupt-browser-writer.mjs", writerMarker)
+            return
+        }
+
+        // Resolve after releasing our probe lock, before opening the saved journal.
+        const released = await navigator.locks.request(lockName, {
+            mode: "exclusive",
+            ifAvailable: true,
+        }, lock => lock?.name === lockName && lock.mode === "exclusive")
+        if (!released) {
+            fail()
+            return
+        }
+        start("./witness-smoke.js", recoveryResult, true)
+        workerRestarted = true
+    }
+
+    await main().catch(fail)
+</script>
+</body>
+</html>

@@ -53,6 +53,22 @@ export interface RecordCodec<T> extends Codec<T> {
   readonly names: readonly string[]
 }
 
+/** A point lookup on a single authenticated snapshot. Missing keys return undefined. */
+export interface NativeBoolMap {
+  get(key: bigint): boolean | undefined
+}
+
+const mapViews = new WeakSet<NativeBoolMap>()
+const mapFields = new WeakMap<RecordCodec<unknown>, ReadonlySet<string>>()
+
+export const nativeBoolMap: Codec<NativeBoolMap> = {
+  encode: invalid,
+  decode(raw) {
+    if (!mapViews.has(raw as NativeBoolMap)) invalid()
+    return raw as NativeBoolMap
+  }
+}
+
 export function record<F extends Fields>(fields: F): RecordCodec<Values<F>> {
   const entries = Object.entries(fields)
   function project(raw: unknown, direction: "encode" | "decode") {
@@ -62,11 +78,14 @@ export function record<F extends Fields>(fields: F): RecordCodec<Values<F>> {
       return [key, codec[direction](value[key])]
     }))
   }
-  return {
+  const codec: RecordCodec<Values<F>> = {
     names: Object.freeze(entries.map(([key]) => key)),
     encode: input => project(input, "encode"),
     decode: raw => project(raw, "decode") as Values<F>
   }
+  const maps = entries.filter(([, field]) => field === nativeBoolMap).map(([name]) => name)
+  if (maps.length) mapFields.set(codec, new Set(maps))
+  return codec
 }
 
 export const structBoolean: Codec<boolean> = {
@@ -130,7 +149,12 @@ export interface EncodedCall {
   readonly private: unknown
   respond(name: string, args: unknown, request: Request): Promise<unknown>
 }
-export type Transport<C extends Capability> = Client<EncodedCall, unknown, unknown, unknown, C>
+export type Transport<C extends Capability> = Client<EncodedCall, unknown, unknown, unknown, C> & {
+  /** A unit-only transaction host must reject incompatible clients before deployment. */
+  readonly unitResultOnly?: true
+  /** Codec identity pinned by an opt-in named-result transaction host. */
+  readonly resultCodec?: Codec<unknown>
+}
 
 function prepare(schema: Schema, input: Invocation<unknown, unknown, unknown>): EncodedCall {
   const callbacks = object(input.witnesses)
@@ -177,6 +201,11 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
     host: HostInfo, capabilities: C, transport: Transport<NoInfer<C[number]>>
   ): Connected<I, R, State, D, C> {
     const selected = connect<EncodedCall, unknown, unknown, unknown, C>(host, binding, capabilities, transport)
+    const result = schema.result
+    if (capabilities.includes("transact") &&
+        ((transport.unitResultOnly && result !== noResult) ||
+         (transport.resultCodec && transport.resultCodec !== result)))
+      throw new SdkError("artifact_mismatch")
     const raw: Partial<Operations<EncodedCall, unknown, unknown, unknown>> = selected
     const operations: Operations<I, R, State, D> = {
       async read(options) {
@@ -188,12 +217,12 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
       },
       async prove(input, options) {
         const verified = await raw.prove!(prepare(schema, input), options)
-        return {publicIntent: verified.publicIntent, result: decode<R>(schema.result, verified.result)}
+        return {publicIntent: verified.publicIntent, result: decode<R>(result, verified.result)}
       },
       deploy(input, options) { return raw.deploy!(schema.constructor.encode(input), options) },
       async submit(input, options) {
         const submitted = await raw.submit!(prepare(schema, input), options)
-        return {receipt: submitted.receipt, result: decode<R>(schema.result, submitted.result)}
+        return {receipt: submitted.receipt, result: decode<R>(result, submitted.result)}
       },
       recover(id, options) { return raw.recover!(id, options) }
     }
@@ -207,12 +236,16 @@ export interface RecoverySource {
   readonly contractAddress: string
   readonly planSha256: string
   recover(transactionId: string, options?: Options): Promise<Receipt>
+  readMap?(request: {
+    abiVersion: typeof protocolVersions.abiVersion, name: string, keys: readonly [], key: string,
+    planSha256: string, stateSha256: string
+  }): unknown
   readCell(request: {
     abiVersion: typeof protocolVersions.abiVersion, name: string, keys: readonly [], planSha256: string, stateSha256: string
   }): unknown
 }
 
-/** Use the generated cell list and the state authenticated by the restored Rust client. */
+/** Use the generated state fields and the state authenticated by the restored Rust client. */
 export function recoveryTransport(state: RecordCodec<unknown>, source: RecoverySource): Transport<"recover" | "read"> {
   const {attemptId, transactionId, contractAddress, planSha256} = source
   const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
@@ -265,6 +298,33 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
       }
       requireActive()
       const result = Object.fromEntries(state.names.map(name => {
+        if (mapFields.get(state)?.has(name)) {
+          const readMap = provider(() => source.readMap)
+          if (typeof readMap !== "function") throw new SdkError("unavailable_capability")
+          const view: NativeBoolMap = Object.freeze({
+            get(key: bigint) {
+              requireActive()
+              const encoded = nativeField.encode(key)
+              const reply = provider(() => Reflect.apply(readMap, source, [{
+                abiVersion: protocolVersions.abiVersion, name, keys: [], key: encoded,
+                planSha256, stateSha256: pin
+              }]))
+              if (!reply || typeof reply !== "object" || provider(() => Array.isArray(reply)))
+                throw new SdkError("invalid_reply")
+              const {abiVersion, kind, found, value} = provider(() => ({
+                abiVersion: Reflect.get(reply, "abiVersion"), kind: Reflect.get(reply, "kind"),
+                found: Reflect.get(reply, "found"), value: Reflect.get(reply, "value")
+              }))
+              if (abiVersion !== protocolVersions.abiVersion || kind !== "mapLookup")
+                throw new SdkError("invalid_reply")
+              if (found === false && value === null) return undefined
+              if (found === true && typeof value === "boolean") return value
+              throw new SdkError("invalid_reply")
+            }
+          })
+          mapViews.add(view)
+          return [name, view]
+        }
         const readCell = provider(() => source.readCell)
         const cell = provider(() => Reflect.apply(readCell, source,
           [{abiVersion: protocolVersions.abiVersion, name, keys: [], planSha256, stateSha256: pin}]))

@@ -65,18 +65,18 @@ class RegisteredNativeK7(unittest.TestCase):
         check = registration["native_controls"]
         progress = sdk["head_report"]("progress")
         pin = sdk["HEAD_REPORTS"]["progress"]
-        result = check(progress, pin, base_only=False, drop_package_submit=True)
+        result = check(progress, pin, sdk_name="progress")
         self.assertEqual((result["comparedDeployments"], result["comparedReceipts"], result["nativeRefusals"]),
                          (8, 16, 48))
-        for base, loss in [(True, False), (True, True), (False, False)]:
+        for other in ("audit", "delayed", "crash"):
             with self.assertRaises(registration["HISTORY"]["EvidenceError"]):
-                check(progress, pin, base_only=base, drop_package_submit=loss)
-        for base_only, name, hosts, refusals in (
-            (True, "audit", ["cpp", "rust"], 20),
-            (False, "delayed", ["android", "cpp", "rust", "swift"], 42),
+                check(progress, pin, sdk_name=other)
+        for name, hosts, refusals in (
+            ("audit", ["cpp", "rust"], 20),
+            ("delayed", ["android", "cpp", "rust", "swift"], 42),
         ):
             raw, pin = sdk["head_report"](name), sdk["HEAD_REPORTS"][name]
-            result = check(raw, pin, base_only=base_only)
+            result = check(raw, pin, sdk_name=name)
             self.assertEqual(result["nativeHosts"], hosts)
             self.assertEqual(result["comparedDeployments"], len(hosts) + 4)
             self.assertEqual(result["comparedReceipts"], 2 * (len(hosts) + 4))
@@ -84,9 +84,9 @@ class RegisteredNativeK7(unittest.TestCase):
             self.assertEqual(result["sdkAuditSha256"], pin)
             self.assertIs(result["releaseApproved"], False)
             with self.assertRaises(registration["HISTORY"]["EvidenceError"]):
-                check(raw, pin, base_only=not base_only)
+                check(raw, pin, sdk_name="delayed" if name == "audit" else "audit")
             with self.assertRaises(ValueError):
-                check(raw + b" ", pin, base_only=base_only)
+                check(raw + b" ", pin, sdk_name=name)
 
 
     def test_journal_receipts_join_without_reusing_native_identities(self):

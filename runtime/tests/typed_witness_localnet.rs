@@ -1,4 +1,4 @@
-//! Opt-in Rust qualification of the K7 scalar typed witness on a funded Ledger 9 localnet.
+//! Opt-in Rust qualification of typed witnesses on a funded Ledger 9 localnet.
 #![cfg(all(feature = "localnet", feature = "zkir-321"))]
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
@@ -37,8 +37,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "typed_witness_localnet/counter.rs"]
+mod counter;
 #[path = "typed_witness_localnet/guarded.rs"]
 mod guarded;
+#[path = "typed_witness_localnet/pair.rs"]
+mod pair;
 
 const LOOKUP: &str = "noctium.lookup.v1";
 const KEY: &str = "cache/last";
@@ -62,6 +66,8 @@ fn attempt_id() -> String {
     hex::encode(bytes)
 }
 
+type CallAudit = fn(&[u8], &ContractState<Db>, &str, &str) -> Result<()>;
+
 struct Host<'a> {
     node: &'a Node,
     policy: &'a NetworkPolicy,
@@ -70,6 +76,7 @@ struct Host<'a> {
     store: &'a DirectoryJournal,
     namespace: &'a str,
     key: &'a str,
+    audit_call: Option<CallAudit>,
 }
 
 impl Host<'_> {
@@ -185,6 +192,8 @@ impl Host<'_> {
         let mut recovery = None;
         let mut reopened_store = None;
         let mut restored = false;
+        let mut finality_checked = false;
+        let mut exchanged = false;
         let previous = self.private_value()?;
         let mut snapshot: Option<Snapshot> = None;
         let mut revision = None;
@@ -315,6 +324,11 @@ impl Host<'_> {
                         Reply::Persisted(acknowledgement)
                     }
                     "private_state.compare_exchange.v1" => {
+                        ensure!(
+                            finality_checked && !exchanged,
+                            "early or repeated private CAS"
+                        );
+                        exchanged = true;
                         let record: RecoveryRecord = serde_json::from_slice(payload()?)?;
                         let journal: Json = serde_json::from_slice(record.journal_bytes())?;
                         let writes = journal["writes"].as_object().context("journal writes")?;
@@ -388,11 +402,10 @@ impl Host<'_> {
                         self.private_value()? == previous,
                         "private value changed before finality"
                     );
-                    if self.key == guarded::KEY
-                        && let Some(x) = staged
-                    {
-                        guarded::audit_call(&client.transaction()?, &accepted, address, x)?;
+                    if let (Some(audit), Some(value)) = (self.audit_call, staged) {
+                        audit(&client.transaction()?, &accepted, address, value)?;
                     }
+                    finality_checked = true;
                     client.command(Command::Commit)?;
                 }
                 "Committed" => {
@@ -400,6 +413,7 @@ impl Host<'_> {
                         status["privateAcknowledged"] == true && status["privateCommitted"] == true,
                         "private commit failed"
                     );
+                    ensure!(exchanged, "missing private CAS");
                     let current = self.private_value()?;
                     if let Some(value) = staged {
                         ensure!(
@@ -425,6 +439,81 @@ impl Host<'_> {
             }
         }
     }
+}
+
+// Independently check the exact public statement against the verifier installed
+// in the finalized state before authorizing the private exchange.
+fn audit_proved_call(
+    bytes: &[u8],
+    state: &ContractState<Db>,
+    address: &str,
+    entrypoint: &[u8],
+    verifier_pin: &str,
+    impact: &[transient_crypto::curve::Fr],
+) -> Result<()> {
+    use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
+    use noctium_runtime::funding::{CONTRACT_SEGMENT, SealedTransaction};
+    use transient_crypto::{curve::Fr, proofs::ParamsVerifier};
+
+    let Transaction::Standard(tx) = decode::<SealedTransaction>(bytes)? else {
+        bail!("expected a funded transaction");
+    };
+    let intent = tx
+        .intents
+        .get(&CONTRACT_SEGMENT)
+        .context("missing contract intent")?;
+    let mut actions = intent.actions.iter_deref();
+    let (Some(ContractAction::Call(call)), None) = (actions.next(), actions.next()) else {
+        bail!("expected one contract call");
+    };
+    ensure!(
+        call.entry_point.0 == entrypoint && hex::encode(call.address.0.0) == address,
+        "wrong call target"
+    );
+    let operation = state
+        .operations
+        .get(&call.entry_point)
+        .context("missing installed operation")?;
+    let verifier = operation.v3_vk().context("missing V3 verifier")?;
+    let mut encoded = Vec::new();
+    serialize::tagged_serialize(verifier, &mut encoded)?;
+    ensure!(
+        artifacts::digest(&encoded) == verifier_pin,
+        "wrong installed operation verifier"
+    );
+    let ProofVersioned::V3(proof) = &call.proof else {
+        bail!("expected V3 call proof");
+    };
+    let binding = <transient_crypto::commitment::PureGeneratorPedersen as PedersenDowngradeable<
+        Db,
+    >>::downgrade(&intent.binding_commitment);
+    let fields = call.public_inputs(binding)?;
+    ensure!(
+        fields.len() == impact.len() + 2
+            && fields[1] == call.communication_commitment
+            && &fields[2..] == impact,
+        "unexpected call public statement"
+    );
+    let params = std::fs::read(
+        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?).join("bls_midnight_2p7"),
+    )?;
+    ensure!(
+        artifacts::digest(&params) == EXPECTED_PARAMETERS_SHA256,
+        "wrong call verifier parameters"
+    );
+    let params = ParamsVerifier::read(params.as_slice())?;
+    verifier.verify(&params, proof, fields.iter().copied())?;
+    for index in 0..fields.len() {
+        let mut changed = fields.clone();
+        changed[index] = Fr::from(u64::from(fields[index] == Fr::from(0u64)));
+        ensure!(
+            verifier
+                .verify(&params, proof, changed.into_iter())
+                .is_err(),
+            "accepted changed public field {index}"
+        );
+    }
+    Ok(())
 }
 
 fn run_source(execution: &mut WitnessExecution, attempt: &str) -> Result<Vec<String>> {
@@ -521,7 +610,15 @@ fn required_env(name: &str) -> Result<String> {
     env::var(name).with_context(|| format!("missing {name}"))
 }
 
-async fn run(guarded: bool) -> Result<Json> {
+#[derive(Clone, Copy, PartialEq)]
+enum Scenario {
+    Scalar,
+    Guarded,
+    Counter,
+    Pair,
+}
+
+async fn run(scenario: Scenario) -> Result<Json> {
     let bundle_pin = required_env("NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(
         Path::new(&required_env("NOCTIUM_TYPED_WITNESS_BUNDLE")?),
@@ -532,14 +629,29 @@ async fn run(guarded: bool) -> Result<Json> {
     let compiler_revision = bundle.manifest().compiler.source_revision.clone();
     let control_sha256 = artifacts::digest(bundle.file(Role::WitnessControl)?);
     let plan_sha256 = artifacts::digest(bundle.file(Role::Plan)?);
-    if guarded {
-        guarded::check_bundle(&bundle)?;
+    let pair_identity = if scenario == Scenario::Pair {
+        Some(pair::check_bundle(&bundle, &bundle_pin)?)
     } else {
-        ensure!(
-            circuit_sha256 == EXPECTED_CIRCUIT_SHA256,
-            "bundle circuit differs from published K7 typed-witness receipts"
-        );
-    }
+        None
+    };
+    let (key, entrypoint, cell, audit_call): (_, _, _, Option<CallAudit>) = match scenario {
+        Scenario::Scalar => {
+            ensure!(
+                circuit_sha256 == EXPECTED_CIRCUIT_SHA256,
+                "bundle circuit differs from published K7 typed-witness receipts"
+            );
+            (KEY, "claim", "total", None)
+        }
+        Scenario::Guarded => {
+            guarded::check_bundle(&bundle)?;
+            (guarded::KEY, "claim", "total", Some(guarded::audit_call))
+        }
+        Scenario::Counter => {
+            counter::check_bundle(&bundle)?;
+            (counter::KEY, "advance", "count", Some(counter::audit_call))
+        }
+        Scenario::Pair => (KEY, "claim", "total", Some(pair::audit_call)),
+    };
     let cache = ProofCache::new(
         required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
@@ -557,23 +669,30 @@ async fn run(guarded: bool) -> Result<Json> {
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
     };
+    let endpoint = required_env("NOCTIUM_TYPED_WITNESS_NODE")?;
+    if scenario == Scenario::Pair {
+        pair::check_endpoint(&endpoint)?;
+    }
     let node = Node::connect(
-        &required_env("NOCTIUM_TYPED_WITNESS_NODE")?,
+        &endpoint,
         policy.clone(),
         Duration::from_secs(30),
         64 * 1024 * 1024,
         100_000,
     )?;
+    if scenario == Scenario::Pair {
+        pair::check_runtime(&node)?;
+    }
     let mut seed = [0u8; 32];
     seed[31] = 1;
     node.attach_dust_seed(&seed)?;
     let dust = cache.dust().await?;
     let dust_parameters = cache.parameters(dust.k()).await?;
     let ttl = node.sync()?.block.tblock.to_secs() + 1_800;
-    let state_config = br#"{"state":{"total":"0"}}"#;
+    let state_config = serde_json::to_vec(&json!({"state":{(cell):"0"}}))?;
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle])?,
-        state_config,
+        &state_config,
         ttl,
         &mut OsRng,
     )?;
@@ -590,7 +709,8 @@ async fn run(guarded: bool) -> Result<Json> {
         dust_parameters: &dust_parameters,
         store: &store,
         namespace: &namespace,
-        key: if guarded { guarded::KEY } else { KEY },
+        key,
+        audit_call,
     };
     ensure!(
         host.private_value()?.is_none(),
@@ -612,9 +732,9 @@ async fn run(guarded: bool) -> Result<Json> {
         "hostContext": host.context(&attempt_id(), false)?,
         "stages": []
     }))?;
-    let deployment = target.start_deployment_client("claim", &descriptor, &deployment_setup)?;
+    let deployment = target.start_deployment_client(entrypoint, &descriptor, &deployment_setup)?;
     let expected_state =
-        |total: &str| create_state(&plan, &BTreeMap::from([("total".into(), json!(total))]));
+        |total: &str| create_state(&plan, &BTreeMap::from([(cell.into(), json!(total))]));
     let (initial, deployment_receipt) = host
         .finalize(deployment, &expected_state("0")?, None)
         .await?;
@@ -623,9 +743,55 @@ async fn run(guarded: bool) -> Result<Json> {
         "wrong deployment receipt"
     );
 
-    if guarded {
-        let calls =
-            guarded::calls(&host, &target, initial, &parameters, ttl, &descriptor, &plan).await?;
+    if let Some(mut identity) = pair_identity {
+        identity.extend(
+            pair::call(
+                &host,
+                &target,
+                initial,
+                &parameters,
+                ttl,
+                &descriptor,
+                &plan,
+            )
+            .await?,
+        );
+        identity.insert("deployment".into(), deployment_receipt);
+        identity.insert("genesis".into(), json!(policy.genesis));
+        identity.insert("profile".into(), json!(policy.profile));
+        identity.insert("parametersSha256".into(), json!(parameters.sha256()));
+        identity.insert("compilerRevision".into(), json!(compiler_revision));
+        return Ok(Json::Object(identity));
+    }
+    if scenario == Scenario::Counter {
+        let calls = counter::calls(
+            &host,
+            &target,
+            initial,
+            &parameters,
+            ttl,
+            &descriptor,
+            &plan,
+        )
+        .await?;
+        return Ok(json!({
+            "entrypoint": "NoctiumExamples.PrivateStateCounter.advance", "manifestSha256": bundle_pin,
+            "circuitSha256": circuit_sha256, "impactSha256": plan_sha256,
+            "witnessControlSha256": control_sha256, "parametersSha256": parameters.sha256(),
+            "genesis": policy.genesis, "deployment": deployment_receipt, "calls": calls,
+        }));
+    }
+    if scenario == Scenario::Guarded {
+        let calls = guarded::calls(
+            &host,
+            &target,
+            initial,
+            &parameters,
+            ttl,
+            &descriptor,
+            &plan,
+        )
+        .await?;
         return Ok(json!({
             "entrypoint": "GuardedWitness.claim", "manifestSha256": bundle_pin,
             "circuitSha256": circuit_sha256, "impactSha256": plan_sha256,
@@ -803,8 +969,12 @@ async fn run_block_time() -> Result<Json> {
         store: &store,
         namespace: &namespace,
         key: KEY,
+        audit_call: None,
     };
-    ensure!(host.private_value()?.is_none(), "block-time journal is not fresh");
+    ensure!(
+        host.private_value()?.is_none(),
+        "block-time journal is not fresh"
+    );
     let descriptor = serde_json::to_vec(&json!({
         "abiVersion": 1,
         "policy": {
@@ -827,7 +997,10 @@ async fn run_block_time() -> Result<Json> {
     let (initial, deployment_receipt) = host
         .finalize(deployment, &expected_state("0")?, None)
         .await?;
-    ensure!(deployment_receipt["event"] == "Deploy", "wrong deployment receipt");
+    ensure!(
+        deployment_receipt["event"] == "Deploy",
+        "wrong deployment receipt"
+    );
 
     let operation = target.operation("checkTime", &parameters, ttl)?;
     let attempt = attempt_id();
@@ -872,7 +1045,9 @@ async fn run_block_time() -> Result<Json> {
     );
     let finalized = node.finalized_contract_state(target.contract_address())?;
     ensure!(
-        decode::<ContractState<Db>>(&finalized.bytes)?.data.get_ref()
+        decode::<ContractState<Db>>(&finalized.bytes)?
+            .data
+            .get_ref()
             == expected_state("14")?.get_ref(),
         "wrong finalized block-time state"
     );
@@ -898,7 +1073,7 @@ async fn run_block_time() -> Result<Json> {
 fn rust_typed_witness_k7_finalizes_and_commits() {
     println!(
         "{}",
-        block_on(run(false)).expect("Rust K7 typed-witness localnet qualification")
+        block_on(run(Scenario::Scalar)).expect("Rust K7 typed-witness localnet qualification")
     );
 }
 

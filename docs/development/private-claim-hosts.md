@@ -53,6 +53,6 @@ and tree IDs in the audited fixture identify the original deployment.
 They do not attest to the build of each SDK binary.
 
 The checkout comparison lists each file separately. The Rust manifest
-changed after the four-host run to declare the two K9 examples and their
-required features. The report keeps the original manifest digest. The
+changed after the four-host run to declare additional examples, including
+the two K9 examples and the PairWitness receipt auditor. The report keeps the original manifest digest. The
 selected Ledger and ZKIR revisions in the lockfile are unchanged.

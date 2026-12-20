@@ -11,7 +11,7 @@ use crate::{
     control::{self, TypedResponse},
     funding::{SealedTransaction, UnsealedTransaction},
     host,
-    native_client::{self, Command, Contract, Descriptor, Driver, ServiceReply},
+    native_client::{self, Command, Contract, Descriptor, Driver, RecoveryScope, ServiceReply},
     proof::{
         self, ContractOperationTarget, CurrentStateContext, PreparedProof, ProofService,
         ProvedIntent, ProvedNativeIntent, TrustedParameters, WitnessContractTarget,
@@ -664,18 +664,80 @@ impl WitnessContractTarget {
         descriptor_json: &[u8],
         context_json: &[u8],
     ) -> Result<WitnessClient> {
+        self.recover_client_from_store(
+            store,
+            attempt_id,
+            descriptor_json,
+            context_json,
+            RecoveryScope::Contract,
+        )
+        .await
+    }
+
+    #[cfg(feature = "localnet")]
+    pub(crate) async fn recover_call_client(
+        &self,
+        store: &impl client::JournalStore,
+        attempt_id: &str,
+        transaction_id: Option<&str>,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+    ) -> Result<WitnessClient> {
+        let scope = RecoveryScope::call(transaction_id).map_err(Error::Client)?;
+        self.recover_client_from_store(store, attempt_id, descriptor_json, context_json, scope)
+            .await
+    }
+
+    async fn recover_client_from_store(
+        &self,
+        store: &impl client::JournalStore,
+        attempt_id: &str,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+        scope: RecoveryScope,
+    ) -> Result<WitnessClient> {
         let recovery_context =
             native_client::recovery_host_context(context_json).map_err(Error::Client)?;
         if recovery_context.attempt_id != attempt_id {
             return Err(Error::Client(client::Error::Identity));
         }
+        let descriptor: Descriptor =
+            serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
+        Driver::validate_descriptor(&descriptor).map_err(Error::Client)?;
         let attempt = client::SubmissionAttempt::recover(store, attempt_id)
             .await
             .map_err(Error::Client)?;
-        let binding = self.recovery_binding(&attempt).map_err(Error::Proof)?;
+        let transaction = attempt.transaction();
+        if transaction.policy() != &descriptor.policy {
+            return Err(Error::Client(client::Error::Network));
+        }
+        scope
+            .validate_transaction(&transaction)
+            .map_err(Error::Client)?;
+        if transaction.contract_address() != self.contract_address() {
+            return Err(Error::Proof(proof::Error::BindingMismatch));
+        }
+        // The native host service must reload the same immutable attempt. Its durable
+        // phase and revision can advance between the trusted read and the service reply.
+        let digest = attempt.record().immutable_digest().map_err(Error::Client)?;
+        let driver =
+            Driver::recover_with_target(descriptor, context_json, self, scope, Some(digest))
+                .map_err(Error::Client)?;
+        Ok(WitnessClient { driver })
+    }
+
+    /// Recover a checkpointed call through the client's trusted journal service.
+    /// The first reload verifies the attempt and transaction IDs before installing the binding.
+    pub fn recover_client_via_service(
+        &self,
+        transaction_id: &str,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+    ) -> Result<WitnessClient> {
+        let scope = RecoveryScope::call(Some(transaction_id)).map_err(Error::Client)?;
         let descriptor: Descriptor =
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
-        let driver = Driver::recover_with_state_binding(descriptor, context_json, binding)
+        let driver = Driver::recover_with_target(descriptor, context_json, self, scope, None)
             .map_err(Error::Client)?;
         Ok(WitnessClient { driver })
     }
@@ -923,8 +985,9 @@ impl WitnessProof {
         match result {
             Ok(proved) => {
                 attempt.completed = true;
-                attempt.owner.prepared = None;
+                let call_result = attempt.owner.prepared.take().and_then(|mut p| p.take_call_result());
                 Ok(WitnessProvedCall {
+                    call_result,
                     proved,
                     deployment: attempt.owner.deployment.take(),
                     runtime: attempt.owner.runtime.take(),
@@ -966,6 +1029,7 @@ impl Drop for ProofAttempt<'_> {
 
 /// A proved CALL that keeps the source Runtime private until the native call client consumes it.
 pub struct WitnessProvedCall {
+    call_result: Option<proof::PrivateCallResult>,
     proved: ProvedIntent,
     deployment: Option<ProvedNativeIntent>,
     runtime: Option<host::Runtime>,
@@ -975,6 +1039,14 @@ pub struct WitnessProvedCall {
 }
 
 impl WitnessProvedCall {
+    /// Return the locally proved contract's declared outputs as private application JSON.
+    /// Unit encodes as null. A source witness reply is never a substitute for a return.
+    /// Available only for a retained contract before the call client takes ownership.
+    /// This is not evidence of submission or settlement.
+    pub fn private_call_result(&self) -> Result<Zeroizing<Vec<u8>>> {
+        self.call_result.as_ref().ok_or(Error::State)?.encode().map_err(Error::Proof)
+    }
+
     /// Public proof projection. The unsealed binding randomness and source Runtime stay here.
     pub fn public_serialized(&self) -> Result<Vec<u8>> {
         self.proved.public_serialized().map_err(Error::Proof)
@@ -1026,6 +1098,7 @@ impl WitnessProvedCall {
             Driver::start_with_runtime(descriptor, &mut self.runtime, contract)
         }
         .map_err(Error::Client)?;
+        self.call_result = None;
         self.runtime = None;
         Ok(WitnessClient { driver })
     }
@@ -1088,6 +1161,27 @@ impl WitnessClient {
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
         let driver = Driver::recover(descriptor, context).map_err(Error::Client)?;
         Ok(Self { driver })
+    }
+
+    /// Check the client configuration before opening the recovery journal.
+    pub fn validate_descriptor(descriptor_json: &[u8]) -> Result<()> {
+        let descriptor: Descriptor =
+            serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
+        Driver::validate_descriptor(&descriptor).map_err(Error::Client)
+    }
+
+    /// Check that an authenticated recovery record belongs to this exact client policy.
+    pub fn validate_recovery_policy(
+        descriptor_json: &[u8],
+        policy: &client::NetworkPolicy,
+    ) -> Result<()> {
+        let descriptor: Descriptor =
+            serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
+        Driver::validate_descriptor(&descriptor).map_err(Error::Client)?;
+        if &descriptor.policy != policy {
+            return Err(Error::Client(client::Error::Network));
+        }
+        Ok(())
     }
 
     pub fn recovery_context(&self) -> Result<&[u8]> {
@@ -1191,8 +1285,8 @@ impl WitnessClient {
         self.driver.receipt_state().map_err(Error::Client)
     }
 
-    /// Return the next opaque state token after this client verifies finality and commits its
-    /// private journal. Recovery-loaded clients lack this in-memory contract binding.
+    /// Return the next opaque state token after the target-bound client verifies finality
+    /// and acknowledges the private journal commit.
     pub fn current_state_context(&mut self) -> Result<CurrentStateContext> {
         self.driver.current_state_context().map_err(Error::Client)
     }
@@ -2011,3 +2105,6 @@ mod iteration_ledger_tests;
 
 #[cfg(all(test, feature = "zkir-321"))]
 mod wallet_key_tests;
+
+#[cfg(all(test, feature = "zkir-321"))]
+mod named_result_tests;

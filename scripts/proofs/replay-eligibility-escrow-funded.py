@@ -48,10 +48,10 @@ def digest(path):
     return value.hexdigest()
 
 
-def prepare_parameters(work):
+def prepare_parameters(work, *, cache=CACHE):
     """Expose only checked inputs to the read-only Rust ProofCache."""
-    verified = CACHE / "build/verified-params/ledger-9-zkir-321"
-    fallback = CACHE / "build/experiments/mint-whole/funded/params"
+    verified = cache / "build/verified-params/ledger-9-zkir-321"
+    fallback = cache / "build/experiments/mint-whole/funded/params"
     pins = {f"bls_midnight_2p{k}": pin for k, pin in SRS.items()}
     pins.update(DUST)
     for name, pin in pins.items():

@@ -88,6 +88,8 @@ jobs:
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_read_guard_crossed_tuples.py
           python3 -B tests/test_sdk_journal_rejection.py
+          python3 -B tests/test_sdk_crash_report.py
+          python3 -B tests/test_private_counter_finality.py
           python3 -B tests/test_k7_host_receipt_inventory.py
           python3 -B tests/test_native_k9_cpp.py
           python3 -B tests/test_native_k9_android.py

@@ -1032,7 +1032,7 @@ pub(crate) fn prepare_call_for_current_state(
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<(NativeIntent, ContractState<Db>)> {
     let ready = target.ready_state()?;
-    prepare_call_for_ready_state(
+    let (intent, predicted, _) = prepare_call_for_ready_state(
         plan,
         contract,
         selected_operation,
@@ -1048,7 +1048,8 @@ pub(crate) fn prepare_call_for_current_state(
         None,
         None,
         rng,
-    )
+    )?;
+    Ok((intent, predicted))
 }
 
 /// Prepare a call against the authenticated ready state while retaining the
@@ -1069,7 +1070,7 @@ pub(crate) fn prepare_call_for_ready_state(
     block: Option<&BlockContext>,
     caller: Option<PublicAddress>,
     rng: &mut (impl Rng + CryptoRng),
-) -> Result<(NativeIntent, ContractState<Db>)> {
+) -> Result<(NativeIntent, ContractState<Db>, Execution)> {
     let built = build_ready_state_call(
         plan,
         contract,
@@ -1088,7 +1089,7 @@ pub(crate) fn prepare_call_for_ready_state(
         None,
         rng,
     )?;
-    Ok((built.call, built.predicted))
+    Ok((built.call, built.predicted, built.execution))
 }
 
 pub(crate) fn prepare_checked_call_for_ready_state(
@@ -1793,6 +1794,21 @@ mod tests {
         use onchain_runtime::state::{ChargedState, StateValue};
         use storage::arena::Sp;
 
+        let seeds = [0u64, 19, 65535];
+        let frames = std::env::var_os("NOCTIUM_CONSTRUCTOR_SDK_FRAMES");
+        let output = std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS");
+        ensure!(
+            frames.is_some() == output.is_some(),
+            "constructor deployment replay requires both SDK frames and an output directory"
+        );
+        let corpus_path = std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS");
+        ensure!(
+            corpus_path.is_none() || frames.is_some(),
+            "deployment corpus requires SDK frames"
+        );
+        let frames = frames.map(fs::read_to_string).transpose()?;
+        let mut rows = frames.as_deref().unwrap_or_default().split_inclusive('\n');
+
         let dir = PathBuf::from(std::env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
         let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
         let circuit = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
@@ -1821,26 +1837,48 @@ mod tests {
         // against the source layout and a single independently named operation.
         let operation = ContractOperation::new(Some(vk.clone()), None);
         let mut corpus = Sha256::new();
-        for seed in [0u64, 19, 65535] {
-            let args = BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]);
-            let single = prepare_deployment_target(
-                &plan,
-                &args,
-                vk.clone(),
-                2_000_000_000,
-                &mut ConstantRng(1, 0),
-            )?;
+        let mut actions = Vec::new();
+        let ttl = 2_000_000_000;
+        let mut stream = corpus_path
+            .map(fs::File::create_new)
+            .transpose()?
+            .map(std::io::BufWriter::new);
+        for value in 0..=u16::MAX {
+            let seed = u64::from(value);
+            let sample = seeds.contains(&seed);
+            let args = if frames.is_some() {
+                let row = rows
+                    .next()
+                    .ok_or_else(|| anyhow!("missing SDK constructor frame {seed}"))?;
+                ensure!(
+                    row == format!("{{\"seedValue\":\"{seed}\"}}\n"),
+                    "noncanonical SDK constructor frame {seed}"
+                );
+                if !sample && stream.is_none() {
+                    continue;
+                }
+                let config = format!(r#"{{"inputs":{{}},"state":{row}}}"#);
+                crate::parse_private_config(config.as_bytes())?.state
+            } else {
+                if !sample {
+                    continue;
+                }
+                BTreeMap::from([("seedValue".into(), json!(seed.to_string()))])
+            };
+            let single =
+                prepare_deployment_target(&plan, &args, vk.clone(), ttl, &mut ConstantRng(1, 0))?;
             let mapped = prepare_operation_map_deployment_target(
                 &plan,
                 "ConstructorPreflight",
                 &args,
                 &["inspect".into()],
                 vec![("inspect".into(), operation.clone())],
-                2_000_000_000,
+                ttl,
                 &mut ConstantRng(1, 0),
             )?;
             let reference = |amount: u64, keyed: bool, nonce: u8| {
-                let cells = [amount, 0].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+                let cells =
+                    [amount, 0].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
                 let mut state = ContractState::<Db>::default();
                 state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
                 let inspect = if keyed {
@@ -1858,24 +1896,52 @@ mod tests {
             let address = digest(&raw);
             assert_eq!(single.address, address);
             assert_eq!(mapped.address, address);
-            for intent in [&single.intent, &mapped.intent] {
-                let mut actions = intent.actions.iter_deref();
-                let Some(ContractAction::Deploy(actual)) = actions.next() else {
+            let check_action = |intent: &NativeIntent| -> Result<Vec<u8>> {
+                assert_eq!(intent.ttl.to_secs(), ttl);
+                let mut entries = intent.actions.iter_deref();
+                let Some(ContractAction::Deploy(actual)) = entries.next() else {
                     panic!("missing constructor deployment");
                 };
-                assert!(actions.next().is_none());
-                assert_eq!(bytes(actual)?, raw);
+                assert!(entries.next().is_none());
+                let actual_bytes = bytes(actual)?;
+                assert_eq!(actual_bytes, raw);
+                let decoded: ContractDeploy<Db> = decode(&actual_bytes)?;
+                assert_eq!(bytes(&decoded)?, actual_bytes);
                 assert_eq!(hex::encode(actual.address().0.0), address);
+                assert_eq!(decoded.address(), actual.address());
+                Ok(actual_bytes)
+            };
+            let single_bytes = check_action(&single.intent)?;
+            assert_eq!(check_action(&mapped.intent)?, single_bytes);
+            if let Some(writer) = stream.as_mut() {
+                writer.write_all(&value.to_le_bytes())?;
+                writer.write_all(&u32::try_from(single_bytes.len())?.to_le_bytes())?;
+                writer.write_all(&single_bytes)?;
             }
+            if !sample {
+                continue;
+            }
+            actions.push((seed, single_bytes));
             assert_ne!(expected.address(), reference(seed ^ 1, true, 1).address());
             assert_ne!(expected.address(), reference(seed, false, 1).address());
             assert_ne!(expected.address(), reference(seed, true, 2).address());
             corpus.update(expected.address().0.0);
         }
+        ensure!(rows.next().is_none(), "extra SDK constructor frame");
+        if let Some(mut writer) = stream {
+            writer.flush()?;
+        }
         assert_eq!(
             hex::encode(corpus.finalize()),
             "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
         );
+        if let Some(path) = output {
+            let mut directory = OutputDirectory::new(Path::new(&path))?;
+            for (seed, action) in actions {
+                directory.write(&format!("{seed}.deploy.bin"), &action)?;
+            }
+            directory.keep = true;
+        }
         Ok(())
     }
 

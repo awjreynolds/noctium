@@ -468,3 +468,236 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
     );
     fresh.well_formed(&ledger, strictness(), now).unwrap();
 }
+
+#[test]
+#[ignore = "requires pinned VerifierMaintenance bundles and K6 parameters"]
+fn post_call_replacement_preserves_storage_and_accepts_successor() {
+    let root = PathBuf::from(env::var_os("NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES").unwrap());
+    let pins: BTreeMap<String, String> =
+        serde_json::from_str(&env::var("NOCTIUM_VERIFIER_MAINTENANCE_PINS").unwrap()).unwrap();
+    let load = |name: &str| artifacts::verify(&root.join(name), Some(&pins[name])).unwrap();
+    let params = TrustedParameters::from_bytes(
+        &std::fs::read(PathBuf::from(env::var_os("MIDNIGHT_PP").unwrap()).join("bls_midnight_2p6"))
+            .unwrap(),
+        6,
+        "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+    )
+    .unwrap();
+    let mut rng = StdRng::seed_from_u64(2685);
+    let owner = SigningKey::sample(&mut rng);
+    let foreign = SigningKey::sample(&mut rng);
+    let prior = load("prior");
+    let next = load("replacement");
+    let target = WitnessContractTarget::from_staged_verifier_replacement_config(
+        ContractBundleSet::new(vec![load("replacement"), load("sibling")]).unwrap(),
+        &prior,
+        br#"{"state":{"saved":"0"}}"#,
+        owner.verifying_key(),
+        TTL,
+        &mut rng,
+    )
+    .unwrap();
+    let address = parse_contract_address(target.contract_address()).unwrap();
+    let mut ledger = apply(
+        &LedgerState::<Db>::new("local-test"),
+        &transaction(target.deployment_intent().clone()),
+    );
+    let raw = encode(&ledger.index(address).unwrap()).unwrap();
+    let initial = target
+        .deployment_binding(UPDATE)
+        .unwrap()
+        .admit_committed_state(&raw, &raw, &artifacts::digest(&raw), true)
+        .unwrap();
+    let op = target.operation(UPDATE, &params, TTL).unwrap();
+    let inputs = |value| BTreeMap::from([("value".into(), Json::from(value))]);
+    let plan: Plan = serde_json::from_slice(prior.file(Role::Plan).unwrap()).unwrap();
+    let expected = |value| {
+        crate::create_state(
+            &plan,
+            &BTreeMap::from([("saved".into(), Json::from(value))]),
+        )
+        .unwrap()
+    };
+    let mut current = Some(initial);
+    for (bundle, wrong, value) in [(&prior, &next, "14"), (&next, &prior, "15")] {
+        assert!(
+            op.prepare_call(&mut current, &params, inputs(value), &mut rng)
+                .is_err()
+        );
+        assert!(
+            op.prepare_staged_verifier_call(&mut current, wrong, &params, inputs(value), &mut rng)
+                .is_err()
+        );
+        assert!(
+            op.prepare_staged_verifier_call(&mut current, bundle, &params, inputs("12"), &mut rng)
+                .is_err()
+        );
+        let before = current.as_ref().unwrap().state.clone();
+        let prepared = op
+            .prepare_staged_verifier_call(&mut current, bundle, &params, inputs(value), &mut rng)
+            .unwrap();
+        assert!(current.is_none());
+        let proof = block_on(prepared.prove(
+            &LocalProver::new(StdRng::from_rng(&mut rng).unwrap()),
+            &params,
+            MAX_RESPONSE,
+            pending(),
+        ))
+        .unwrap();
+        let binding = proof.contract_binding().unwrap();
+        assert!(binding.matches_operation_target(&op));
+        let tx = funding::one_intent(
+            "local-test",
+            funding::CONTRACT_SEGMENT,
+            proof.native().clone(),
+        );
+        let verified = tx
+            .well_formed(&ledger, strictness(), Timestamp::from_secs(0))
+            .unwrap();
+        let context = TransactionContext {
+            ref_state: ledger.clone(),
+            block_context: BlockContext::default(),
+            whitelist: None,
+        };
+        let (after, result) = ledger.apply(&verified, &context);
+        assert!(
+            matches!(result, TransactionResult::Success(_)),
+            "{result:?}"
+        );
+        ledger = after;
+        let saved = ledger.index(address).unwrap();
+        assert_eq!(saved.data, expected(value));
+        assert_eq!(saved.operations, before.operations);
+        assert_eq!(saved.balance, before.balance);
+        assert_eq!(saved.maintenance_authority, before.maintenance_authority);
+        let bytes = encode(&saved).unwrap();
+        let sealed = tx.seal(StdRng::seed_from_u64(144));
+        let policy = NetworkPolicy {
+            network_id: "local-test".into(),
+            genesis: "1".repeat(64),
+            spec_version: 2_001_100,
+            transaction_version: 4,
+            profile: crate::profile::NAME.into(),
+            max_dust: 10u128.pow(22),
+        };
+        let bound = client::PublicTransactionReference::from_bytes(
+            policy,
+            &encode(&sealed).unwrap(),
+            20,
+            &bytes,
+        )
+        .unwrap()
+        .bound_view();
+        let setup = serde_json::from_value(serde_json::json!({
+            "protocolVersion": 1, "namespace": "test", "baseRevision": "r0",
+            "attemptId": "a".repeat(64), "capabilities": [{
+                "id":"store","namespace":"test","keyPrefix":"cache/","operations":[host::STAGE,host::CAS]
+            }], "operations": [], "providers": [], "commitCapability": "store"
+        })).unwrap();
+        let mut runtime = host::Runtime::new(
+            setup,
+            &BTreeMap::new(),
+            target.contract_address().into(),
+            UPDATE.into(),
+        )
+        .unwrap();
+        runtime.execution_finished(true).unwrap();
+        let attempt = client::SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap();
+        let recovered = target.recovery_binding(&attempt).unwrap();
+        assert_eq!(recovered.expected_state(), binding.expected_state());
+        let called = recovered
+            .admit_committed_state(&bytes, &bytes, &artifacts::digest(&bytes), false)
+            .unwrap();
+        if value == "14" {
+            assert!(
+                target
+                    .prepare_verifier_key_replacement(&called, UPDATE, &foreign, TTL, &mut rng)
+                    .is_err()
+            );
+            assert!(
+                target
+                    .prepare_verifier_key_replacement(&called, SIBLING, &owner, TTL, &mut rng)
+                    .is_err()
+            );
+            assert!(
+                target
+                    .prepare_installation(&called, &[], &owner, true, TTL, &mut rng)
+                    .is_err()
+            );
+            let mut invalid = called.state.clone();
+            let mut wider: Json = serde_json::from_slice(prior.file(Role::Plan).unwrap()).unwrap();
+            wider["state"][0]["kind"]["cell"] = Json::from("UIntRange<65536>");
+            let wider: Plan = serde_json::from_value(wider).unwrap();
+            invalid.data = crate::create_state(
+                &wider,
+                &BTreeMap::from([("saved".into(), Json::from("256"))]),
+            )
+            .unwrap();
+            assert!(!target.inner.matches_staged_state(&invalid, UPDATE, false));
+            let mut drift = called.state.clone();
+            drift.maintenance_authority.counter += 1;
+            assert!(!target.inner.matches_staged_state(&drift, UPDATE, false));
+            let change = target
+                .prepare_verifier_key_replacement(&called, UPDATE, &owner, TTL, &mut rng)
+                .unwrap();
+            let upgraded = applied(&mut ledger, &called, change, &owner);
+            assert_eq!(upgraded.state.data, expected("14"));
+            assert_eq!(
+                upgraded.state.operations,
+                target.inner.ready_state.operations
+            );
+            assert!(
+                target
+                    .prepare_verifier_key_replacement(&upgraded, UPDATE, &owner, TTL, &mut rng)
+                    .is_err()
+            );
+            current = Some(upgraded);
+        } else {
+            assert_eq!(called.state.maintenance_authority.counter, 1);
+            // Fork the same committed state to exercise a handoff before retirement.
+            let mut fork = ledger.clone();
+            let rotation = target
+                .prepare_authority_rotation(&called, &owner, foreign.verifying_key(), TTL, &mut rng)
+                .unwrap();
+            let rotated = applied(&mut fork, &called, rotation, &owner);
+            assert!(
+                target
+                    .prepare_installation(&rotated, &[], &owner, true, TTL, &mut rng)
+                    .is_err()
+            );
+            let retire = target
+                .prepare_installation(&rotated, &[], &foreign, true, TTL, &mut rng)
+                .expect("new owner must be able to lock after an update");
+            let retired = applied(&mut fork, &rotated, retire, &foreign);
+            assert_eq!(retired.state.maintenance_authority.counter, 3);
+            assert!(retired.state.maintenance_authority.committee.is_empty());
+            assert_eq!(retired.state.data, expected("15"));
+            assert!(op.context_matches(&retired));
+            let lock = target
+                .prepare_installation(&called, &[], &owner, true, TTL, &mut rng)
+                .unwrap();
+            let locked = applied(&mut ledger, &called, lock, &owner);
+            assert!(locked.state.maintenance_authority.committee.is_empty());
+            assert_eq!(locked.state.data, expected("15"));
+            assert!(op.context_matches(&locked));
+            assert!(
+                target
+                    .prepare_verifier_key_replacement(&locked, UPDATE, &owner, TTL, &mut rng)
+                    .is_err()
+            );
+            let mut locked = Some(locked);
+            assert!(
+                op.prepare_staged_verifier_call(
+                    &mut locked,
+                    &next,
+                    &params,
+                    inputs("15"),
+                    &mut rng
+                )
+                .is_err()
+            );
+            op.prepare_call(&mut locked, &params, inputs("15"), &mut rng)
+                .unwrap();
+        }
+    }
+}

@@ -85,6 +85,11 @@ export function openNoctium({ addonPath, runtimePath }) {
         buffer(operation, 'operation'), buffer(clientDescriptor, 'clientDescriptor'),
         buffer(setup, 'setup')));
     }
+    recoverCall(attemptId, transactionId, clientDescriptor, recoveryContext) {
+      return new Client(native.callRecover(this.active(), buffer(attemptId, 'attemptId'),
+        buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(recoveryContext, 'recoveryContext')));
+    }
   }
 
   class Witness extends Owned {
@@ -103,6 +108,9 @@ export function openNoctium({ addonPath, runtimePath }) {
     advance() { return native.witnessAdvance(this.active()); }
     privateRequest() { return native.witnessPrivateRequest(this.active()); }
     resume(reply) { return native.witnessResume(this.active(), buffer(reply, 'reply')); }
+    proveResult(entropy) {
+      return native.witnessProveResult(this.active(), buffer(entropy, 'entropy'));
+    }
     cancel() {
       const state = native.witnessCancel(this.active());
       this.consume();
@@ -148,6 +156,10 @@ export function openNoctium({ addonPath, runtimePath }) {
     finalizedState() { return native.clientReceiptState(this.active()); }
     receiptCell(request, plan) {
       return native.ledgerCell(buffer(request, 'request'), buffer(plan, 'plan'), this.finalizedState());
+    }
+    receiptMapLookup(request, plan) {
+      return native.ledgerMapLookup(buffer(request, 'request'), buffer(plan, 'plan'),
+        native.clientReceiptState(this.active()));
     }
     takeState() { return new State(native.stateTake(this.active())); }
     #respond(pending, makeReply) {

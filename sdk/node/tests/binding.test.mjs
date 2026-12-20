@@ -9,13 +9,13 @@ import { runInNewContext } from 'node:vm';
 import { openNoctium } from '../index.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
-const addonPath = join(repo, 'build/node-sdk/noctium_node.node');
 const scratch = mkdtempSync(join(repo, 'build/experiments/node-sdk.'));
+const addonPath = join(scratch, 'noctium_node.node');
 const runtimePath = join(scratch, process.platform === 'darwin' ? 'fixture.dylib' : 'fixture.so');
 
 test('Node binding keeps native handles and pending replies bound', () => {
   try {
-    execFileSync('bash', [join(repo, 'sdk/node/build.sh')]);
+    execFileSync('bash', [join(repo, 'sdk/node/build.sh'), addonPath]);
     execFileSync('c++', [
       '-std=c++17', '-Wall', '-Wextra', '-Werror',
       process.platform === 'darwin' ? '-dynamiclib' : '-shared',
@@ -46,6 +46,9 @@ test('Node binding keeps native handles and pending replies bound', () => {
     const client = target.startDeployment(Buffer.from('deploy'), Buffer.from('{}'), Buffer.from('{}'));
     const localnet = Localnet.open(Buffer.from('{}'));
     const pending = client.advance();
+    const mapPlan = Buffer.from('reviewed-plan');
+    const mapKey = Buffer.from('present-key');
+    assert.throws(() => client.receiptMapLookup(mapKey, mapPlan), (error) => error.status === 3);
     assert.equal(JSON.parse(pending.toString()).requestId, '123');
     assert.throws(() => client.resolve(Buffer.from('{"abiVersion":1}'), localnet), TypeError);
     const crossed = Buffer.from(pending.toString().replace('"123"', '"124"'));
@@ -66,6 +69,74 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(client.recoveryContext().toString(), 'private-test');
     assert.equal(client.finalizedState().toString(), 'final-state');
 
+    // The map lookup uses the finalized snapshot from the native client.
+    client.finalizedState = () => Buffer.from('other-state');
+    assert.deepEqual(JSON.parse(client.receiptMapLookup(mapKey, mapPlan)), {
+      abiVersion: 1, kind: 'mapLookup', found: true, value: '9',
+    });
+    assert.deepEqual(JSON.parse(client.receiptMapLookup(Buffer.from('missing-key'), mapPlan)), {
+      abiVersion: 1, kind: 'mapLookup', found: false, value: null,
+    });
+    delete client.finalizedState;
+    assert.throws(() => client.receiptMapLookup('present-key', mapPlan), TypeError);
+    assert.throws(() => client.receiptMapLookup(mapKey, 'reviewed-plan'), TypeError);
+    assert.throws(() => client.receiptMapLookup(mapKey, Buffer.from('wrong-plan')),
+      (error) => error.status === 1);
+
+    const descriptor = Buffer.from('{}');
+    const callId = Buffer.from('call');
+    const deployId = Buffer.from('deploy');
+    const transactionId = Buffer.from('1'.repeat(64));
+    const deployTransactionId = Buffer.from('2'.repeat(64));
+    const deployContext = Buffer.from('private-deploy-test');
+    const recoveryContext = client.recoveryContext();
+    const restored = Target.restore(descriptor, descriptor, Buffer.alloc(32), deployId);
+    try {
+      assert.throws(() => target.recoverCall(callId, transactionId, descriptor, recoveryContext),
+        (error) => error.status === 3);
+      assert.throws(() => restored.recoverCall('call', transactionId, descriptor, recoveryContext), TypeError);
+      assert.throws(() => restored.recoverCall(deployId, transactionId, descriptor, recoveryContext),
+        (error) => error.status === 4);
+      assert.throws(() => restored.recoverCall(callId, deployTransactionId, descriptor, recoveryContext),
+        (error) => error.status === 4);
+      assert.throws(() => restored.recoverCall(deployId, deployTransactionId, descriptor, deployContext),
+        (error) => error.status === 4);
+      assert.throws(() => restored.recoverCall(callId, Buffer.alloc(0), descriptor, recoveryContext),
+        (error) => error.status === 1);
+      assert.throws(() => restored.recoverCall(callId, transactionId, recoveryContext, descriptor),
+        (error) => error.status === 4);
+      assert.throws(() => native.callRecover(restored.active(), callId, transactionId, descriptor,
+        Buffer.from(new SharedArrayBuffer(recoveryContext.length))), /nonshared ArrayBuffer/);
+      const recovered = restored.recoverCall(callId, transactionId, descriptor, recoveryContext);
+      try {
+        assert.throws(() => recovered.takeState(), (error) => error.status === 3);
+        assert.equal(JSON.parse(recovered.advance().toString()).status, 'accepted');
+        const state = recovered.takeState();
+        try {
+          assert.throws(() => recovered.takeState(), (error) => error.status === 3);
+          const begin = (target) => Witness.begin(target, state, descriptor, descriptor,
+            descriptor, Buffer.from('srs'), Buffer.alloc(32));
+          assert.throws(() => begin(target), (error) => error.status === 1);
+          const witness = begin(restored);
+          try {
+            assert.throws(() => state.active(), /closed or consumed/);
+            witness.cancel().close();
+          } finally {
+            witness.close();
+          }
+        } finally {
+          state.close();
+        }
+      } finally {
+        recovered.close();
+      }
+    } finally {
+      recoveryContext.fill(0);
+      deployContext.fill(0);
+      restored.close();
+    }
+    assert.throws(() => restored.recoverCall(callId, transactionId, descriptor, recoveryContext), /closed or consumed/);
+
     const state = client.takeState();
     const witness = Witness.begin(target, state, Buffer.from('{}'), Buffer.from('{}'),
       Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));
@@ -73,14 +144,38 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(JSON.parse(witness.advance().toString()).status, 'need_host');
     assert.equal(witness.privateRequest().toString(), 'private-test');
     assert.equal(JSON.parse(witness.resume(Buffer.from('{}')).toString()).status, 'complete');
+    assert.throws(() => witness.proveResult('bad'), TypeError);
+    assert.throws(() => witness.proveResult(Buffer.alloc(31)), (error) => error.status === 1);
     const recoveredState = witness.cancel();
     assert.throws(() => witness.advance(), /closed or consumed/);
     recoveredState.close();
+
+    const nextState = client.takeState();
+    const nextWitness = Witness.begin(target, nextState, Buffer.from('{}'), Buffer.from('{}'),
+      Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));
+    const coins = Buffer.alloc(32, 7);
+    const invalidState = error => error.status === 3;
+    assert.throws(() => nextWitness.proveResult(coins), invalidState);
+    assert.equal(JSON.parse(nextWitness.advance()).status, 'need_host');
+    assert.equal(JSON.parse(nextWitness.resume(Buffer.from('{}'))).status, 'complete');
+    function checkResult() {
+      const result = nextWitness.proveResult(coins);
+      try { assert.equal(result.toString(), '{"amount":"14"}'); }
+      finally { result.fill(0); }
+    }
+    checkResult();
+    assert.throws(() => nextWitness.cancel(), invalidState);
+    assert.throws(() => nextWitness.startClient(Buffer.alloc(0), coins), error => error.status === 1);
+    checkResult();
+    const provedClient = nextWitness.startClient(Buffer.from('{}'), Buffer.alloc(32));
+    assert.throws(() => nextWitness.advance(), /closed or consumed/);
+    provedClient.close();
 
     assert.throws(() => client.close(), (error) => error.status === 3);
     assert.equal(client.advance().equals(pending), true);
     client.close();
     assert.throws(() => client.advance(), /closed or consumed/);
+    assert.throws(() => client.receiptMapLookup(mapKey, mapPlan), /closed or consumed/);
     localnet.close();
     target.close();
   } finally {

@@ -30,13 +30,28 @@ def operation_profile(raw):
     return json.loads(raw)
 
 
+def check_node_interruption(host, drop, mode):
+    """Accept a process termination only on the requested lost-acknowledgement run."""
+    if mode not in ("0", "1") or type(host) is not dict:
+        raise ValueError("invalid Node interruption mode")
+    key = "followupRecoveryProcessKilled"
+    if drop and mode == "1":
+        if host.get(key) is not True or host.get("followupPrivateCommitInterrupted") is not True:
+            raise ValueError("missing Node process termination")
+    elif key in host:
+        raise ValueError("unexpected Node process termination")
+
+
 def host_height(operation, name, host, drop):
     """Reject a failed recovery as soon as its worker exits."""
     if type(host) is not dict or type(drop) is not bool or name not in ("node", "browser"):
         raise ValueError("malformed host recovery report")
     try:
         valid = (
-            all((key not in host if drop else host.get(key) is True)
+            host["stagedWitnessRefused"] is True and host["stagedWitnessCancelled"] is True
+            and host["recoveredTargetReused"] is True and host["followupCommitted"] is True
+            and host["followupPrivateCommitInterrupted"] is drop
+            and all((key not in host if drop else host.get(key) is True)
                 for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
             and host["committedProgressInterrupted"] is True
             and all(host[key] is drop for key in (

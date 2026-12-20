@@ -407,6 +407,9 @@ impl JournalStore for DirectoryJournal {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::client::{BoundTransaction, SubmissionAttempt, tests::prepared_driver_fixture};
+    use crate::host;
+    use futures::executor::block_on;
     use std::{
         ffi::CString,
         os::unix::{
@@ -421,6 +424,175 @@ mod tests {
             rand::random::<u64>()
         ))
     }
+
+    struct TemporaryJournal(PathBuf);
+    impl TemporaryJournal {
+        fn open(&self) -> DirectoryJournal {
+            DirectoryJournal::new(&self.0, Duration::from_secs(1)).unwrap()
+        }
+    }
+    impl Drop for TemporaryJournal {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const KEY: &str = "claims/used";
+
+    async fn accepted_write(
+        store: &DirectoryJournal,
+        transaction: BoundTransaction,
+        attempt: char,
+        namespace: &str,
+        base_revision: &str,
+        value: &str,
+    ) -> JournalIdentity {
+        let attempt_id = attempt.to_string().repeat(64);
+        let context = serde_json::from_value(serde_json::json!({
+            "protocolVersion": 1,
+            "attemptId": attempt_id,
+            "namespace": namespace,
+            "baseRevision": base_revision,
+            "capabilities": [{
+                "id": "store", "namespace": namespace, "keyPrefix": "claims/",
+                "operations": [host::STAGE, host::CAS]
+            }],
+            "operations": [],
+            "providers": [],
+            "commitCapability": "store"
+        }))
+        .unwrap();
+        let mut runtime = host::Runtime::new(
+            context,
+            &BTreeMap::new(),
+            transaction.contract_address().into(),
+            "claim".into(),
+        )
+        .unwrap();
+        runtime
+            .stage(host::Stage {
+                abi_version: 1,
+                operation: host::STAGE.into(),
+                capability: "store".into(),
+                key: KEY.into(),
+                ty: "Native".into(),
+                value: serde_json::json!(value),
+            })
+            .unwrap();
+        runtime.execution_finished(true).unwrap();
+        let prepared = SubmissionAttempt::new(transaction, &attempt_id, &mut runtime).unwrap();
+        let mut revision = store
+            .persist(prepared.record(), None)
+            .await
+            .unwrap()
+            .revision;
+        // Supply the store's normal durable phases directly. These tests exercise local
+        // CAS and receipt retention with host-bound journals and fixture acceptance.
+        let mut encoded = serde_json::to_value(prepared.record()).unwrap();
+        for phase in ["Submitted", "Accepted"] {
+            encoded["phase"] = serde_json::json!(phase);
+            let record = serde_json::from_value(encoded.clone()).unwrap();
+            revision = store
+                .persist(&record, Some(revision))
+                .await
+                .unwrap()
+                .revision;
+        }
+        prepared.record().identity().clone()
+    }
+
+    async fn exchange_saved(store: &DirectoryJournal, identity: &JournalIdentity) -> CasReceipt {
+        let stored = store.load(&identity.attempt_id).await.unwrap();
+        let record: RecoveryRecord = serde_json::from_slice(&stored.private_bytes).unwrap();
+        assert!(record.identity() == identity);
+        assert_eq!(record.phase(), Phase::AwaitingCas);
+        store.compare_exchange(&record).await.unwrap()
+    }
+
+    fn check_receipt(receipt: &CasReceipt, identity: &JournalIdentity, committed: bool) {
+        assert!(receipt.identity == *identity);
+        assert_eq!(receipt.committed, committed);
+        assert_eq!(receipt.revision, "r1");
+    }
+
+    fn check_value(store: &DirectoryJournal, namespace: &str, revision: &str, value: &str) {
+        assert_eq!(store.revision(namespace).unwrap(), revision);
+        assert_eq!(
+            store.private_value(namespace, KEY).unwrap(),
+            Some(serde_json::json!({"type": "Native", "value": value}))
+        );
+    }
+
+    async fn accepted_pair(
+        store: &DirectoryJournal,
+    ) -> (BoundTransaction, JournalIdentity, JournalIdentity) {
+        let transaction = prepared_driver_fixture().0.transaction();
+        let caller = accepted_write(store, transaction.clone(), 'a', "caller", "r0", "11").await;
+        let callee = accepted_write(store, transaction.clone(), 'b', "callee", "r0", "12").await;
+        assert_eq!(caller.transaction_id, callee.transaction_id);
+        assert_ne!(caller.attempt_id, callee.attempt_id);
+        assert_ne!(caller.journal_digest, callee.journal_digest);
+        (transaction, caller, callee)
+    }
+
+    #[test]
+    fn same_transaction_namespaces_recover_independent_commits() {
+        let directory = TemporaryJournal(temporary());
+        block_on(async {
+            let store = directory.open();
+            let (_, caller, callee) = accepted_pair(&store).await;
+            // Lose the first response after the store has applied the batch.
+            drop(exchange_saved(&store, &caller).await);
+            drop(store);
+
+            let store = directory.open();
+            check_value(&store, "caller", "r1", "11");
+            assert_eq!(store.revision("callee").unwrap(), "r0");
+            assert!(store.private_value("callee", KEY).unwrap().is_none());
+            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
+            check_receipt(&exchange_saved(&store, &callee).await, &callee, true);
+            drop(store);
+
+            let store = directory.open();
+            check_receipt(&exchange_saved(&store, &callee).await, &callee, true);
+            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
+            check_value(&store, "caller", "r1", "11");
+            check_value(&store, "callee", "r1", "12");
+        });
+    }
+
+    #[test]
+    fn same_transaction_namespaces_recover_mixed_outcomes() {
+        let directory = TemporaryJournal(temporary());
+        block_on(async {
+            let store = directory.open();
+            let (transaction, caller, callee) = accepted_pair(&store).await;
+            drop(exchange_saved(&store, &caller).await);
+            drop(store);
+
+            let store = directory.open();
+            check_value(&store, "caller", "r1", "11");
+            let competing =
+                accepted_write(&store, transaction.clone(), 'c', "callee", "r0", "13").await;
+            check_receipt(&exchange_saved(&store, &competing).await, &competing, true);
+            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
+            check_receipt(&exchange_saved(&store, &callee).await, &callee, false);
+            check_value(&store, "callee", "r1", "13");
+
+            let later = accepted_write(&store, transaction, 'd', "callee", "r1", "14").await;
+            let later_receipt = exchange_saved(&store, &later).await;
+            assert!(later_receipt.identity == later && later_receipt.committed);
+            assert_eq!(later_receipt.revision, "r2");
+            drop(store);
+
+            let store = directory.open();
+            check_receipt(&exchange_saved(&store, &callee).await, &callee, false);
+            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
+            check_value(&store, "caller", "r1", "11");
+            check_value(&store, "callee", "r2", "14");
+        });
+    }
+
     fn fifo(path: &Path) {
         let path = CString::new(path.as_os_str().as_bytes()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);

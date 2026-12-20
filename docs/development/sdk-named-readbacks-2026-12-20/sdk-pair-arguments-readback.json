@@ -1,0 +1,37 @@
+{
+  "artifactSha256": {
+    "TypedWitness.PairCallArguments.claim.impact.json": "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab",
+    "TypedWitness.PairCallArguments.claim.witness.control.json": "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d",
+    "TypedWitness.PairCallArguments.claim.witness.json": "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544",
+    "TypedWitness.PairCallArguments.claim.zkir": "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc",
+    "bindings/typescript/TypedWitness.PairCallArguments.claim.ts": "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3",
+    "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+  },
+  "clientSha256": {
+    "dist/TypedWitness.PairCallArguments.claim.js": "56b8e9143ad27ebddfd4596478c3a5e5466136961a20a03ec03ec33a673df128",
+    "dist/TypedWitness.PairWitness.claim.js": "c5745021ecb4a9c8c81a92216c3a4b172d96a1d567aebc4a062af05de5fbb19f",
+    "node_modules/@noctium/sdk/dist/binding.js": "c9a53bdebb62e41b14781030a825fcd793a3309633ff7abb07bbc28f3c49f0a0",
+    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
+    "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
+    "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
+  },
+  "count": 131072,
+  "framesSha256": "b5aa787d8b3c77fe398858c63184d9f634fcaeb5db5542401a1830c3722eaf23",
+  "operation": "TypedWitness.PairCallArguments.claim",
+  "proofReportSha256": "ca3df6b70cb687710340d98554ae4cab3e46ba0e989d78f338f67a2f9072e4d4",
+  "releaseCredit": false,
+  "resultsSha256": "3bc705aca8889a85e1fc7f0f3acfdc34dc2e4104972e3a75d59fc297ba2a1a4e",
+  "rustTests": {
+    "sdk_pair_cell": [
+      "reads_pair_claims_initial_and_written_uint8_bounds",
+      "rejects_out_of_range_uint8_and_digest_mismatches",
+      "rejects_malformed_pair_plan_bindings_and_schema_versions",
+      "rejects_schema_two_collection_size"
+    ],
+    "sdk_pair_readback": [
+      "generated_pair_claims_abi_readback",
+      "generated_pair_claims_reject_each_wrong_reply"
+    ]
+  },
+  "schemaVersion": 1
+}

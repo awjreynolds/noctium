@@ -25,9 +25,9 @@ checker_tests=(
   emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs
   emitted_pair_control_drives_the_optimized_claim
 )
-control_tests=(aggregate_argument_binds_hosted_callee_and_typed_caller)
+control_tests=(aggregate_argument_binds_hosted_callee_and_typed_caller emitted_scalar_control_checks_independent_replies)
 unset NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS NOCTIUM_CONSTRUCTOR_PROOF_SRS
-unset NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR
+unset NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR NOCTIUM_CONSTRUCTOR_SDK_FRAMES NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS
 if [[ $# == 2 || -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS+x}" ]]; then
   # check-sdk-inventory.sh emits ctor beside first, both with TypeScript bindings.
   ctor=${2:-"${NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS%/*}/ctor"}

@@ -23,7 +23,7 @@ jobs:
   sdk-qualification:
     name: Rebuild and qualify the SDK on Node and Chrome
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       LAKE_ARTIFACT_CACHE: 'false'
       LAKE_RESTORE_ARTIFACTS: 'false'
@@ -40,17 +40,30 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Build the transaction host for replay tests
+        run: |
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          sdk/typescript/node_modules/.bin/tsc -p sdk/typescript/tsconfig.json
       - name: Check K7 replay regressions offline
         shell: bash
         run: |
           node --test sdk/node/tests/node-terminal-acknowledgement.test.mjs \
+            sdk/node/tests/node-staged-witness-refusal.test.mjs \
             sdk/typescript/test/browser-terminal-acknowledgement.test.mjs \
             sdk/typescript/test/replay-redaction.test.mjs
           python3 -B sdk/typescript/test/check-replay-evidence.py --retained
+          python3 -B sdk/typescript/test/check-scalar-application-pin.py
+          python3 -B sdk/typescript/test/test_replay_graph.py
           python3 -B tests/test_sdk_journal_rejection.py
+          python3 -B tests/test_sdk_crash_report.py
+          python3 -B tests/test_private_counter_finality.py
           python3 -B tests/test_native_k7_retained.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_qualification_stages.py
+          python3 -B tests/test_k7_host_receipt_inventory.py
+          python3 -B tests/test_sdk_named_readback.py
+          python3 -B tests/test_sdk_readback_set.py
+          python3 -B tests/test_named_sdk_readbacks.py
           python3 -B tests/test_sdk_live_preflight.py
           python3 -B tests/test_sdk_cargo_cache.py
           python3 -B tests/test_private_claim_handoff.py -k genesis_startup
@@ -276,6 +289,7 @@ jobs:
         run: |
           mkdir -m 700 "$SDK_WORK/replay"
           bash sdk/typescript/test/prepare-localnet.sh "$SDK_WORK/replay" "$SDK_WORK/package/"*.tgz
+          python3 -B scripts/proofs/check-named-sdk-readbacks.py "$SDK_WORK/replay/scalar-profile"
           python3 -B sdk/typescript/test/check-live-qualification.py "$SDK_WORK/replay"
       - name: Run Node and Chrome on four fresh development ledgers
         env:

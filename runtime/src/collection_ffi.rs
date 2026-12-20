@@ -186,7 +186,14 @@ struct AdmittedSnapshot {
     keys: Vec<Value>,
 }
 
+enum SnapshotRead {
+    SchemaV1,
+    RootCell,
+    MapLookup,
+}
+
 fn admit_snapshot<'a>(
+    read: SnapshotRead,
     plan_bytes: &[u8],
     snapshot_bytes: &[u8],
     plan_sha256: &str,
@@ -235,10 +242,25 @@ fn admit_snapshot<'a>(
     if uses_opaque_bytes != plan.opaque_bytes_codec.is_some() {
         return Err(INVALID_ARGUMENT);
     }
-    if plan.schema_version != 1
-        || !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref())
-    {
+    if !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()) {
         return Err(INVALID_ARGUMENT);
+    }
+    match (plan.schema_version, read) {
+        (1, SnapshotRead::SchemaV1) => {}
+        (1, SnapshotRead::RootCell | SnapshotRead::MapLookup) => {
+            if plan.circuit.get("sharedBindings").is_some_and(|bindings| {
+                !bindings.as_array().is_some_and(Vec::is_empty)
+            }) {
+                return Err(INVALID_ARGUMENT);
+            }
+        }
+        // Schema 2 carries circuit bindings the lightweight read schema cannot validate.
+        (2, SnapshotRead::RootCell | SnapshotRead::MapLookup) if !paged_opaque_v2 => {
+            let parsed: crate::Plan =
+                serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+            crate::validate_environment_schema(&parsed).map_err(|_| INVALID_ARGUMENT)?;
+        }
+        _ => return Err(INVALID_ARGUMENT),
     }
     if plan.state.len() > MAX_ROOT_WIDTH {
         return Err(LIMIT);
@@ -290,7 +312,7 @@ fn counter_value(node: &StateValue<Db>) -> Result<u64, i32> {
     u64::try_from(number).map_err(|_| INVALID_ARGUMENT)
 }
 
-fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Json, i32> {
+pub(crate) fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Json, i32> {
     let StateValue::Cell(value) = node else {
         return Err(INVALID_ARGUMENT);
     };
@@ -1094,6 +1116,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::SchemaV1,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1510,6 +1533,7 @@ mod opaque_marker_tests {
         ]);
         let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
         let admitted = admit_snapshot(
+            SnapshotRead::SchemaV1,
             &plan_bytes,
             &state,
             &artifacts::digest(&plan_bytes),
@@ -1530,8 +1554,14 @@ mod opaque_marker_tests {
         let state = snapshot(data);
         let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
         let admit = |plan_bytes: &[u8], state: &[u8]| {
-            admit_snapshot(plan_bytes, state, &artifacts::digest(plan_bytes),
-                &artifacts::digest(state), std::iter::empty::<(&str, &Json)>())
+            admit_snapshot(
+                SnapshotRead::SchemaV1,
+                plan_bytes,
+                state,
+                &artifacts::digest(plan_bytes),
+                &artifacts::digest(state),
+                std::iter::empty::<(&str, &Json)>(),
+            )
         };
         assert!(admit(&plan_bytes, &state).is_ok());
 
@@ -1557,6 +1587,7 @@ mod opaque_marker_tests {
         let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
         let admit = |plan_bytes: &[u8], state: &[u8]| {
             admit_snapshot(
+                SnapshotRead::SchemaV1,
                 plan_bytes,
                 state,
                 &artifacts::digest(plan_bytes),
@@ -1666,6 +1697,52 @@ mod opaque_marker_tests {
     }
 
     #[test]
+    fn shared_bindings_require_schema_two_and_root_cell_read() {
+        let mut plan_json = plan_json();
+        plan_json.as_object_mut().unwrap().remove("opaqueBytesCodec");
+        plan_json["schemaVersion"] = json!(2);
+        plan_json["circuit"]["sharedBindings"] =
+            json!([["amount", {"tag":"constant", "value":"31"}]]);
+        plan_json["state"] = json!([{"name":"total", "kind":{"cell":"UIntRange<256>"}}]);
+        let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
+        let state = snapshot(
+            crate::create_state(&plan, &BTreeMap::from([("total".into(), json!("31"))])).unwrap(),
+        );
+        let encode = |plan: &Json| serde_json::to_vec(plan).unwrap();
+        let admit = |read, plan: &[u8]| {
+            admit_snapshot(
+                read,
+                plan,
+                &state,
+                &artifacts::digest(plan),
+                &artifacts::digest(&state),
+                std::iter::empty(),
+            )
+        };
+        let valid = encode(&plan_json);
+        assert!(admit(SnapshotRead::RootCell, &valid).is_ok());
+        assert_eq!(
+            admit(SnapshotRead::SchemaV1, &valid).err(),
+            Some(INVALID_ARGUMENT)
+        );
+
+        plan_json["schemaVersion"] = json!(1);
+        assert_eq!(
+            admit(SnapshotRead::RootCell, &encode(&plan_json)).err(),
+            Some(INVALID_ARGUMENT)
+        );
+
+        plan_json["schemaVersion"] = json!(2);
+        plan_json["circuit"]["inputs"] = json!([{
+            "name": "amount", "type": "Native", "visibility": "private"
+        }]);
+        assert_eq!(
+            admit(SnapshotRead::RootCell, &encode(&plan_json)).err(),
+            Some(INVALID_ARGUMENT)
+        );
+    }
+
+    #[test]
     fn input_only_codec_marker_matches_shared_ordinary_state() {
         let mut ordinary_json = plan_json();
         ordinary_json["state"] = json!([{"name":"counter","kind":{"cell":"Native"}}]);
@@ -1680,8 +1757,14 @@ mod opaque_marker_tests {
             &std::collections::BTreeMap::from([("counter".into(), json!("0"))])).unwrap());
         let admit = |plan: &Json| {
             let plan_bytes = serde_json::to_vec(plan).unwrap();
-            admit_snapshot(&plan_bytes, &state, &artifacts::digest(&plan_bytes),
-                &artifacts::digest(&state), std::iter::empty::<(&str, &Json)>())
+            admit_snapshot(
+                SnapshotRead::SchemaV1,
+                &plan_bytes,
+                &state,
+                &artifacts::digest(&plan_bytes),
+                &artifacts::digest(&state),
+                std::iter::empty::<(&str, &Json)>(),
+            )
         };
         assert!(admit(&ordinary_json).is_ok());
         assert!(admit(&typed_json).is_ok());
@@ -1727,6 +1810,7 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::SchemaV1,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1789,6 +1873,7 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, .. } = admit_snapshot(
+            SnapshotRead::RootCell,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1863,6 +1948,7 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::SchemaV1,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1921,6 +2007,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::SchemaV1,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1970,6 +2057,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
 }
 
 /// Look up one value in a typed Map from an authenticated, canonical state snapshot.
+/// Schema 2 plans support only a root Map from Native to Bool.
 /// The request, plan, and snapshot pointers follow the same safety contract as
 /// `noctium_ledger_collection_page`.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2006,12 +2094,24 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::MapLookup,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
             &request.state_sha256,
             request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
         )?;
+
+        if plan.schema_version == 2
+            && (!keys.is_empty()
+                || !plan.state.iter().any(|decl| {
+                    decl.name == request.name
+                        && decl.cell_alignment.is_none()
+                        && decl.kind == json!({"map":["Native","Bool"]})
+                }))
+        {
+            return Err(INVALID_ARGUMENT);
+        }
 
         let (final_schema, selected) =
             admitted_state_path(&plan, &state.data, &request.name, &keys)
@@ -2073,6 +2173,7 @@ pub unsafe extern "C" fn noctium_ledger_set_member(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::SchemaV1,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,

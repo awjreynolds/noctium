@@ -548,6 +548,116 @@ Provider helpers such as `reply_NoctiumExamples_dnextValue` take the current req
 
 The module uses Rust booleans, fixed byte arrays, Unit and unsigned integers through 128 bits. Wider integers and fields use decimal strings. Jubjub values use decimal strings or a coordinate pair. Nominal aggregates and foreign values use schema-checked JSON. The host still owns private values and decides how to store them.
 
+## Private counter recovery on Ledger 9
+
+The [retained run](private-counter-finality.json) used the generated Rust
+binding for [PrivateStateCounter](../../examples/PrivateStateCounter.lean).
+The [bundle builder](../../scripts/proofs/build-private-counter-bundle.sh)
+checked the source, profile, K7 parameters and verifier. The native compiler
+measured 109 rows. The bundle contains twelve entries, including the
+witness binding and control plan.
+
+| Event | Finalized height | Ledger count | Wallet revision |
+| --- | ---: | ---: | --- |
+| Deploy | 4 | 0 | r1 |
+| First advance | 7 | 1 | r2 |
+| Second advance | 10 | 2 | r3 |
+
+The [Rust test](../../runtime/tests/typed_witness_localnet/counter.rs)
+starts with an absent saved cell and supplies zero for the first read.
+The second invocation reads the committed value from the same namespace.
+The circuit checks the increment and the public expectation. Both calls
+reveal the counter values. The example makes no confidentiality claim.
+
+After each broadcast the host drops the client before delivering the
+submission acknowledgement. A new client reopens the directory journal,
+recovers the same transaction and observes finality without another
+broadcast. Before authorizing a private exchange, the host checks the
+accepted state and verifies the call against the installed verifier key.
+It reconstructs 29 Impact fields and checks the 31-field statement,
+including binding and communication commitment. The verifier rejects
+each changed field separately. The host checks the exact write, issues
+one exchange and reopens storage to verify the value and revision.
+
+The [replay](../../scripts/proofs/replay-private-counter-finality.py)
+checks the canonical chain from the starting head, the exact extrinsic
+position and the state bytes at inclusion and finality. This is a Rust
+client restart on a disposable development node. The TypeScript callback
+test runs separately. Neither test simulates a machine crash.
+
+Run from the repository root with the pinned ZKIR tool, proof parameters,
+offline Cargo cache and local development images available. The first
+command checks the retained evidence without starting Docker. The preflight
+builds a fresh bundle and test binary. The last command uses loopback port
+39944 for an isolated node and removes its temporary journal on exit.
+
+```sh
+python3 -B tests/test_private_counter_finality.py
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-private-counter-finality.py --preflight
+python3 -B scripts/proofs/replay-private-counter-finality.py
+```
+
+### Installed counter client in Node and Chrome
+
+The [SDK replay](../../scripts/proofs/replay-sdk-counter-finality.py)
+checks the installed package and compiles one [TypeScript application](../../sdk/typescript/test/proof/counter.ts)
+against the Lean-generated binding. It compares the circuit, plan, witness
+files and metadata with the authenticated bundle. The additional TypeScript
+inventory row must match the generated file and ABI version.
+
+Both hosts deploy at zero, advance to one and use the recovered count for
+the next call. Each host drops two submission acknowledgements. The
+[Node driver](../../sdk/node/tests/private-counter-replay.mjs) reopens the
+directory journal in the same process. The [browser driver](../../sdk/web/tests/private-counter-replay.mjs)
+starts a fresh worker for each recovery and opens the same IndexedDB store.
+Deployment uses the wallet namespace in Node and a separate namespace in
+Chrome. The two wallet revisions therefore end at r3 and r2 respectively.
+The drivers check one private exchange per call after acceptance and no
+further exchange on a second recovery. The values are public.
+
+The [retained receipts](sdk-counter-finality.json) include the archive,
+client, configuration, driver and manifest digests. The Python check reads
+canonical blocks from each disposable ledger, locates the extrinsic by
+hash and index, and checks all 1,484 state bytes by length and digest at
+inclusion and finality. Rust supplies transaction IDs and event labels.
+The independent check does not decode transactions or reverify the proof.
+This exercise covers orderly client and worker recovery on macOS.
+
+Use the [local SDK replay prerequisites](typescript-sdk-replay.md#run-the-check).
+The first command checks retained evidence offline. Preflight builds the
+bundle, validates the installed SDK and tests the generated client without
+starting a ledger. Omit `--archive` to build a new package.
+
+```sh
+python3 -B tests/test_sdk_counter_finality.py
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-sdk-counter-finality.py --preflight
+python3 -B scripts/proofs/replay-sdk-counter-finality.py --archive "$archive"
+```
+
+### Recovering a map on two hosts
+
+Run the same command with `--map` and a current SDK archive, or omit
+`--archive` to build one. The [map fixture](../../tests/MapCounter.lean)
+inserts each new count as a Native key with value true. The proof uses
+K8 parameters and 125 rows. The earlier counter uses K7 and 109 rows.
+
+The [map receipts](sdk-map-counter-finality.json) record independent
+deployments at block 5 on Node and block 4 on Chrome. After losing the
+submission replies, Node recovered at blocks 8 and 11 and Chrome at
+blocks 7 and 10. Both read key 1
+as true. Key 2 was absent after the first call and true after the second.
+Key 0 stayed absent. The second recovery checked the same keys again
+without another private exchange.
+
+The SDK used the Rust client's finalized state through the Node addon and
+WebAssembly. The driver independently compared the canonical ledger bytes
+at inclusion and finality against three pinned state digests and lengths
+of 1,523, 1,630 and 1,838 bytes. The [offline tests](../../tests/test_sdk_counter_finality.py)
+reject crossed snapshots and the earlier cell-only report. This evidence
+covers a local development fixture and grants no release credit.
+
 ## Native C/C++ handoff
 
 The additive C entrypoints live in [`noctium_native.h`](../../runtime/include/noctium_native.h) and [`noctium_control.h`](../../runtime/include/noctium_control.h):

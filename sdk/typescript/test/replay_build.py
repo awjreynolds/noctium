@@ -1,4 +1,5 @@
 """Build identity shared by live qualification and the ledger-free comparison."""
+import argparse
 import hashlib
 import json
 import os
@@ -8,10 +9,12 @@ import sys
 
 from installed.archive import verify_archive
 from replay_corpus import (
-    BOOTSTRAP, EDITION as edition, ROOT as root, retained_receipt_fields,
-    verify_replay_browser_adapter, verify_replay_workers,
+    BOOTSTRAP, CRASH_NAME, EDITION as edition, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME, ROOT as root,
+    retained_receipt_fields,
+    verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
 )
-from replay_evidence import OPERATION_SHA256, shared_graph
+from replay_evidence import OPERATION_SHA256
+from replay_graph import checked_live_graph
 from replay_versions import capture_versions
 
 
@@ -26,12 +29,12 @@ def build_identity(work, target):
         "browserProofWorker": package / "web/proof-worker.mjs",
         "nodeAdapter": package / "node/transaction.mjs",
         "transactionCore": package / "typescript/dist/transaction.js",
+        "transactionHost": package / "typescript/dist/transaction-host.js",
         "nodeAddon": package / "node/noctium_node.node",
         "receiptAuditor": auditor,
         "browserProvider": target / "examples/browser_localnet_provider",
         "nativeRuntime": target / f"libnoctium_runtime.{suffix}",
         "wasm": work / "web/noctium_witness_bg.wasm",
-        "nodeContractRequest": work / "contract-request.mjs",
         "nodeWorker": work / "native.mjs",
         "wasmLoader": work / "web/noctium_witness.js",
         "browserWorker": work / "web/witness-smoke.js",
@@ -48,7 +51,7 @@ def build_identity(work, target):
     pins = {"installedFiles": verify_archive(work, files["archive"])}
     for name, path, expected in (
         ("sdkBoundaryReport", boundary, edition["BOUNDARY"]["REPORT"]),
-        ("scalarDevelopmentEdition", edition["RECORD"], edition["RECORD_PIN"]),
+        ("scalarDevelopmentEdition", edition["CURRENT_RECORD"], edition["CURRENT_RECORD_PIN"]),
     ):
         pins[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         if pins[name] != expected:
@@ -57,6 +60,7 @@ def build_identity(work, target):
         with file.open("rb") as stream:
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     verify_replay_workers(pins)
+    verify_replay_node_adapter(pins)
     pins["browserAdapter"] = verify_replay_browser_adapter(work / "web/transaction.mjs")
     if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
             or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
@@ -64,13 +68,12 @@ def build_identity(work, target):
         raise ValueError("changed K7 client or proving inputs")
     if any(pins[key] != value for key, value in BOOTSTRAP.items()):
         raise ValueError("unexpected browser restart controller")
-    pins.update(shared_graph(work))
+    pins.update(checked_live_graph(work, pins))
     return pins
 
 
-def compare_build(pins, protocols, versions, operation):
+def compare_build(pins, protocols, versions, operation, *, name=NAMED_CRASH_NAME):
     checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
-    name = "recovery-dispatch"
     raw = checker["head_report"](name)
     digest = hashlib.sha256(raw).hexdigest()
     if digest != checker["HEAD_REPORTS"][name]:
@@ -88,9 +91,18 @@ def compare_build(pins, protocols, versions, operation):
             "liveLedgerRun": False, "releaseApproved": False}
 
 
-if __name__ == "__main__":
-    work = Path(sys.argv[1]).resolve()
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare a prepared SDK build with a retained ledger record.")
+    parser.add_argument("work", type=Path, help="directory containing the prepared build")
+    parser.add_argument("--record", choices=(CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME),
+                        default=NAMED_CRASH_NAME)
+    args = parser.parse_args(argv)
+    work = args.work.resolve()
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
     result = compare_build(build_identity(work, target), json.loads((work / "protocols.json").read_bytes()),
-                           capture_versions(), (work / "operation.json").read_bytes())
+                           capture_versions(), (work / "operation.json").read_bytes(), name=args.record)
     print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

@@ -27,12 +27,12 @@ function run(dir, args, env = {}) {
 
 test("Node replay only reports fixed stage codes for private assertions and uncaught worker failures", t => {
   const dir = scratch(t)
-  copyFileSync(new URL("../../node/tests/contract-request.mjs", import.meta.url), join(dir, "contract-request.mjs"))
   copyFileSync(new URL("../../node/tests/localnet-replay.mjs", import.meta.url), join(dir, "native.mjs"))
   const sdk = join(dir, "node_modules/@noctium/sdk/node")
   mkdirSync(sdk, {recursive: true})
   writeFileSync(join(sdk, "transaction.mjs"), `
     import {isMainThread} from "node:worker_threads"
+    export function driveNativeWitness() { throw Error("unexpected witness") }
     export function nativeAttempt() { throw Error("unexpected transaction") }
     if (!isMainThread && process.env.FAIL_LOAD) {
       console.error(process.env.FAIL_LOAD)
@@ -55,11 +55,11 @@ test("browser recovery never posts a journal failure's code, message or stack", 
   const dir = scratch(t)
   copyFileSync(new URL("../../web/tests/transaction-replay.mjs", import.meta.url), join(dir, "worker.mjs"))
   writeFileSync(join(dir, "package.json"), '{"type":"module"}')
-  writeFileSync(join(dir, "noctium_witness.js"), "export default function init() {}\nexport const AuthenticatedWitness = null, BrowserClient = null")
-  writeFileSync(join(dir, "transaction.mjs"), "export const browserAttempt = null, proveTransaction = null")
+  writeFileSync(join(dir, "noctium_witness.js"), "export default function init() {}\nexport const AuthenticatedWitness = null, BrowserClient = null, BrowserContractTarget = null")
+  writeFileSync(join(dir, "transaction.mjs"), "export const browserAttempt = null, proveTransaction = null, proveRetainedTransaction = null, witnessInterrupted = Symbol()")
   writeFileSync(join(dir, "TypedWitness.ScalarWitness.claim.js"), "export const binding = null")
-  writeFileSync(join(dir, "recover.js"), "export const recoverClaim = null")
-  writeFileSync(join(dir, "app.js"), "export const runFresh = null")
+  writeFileSync(join(dir, "recover.js"), "export const openRecoveryHost = null, recoverClaim = null")
+  writeFileSync(join(dir, "app.js"), "export const openTransactionHost = null, protocolVersions = null, runContinuation = null, runFresh = null")
   writeFileSync(join(dir, "browser-localnet.js"), `
     export const providerReply = null
     export const Journal = {open() { return {
@@ -77,3 +77,94 @@ test("browser recovery never posts a journal failure's code, message or stack", 
   assert.equal(result.stderr, "")
   assert.deepEqual(JSON.parse(result.stdout), {passed: false, error: "browser_recovery_failed"})
 })
+
+for (const postCommit of [false, true]) {
+  const name = postCommit ? "browser postcommit failure retains the uncertain attempt" :
+    "browser fresh failure closes the factory-owned target"
+  test(name, t => checkFreshFailure(t, postCommit))
+}
+
+function checkFreshFailure(t, postCommit) {
+  const dir = scratch(t)
+  copyFileSync(new URL("../../web/tests/transaction-replay.mjs", import.meta.url), join(dir, "worker.mjs"))
+  writeFileSync(join(dir, "package.json"), '{"type":"module"}')
+  writeFileSync(join(dir, "noctium_witness.js"), `
+    export default function init() {}
+    export const AuthenticatedWitness = null, BrowserClient = null
+    export class BrowserContractTarget {
+      contractAddress() { return "c".repeat(64) }
+      startDeployment() { return {
+        status() {
+          globalThis.effects.push("status read")
+          throw Error(process.env.SECRET)
+        },
+        free() { globalThis.effects.push("deployment closed") }
+      } }
+      free() { globalThis.effects.push("target closed") }
+    }
+  `)
+  writeFileSync(join(dir, "transaction.mjs"), `
+    export const proveTransaction = null, proveRetainedTransaction = null, witnessInterrupted = Symbol()
+    export function browserAttempt({attemptId, contractAddress}) {
+      return {async submit() {
+        globalThis.deployedAttempt = attemptId
+        globalThis.effects.push("deployment submitted")
+        return {attemptId, contractAddress}
+      }}
+    }
+  `)
+  writeFileSync(join(dir, "TypedWitness.ScalarWitness.claim.js"), 'export const binding = {profile: "test", contract: "ScalarWitness", entrypoint: "claim"}')
+  writeFileSync(join(dir, "recover.js"), "export const openRecoveryHost = null, recoverClaim = null")
+  writeFileSync(join(dir, "browser-localnet.js"), `
+    export const providerReply = null
+    export const Journal = {open() { return {close() { globalThis.effects.push("journal closed") }} }}
+  `)
+  writeFileSync(join(dir, "app.js"), `
+    import assert from "node:assert/strict"
+    import {binding as generatedBinding} from "./TypedWitness.ScalarWitness.claim.js"
+    import {openTransactionHost as factory} from ${JSON.stringify(new URL("../dist/transaction-host.js", import.meta.url).href)}
+    export const protocolVersions = {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2}
+    let host
+    export function openTransactionHost(worker) {
+      const {binding, contractAddress, sdkVersion, abiVersion, witnessProtocolVersion} = worker.metadata
+      if (contractAddress !== "c".repeat(64) || binding.profile !== "test" ||
+          sdkVersion !== 1 || abiVersion !== 1 || witnessProtocolVersion !== 2 ||
+          typeof worker.openDeployment !== "function" || typeof worker.openCall !== "function")
+        throw Error("wrong factory metadata")
+      globalThis.effects.push("host opened")
+      const opened = factory(generatedBinding, worker)
+      return host = {...opened, async close() {
+        globalThis.effects.push("host closed")
+        await opened.close()
+      }}
+    }
+    export const runContinuation = null
+    export async function runFresh(open) {
+      if (await open() !== host) throw Error("wrong factory handle")
+      globalThis.effects.push("factory handle used")
+      if (process.env.POST_COMMIT === "1") {
+        await assert.rejects(host.transport.deploy({}), error => error.code === "uncertain" &&
+          error.attemptId === globalThis.deployedAttempt && error.message === "uncertain" &&
+          error.cause === undefined && !error.stack.includes(process.env.SECRET))
+        globalThis.effects.push("uncertain attempt preserved")
+      }
+      throw Error(process.env.SECRET)
+    }
+  `)
+  const result = run(dir, ["--input-type=module", "--eval", `
+    globalThis.effects = []
+    globalThis.location = {search: "?runId=fresh"}
+    globalThis.fetch = async () => ({ok: true, json: () => ({dropAck: true}),
+      arrayBuffer: () => new TextEncoder().encode('{"entries":[]}').buffer})
+    globalThis.postMessage = post => console.log(JSON.stringify({post, effects}))
+    await import("./worker.mjs")
+  `], {SECRET: sentinel, POST_COMMIT: postCommit ? "1" : "0"})
+  assert.equal(result.status, 0)
+  assert.equal(result.stderr, "")
+  assert.deepEqual(JSON.parse(result.stdout), {
+    post: {passed: false, error: "browser_deployment_failed"},
+    effects: ["host opened", "factory handle used",
+      ...(postCommit ? ["deployment submitted", "status read", "deployment closed", "uncertain attempt preserved"] : []),
+      "host closed", "target closed", "journal closed"]
+  })
+}

@@ -24,15 +24,13 @@ diff -r "$scratch/first/bindings" "$scratch/second/bindings"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 python3 -B tests/check-sdk-operation-registry.py "$scratch"
-# Reject this exact handoff without dropping the spent map or emitting a partial bundle.
 claim_roles=(--emit ledger --emit witness --emit control)
-if compile examples/PrivateClaim.lean unsupported "${claim_roles[@]}" --bindings typescript > "$scratch/rejected" 2>&1; then
-  echo "PrivateClaim's spent map unexpectedly received a TypeScript binding" >&2
-  exit 1
-fi
-grep -Fq 'invalid TypeScript interface for PrivateClaim.claim: unsupported ledger kind' "$scratch/rejected"
-grep -Fq '{"map":["Native","Bool"]}' "$scratch/rejected"
-test ! -e "$scratch/unsupported"
+compile examples/PrivateClaim.lean claim "${claim_roles[@]}" --bindings typescript
+claim_binding="$scratch/claim/bindings/typescript/PrivateClaim.claim.ts"
+grep -Fq '"spent": sdk.nativeBoolMap' "$claim_binding"
+grep -Fxq '  witnesses: {},' "$claim_binding"
+test ! -e "$scratch/claim/PrivateClaim.claim.witness.json"
+test ! -e "$scratch/claim/PrivateClaim.claim.witness.control.json"
 if compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust > "$scratch/rejected" 2>&1; then
   echo "PrivateClaim without a host witness unexpectedly received a Rust binding" >&2
   exit 1
@@ -67,6 +65,14 @@ if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "
   exit 1
 fi
 grep -Fq "unsupported or ambiguous name '__proto__'" "$scratch/rejected" || { cat "$scratch/rejected"; exit 1; }
+lake env lean -DwarningAsError=true tests/TypeScriptProviderNames.lean
+lake env lean -DwarningAsError=true tests/TypeScriptLedgerKinds.lean
+compile examples/PrivateStateCounter.lean counter "${claim_roles[@]}" --bindings typescript
+compile examples/PrivateStateCounter.lean counter-base "${claim_roles[@]}"
+for suffix in impact.json witness.json witness.control.json zkir; do
+  file="NoctiumExamples.PrivateStateCounter.advance.$suffix"
+  cmp "$scratch/counter-base/$file" "$scratch/counter/$file"
+done
 compile tests/WitnessSource.lean default
 compile tests/WitnessSource.lean rust --emit ledger --emit witness --bindings rust
 test ! -e "$scratch/default/bindings"
@@ -82,8 +88,19 @@ cp "$sdk/test/proof/app.ts" "$sdk/test/proof/recover.ts" \
 node "$sdk/test/shared-client.mjs" "$scratch"
 node "$sdk/test/shared-client-schedules.mjs" "$scratch"
 node "$sdk/test/generated-read-epoch.mjs" "$scratch"
-cp "$sdk/test/generated/caller.ts" "$scratch/src/"
-for dir in first ctor; do
+cp "$sdk/test/generated/caller.ts" "$sdk/test/generated/private-counter.ts" "$scratch/src/"
+cat > "$scratch/src/private-claim-types.ts" <<'TS'
+import type { State } from "./PrivateClaim.claim.js"
+
+type Assert<T extends true> = T
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+  (<T>() => T extends B ? 1 : 2) ? true : false
+
+export type SpentIsNativeBoolMap = Assert<Equal<State["spent"], {
+  get(key: bigint): boolean | undefined
+}>>
+TS
+for dir in first ctor counter claim; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"
 done
 sed 's/allowCall/permitted/g' tests/ConstructorPreflight.lean > "$scratch/Renamed.lean"
@@ -93,7 +110,7 @@ node --input-type=module <<'JS'
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {createHash} from "node:crypto"
-for (const [dir, count] of [["first", 4], ["ctor", 1]]) {
+for (const [dir, count] of [["first", 4], ["ctor", 1], ["counter", 1], ["claim", 1]]) {
   const rows = JSON.parse(readFileSync(dir + "/noctium.json")).artifacts.filter(r => r.role === "typescriptBinding")
   assert.equal(rows.length, count)
   for (const row of rows) {
@@ -109,15 +126,22 @@ check() {
 check --module NodeNext --lib ES2022 --declaration
 check --module ESNext --moduleResolution Bundler --lib ES2022,DOM --noEmit
 node dist/caller.js
+node dist/private-counter.js
 if "$native"; then
-  node --input-type=module > constructor.ndjson <<'JS'
-import {schema} from "./dist/ConstructorPreflight.inspect.js"
-for (let seedValue = 0n; seedValue <= 65535n; seedValue++) {
-  console.log(JSON.stringify(schema.constructor.encode({seedValue})))
-}
-JS
+  node "$sdk/test/generated/constructor-frames.mjs" "$scratch/dist/ConstructorPreflight.inspect.js" > constructor.ndjson
   (
     cd "$root"
+    lake build Noctium.Verification
+    export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
+    for module in SDKConstructorInspectPolicy SDKConstructorInspectVerification \
+      SDKInitializerPolicy SDKInitializerVerification SDKInitializerRelation \
+      SDKInitializerBridge SDKInitializerOperation SDKInitializerABI; do
+      lean -D Elab.async=false -D warningAsError=true \
+        -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
+    done
+    lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKInitializerABI.lean \
+      "$scratch/ctor/ConstructorPreflight.inspect.impact.json" > "$scratch/constructor-lean.ndjson"
+    cmp "$scratch/constructor-lean.ndjson" "$scratch/constructor.ndjson"
     export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor"
     export NOCTIUM_CONSTRUCTOR_SDK_FRAMES="$scratch/constructor.ndjson"
     export NOCTIUM_INSPECTION_SDK_RESULTS="$scratch/inspection.json"

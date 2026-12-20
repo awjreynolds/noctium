@@ -13,10 +13,16 @@ static const char accepted[] = "{\"status\":\"accepted\"}";
 static const char witness_pending[] = "{\"status\":\"need_host\"}";
 static const char witness_done[] = "{\"status\":\"complete\"}";
 static const char private_bytes[] = "private-test";
+static const char proved_bytes[] = "{\"amount\":\"14\"}";
+enum class WitnessPhase { Pending, Complete, Proved };
+static WitnessPhase witness_phase = WitnessPhase::Pending;
+static bool proved_live = false;
 static int detach_attempts = 0;
 static int request_live = 0;
 static int reply_live = 0;
 static int reply_reject = 0;
+static bool receipt_ready = false;
+static uint64_t map_result = 0;
 static int contains(const uint8_t *haystack, size_t length, const char *needle) {
   size_t needed = strlen(needle);
   if (length < needed) return 0;
@@ -33,6 +39,10 @@ static const char *ordinary(uint64_t token) {
     case 45: return witness_pending;
     case 46: return witness_done;
     case 51: return "final-state";
+    case 53: return map_result == token ?
+      R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
+    case 54: return map_result == token ?
+      R"({"abiVersion":1,"kind":"mapLookup","found":false,"value":null})" : nullptr;
     default: return 0;
   }
 }
@@ -49,19 +59,31 @@ int32_t noctium_native_result_copy(uint64_t token, uint8_t *target, size_t capac
   memcpy(target, value, *written);
   return 0;
 }
-int32_t noctium_native_result_free(uint64_t token) { return ordinary(token) ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE; }
+int32_t noctium_native_result_free(uint64_t token) {
+  if (!ordinary(token)) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (token == map_result) map_result = 0;
+  return 0;
+}
 int32_t noctium_native_private_length(uint64_t token, size_t *length) {
+  if (token == 56 && proved_live) { *length = strlen(proved_bytes); return 0; }
   if (token != 50 && token != 52) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *length = strlen(private_bytes);
   return 0;
 }
 int32_t noctium_native_private_copy(uint64_t token, uint8_t *target, size_t capacity, size_t *written) {
+  if (token == 56 && proved_live) {
+    if (!target || !written || capacity < strlen(proved_bytes)) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+    *written = strlen(proved_bytes);
+    memcpy(target, proved_bytes, *written);
+    return 0;
+  }
   if ((token != 50 && token != 52) || capacity < strlen(private_bytes)) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *written = strlen(private_bytes);
   memcpy(target, private_bytes, *written);
   return 0;
 }
 int32_t noctium_native_private_free(uint64_t token) {
+  if (token == 56 && proved_live) { proved_live = false; return 0; }
   return token == 50 || token == 52 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_native_contract_target_begin(const uint8_t *d, size_t dl, const uint8_t *s,
@@ -70,8 +92,16 @@ int32_t noctium_native_contract_target_begin(const uint8_t *d, size_t dl, const 
   if (!dl || !sl || cl != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *target = 11; *result = 42; return 0;
 }
+int32_t noctium_native_contract_target_restore(const uint8_t *d, size_t dl, const uint8_t *s,
+  size_t sl, const uint8_t *c, size_t cl, const uint8_t *attempt, size_t al,
+  uint64_t *target, uint64_t *result) {
+  (void)d; (void)s; (void)c;
+  if (!dl || !sl || cl != 32 || al != 6 || memcmp(attempt, "deploy", 6) != 0)
+    return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *target = 21; *result = 42; return 0;
+}
 int32_t noctium_native_contract_target_free(uint64_t target) {
-  return target == 11 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+  return target == 11 || target == 21 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_client_contract_deployment_start(uint64_t target, const uint8_t *op, size_t ol,
   const uint8_t *d, size_t dl, const uint8_t *s, size_t sl, uint64_t *client) {
@@ -79,11 +109,47 @@ int32_t noctium_client_contract_deployment_start(uint64_t target, const uint8_t 
   if (target != 11 || !ol || !dl || !sl) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *client = 99; return 0;
 }
+static bool recovered_client_live = false;
+static bool recovered_observed = false;
+static bool recovered_state_issued = false;
+static const char call_transaction[] =
+  "1111111111111111111111111111111111111111111111111111111111111111";
+static const char deploy_transaction[] =
+  "2222222222222222222222222222222222222222222222222222222222222222";
+static const char deploy_context[] = "private-deploy-test";
+int32_t noctium_native_contract_call_recover_checked(uint64_t target,
+  const uint8_t *attempt, size_t al, const uint8_t *transaction, size_t tl,
+  const uint8_t *d, size_t dl, const uint8_t *ctx, size_t cl, uint64_t *client) {
+  if (target != 21 || recovered_client_live) return NOCTIUM_NATIVE_INVALID_STATE;
+  if (tl != sizeof(call_transaction) - 1) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  const bool matching_call = al == 4 && memcmp(attempt, "call", 4) == 0 &&
+    memcmp(transaction, call_transaction, tl) == 0 &&
+    cl == sizeof(private_bytes) - 1 && memcmp(ctx, private_bytes, cl) == 0;
+  const bool matching_deploy = al == 6 && memcmp(attempt, "deploy", 6) == 0 &&
+    memcmp(transaction, deploy_transaction, tl) == 0 &&
+    cl == sizeof(deploy_context) - 1 && memcmp(ctx, deploy_context, cl) == 0;
+  if ((!matching_call && !matching_deploy) || dl != 2 || memcmp(d, "{}", 2) != 0)
+    return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  if (matching_deploy) return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  recovered_client_live = true;
+  recovered_observed = false;
+  recovered_state_issued = false;
+  *client = 109; return 0;
+}
 int32_t noctium_client_detach(uint64_t client) {
+  if (client == 110) return 0;
+  if (client == 109 && recovered_client_live) {
+    recovered_client_live = false;
+    return 0;
+  }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   return ++detach_attempts == 1 ? NOCTIUM_NATIVE_INVALID_STATE : 0;
 }
 int32_t noctium_client_advance(uint64_t client, uint64_t *result) {
+  if (client == 109 && recovered_client_live) {
+    recovered_observed = true;
+    *result = 44; return 0;
+  }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *result = 43; return 0;
 }
@@ -100,6 +166,7 @@ int32_t noctium_client_resume(uint64_t client, const uint8_t *meta, size_t lengt
   request_live = 0;
   reply_live = 0;
   reply_reject = 0;
+  receipt_ready = true;
   *result = 44; return 0;
 }
 int32_t noctium_client_service_free(uint64_t token) {
@@ -121,22 +188,44 @@ int32_t noctium_client_recovery_context(uint64_t client, uint64_t *result) {
 }
 int32_t noctium_client_receipt_state(uint64_t client, uint64_t *result) {
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (!receipt_ready) return NOCTIUM_NATIVE_INVALID_STATE;
   *result = 51; return 0;
 }
+int32_t noctium_ledger_map_lookup(
+  const uint8_t *request, size_t rl, const uint8_t *plan, size_t pl,
+  const uint8_t *state, size_t sl, uint64_t *result) {
+  if (map_result) return NOCTIUM_NATIVE_INVALID_STATE;
+  if (pl != 13 || memcmp(plan, "reviewed-plan", pl) != 0 ||
+      sl != 11 || memcmp(state, "final-state", sl) != 0)
+    return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (rl != 11) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (memcmp(request, "present-key", rl) == 0) map_result = 53;
+  else if (memcmp(request, "missing-key", rl) == 0) map_result = 54;
+  else return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *result = map_result;
+  return 0;
+}
 int32_t noctium_native_contract_state_take(uint64_t client, uint64_t *state) {
+  if (client == 109 && recovered_client_live) {
+    if (!recovered_observed || recovered_state_issued) return NOCTIUM_NATIVE_INVALID_STATE;
+    recovered_state_issued = true;
+    *state = 68; return 0;
+  }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *state = 66; return 0;
 }
 int32_t noctium_native_contract_state_free(uint64_t state) {
-  return state == 66 || state == 67 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+  return state == 66 || state == 67 || state == 68 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_native_contract_witness_begin(uint64_t target, uint64_t state,
   const uint8_t *d, size_t dl, const uint8_t *i, size_t il,
   const uint8_t *h, size_t hl, const uint8_t *s, size_t sl,
   const uint8_t *c, size_t cl, uint64_t *witness) {
   (void)d; (void)i; (void)h; (void)s; (void)c;
-  if (target != 11 || state != 66 || !dl || !il || !hl || !sl || cl != 32)
+  const bool bound = (target == 11 && state == 66) || (target == 21 && state == 68);
+  if (!bound || !dl || !il || !hl || !sl || cl != 32)
     return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  witness_phase = WitnessPhase::Pending;
   *witness = 12; return 0;
 }
 int32_t noctium_native_contract_witness_advance(uint64_t witness, uint64_t *result) {
@@ -151,10 +240,30 @@ int32_t noctium_native_contract_witness_resume(uint64_t witness, const uint8_t *
   size_t length, uint64_t *result) {
   (void)response;
   if (witness != 12 || !length) return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  witness_phase = WitnessPhase::Complete;
   *result = 46; return 0;
+}
+int32_t noctium_native_contract_witness_prove_result(uint64_t witness,
+  const uint8_t *coins, size_t coins_len, uint64_t *out_private) {
+  if (witness != 12) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (!coins || coins_len != 32 || !out_private || proved_live)
+    return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (witness_phase == WitnessPhase::Pending) return NOCTIUM_NATIVE_INVALID_STATE;
+  witness_phase = WitnessPhase::Proved;
+  proved_live = true;
+  *out_private = 56;
+  return 0;
+}
+int32_t noctium_client_contract_witness_start(uint64_t witness, const uint8_t *descriptor,
+  size_t descriptor_len, const uint8_t *coins, size_t coins_len, uint64_t *client) {
+  if (witness != 12 || !descriptor || !descriptor_len || !coins || coins_len != 32 || !client)
+    return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *client = 110;
+  return 0;
 }
 int32_t noctium_native_contract_witness_cancel(uint64_t witness, uint64_t *state) {
   if (witness != 12) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (witness_phase == WitnessPhase::Proved) return NOCTIUM_NATIVE_INVALID_STATE;
   *state = 67; return 0;
 }
 int32_t noctium_native_contract_witness_free(uint64_t witness) {

@@ -1,7 +1,7 @@
 use js_sys::Uint8Array;
 use noctium_runtime::{
     browser_transport::{decode_reply, transaction_request},
-    control_ffi as ffi,
+    collection_ffi, control_ffi as ffi, native_ffi,
     witness_execution::{WitnessClient, WitnessClientCommand},
 };
 use serde::Serialize;
@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 use crate::{MAX_BYTES, input};
 
 pub(crate) const MAX_DESCRIPTOR: usize = 65_536;
-const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
+pub(crate) const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
 const MAX_PRIVATE_REQUEST: usize = 32 * MAX_BYTES;
 const MAX_WIRE_MESSAGE: usize = 70 * MAX_BYTES;
 
@@ -169,7 +169,39 @@ impl BrowserClient {
         request: &Uint8Array,
         plan: &Uint8Array,
     ) -> Result<Uint8Array, JsValue> {
-        use noctium_runtime::{collection_ffi, native_ffi};
+        self.receipt_read(request, plan, collection_ffi::noctium_ledger_cell_get)
+    }
+
+    /// Look up one map value in the Rust client's verified receipt snapshot.
+    #[wasm_bindgen(js_name = receiptMapLookup)]
+    pub fn receipt_map_lookup(
+        &self,
+        request: &Uint8Array,
+        plan: &Uint8Array,
+    ) -> Result<Uint8Array, JsValue> {
+        self.receipt_read(request, plan, collection_ffi::noctium_ledger_map_lookup)
+    }
+
+    pub fn detachable(&self) -> bool {
+        self.0.detachable()
+    }
+}
+
+impl BrowserClient {
+    fn receipt_read(
+        &self,
+        request: &Uint8Array,
+        plan: &Uint8Array,
+        read: unsafe extern "C" fn(
+            *const u8,
+            usize,
+            *const u8,
+            usize,
+            *const u8,
+            usize,
+            *mut u64,
+        ) -> i32,
+    ) -> Result<Uint8Array, JsValue> {
         let request = input(request, MAX_DESCRIPTOR)?;
         let plan = input(plan, MAX_BYTES)?;
         let state = self
@@ -179,7 +211,7 @@ impl BrowserClient {
         let mut token = 0;
         // All three slices stay alive through this synchronous call.
         crate::status(unsafe {
-            collection_ffi::noctium_ledger_cell_get(
+            read(
                 request.as_ptr(),
                 request.len(),
                 plan.as_ptr(),
@@ -195,9 +227,5 @@ impl BrowserClient {
             free: native_ffi::noctium_native_result_free,
         }
         .take(token)
-    }
-
-    pub fn detachable(&self) -> bool {
-        self.0.detachable()
     }
 }

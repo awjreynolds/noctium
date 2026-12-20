@@ -18,4 +18,5 @@ cp "$scratch/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
   sdk/typescript/test/proof/app.ts "$scratch/"
 sdk/typescript/node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
   --target ES2022 --lib ES2022 --module NodeNext "$scratch"/*.ts sdk/node/proof.d.mts
-node sdk/node/tests/proof-replay.mjs "$scratch"
+bash sdk/node/build.sh "$scratch/noctium_node.node"
+node sdk/node/tests/proof-replay.mjs "$scratch" --scratch-addon

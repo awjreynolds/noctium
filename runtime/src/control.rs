@@ -8311,20 +8311,30 @@ mod completed_invocation_tests {
                 "lookup" => json!("14"),
                 other => panic!("unexpected provider {other}"),
             };
-            let response: TypedResponse = serde_json::from_value(json!({
-                "protocolVersion":2,
-                "requestId":request["requestId"],
-                "attemptId":attempt_id,
-                "outcome":"value",
-                "operation":request["operation"],
-                "capability":request["capability"],
-                "schema":request["schema"],
-                "value":value,
-            }))
-            .unwrap();
-            session.resume_typed(response).unwrap();
+            session
+                .resume_typed(scalar_response(request, attempt_id, Some(value)))
+                .unwrap();
         }
         panic!("control source call sequence exceeded test bound");
+    }
+
+    fn scalar_response(request: &Json, attempt: &str, value: Option<Json>) -> TypedResponse {
+        let mut response = json!({
+            "protocolVersion": 2,
+            "requestId": request["requestId"],
+            "attemptId": attempt,
+            "operation": request["operation"],
+            "capability": request["capability"],
+            "schema": request["schema"],
+        });
+        if let Some(value) = value {
+            response["outcome"] = json!("value");
+            response["value"] = value;
+        } else {
+            response["outcome"] = json!("error");
+            response["error"] = json!({"code": "provider_failed"});
+        }
+        serde_json::from_value(response).unwrap()
     }
 
     fn host_plan(result_type: &str, value: Json) -> Json {
@@ -9305,8 +9315,11 @@ mod completed_invocation_tests {
 
     // SOURCE_PLAN carries a recorded 3.2 relation.
     #[cfg(not(feature = "zkir-330"))]
-    #[test]
-    fn completed_handoff_rejects_changed_map_and_target_without_consuming_runtime() {
+    fn authenticated_scalar_session(
+        context_id: u64,
+        address: &str,
+        attempt: &str,
+    ) -> (Session, Vec<u8>, Json) {
         let control_plan: Json = serde_json::from_str(SOURCE_PLAN).unwrap();
         let plan_bytes = serde_json::to_vec(&control_plan).unwrap();
         let binding_text = control_plan["binding"].as_str().unwrap();
@@ -9315,28 +9328,152 @@ mod completed_invocation_tests {
         let relation = binding["nativeRelation"].clone();
         let digest = hex::encode(Sha256::digest(binding_bytes.as_slice()));
         let parsed = Plan::parse(&control_plan, Some(&digest)).unwrap();
-        let attempt = "b".repeat(64);
-        let address = "a".repeat(64);
-        let context_id = 17;
         let target = AuthenticatedNativeTarget {
             context_id,
-            contract_address: address.clone(),
+            contract_address: address.to_owned(),
             entrypoint: "claim".into(),
             control_plan,
             control_plan_bytes: plan_bytes.clone(),
             binding_bytes: binding_bytes.clone(),
             relation: relation.clone(),
         };
-        let mut session = Session::from_authenticated_native_target(
+        let session = Session::from_authenticated_native_target(
             &plan_bytes,
             BTreeMap::from([
                 ("expected".into(), json!("14")),
                 ("seed".into(), json!("7")),
             ]),
-            source_context(&parsed, &attempt),
+            source_context(&parsed, attempt),
             target,
         )
         .unwrap();
+        (session, binding_bytes, relation)
+    }
+
+    #[cfg(not(feature = "zkir-330"))]
+    #[test]
+    fn scalar_provider_failure_discards_staged_writes_and_refuses_handoff() {
+        let attempt = "d".repeat(64);
+        let retry_attempt = "e".repeat(64);
+        let address = "a".repeat(64);
+        let context_id = 17;
+        let (mut session, binding_bytes, relation) =
+            authenticated_scalar_session(context_id, &address, &attempt);
+        let control_plan = session.source_plan.clone();
+        let first_lookup = |session: &mut Session, attempt: &str| {
+            for _ in 0..2 {
+                let pending = session.advance().unwrap();
+                assert_eq!(pending["status"], "need_host");
+                assert_eq!(pending["request"]["name"], "cache");
+                session
+                    .resume_typed(scalar_response(
+                        &pending["request"],
+                        attempt,
+                        Some(json!("1")),
+                    ))
+                    .unwrap();
+            }
+            let pending = session.advance().unwrap();
+            assert_eq!(pending["status"], "need_host");
+            assert_eq!(pending["request"]["name"], "lookup");
+            assert_eq!(pending["request"]["attemptId"], attempt);
+            assert_eq!(
+                session.private_request().unwrap()["invocationWrites"],
+                json!({"cache/last": {"type": "UIntRange<256>", "value": "1"}})
+            );
+            pending
+        };
+        let pending = first_lookup(&mut session, &attempt);
+        let request = &pending["request"];
+        let private = session.private_request().unwrap();
+        assert!(
+            session
+                .resume_typed(scalar_response(request, &retry_attempt, None))
+                .is_err(),
+            "an error for a different attempt must leave the live call waiting"
+        );
+        assert_eq!(session.advance().unwrap(), pending);
+        assert_eq!(session.private_request().unwrap(), private);
+
+        let failed = session
+            .resume_typed(scalar_response(request, &attempt, None))
+            .unwrap();
+        assert_eq!(
+            failed,
+            json!({"abiVersion": 1, "status": "failed", "error": {"code": "execution_rejected"}})
+        );
+        assert!(
+            session.invocation_writes.is_empty(),
+            "staged writes survived failure"
+        );
+        assert!(session.invocation_write_reservations.is_empty());
+        assert!(session.host.is_none(), "host runtime survived failure");
+        assert!(session.private_request().is_err());
+        assert!(session.private_completion(&relation).is_err());
+        assert!(
+            session
+                .resume_typed(scalar_response(request, &attempt, Some(json!("14"))))
+                .is_err()
+        );
+        assert_eq!(session.advance().unwrap(), failed);
+
+        // The proof and client paths both require this authenticated input handoff.
+        let peek = |session: &Session| {
+            session.peek_completed_invocation(
+                context_id,
+                &address,
+                "claim",
+                &control_plan,
+                &binding_bytes,
+                &relation,
+            )
+        };
+        assert!(peek(&session).is_err());
+
+        let (mut retry, _, _) = authenticated_scalar_session(context_id, &address, &retry_attempt);
+        let retry_pending = first_lookup(&mut retry, &retry_attempt);
+        assert!(
+            retry
+                .resume_typed(scalar_response(request, &attempt, None))
+                .is_err()
+        );
+        assert_eq!(retry.advance().unwrap(), retry_pending);
+        complete_source(&mut retry, &retry_attempt);
+        assert_eq!(retry.advance().unwrap()["result"], "14");
+        assert_eq!(
+            retry.private_completion(&relation).unwrap()["hostWrites"],
+            json!({"cache/last": {"type": "UIntRange<256>", "value": "14"}})
+        );
+
+        let expected_inputs = peek(&retry).unwrap();
+        let take = |session: &mut Session| {
+            session.take_completed_invocation(
+                context_id,
+                &control_plan,
+                &binding_bytes,
+                &relation,
+                &expected_inputs,
+                &address,
+                "claim",
+            )
+        };
+        assert!(take(&mut session).is_err());
+        assert!(
+            take(&mut retry)
+                .unwrap()
+                .runtime
+                .has_target(&address, "claim")
+        );
+    }
+
+    #[cfg(not(feature = "zkir-330"))]
+    #[test]
+    fn completed_handoff_rejects_changed_map_and_target_without_consuming_runtime() {
+        let attempt = "b".repeat(64);
+        let address = "a".repeat(64);
+        let context_id = 17;
+        let (mut session, binding_bytes, relation) =
+            authenticated_scalar_session(context_id, &address, &attempt);
         let waiting = session.advance().unwrap();
         assert_eq!(waiting["status"], "need_host");
         let waiting_budget = session.aggregate_budget.used.load(Ordering::Acquire);

@@ -22,6 +22,7 @@ STATES = {
     "Deploy": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
     "Call": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
 }
+SECOND_CALL_STATE = "ade9cb741907bddbc1f834e4dd6977425092b89dc272b5b8ae05116ec59bbb5c"
 DIGESTS = {"transactionId", "contractAddress", "blockHash", "finalizedHash",
            "extrinsicHash", "contractStateSha256"}
 FIELDS = DIGESTS | {"event", "height", "finalizedHeight", "extrinsicIndex"}
@@ -46,23 +47,45 @@ def number(value):
     return int(value)
 
 
+def validate_row(row, event, state):
+    require(type(row) is dict and set(row) == FIELDS and row["event"] == event)
+    require(all(type(row[k]) is str and re.fullmatch("[0-9a-f]{64}", row[k]) for k in DIGESTS))
+    require(type(row["extrinsicIndex"]) is int and 0 <= row["extrinsicIndex"] < 2**32)
+    require(row["contractStateSha256"] == state)
+    height, finalized = number(row["height"]), number(row["finalizedHeight"])
+    require(height <= finalized and (height == finalized) == (row["blockHash"] == row["finalizedHash"]))
+
+
+def distinct_receipts(first, second):
+    require(all(first[k] != second[k] for k in ("transactionId", "extrinsicHash")))
+    require({first["blockHash"], first["finalizedHash"]}.isdisjoint(
+        {second["blockHash"], second["finalizedHash"]}))
+
+
 def validate(pair):
     """Reject partial outcomes, extra fields and noncanonical encodings before use."""
     require(type(pair) is dict and set(pair) == {"deployment", "call"})
     deploy, call = pair["deployment"], pair["call"]
-    for row, event in ((deploy, "Deploy"), (call, "Call")):
-        require(type(row) is dict and set(row) == FIELDS and row["event"] == event)
-        require(all(type(row[k]) is str and re.fullmatch("[0-9a-f]{64}", row[k]) for k in DIGESTS))
-        require(type(row["extrinsicIndex"]) is int and 0 <= row["extrinsicIndex"] < 2**32)
-        require(row["contractStateSha256"] == STATES[event])
-        height, finalized = number(row["height"]), number(row["finalizedHeight"])
-        require(height <= finalized and (height == finalized) == (row["blockHash"] == row["finalizedHash"]))
+    validate_row(deploy, "Deploy", STATES["Deploy"])
+    validate_row(call, "Call", STATES["Call"])
     require(deploy["contractAddress"] == call["contractAddress"]
             and number(deploy["finalizedHeight"]) < number(call["height"]))
-    require(all(deploy[k] != call[k] for k in ("transactionId", "extrinsicHash")))
-    require({deploy["blockHash"], deploy["finalizedHash"]}.isdisjoint(
-        {call["blockHash"], call["finalizedHash"]}))
+    distinct_receipts(deploy, call)
     return {"deployment": dict(deploy), "call": dict(call)}
+
+
+def validate_continuation(receipts):
+    """Validate a deployment and two ordered claims on one contract."""
+    require(type(receipts) is dict and set(receipts) == {"deployment", "call", "secondCall"})
+    pair = validate({role: receipts[role] for role in ("deployment", "call")})
+    second = receipts["secondCall"]
+    validate_row(second, "Call", SECOND_CALL_STATE)
+    first = pair["call"]
+    require(first["contractAddress"] == second["contractAddress"])
+    require(number(first["finalizedHeight"]) < number(second["height"]))
+    for row in pair.values():
+        distinct_receipts(row, second)
+    return {**pair, "secondCall": dict(second)}
 
 
 def validate_corpus(receipts, heads):
@@ -121,9 +144,13 @@ def validate_fresh_corpus(receipts, heads, starts):
             after_start(pair, starts[scenario][host])
 
 
-def parse(data):
+def parse_report(data, validator):
     require(len(data) <= MAX_REPORT)
-    return validate(json.loads(data.decode("utf-8"), object_pairs_hook=unique))
+    return validator(json.loads(data.decode("utf-8"), object_pairs_hook=unique))
+
+
+def parse(data):
+    return parse_report(data, validate)
 
 
 def rpc(method, params):
@@ -177,50 +204,77 @@ def capture_start(endpoint):
         raise RuntimeError("ScalarWitness finality start check failed") from None
 
 
-def check_chain(pair, start=None):
+def check_state(row, block_hash):
+    state = binary(rpc("midnight_contractState", [row["contractAddress"], "0x" + block_hash]))
+    require(len(state) == 1482 and hashlib.sha256(state).hexdigest() == row["contractStateSha256"])
+
+
+def check_receipt_chain(row):
+    included = number(row["height"])
+    blocks = {included: row["blockHash"], number(row["finalizedHeight"]): row["finalizedHash"]}
+    for at, digest in blocks.items():
+        require(rpc("chain_getBlockHash", [at]) == "0x" + digest)
+        check_state(row, digest)
+    block = rpc("chain_getBlock", ["0x" + row["blockHash"]])["block"]
+    require(height(block["header"]) == included)
+    extrinsics = block["extrinsics"]
+    require(type(extrinsics) is list)
+    matches = [i for i, value in enumerate(extrinsics)
+               if hashlib.blake2b(binary(value), digest_size=32).hexdigest() == row["extrinsicHash"]]
+    require(matches == [row["extrinsicIndex"]])
+    return block["header"]
+
+
+def check_chain(receipts, start=None):
     tip, _ = finalized_tip()
-    require(number(pair["call"]["finalizedHeight"]) <= tip)
+    require(all(number(row["finalizedHeight"]) <= tip for row in receipts.values()))
     if start is not None:
-        at = after_start(pair, start)
+        at = after_start(receipts, start)
         require(rpc("chain_getBlockHash", [at]) == "0x" + start["blockHash"])
-    for row in pair.values():
-        included = number(row["height"])
-        blocks = {included: row["blockHash"], number(row["finalizedHeight"]): row["finalizedHash"]}
-        for at, digest in blocks.items():
-            require(rpc("chain_getBlockHash", [at]) == "0x" + digest)
-            state = binary(rpc("midnight_contractState", [row["contractAddress"], "0x" + digest]))
-            require(len(state) == 1482 and hashlib.sha256(state).hexdigest() == row["contractStateSha256"])
-        block = rpc("chain_getBlock", ["0x" + row["blockHash"]])["block"]
-        require(height(block["header"]) == included)
-        extrinsics = block["extrinsics"]
-        require(type(extrinsics) is list)
-        matches = [i for i, value in enumerate(extrinsics)
-                   if hashlib.blake2b(binary(value), digest_size=32).hexdigest() == row["extrinsicHash"]]
-        require(matches == [row["extrinsicIndex"]])
+    return {role: check_receipt_chain(row) for role, row in receipts.items()}
 
 
-def verify(endpoint, receipts, auditor, srs, *, start=None):
-    """Pass the captured start for a fresh run. The standalone receipt audit checks history only."""
+def check_continuation_chain(receipts, start):
+    require(start is not None)
+    second = check_chain(receipts, start)["secondCall"]
+    parent = second["parentHash"]
+    require(type(parent) is str and re.fullmatch("0x[0-9a-f]{64}", parent))
+    require(rpc("chain_getBlockHash", [height(second) - 1]) == parent)
+    check_state(receipts["call"], parent[2:])
+
+
+def verify_report(endpoint, receipts, auditor, srs, start, validator, chain_check):
     stage = "input"
     try:
         require(endpoint == ENDPOINT)
-        pair = validate(receipts)
+        report = validator(receipts)
         stage = "node"
-        check_chain(pair, start)
+        chain_check(report, start)
         stage = "parameters"
         with Path(srs).open("rb") as material:
             require(hashlib.file_digest(material, "sha256").hexdigest() == SRS)
         stage = "auditor"
         result = subprocess.run(
             [str(Path(auditor).resolve(strict=True)), endpoint, str(Path(srs).resolve(strict=True))],
-            input=json.dumps(pair, separators=(",", ":")).encode(), stdout=subprocess.PIPE,
+            input=json.dumps(report, separators=(",", ":")).encode(), stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, check=True, timeout=180, env={},
         )
-        require(parse(result.stdout) == pair)
-        return pair
+        require(parse_report(result.stdout, validator) == report)
+        return report
     except (OSError, ValueError, KeyError, TypeError, RecursionError, http.client.HTTPException,
             subprocess.SubprocessError):
         raise RuntimeError(f"ScalarWitness finality {stage} check failed") from None
+
+
+def verify(endpoint, receipts, auditor, srs, *, start=None):
+    """Pass the captured start for a fresh run. The standalone receipt audit checks history only."""
+    return verify_report(endpoint, receipts, auditor, srs, start, validate, check_chain)
+
+
+def verify_continuation(endpoint, receipts, auditor, srs, *, start):
+    """Audit both claims against one freshly captured finalized ledger."""
+    return verify_report(
+        endpoint, receipts, auditor, srs, start, validate_continuation, check_continuation_chain)
 
 
 if __name__ == "__main__":

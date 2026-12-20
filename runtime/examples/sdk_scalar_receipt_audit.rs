@@ -14,9 +14,9 @@ use noctium_runtime::{
     funding::{CONTRACT_SEGMENT, SealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, Node, Rpc},
 };
-use onchain_runtime::state::{ContractState, EntryPointBuf, StateValue};
+use onchain_runtime::state::{ChargedState, ContractState, EntryPointBuf, StateValue};
 use parity_scale_codec::{Compact, Decode};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::{
     env,
@@ -24,6 +24,7 @@ use std::{
     io::{self, Read},
     time::Duration,
 };
+use storage::arena::Sp;
 use transient_crypto::{commitment::PureGeneratorPedersen, curve::Fr, proofs::ParamsVerifier};
 
 // ScalarWitness and GuardedWitness share the same five public Impact operations.
@@ -34,6 +35,9 @@ const DEPLOY: &[u8] = include_bytes!("../../tests/witness62-public/states/321-de
 const CALL: &[u8] = include_bytes!("../../tests/witness62-public/states/321-call.bin");
 const DEPLOY_SHA: &str = "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e";
 const CALL_SHA: &str = "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600";
+const SECOND_CALL_SHA: &str = "ade9cb741907bddbc1f834e4dd6977425092b89dc272b5b8ae05116ec59bbb5c";
+const FIRST_TOTAL: u64 = 14;
+const SECOND_TOTAL: u64 = 18;
 const KEY_SHA: &str = "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482";
 const K7_SHA: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
 const CODE_SHA: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
@@ -55,10 +59,22 @@ struct Receipt {
 }
 
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-struct Pair {
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Receipts {
     deployment: Receipt,
     call: Receipt,
+    #[serde(
+        default,
+        deserialize_with = "present_receipt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    second_call: Option<Receipt>,
+}
+
+fn present_receipt<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<Receipt>, D::Error> {
+    Receipt::deserialize(deserializer).map(Some)
 }
 
 fn height(value: &str) -> Result<u64> {
@@ -96,10 +112,10 @@ fn validate(record: &Receipt, event: ContractEvent, state: &str) -> Result<()> {
     Ok(())
 }
 
-fn parse(bytes: &[u8]) -> Result<Pair> {
+fn parse(bytes: &[u8]) -> Result<Receipts> {
     ensure!(bytes.len() <= 16384, "input limit");
-    let pair: Pair = serde_json::from_slice(bytes)?;
-    let (deploy, call) = (&pair.deployment, &pair.call);
+    let receipts: Receipts = serde_json::from_slice(bytes)?;
+    let (deploy, call) = (&receipts.deployment, &receipts.call);
     validate(deploy, ContractEvent::Deploy, DEPLOY_SHA)?;
     validate(call, ContractEvent::Call, CALL_SHA)?;
     ensure!(
@@ -108,7 +124,25 @@ fn parse(bytes: &[u8]) -> Result<Pair> {
             && height(&deploy.finalized_height)? < height(&call.height)?,
         "crossed pair"
     );
-    Ok(pair)
+    if let Some(second) = &receipts.second_call {
+        validate(second, ContractEvent::Call, SECOND_CALL_SHA)?;
+        ensure!(
+            call.contract_address == second.contract_address
+                && height(&call.finalized_height)? < height(&second.height)?,
+            "crossed continuation"
+        );
+        for earlier in [deploy, call] {
+            ensure!(
+                earlier.transaction_id != second.transaction_id
+                    && earlier.extrinsic_hash != second.extrinsic_hash
+                    && ![&earlier.block_hash, &earlier.finalized_hash]
+                        .iter()
+                        .any(|hash| [&second.block_hash, &second.finalized_hash].contains(hash)),
+                "reused continuation identity"
+            );
+        }
+    }
+    Ok(receipts)
 }
 
 fn policy() -> NetworkPolicy {
@@ -152,25 +186,40 @@ fn state(bytes: &[u8], total: u64, pin: &str) -> Result<ContractState<Db>> {
 
 fn initial_state() -> Result<ContractState<Db>> {
     let initial = state(DEPLOY, 0, DEPLOY_SHA)?;
-    let mut after = state(CALL, 14, CALL_SHA)?;
+    let mut after = state(CALL, FIRST_TOTAL, CALL_SHA)?;
     after.data = initial.data.clone();
     ensure!(encode(&after)? == DEPLOY, "change outside data");
     Ok(initial)
 }
 
-fn check_claim_statement(fields: &[Fr], communication: Fr) -> Result<()> {
+fn continuation_states(bytes: &[u8]) -> Result<(ContractState<Db>, Vec<u8>)> {
+    let before = state(bytes, FIRST_TOTAL, CALL_SHA)?;
+    let mut after = before.clone();
+    let total = StateValue::Cell(Sp::new(field_value(Fr::from(SECOND_TOTAL))));
+    after.data = ChargedState::new(StateValue::Array(vec![total].into()));
+    let expected = encode(&after)?;
+    state(&expected, SECOND_TOTAL, SECOND_CALL_SHA)?;
+    Ok((before, expected))
+}
+
+fn check_claim_statement(fields: &[Fr], communication: Fr, total: u64) -> Result<()> {
     // Field zero comes from the ledger's signed intent binding. The next field
-    // commits to the call, followed by the exact public transcript for total = 14.
+    // commits to the call, followed by the exact public transcript for the expected total.
     ensure!(
         fields.len() == 22
             && fields[1] == communication
-            && fields[2..] == impact::expected(Fr::from(14u64)),
+            && fields[2..] == impact::expected(Fr::from(total)),
         "ScalarWitness statement"
     );
     Ok(())
 }
 
-fn verify_claim(bytes: &[u8], initial: &ContractState<Db>, params: &ParamsVerifier) -> Result<()> {
+fn verify_claim(
+    bytes: &[u8],
+    initial: &ContractState<Db>,
+    total: u64,
+    params: &ParamsVerifier,
+) -> Result<()> {
     let tx: SealedTransaction = decode(bytes)?;
     let Transaction::Standard(tx) = tx else {
         anyhow::bail!("transaction type")
@@ -196,7 +245,7 @@ fn verify_claim(bytes: &[u8], initial: &ContractState<Db>, params: &ParamsVerifi
     let binding =
         <PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(&intent.binding_commitment);
     let fields = call.public_inputs(binding)?;
-    check_claim_statement(&fields, call.communication_commitment)?;
+    check_claim_statement(&fields, call.communication_commitment, total)?;
     let verifier = operation.v3_vk().context("deployed verifier")?;
     // Check the same proof with both the SDK's pinned K7 parameters and the
     // ledger's standard verifier parameters for V3 contract operations.
@@ -246,7 +295,7 @@ fn observe(
     rpc: &Rpc,
     record: &Receipt,
     expected: &[u8],
-    initial: &ContractState<Db>,
+    claim: Option<(&ContractState<Db>, u64)>,
     params: &ParamsVerifier,
 ) -> Result<Receipt> {
     let included = height(&record.height)?;
@@ -269,8 +318,12 @@ fn observe(
             && reference.event() == record.event,
         "transaction identity"
     );
-    if record.event == ContractEvent::Call {
-        verify_claim(native, initial, params)?;
+    match (record.event, claim) {
+        (ContractEvent::Call, Some((initial, total))) => {
+            verify_claim(native, initial, total, params)?;
+        }
+        (ContractEvent::Deploy, None) => {}
+        _ => anyhow::bail!("unexpected audit action"),
     }
     // Authenticate a fresh head, the linked block sequence from inclusion,
     // exact matching extrinsic, full-success events and cold contract state.
@@ -319,7 +372,7 @@ fn observe(
     Ok(verified)
 }
 
-fn audit() -> Result<Pair> {
+fn audit() -> Result<Receipts> {
     let [endpoint, srs]: [String; 2] = env::args()
         .skip(1)
         .collect::<Vec<_>>()
@@ -337,7 +390,7 @@ fn audit() -> Result<Pair> {
     );
     let mut input = Vec::new();
     io::stdin().take(16385).read_to_end(&mut input)?;
-    let pair = parse(&input)?;
+    let receipts = parse(&input)?;
     let initial = initial_state()?;
     let mut bytes = Vec::new();
     File::open(srs)?.take(1 << 20).read_to_end(&mut bytes)?;
@@ -351,9 +404,43 @@ fn audit() -> Result<Pair> {
         "development runtime"
     );
     let rpc = Rpc::new(&endpoint, timeout, 64 << 20)?;
-    Ok(Pair {
-        deployment: observe(&node, &rpc, &pair.deployment, DEPLOY, &initial, &params)?,
-        call: observe(&node, &rpc, &pair.call, CALL, &initial, &params)?,
+    let deployment = observe(&node, &rpc, &receipts.deployment, DEPLOY, None, &params)?;
+    let call = observe(
+        &node,
+        &rpc,
+        &receipts.call,
+        CALL,
+        Some((&initial, FIRST_TOTAL)),
+        &params,
+    )?;
+    let second_call = if let Some(second) = &receipts.second_call {
+        // The first receipt has already authenticated the pinned state at its finalized
+        // head. Require those same bytes at the parent of the second inclusion block.
+        let parent_height = height(&second.height)? - 1;
+        let parent = hex::encode(hex_bytes(
+            &rpc.call("chain_getBlockHash", json!([parent_height]))?,
+        )?);
+        node.finalized_ledger_parameters_at(&parent, parent_height)?;
+        let bytes = hex_bytes(&rpc.call(
+            "midnight_contractState",
+            json!([second.contract_address, format!("0x{parent}")]),
+        )?)?;
+        let (before, expected) = continuation_states(&bytes)?;
+        Some(observe(
+            &node,
+            &rpc,
+            second,
+            &expected,
+            Some((&before, SECOND_TOTAL)),
+            &params,
+        )?)
+    } else {
+        None
+    };
+    Ok(Receipts {
+        deployment,
+        call,
+        second_call,
     })
 }
 
@@ -376,21 +463,34 @@ mod tests {
             .into_iter()
             .chain(impact::expected(Fr::from(14u64)))
             .collect();
-        check_claim_statement(&fields, communication).unwrap();
+        check_claim_statement(&fields, communication, FIRST_TOTAL).unwrap();
         for n in 0..fields.len() {
-            assert!(check_claim_statement(&fields[..n], communication).is_err());
+            assert!(check_claim_statement(&fields[..n], communication, FIRST_TOTAL).is_err());
         }
         let mut extra = fields.clone();
         extra.push(Fr::from(0u64));
-        assert!(check_claim_statement(&extra, communication).is_err());
+        assert!(check_claim_statement(&extra, communication, FIRST_TOTAL).is_err());
         for index in 1..fields.len() {
             let mut changed = fields.clone();
             changed[index] = Fr::from(u64::from(fields[index] == Fr::from(0u64)));
-            assert!(check_claim_statement(&changed, communication).is_err());
+            assert!(check_claim_statement(&changed, communication, FIRST_TOTAL).is_err());
         }
         let mut different_claim = fields;
         different_claim[2..].copy_from_slice(&impact::expected(Fr::from(13u64)));
-        assert!(check_claim_statement(&different_claim, communication).is_err());
+        assert!(check_claim_statement(&different_claim, communication, FIRST_TOTAL).is_err());
+    }
+
+    #[test]
+    fn second_claim_requires_total_eighteen() {
+        let communication = Fr::from(7u64);
+        let fields = |total| {
+            [Fr::from(9u64), communication]
+                .into_iter()
+                .chain(impact::expected(Fr::from(total)))
+                .collect::<Vec<_>>()
+        };
+        assert!(check_claim_statement(&fields(18u64), communication, SECOND_TOTAL).is_ok());
+        assert!(check_claim_statement(&fields(14u64), communication, SECOND_TOTAL).is_err());
     }
 
     #[test]
@@ -401,6 +501,21 @@ mod tests {
         let mut changed = DEPLOY.to_vec();
         changed[90] ^= 1;
         assert!(state(&changed, 0, DEPLOY_SHA).is_err());
+    }
+
+    #[test]
+    fn second_claim_extends_exact_first_state() {
+        let (before, bytes) = continuation_states(CALL).unwrap();
+        assert_eq!(encode(&before).unwrap(), CALL);
+        assert_eq!(
+            digest(&bytes),
+            "ade9cb741907bddbc1f834e4dd6977425092b89dc272b5b8ae05116ec59bbb5c"
+        );
+        let mut after = state(&bytes, 18, SECOND_CALL_SHA).unwrap();
+        after.data = before.data;
+        assert_eq!(encode(&after).unwrap(), CALL);
+        assert!(continuation_states(DEPLOY).is_err());
+        assert!(continuation_states(&bytes).is_err());
     }
 
     #[test]
@@ -458,5 +573,49 @@ mod tests {
                 "{field}"
             );
         }
+    }
+
+    #[test]
+    fn strict_public_continuation_and_order() {
+        let receipt = |event: &str, id: u64, n: u64, state: &str| {
+            json!({
+                "event": event, "transactionId": format!("{id:064x}"),
+                "contractAddress": "a".repeat(64), "height": n.to_string(),
+                "blockHash": format!("{n:064x}"), "finalizedHeight": (n + 1).to_string(),
+                "finalizedHash": format!("{:064x}", n + 1),
+                "extrinsicIndex": 2, "extrinsicHash": format!("{:064x}", 100 + id),
+                "contractStateSha256": state
+            })
+        };
+        let report = json!({
+            "deployment": receipt("Deploy", 1, 10, DEPLOY_SHA),
+            "call": receipt("Call", 2, 12, CALL_SHA),
+            "secondCall": receipt("Call", 3, 14, SECOND_CALL_SHA),
+        });
+        let encode = |report: &Value| serde_json::to_vec(report).unwrap();
+        assert_eq!(
+            serde_json::to_value(parse(&encode(&report)).unwrap()).unwrap(),
+            report
+        );
+        for (field, value) in [
+            ("contractAddress", json!("e".repeat(64))),
+            ("transactionId", report["call"]["transactionId"].clone()),
+            (
+                "extrinsicHash",
+                report["deployment"]["extrinsicHash"].clone(),
+            ),
+            ("blockHash", report["call"]["finalizedHash"].clone()),
+            ("event", json!("Deploy")),
+            ("height", report["call"]["finalizedHeight"].clone()),
+            ("contractStateSha256", json!(CALL_SHA)),
+            ("unexpected", json!(true)),
+        ] {
+            let mut changed = report.clone();
+            changed["secondCall"][field] = value;
+            assert!(parse(&encode(&changed)).is_err(), "{field}");
+        }
+        let mut null = report;
+        null["secondCall"] = Value::Null;
+        assert!(parse(&encode(&null)).is_err());
     }
 }

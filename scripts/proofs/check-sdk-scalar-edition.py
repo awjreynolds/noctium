@@ -28,8 +28,29 @@ UNIQUE_CONFIG_RECORD = ROOT / "docs/development/sdk-scalar-edition-unique-config
 UNIQUE_CONFIG_RECORD_PIN = "acbb571789612325ad8ba6dfa3814f6b42153b90af2207fa58b213603f077a19"
 CELL_REPLY_RECORD = ROOT / "docs/development/sdk-scalar-edition-cell-reply.json"
 CELL_REPLY_RECORD_PIN = "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed"
-RECORD = CELL_REPLY_RECORD
-RECORD_PIN = CELL_REPLY_RECORD_PIN
+TRANSACTION_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-transaction-host.json"
+TRANSACTION_HOST_RECORD_PIN = "b7ce0517b0415cf90df0e139d95de0c90733b67fec8463dcdc12ae2a43cde4f3"
+CALL_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-call-host.json"
+CALL_HOST_RECORD_PIN = "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c"
+# Runtime receipts and fixed-commit rebuilds retain their original edition.
+RECORD = CALL_HOST_RECORD
+RECORD_PIN = CALL_HOST_RECORD_PIN
+# Current compiler replay measures the generator even if its scalar output is unchanged.
+PROVIDER_RECORD = ROOT / "docs/development/sdk-scalar-edition-qualified-providers.json"
+PROVIDER_RECORD_PIN = "16b718d52fe98b0b173d6b8af2601dcaafceaaea0d92e3cafdc489303231cb28"
+ABI_RECORD = ROOT / "docs/development/sdk-scalar-edition-abi.json"
+ABI_RECORD_PIN = "6f67cfc55e00035a0e209cb18c36d13bfde4e8865266d16d30feb6183f451db2"
+SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-elaboration.json"
+SOURCE_REPLAY_RECORD_PIN = "76819b1224ee3699cae13e570c01061b096ef542f05da3f33c11f8984d5097f5"
+CELL_FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-finality.json"
+CELL_FINALITY_RECORD_PIN = "94a044072b49404076c94929bdf4556a9cf8ee45a4b4a23bf76ee546bc0d6649"
+FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-map.json"
+FINALITY_RECORD_PIN = "ed758c3cad12baf1ad97327f685621c9a5ed01582950ac0cae141d780a36e599"
+# Keep the named-result replay pinned when the live edition advances.
+NAMED_RESULT_RECORD = ROOT / "docs/development/sdk-scalar-edition-named-result.json"
+NAMED_RESULT_RECORD_PIN = "d6dd03e7abccca92dccaee94fbc97c6628e0705c7c491222abefab4dc9a46b39"
+CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-worker-reply.json"
+CURRENT_RECORD_PIN = "979cdbcfac89cda620d0d0fadd678ecbe9b18d5a9a8b61809f84ae14a0d18ac2"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
@@ -42,6 +63,7 @@ SUPPLEMENT = (
     "Noctium/TypeScriptBinding.lean", "Noctium/Witness/Semantics.lean",
     "Noctium/Verification/ImpactDecimal.lean", "Noctium/Verification/ImpactStatementScalar.lean",
     "Noctium/Verification/ImpactCallStatement.lean", "sdk/typescript/src/binding.ts",
+    "sdk/typescript/src/transaction-host.ts",
     "runtime/tests/witness_checker.rs", "runtime/src/lib.rs",
     "runtime/Cargo.lock", "lean-toolchain",
 )
@@ -100,6 +122,9 @@ def measure(directory, artifacts, boundaries, fixture):
     row = SDK["inventory"](coverage["operations"], "operation", "SDK operation")[OP]
     profile = coverage["reports"][OP]
     roles = profile["evidence"]["roles"]
+    abi, = (item for item in row["roles"] if item["role"] == "abi-witness")
+    elaboration, = (item for item in row["roles"] if item["role"] == "elaboration")
+    deployed_identity, = (item for item in row["roles"] if item["role"] == "deployed-identity")
     comparison = checked(fixture, COMPARISON_PIN)
     sample = json.loads(comparison)
     require(sample["operation"] == OP and sample["k"] == 7 and
@@ -120,6 +145,9 @@ def measure(directory, artifacts, boundaries, fixture):
         "proofs": {r["role"]: {k: r["provenance"][k] for k in
                                ("modelSha256", "proofExportSha256", "roleIdentitySha256")} for r in roles},
         "boundary": boundary_identity(boundaries), "processorComparison": observations,
+        "abiWitness": abi,
+        "elaboration": elaboration,
+        "deployedIdentity": deployed_identity,
         "assurance": {r["role"]: r["status"] for r in row["roles"]},
         "openGates": [gate["name"] for gate in profile["evidence"]["gates"] if gate["status"] == "missing"],
         "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K7 statements.",
@@ -127,7 +155,7 @@ def measure(directory, artifacts, boundaries, fixture):
 
 
 def verify(directory, artifacts, boundaries, fixture):
-    expected = checked(RECORD, RECORD_PIN)
+    expected = checked(CURRENT_RECORD, CURRENT_RECORD_PIN)
     actual = measure(directory, artifacts, boundaries, fixture)
     encoded = (json.dumps(actual, sort_keys=True, indent=2) + "\n").encode()
     require(encoded == expected, "ScalarWitness edition changed, review the measured inputs")

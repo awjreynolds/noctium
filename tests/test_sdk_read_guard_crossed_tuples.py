@@ -86,7 +86,7 @@ class ReadGuardCrossedTuples(unittest.TestCase):
         current["buildSha256"]["scalarDevelopmentEdition"] = EDITION["RECORD_PIN"]
         with self.assertRaises(ValueError):
             audit_fields(current, bootstrap=True, current_edition=True)
-        current["buildSha256"]["installedFiles"]["typescript/dist/binding.js"] = "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c"
+        current["buildSha256"]["installedFiles"]["typescript/dist/binding.js"] = "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d"
         audit_fields(current, bootstrap=True, current_edition=True)
         with self.assertRaises(ValueError):
             read_guard_fields(current)

@@ -2391,6 +2391,11 @@ mod tests {
     }
 
 
+    #[cfg(feature = "zkir-321")]
+    mod staged_upgrade {
+        include!("localnet/staged_upgrade_test.rs");
+    }
+
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod verifier_key_maintenance {
         include!("localnet/verifier_key_maintenance_test.rs");
@@ -2399,6 +2404,17 @@ mod tests {
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod caller_artifact {
         include!("localnet/caller_artifact_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
+    mod sdk_pair_deployment {
+        include!("localnet/sdk_pair_deployment_test.rs");
+        include!("localnet/sdk_pair_composed_test.rs");
+        include!("localnet/sdk_pair_audit_test.rs");
+        include!("localnet/sdk_pair_cas_test.rs");
+        include!("localnet/sdk_pair_restart_test.rs");
+        include!("localnet/sdk_pair_private_witness_test.rs");
+        include!("localnet/sdk_pair_dual_restart_test.rs");
     }
 
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]

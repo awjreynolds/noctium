@@ -12,6 +12,8 @@
   "typescript/dist/binding.js",
   "typescript/dist/index.d.ts",
   "typescript/dist/index.js",
+  "typescript/dist/transaction-host.d.ts",
+  "typescript/dist/transaction-host.js",
   "typescript/dist/transaction.d.ts",
   "typescript/dist/transaction.js",
   "web/LICENSE",

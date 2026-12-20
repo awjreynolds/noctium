@@ -7,7 +7,16 @@ import runpy
 import sys
 
 from scalar_review import REVIEW, verify_review
-from replay_corpus import RETAINED_SCENARIO_NAMES, retained_receipt_fields
+from replay_corpus import (
+    CALL_HOST_APPLICATION, CALL_HOST_NAME, CALL_HOST_RECOVERY, CRASH_APPLICATION, CRASH_NAME, CRASH_RECOVERY,
+    MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME,
+    FOLLOWUP_APPLICATION, FOLLOWUP_NAME, FOLLOWUP_RECOVERY,
+    INTERRUPTED_APPLICATION, INTERRUPTED_NAME, INTERRUPTED_RECOVERY, PROCESS_NAME,
+    HISTORICAL_RECOVERY_PIN, RETAINED_SCENARIO_NAMES, RETAINED_TARGET_APPLICATION, RETAINED_TARGET_NAME,
+    STAGED_REFUSAL_APPLICATION, STAGED_REFUSAL_NAME, TRANSACTION_HOST_APPLICATION,
+    TARGET_REUSE_APPLICATION, TARGET_REUSE_NAME, TARGET_REUSE_RECOVERY,
+    TRANSACTION_HOST_NAME, TRANSACTION_HOST_RECOVERY, retained_build_scenario, retained_receipt_fields,
+)
 from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height, valid_heads
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -18,7 +27,20 @@ RECOVERY = ROOT / "docs/development/sdk-scalar-recovery-2026-12-17.json"
 RECOVERY_PIN = "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef"
 QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.json"
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
+HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
+    NAMED_CRASH_NAME: "2f82ee5adafe75a23ecba1b60d1a6134f957d7c7d42c2f5e2dae9a75da7eac19",
+    PROCESSOR_CRASH_NAME: "a77c06f13b9dd1a3489af0614f89889cc3bebeb45d2e564f0436fa22a2d758c3",
+    MAP_CRASH_NAME: "ed58286e9e6ff19224e15d593cba4927516ce0b3f6ce7db500cb84f179080656",
+    CRASH_NAME: "a60de6ec0f707d1c0e88e4e9a9fd2b52eec3a271a3ff3cb4232116377b8455c0",
+    PROCESS_NAME: "bf506e341d09d51b78334a436436af8367148654d9bdb312e23654b88030edb1",
+    INTERRUPTED_NAME: "bbac14b8786c8186ef034cb35036aea230ee67b6d8a26b892f8d646fdbc98bae",
+    CALL_HOST_NAME: "5e192acd96b831e81877e4cfe2fe0c1ceb418151adf9e6f5e79917cd6f300fc8",
+    FOLLOWUP_NAME: "af288b6ac3f15038f5975b1c0c00a6ee2efcdf4035c958f3fef0d69d3b85b1d0",
+    TARGET_REUSE_NAME: "1b8ecbab1cdd13c6b7cfb2d92ec6538bb5fe045112d2adf76044eed0ce1e6634",
+    TRANSACTION_HOST_NAME: "3a9c3d17478e7659b164065aa1d99d885216802824ff71d570eeb5d9428a3ef4",
+    RETAINED_TARGET_NAME: "523e5efe0c9395c8aa4550a49370725eaa5f35a097a872ff6257f816c95fc562",
+    STAGED_REFUSAL_NAME: "a17a4d9706d76a0ec015ed10e2822e5031ffcbebefa4b3e7c8970e87d9cdf56a",
     "recovery-repeat": "4b83c0baf82eaebafbd8b53f3a44277e0a98cfd4db13ba5a6678d1e98aad4050",
     "recovery-dispatch": "9a08c47972fe934fff1c03c13348cafdeca20d4a4487769e40b9a4ba9b40e469",
     "wallet-cancel": "ae316d9212dc0459335c36815f9540ea27405f3dc9360b3acafc956af047e0cb",
@@ -79,17 +101,22 @@ def check_live(directory, records):
             "localnetProjectionSha256": sha((json.dumps(records, indent=2) + "\n").encode())}
 
 
-def check_publication(directory, summary, records):
+def check_publication(directory, summary, records, *, terminated=False):
     """Reconstruct the permitted public summary from the audited receipt heights."""
-    from replay_corpus import audit_fields, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
+    from replay_corpus import live_fields, verify_replay_node_adapter, verify_terminal_workers, REPLAY_BROWSER_ADAPTER
+    from replay_graph import verify_live_graph
 
-    fields = audit_fields(summary, bootstrap=True, current_edition=True)
+    fields = live_fields(summary)
     rows = replay_rows(summary["finalizedHeads"])
     require(json.dumps(rows) == json.dumps(records), "scenario differs from audited receipts")
     expected = check_live(directory, rows)
+    if terminated:
+        expected["nodeTerminatedAfterAcceptance"] = True
     build = summary["buildSha256"]
     verify_terminal_workers(build)
+    verify_replay_node_adapter(build)
     check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
+    verify_live_graph(build)
     require(build["browserAdapter"] == REPLAY_BROWSER_ADAPTER, "unexpected browser adapter")
     supplement = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-supplement.py"))["REPORT"]
     require(sha((directory / "sdk-supplement.json").read_bytes()) == supplement,
@@ -100,7 +127,8 @@ def check_publication(directory, summary, records):
                     "preparedProgressInterrupted", "committedProgressInterrupted",
                     "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
                     "lostTerminalPersistAcknowledgementRecovered", "staleJournalRevisionRejected",
-                    "stalePrivateRevisionRejected"):
+                    "stalePrivateRevisionRejected", "stagedWitnessRefused", "stagedWitnessCancelled",
+                    "recoveredTargetReused", "followupCommitted"):
         expected[control + "OnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "unexpected live SDK summary")
@@ -121,19 +149,76 @@ def replay_rows(heads):
 
 
 def head_report(name):
-    return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-18.json").read_bytes()
+    if name in {CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME}:
+        return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-20.json").read_bytes()
+    december_19_reports = {
+        STAGED_REFUSAL_NAME, RETAINED_TARGET_NAME, TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME,
+    }
+    date = "2026-12-19" if name in december_19_reports else "2026-12-18"
+    return (QUALIFICATION.parent / f"sdk-scalar-{name}-{date}.json").read_bytes()
 
 
-def check_qualification_inputs(build, binding_sha256):
+def check_qualification_inputs(build, binding_sha256, historical=False, *, name=None):
+    if not historical:
+        application_sha256 = sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes())
+        recovery_sha256 = sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes())
+    elif name in {CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME}:
+        application_sha256 = CRASH_APPLICATION
+        recovery_sha256 = CRASH_RECOVERY
+    elif name in {INTERRUPTED_NAME, PROCESS_NAME}:
+        application_sha256 = INTERRUPTED_APPLICATION
+        recovery_sha256 = INTERRUPTED_RECOVERY
+    elif name == CALL_HOST_NAME:
+        application_sha256 = CALL_HOST_APPLICATION
+        recovery_sha256 = CALL_HOST_RECOVERY
+    elif name == FOLLOWUP_NAME:
+        application_sha256 = FOLLOWUP_APPLICATION
+        recovery_sha256 = FOLLOWUP_RECOVERY
+    elif name == TARGET_REUSE_NAME:
+        application_sha256 = TARGET_REUSE_APPLICATION
+        recovery_sha256 = TARGET_REUSE_RECOVERY
+    elif name == TRANSACTION_HOST_NAME:
+        application_sha256 = TRANSACTION_HOST_APPLICATION
+        recovery_sha256 = TRANSACTION_HOST_RECOVERY
+    else:
+        recovery_sha256 = HISTORICAL_RECOVERY_PIN
+        application_sha256 = {
+            RETAINED_TARGET_NAME: RETAINED_TARGET_APPLICATION,
+            STAGED_REFUSAL_NAME: STAGED_REFUSAL_APPLICATION,
+        }.get(name, HISTORICAL_APPLICATION_PIN)
     require(build["binding"] == binding_sha256 and
-            build["application"] == sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes()) and
-            build["recovery"] == sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes()),
+            build["application"] == application_sha256 and
+            build["recovery"] == recovery_sha256,
             "changed qualification inputs")
 
 
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    NAMED_CRASH_NAME: (ROOT / "docs/development/sdk-k7-named-crash-2026-12-20.json",
+                       "c86ba6372fd8baf8c7448753d7a996bee3040a0863a4f8c1f0ee807fb46ca0cf"),
+    PROCESSOR_CRASH_NAME: (ROOT / "docs/development/sdk-k7-processor-crash-2026-12-20.json",
+                           "83191cb878e06edfc2f8dc5272eb5ee9b49c663719e30edd9e0569d700a61b75"),
+    MAP_CRASH_NAME: (ROOT / "docs/development/sdk-k7-map-crash-2026-12-20.json",
+                     "9b71817f315e28e05f0611df80b5faeb494ec44495c53dab33379310dc54c160"),
+    CRASH_NAME: (ROOT / "docs/development/sdk-k7-crash-2026-12-20.json",
+                 "5230987a3e880d02857568f333f5f229b20cd2cad712755375498ef9c256321c"),
+    PROCESS_NAME: (ROOT / "docs/development/sdk-k7-process-2026-12-20.json",
+                   "c5b2b9764e878a3c8677d3d382c8c3287efa6a8d8d785351cf14ab3162223002"),
+    INTERRUPTED_NAME: (ROOT / "docs/development/sdk-k7-interrupted-2026-12-20.json",
+                       "1998a8b1ab3ba9de4054b1e0e279b49257097831c2c1368b61a3a5f6b32d2aba"),
+    CALL_HOST_NAME: (ROOT / "docs/development/sdk-k7-call-host-2026-12-20.json",
+                     "4cb361f6e03bf89e4b000bacf02f6c888c228d25084f532fd4f6bef64fe2cc64"),
+    FOLLOWUP_NAME: (ROOT / "docs/development/sdk-k7-followup-2026-12-19.json",
+                    "58589461180208a034dbe557f90131df81c015df6c168b3e9de30b96245c130c"),
+    TARGET_REUSE_NAME: (ROOT / "docs/development/sdk-k7-target-reuse-2026-12-19.json",
+                        "ec8c2629bdfe51e9b15f46603d45fb28abb9346b697b99676365da2f708149d2"),
+    TRANSACTION_HOST_NAME: (ROOT / "docs/development/sdk-k7-transaction-host-2026-12-19.json",
+                            "538827801cf2e5e365a0717c2cd6b57a315f13d0f04d4eb3c26270bfde3971cc"),
+    RETAINED_TARGET_NAME: (ROOT / "docs/development/sdk-k7-retained-target-2026-12-19.json",
+                           "478355db1babc2c53232aed357eb8f18cb208bf74aa03c9d1e75c65ccc0e3f4b"),
+    STAGED_REFUSAL_NAME: (ROOT / "docs/development/sdk-k7-staged-refusal-2026-12-19.json",
+                          "561a4bb6fbec0bba202ec80b5a318f31db5c2662e74f3ae8bb2f10b030e9a040"),
     "recovery-dispatch": (ROOT / "docs/development/sdk-k7-recovery-dispatch-2026-12-18.json",
                           "5ff13b83f168c0a279cac1514a45a154db527a3db5563d3e2f4e374c14f6e526"),
     "wallet-cancel": (ROOT / "docs/development/sdk-k7-wallet-cancel-2026-12-18.json",
@@ -157,6 +242,11 @@ def check_k7_outcomes(comparison):
         "intentEnvelopeChangesRejectedPerHost": 4, "crossedStatementRejected": True,
         "pendingCancellation": True, "staleReplyRejected": True,
     }
+    require(type(comparison) is dict and comparison.keys() == {
+        *expected, *K7_SHARED_INPUTS, "manifestSha256", "publicIntents", "rustIntentSha256",
+    }, "unexpected K7 comparison fields")
+    require(comparison["manifestSha256"] == json.loads(RECORD.read_bytes())[0]["operationProfile"]["manifestSha256"],
+            "unexpected K7 manifest")
     for field, value in expected.items():
         actual = comparison.get(field)
         require(type(actual) is type(value) and actual == value, "unexpected K7 outcome: " + field)
@@ -174,6 +264,10 @@ def check_k7_comparison(build, raw, name="unique-config"):
     check_k7_outcomes(comparison)
     for field, key in K7_SHARED_INPUTS.items():
         require(comparison[field] == build.get(key), "different K7 comparison input: " + key)
+    # Separate ledger runs may share every K7 input. Bind the selected build
+    # to its own reviewed ledger record, independently of offline proof inputs.
+    if name in RETAINED_SCENARIO_NAMES:
+        require(retained_build_scenario(build)[0] == name, "different K7 comparison input: ledger build")
 
 
 def check_qualification(directory, raw, name=None):
@@ -212,7 +306,10 @@ def check_qualification(directory, raw, name=None):
         require(build["browserWorker"] == "34a1da574a6353e1478573f0afdc027fbdd34ffd6bdbc2d3ef4bf382c257b28a" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
-    if name == "approval" or name in RETAINED_SCENARIO_NAMES:
+    if name == "approval" or name in RETAINED_SCENARIO_NAMES - {
+        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME,
+        INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME,
+    }:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
                         lostPrivateCommitAcknowledgementRecoveredOnBothHosts=True)
@@ -227,8 +324,13 @@ def check_qualification(directory, raw, name=None):
                 build["browserAdapter"] == "24f8169b2a610f2945678f3c7a0610a7054ad0933b653d077fa40faf90e6cd62" and
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed approval replay inputs")
-    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"])
-    expected.update(buildSha256=build, stalePrivateRevisionRejectedOnBothHosts=True)
+    check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"], historical=True, name=name)
+    expected["buildSha256"] = build
+    if name not in {
+        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME,
+        INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME,
+    }:
+        expected["stalePrivateRevisionRejectedOnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
             "wrong SDK qualification")
     return pin

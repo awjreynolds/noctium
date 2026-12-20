@@ -379,7 +379,12 @@ int32_t noctium_native_begin_from_witness(const uint8_t*,size_t,uint64_t,uint64_
 
    target_restore takes the same descriptor, state and entropy, plus the exact
    durable deployment attempt ID. It restores the original address from the
-   host-authorized DirectoryJournal before registering the target. call_recover
+   host-authorized DirectoryJournal before registering the target. For checked
+   restore, wrap the target descriptor as {"target":<target descriptor>,
+   "client":<client descriptor>,"transactionId":"<deployment transaction ID>",
+   "contractAddress":"<deployment address>"}. Rust checks the full client policy,
+   transaction ID and address against the same record before registration.
+   call_recover
    takes that restored target, a separate interrupted call attempt ID, an SDK60
    client descriptor and its private hostContext JSON. It recovers through the
    same journal and revalidates that attempt ID against the context.
@@ -471,6 +476,12 @@ int32_t noctium_native_contract_witness_private_request(uint64_t witness,uint64_
 int32_t noctium_native_contract_witness_resume(
   uint64_t witness,const uint8_t *typed_response,size_t typed_response_len,
   uint64_t *out_result);
+/* Prove a completed witness and return its declared call outputs as a private
+   application JSON token. Fresh 32-byte entropy is required for the first proof.
+   Repeated reads return separate owned tokens without reproving. Tokens are
+   revoked by witness_start or witness_free. This does not submit the call. */
+int32_t noctium_native_contract_witness_prove_result(
+  uint64_t witness,const uint8_t *coins,size_t coins_len,uint64_t *out_private);
 int32_t noctium_client_contract_witness_start(
   uint64_t witness,const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *coins,size_t coins_len,uint64_t *out_client);
@@ -487,6 +498,14 @@ int32_t noctium_client_contract_call_start(
 int32_t noctium_native_contract_call_recover(
   uint64_t target,
   const uint8_t *call_attempt_id,size_t call_attempt_id_len,
+  const uint8_t *client_descriptor,size_t client_descriptor_len,
+  const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
+
+/* Bind recovery to the checkpoint's 64-byte lowercase hex Call transaction ID. */
+int32_t noctium_native_contract_call_recover_checked(
+  uint64_t target,
+  const uint8_t *call_attempt_id,size_t call_attempt_id_len,
+  const uint8_t *transaction_id,size_t transaction_id_len,
   const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
 

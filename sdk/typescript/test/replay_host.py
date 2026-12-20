@@ -6,6 +6,19 @@ import re
 import subprocess
 
 root = Path(__file__).resolve().parents[3]
+BROWSER_STAGES = {
+    "browser_setup_failed": "setup",
+    "browser_preflight_failed": "preflight",
+    "browser_deployment_failed": "deployment",
+    "browser_witness_failed": "witness",
+    "browser_signing_failed": "signing",
+    "browser_submission_failed": "submission",
+    "browser_finality_failed": "finality",
+    "browser_conflict_failed": "conflict",
+    "browser_recovery_failed": "recovery",
+    "browser_retry_failed": "retry",
+    "browser_followup_failed": "followup",
+}
 
 
 def unique(pairs):
@@ -27,7 +40,9 @@ def proof_passed(result, mode):
     expected = {"passed": True, "publicBytes": size,
                 "calls": ["cache", "cache", "lookup", "cache", "lookup"]}
     if mode == "--installed-normal":
-        return result == expected
+        return result == dict(expected, refusedCallbacks=[
+            "cache-1", "cache-2", "cache-3", "lookup-1", "lookup-2", "lookup-both",
+        ])
     if mode != "--proof":
         return False
     return (result.get("staleReplyRejected") is True and result.get("pendingCancellation") is True
@@ -39,11 +54,23 @@ def journal_passed(result):
     counts = {
         "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17, "retained": 2,
         "crossedRejected": 6, "competingRetries": 4, "competingRefusals": 6,
-        "terminalRefusals": 12,
+        "terminalRefusals": 12, "workerRecoveries": 2,
     }
     return (type(result) is dict and result.keys() == {"passed", *counts}
             and result["passed"] is True
             and all(type(result[k]) is int and result[k] == n for k, n in counts.items()))
+
+
+def browser_failure(stdout):
+    try:
+        result = json.loads(stdout, object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        return None
+    if (type(result) is dict and result.keys() == {"passed", "workerRestarted", "error"}
+            and result["passed"] is False and type(result["workerRestarted"]) is bool
+            and type(result["error"]) is str):
+        return BROWSER_STAGES.get(result["error"])
+    return None
 
 
 def replay(args, **env):
@@ -56,9 +83,13 @@ def replay(args, **env):
         )
         return json.loads(result.stdout, object_pairs_hook=unique)
     except subprocess.CalledProcessError as error:
-        stage = re.fullmatch(rb"(?:node|browser)_(setup|deployment|witness|signing|submission|finality|conflict|recovery|retry|worker)_failed",
-                             error.stderr.strip())
-        label = stage[1].decode() if stage else "worker"
+        label = browser_failure(error.stdout) if host == "browser" else None
+        if label is None:
+            stage = re.fullmatch(
+                host.encode() + rb"_(setup|deployment|witness|provider_refusal|signing|submission|finality|conflict|recovery|retry|worker)_failed",
+                error.stderr.strip(),
+            )
+            label = stage[1].decode() if stage else "worker"
         raise RuntimeError(f"{host} {label} failed") from None
     except (OSError, subprocess.TimeoutExpired, ValueError, RecursionError):
         raise RuntimeError(f"{host} replay unavailable or malformed") from None

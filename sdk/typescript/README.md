@@ -164,13 +164,111 @@ Both hosts use the same generated client to read total from the finalized
 receipt. The checked cell getter takes pins for the Impact plan and state.
 The browser also exercises stale IndexedDB revisions and receipt mismatches.
 
-The transaction adapters are internal qualification code. The private package
-exports proof hosts. The transaction tests load worker code from the same
-installation. The replay builds one platform-neutral ES module graph from
-the shared application, recovery code and generated binding. Node imports
-the same files Chrome receives. The SDK exports a frozen protocolVersions
-object for the host descriptors. Issues 95 and 98 track the assurance work required before a
-release support claim.
+## Read a root map
+
+A generated `Map<Native, Bool>` field exposes a point lookup. After
+recovery, use `const spent = (await client.read()).spent.get(key)` with
+a bigint field element. Missing keys return `undefined`. A stored
+`false` is a distinct result. Starting another recovery, cancelling the
+read or closing the recovery host invalidates the view.
+
+The worker supplies `readMap(request)` beside `readCell(request)`.
+Pass the encoded request and pinned plan to `receiptMapLookup`, then
+decode the response. The runtime supplies the finalized state. Map
+enumeration and writes are outside this interface.
+
+## Use the transaction host inside a worker
+
+The private package exports `@noctium/sdk/transaction-host`.
+The original fresh hosts require a unit result (`null` on the wire).
+For declared returns use `openResultTransactionHost({binding, result: schema.result}, worker)`
+or `openResultCallHost({binding, result: schema.result}, worker, attemptId)`.
+Use the exact codec exported by the generated binding. A mismatch fails
+before dispatch. Bundle the generated client, shared application and
+factories in one module graph so recovered reads share the same
+authorization checks. Node and Chrome load the same application modules.
+
+Each trusted worker owns its runtime target, credentials and journal.
+The factories check protocol versions, target address shape and the
+generated binding against the worker's metadata. The runtime and adapter
+must authenticate the artifacts before opening the host. Providing a
+JavaScript object with matching names does not authenticate a provider.
+
+| Factory | Methods | Resources supplied by the worker |
+| --- | --- | --- |
+| `openTransactionHost` | `deploy`, `submit` | `openDeployment` and `openCall` return a closable attempt with its ID and transaction. A call also supplies the wire result. |
+| `openCallHost` | `submit` | The worker supplies `openCall` for an existing contract. The caller supplies the expected attempt ID. |
+| `openResultTransactionHost` | `deploy`, `submit` | Supply the generated result codec and a worker returning the proved wire result on each call. |
+| `openResultCallHost` | `submit` | Supply the same codec, a call worker and the expected attempt ID. |
+| `openRecoveryHost` | `recover`, `read` | `openRecovery` uses the original attempt ID to restore the durable transaction identity, observation and cell reader. |
+
+```ts
+import { openCallHost, openTransactionHost, openRecoveryHost } from "@noctium/sdk/transaction-host"
+import { binding, client, schema, type Input } from "./TypedWitness.ScalarWitness.claim.js"
+
+export async function deployAndCall(
+  worker: Parameters<typeof openTransactionHost>[1], input: Input
+) {
+  const opened = openTransactionHost(binding, worker)
+  try {
+    const app = client(opened.host, ["transact"], opened.transport)
+    await app.deploy({})
+    return await app.submit(input)
+  } finally {
+    await opened.close()
+  }
+}
+
+export async function callExisting(
+  worker: Parameters<typeof openCallHost>[1], attemptId: string, input: Input
+) {
+  const opened = openCallHost(binding, worker, attemptId)
+  try {
+    return await client(opened.host, ["transact"], opened.transport).submit(input)
+  } finally {
+    await opened.close()
+  }
+}
+
+export async function recoverAndRead(worker: Parameters<typeof openRecoveryHost>[1]) {
+  const opened = openRecoveryHost({binding, state: schema.state}, worker)
+  try {
+    const app = client(opened.host, ["recover", "read"], opened.transport)
+    await app.recover(worker.attemptId)
+    return await app.read()
+  } finally {
+    await opened.close()
+  }
+}
+```
+
+Use `openCallHost` with an authenticated deployed target. The generated
+client still exposes `deploy`. The host rejects deployment before reaching
+the worker. A mismatched attempt ID fails before submission and leaves
+the host available for a corrected attempt. Once the host calls the
+transaction's submit method, every outcome retires the host. Save the
+checkpoint before broadcast and recover an uncertain attempt by ID.
+
+A named call snapshots and validates the proved result before broadcast.
+Successful submission returns `{receipt, result}`. An uncertain submission
+exposes only the error and attempt identity. Recovery returns a receipt.
+Read the committed state separately when needed. A state read does not
+reconstruct a lost return value. Keep private result bytes out of checkpoints
+and wipe the worker buffer after decoding.
+
+The fresh host checks and freezes the receipt before returning. An uncertain
+submission disables fresh operations. Close the host and recover the same
+attempt from its journal. A failure to detach after a successful submission
+also returns `uncertain` with the original attempt ID. The recovery host
+keeps the restored handle until another recovery or close. Await each
+operation before closing the host. Busy and closed hosts reject new work
+with `unavailable_capability`.
+
+The replay uses a development wallet and local ledgers. Issues #95 and #98
+still govern release assurance. The worker provides funding, signing,
+observation and storage. The package supplies no production wallet.
+
+## Read through the lower-level recovery transport
 
 Use the generated state schema when reading a recovered call. The host
 provides a RecoverySource with the expected attempt ID, transaction ID,

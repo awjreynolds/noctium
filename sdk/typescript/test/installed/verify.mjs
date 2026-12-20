@@ -18,7 +18,7 @@ for (const name of expected) {
     if (root && root.length > 1) assert.ok(!native.includes(join(root, "/")), "build path in " + name)
   }
 }
-for (const name of ["app.ts", "consumer.ts", "TypedWitness.ScalarWitness.claim.ts"]) {
+for (const name of ["app.ts", "call-host.ts", "consumer.ts", "TypedWitness.ScalarWitness.claim.ts"]) {
   const data = readFileSync(join(scratch, "node", name))
   assert.deepEqual(data, readFileSync(join(scratch, "browser", name)))
   console.log(name, createHash("sha256").update(data).digest("hex"))
@@ -31,6 +31,7 @@ const {metafile} = await build({
   bundle: true, platform: "browser", format: "esm", target: "es2022", metafile: true
 })
 assert.ok(Object.keys(metafile.inputs).includes("node_modules/@noctium/sdk/web/proof.mjs"))
+assert.ok(Object.keys(metafile.inputs).includes("node_modules/@noctium/sdk/typescript/dist/transaction-host.js"))
 for (const file of Object.keys(metafile.inputs)) {
   assert.doesNotMatch(file, /\/node\/|\.node$|node:|\.dylib$|\.so$/)
 }

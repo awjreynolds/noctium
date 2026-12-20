@@ -1,5 +1,6 @@
 """Negative controls for a freshly replayed SDK operation report."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -40,20 +41,153 @@ class Profile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker["check_live"](directory, changed)
 
+    def current_build(self, summary):
+        from replay_corpus import EDITION, REPLAY_WORKERS, REPLAY_BROWSER_ADAPTER, REPLAY_NODE_ADAPTER
+        from replay_graph import LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES
+
+        previous = summary["buildSha256"]
+        build = {k: v for k, v in previous.items() if not k.startswith("web/") and k != "nodeContractRequest"}
+        build.update(REPLAY_WORKERS, nodeAdapter=REPLAY_NODE_ADAPTER, browserAdapter=REPLAY_BROWSER_ADAPTER)
+        build["scalarDevelopmentEdition"] = EDITION["CURRENT_RECORD_PIN"]
+        build.update(LIVE_GRAPH_SOURCES)
+        build.update(LIVE_GRAPH_OUTPUTS)
+        build["installedFiles"].update(LIVE_GRAPH_SDK)
+        build["installedFiles"]["node/transaction.mjs"] = REPLAY_NODE_ADAPTER
+        build["transactionHost"] = LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"]
+        return build
+
+    @staticmethod
+    def synthetic_followups(summary):
+        from replay_corpus import FINALITY
+        result = {}
+        for scenario, hosts in summary["publicReceipts"].items():
+            result[scenario] = {}
+            for name, pair in hosts.items():
+                call = pair["call"]
+                height = str(int(call["finalizedHeight"]) + 1)
+                def digest(label):
+                    return hashlib.sha256(f"fixture/{scenario}/{name}/{label}".encode()).hexdigest()
+                result[scenario][name] = dict(
+                    call, transactionId=digest("tx"), extrinsicHash=digest("extrinsic"),
+                    height=height, finalizedHeight=height, blockHash=digest("block"),
+                    finalizedHash=digest("block"), contractStateSha256=FINALITY["SECOND_CALL_STATE"],
+                )
+        return result
+
+    def test_followup_receipts_cover_distinct_chains(self):
+        from replay_corpus import followup_fields
+        summary = json.loads(checker["head_report"]("target-reuse"))
+        with self.assertRaises(ValueError):
+            followup_fields(summary)
+        receipts = summary["followupReceipts"] = self.synthetic_followups(summary)
+        self.assertEqual(followup_fields(summary), {"followupReceipts": receipts})
+        for key in ("transactionId", "extrinsicHash"):
+            crossed = deepcopy(summary)
+            crossed["followupReceipts"]["normal"]["node"][key] = receipts["dropped"]["browser"][key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                followup_fields(crossed)
+        for change in ("missing", "crossed", "extra", "genesis", "private"):
+            crossed = deepcopy(summary)
+            rows = crossed["followupReceipts"]["normal"]
+            if change == "missing":
+                del rows["node"]
+            elif change == "crossed":
+                rows["node"] = rows["browser"]
+            elif change == "extra":
+                rows["extra"] = rows["node"]
+            elif change == "genesis":
+                from replay_corpus import FINALITY
+                rows["node"].update(blockHash=FINALITY["GENESIS"], finalizedHash=FINALITY["GENESIS"])
+            else:
+                rows["browser"]["private"] = "private-marker"
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                followup_fields(crossed)
+
     def test_live_publication_matches_receipts_and_excludes_extra_fields(self):
+        from replay_corpus import STAGED_REFUSAL_WORKERS, RETAINED_TARGET_WORKERS
+        from replay_graph import LIVE_GRAPH_OUTPUTS
         summary = json.loads(checker["head_report"]("recovery-dispatch"))
+        previous = summary["buildSha256"]
+        standalone = previous["nodeContractRequest"]
+        build = summary["buildSha256"] = self.current_build(summary)
+        summary.update(stagedWitnessRefusedOnBothHosts=True, stagedWitnessCancelledOnBothHosts=True,
+                       recoveredTargetReusedOnBothHosts=True, followupCommittedOnBothHosts=True,
+                       followupReceipts=self.synthetic_followups(summary))
         rows = checker["replay_rows"](summary["finalizedHeads"])
         verify = checker["check_publication"]
+        stale = deepcopy(summary)
+        stale["buildSha256"]["web/app.js"] = previous["web/app.js"]
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            verify(directory, stale, rows)
         verify(directory, summary, rows)
+        crash = dict(summary, nodeTerminatedAfterAcceptance=True)
+        verify(directory, crash, rows, terminated=True)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            verify(directory, crash, rows)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            verify(directory, summary, rows, terminated=True)
+        for bad in (False, 1, "true", None):
+            with self.subTest(terminated=bad), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+                verify(directory, dict(summary, nodeTerminatedAfterAcceptance=bad), rows, terminated=True)
+        for suffix in ("js", "d.ts"):
+            member = "typescript/dist/transaction-host." + suffix
+            changed = deepcopy(summary)
+            changed["buildSha256"]["installedFiles"][member] = "0" * 64
+            if suffix == "js":
+                changed["buildSha256"]["transactionHost"] = "0" * 64
+            with self.subTest(member=member), self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                verify(directory, changed, rows)
+            del changed["buildSha256"]["installedFiles"][member]
+            with self.subTest(missing=member), self.assertRaisesRegex(ValueError, "invalid SDK archive"):
+                verify(directory, changed, rows)
+        for workers in (STAGED_REFUSAL_WORKERS, RETAINED_TARGET_WORKERS):
+            for worker, pin in workers.items():
+                stale = deepcopy(summary)
+                stale["buildSha256"][worker] = pin
+                with self.subTest(worker=worker), self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+                    verify(directory, stale, rows)
+        stale = deepcopy(summary)
+        stale["buildSha256"]["nodeContractRequest"] = standalone
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            verify(directory, stale, rows)
+        for adapter in ("nodeAdapter", "browserAdapter"):
+            stale = deepcopy(summary)
+            stale["buildSha256"][adapter] = "0" * 64
+            if adapter == "nodeAdapter":
+                stale["buildSha256"]["installedFiles"]["node/transaction.mjs"] = "0" * 64
+            with self.subTest(adapter=adapter), self.assertRaisesRegex(ValueError, "unexpected .*adapter"):
+                verify(directory, stale, rows)
+        for name in LIVE_GRAPH_OUTPUTS:
+            changed = deepcopy(summary)
+            changed["buildSha256"][name] = "0" * 64
+            with self.subTest(output=name), self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                verify(directory, changed, rows)
+        renamed = deepcopy(summary)
+        chunk = next(name for name in LIVE_GRAPH_OUTPUTS if name.startswith("web/chunk-"))
+        renamed["buildSha256"]["web/chunk-01234567.js"] = renamed["buildSha256"].pop(chunk)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            verify(directory, renamed, rows)
         for field, value in (("private", "private-marker"), ("releaseApproved", 0),
                              ("localnetProjectionSha256", "0" * 64),
+                             ("stagedWitnessRefusedOnBothHosts", 1),
+                             ("stagedWitnessCancelledOnBothHosts", 1),
+                             ("stagedWitnessCancelledOnBothHosts", False),
+                             ("recoveredTargetReusedOnBothHosts", 1),
+                             ("recoveredTargetReusedOnBothHosts", False),
+                             ("followupCommittedOnBothHosts", 1),
                              ("lostTerminalPersistAcknowledgementRecoveredOnBothHosts", 1)):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
                 verify(directory, {**summary, field: value}, rows)
-        excluded = dict(summary)
-        del excluded["preparedCancellationDurableOnBothHosts"]
-        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
-            verify(directory, excluded, rows)
+        crossed_worker = deepcopy(summary)
+        crossed_worker["buildSha256"]["nodeWorker"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            verify(directory, crossed_worker, rows)
+        for field in ("preparedCancellationDurableOnBothHosts", "stagedWitnessCancelledOnBothHosts",
+                      "recoveredTargetReusedOnBothHosts", "followupCommittedOnBothHosts"):
+            excluded = dict(summary)
+            del excluded[field]
+            with self.subTest(missing=field), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+                verify(directory, excluded, rows)
         changed = deepcopy(rows)
         changed[0]["nodeFinalizedHeight"] = "100"
         checker["check_live"](directory, changed)
@@ -168,7 +302,17 @@ class Profile(unittest.TestCase):
         for name, other in ((original, after), (repeat, before)):
             with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
                 checker["check_qualification"](directory, other, name)
-        checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
+        # The historical repeat lacks the live staged-refusal checks.
+        self.assertEqual(checker["check_qualification"](directory, after, repeat), checker["HEAD_REPORTS"][repeat])
+        with self.assertRaisesRegex(ValueError, "invalid SDK archive"):
+            checker["check_publication"](directory, right, checker["replay_rows"](right["finalizedHeads"]))
+        current_shape = deepcopy(right)
+        current_shape["followupReceipts"] = self.synthetic_followups(current_shape)
+        current_shape["buildSha256"] = self.current_build(current_shape)
+        for worker in ("browserWorker", "nodeWorker"):
+            current_shape["buildSha256"][worker] = right["buildSha256"][worker]
+        with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
+            checker["check_publication"](directory, current_shape, checker["replay_rows"](right["finalizedHeads"]))
         for field in ("contractAddress", "transactionId", "extrinsicHash"):
             def values(report):
                 return {receipt[field] for hosts in report["publicReceipts"].values()
@@ -184,6 +328,29 @@ class Profile(unittest.TestCase):
             changed["buildSha256"]["archive"] = json.loads(checker["QUALIFICATION"].read_bytes())["buildSha256"]["archive"]
             with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
                 verify(directory, (json.dumps(changed, indent=2, sort_keys=True) + "\n").encode(), name)
+
+    def test_historical_refusal_receipts_exclude_staged_witness_cancellation(self):
+        for name in ("staged-refusal", "retained-target"):
+            summary = json.loads(checker["head_report"](name))
+            summary["stagedWitnessCancelledOnBothHosts"] = True
+            raw = json.dumps(summary).encode()
+            with (self.subTest(name=name), patch.dict(checker["HEAD_REPORTS"], {name: checker["sha"](raw)}),
+                  self.assertRaisesRegex(ValueError, "wrong SDK qualification")):
+                checker["check_qualification"](directory, raw, name)
+
+    def test_historical_transaction_host_excludes_reuse_claim(self):
+        from replay_corpus import REPLAY_WORKERS, TRANSACTION_HOST_NAME
+
+        historical = checker["head_report"](TRANSACTION_HOST_NAME)
+        pins = checker["HEAD_REPORTS"]
+        with patch.dict(REPLAY_WORKERS, {"nodeWorker": "0" * 64, "browserWorker": "1" * 64}):
+            self.assertEqual(checker["check_qualification"](directory, historical, TRANSACTION_HOST_NAME),
+                             pins[TRANSACTION_HOST_NAME])
+        summary = json.loads(historical)
+        raw = json.dumps(dict(summary, recoveredTargetReusedOnBothHosts=True)).encode()
+        with (patch.dict(pins, {TRANSACTION_HOST_NAME: checker["sha"](raw)}),
+              self.assertRaisesRegex(ValueError, "wrong SDK qualification")):
+            checker["check_qualification"](directory, raw, TRANSACTION_HOST_NAME)
 
     def test_terminal_crossed_record_requires_its_reviewed_workers(self):
         from replay_corpus import REPLAY_WORKERS

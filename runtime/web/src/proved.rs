@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, future::pending};
 
 use js_sys::{Array, Uint8Array};
 use noctium_runtime::{
-    artifacts::{self, VerifiedBundle},
+    artifacts::VerifiedBundle,
     control_ffi as ffi, host, profile,
     proof::{self, LocalProver, TrustedParameters},
     witness_execution::{Error, WitnessExecution, WitnessProof, WitnessProvedCall},
@@ -13,13 +13,14 @@ use rand::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use wasm_bindgen::{JsCast, prelude::*};
+use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
 use crate::{
     MAX_BYTES,
     client::{BrowserClient, MAX_DESCRIPTOR},
     input,
+    retained::{BrowserContractState, MAX_BUNDLE_BYTES, verify_browser_bundle},
 };
 
 #[derive(Deserialize)]
@@ -41,7 +42,7 @@ struct Begin {
     inputs: BTreeMap<String, Value>,
 }
 
-fn fresh_rng() -> Result<StdRng, JsValue> {
+pub(crate) fn fresh_rng() -> Result<StdRng, JsValue> {
     let mut seed = Zeroizing::new([0; 32]);
     OsRng
         .try_fill_bytes(seed.as_mut())
@@ -49,7 +50,7 @@ fn fresh_rng() -> Result<StdRng, JsValue> {
     Ok(StdRng::from_seed(*seed))
 }
 
-fn execution_failure(error: Error) -> JsValue {
+pub(crate) fn execution_failure(error: Error) -> JsValue {
     JsValue::from(match error {
         Error::State | Error::InvalidSource => ffi::INVALID_STATE,
         Error::ResourceLimit | Error::Proof(proof::Error::Limit) => ffi::LIMIT,
@@ -69,11 +70,49 @@ fn encode(value: &Value) -> Result<Uint8Array, JsValue> {
     Ok(Uint8Array::from(bytes.as_slice()))
 }
 
+pub(crate) fn decode_begin(
+    begin: &Uint8Array,
+) -> Result<(BTreeMap<String, Value>, host::Context), JsValue> {
+    let begin: Begin = serde_json::from_slice(&input(begin, MAX_BYTES)?)
+        .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
+    if begin.abi_version != 1 {
+        return Err(JsValue::from(ffi::INVALID_ARGUMENT));
+    }
+    Ok((begin.inputs, begin.host_context))
+}
+
+pub(crate) fn trusted_parameters(
+    srs: &Uint8Array,
+    k: u8,
+    sha256: &str,
+) -> Result<TrustedParameters, JsValue> {
+    TrustedParameters::from_bytes(&input(srs, 128 * 1024 * 1024)?, k, sha256)
+        .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))
+}
+
+// The witness result feeds the circuit. A contract call reports only completion,
+// matching the native contract witness ABI even for a scalar source result.
+fn contract_completion(status: &Value) -> Option<Value> {
+    let fields = status.as_object()?;
+    if fields.len() != 3
+        || status["abiVersion"].as_u64() != Some(1)
+        || status["status"] != "completed"
+        || !fields.contains_key("result")
+    {
+        return None;
+    }
+    Some(serde_json::json!({"abiVersion":1,"status":"completed"}))
+}
+
+enum ProofTarget {
+    Fresh { bundle: VerifiedBundle, ttl: u64 },
+    Contract,
+}
+
 struct Invocation {
-    bundle: VerifiedBundle,
+    target: ProofTarget,
     execution: WitnessExecution,
     parameters: TrustedParameters,
-    ttl: u64,
 }
 
 /// Runs the exact witness in a pinned bundle with its matching proof parameters.
@@ -98,60 +137,46 @@ impl AuthenticatedWitness {
         if target.abi_version != 1 || target.profile != profile::NAME || target.ttl == 0 {
             return Err(JsValue::from(ffi::INVALID_ARGUMENT));
         }
-        let bundle = artifacts::verify_memory_with_limit(
-            &input(manifest, artifacts::MAX_JSON_BYTES as usize)?,
+        let bundle = verify_browser_bundle(
+            manifest,
+            payloads,
             &target.trusted_manifest_sha256,
-            16 * 1024 * 1024,
-            payloads.length() as usize,
-            |index, size| {
-                let bytes = payloads.get(index as u32).dyn_into::<Uint8Array>().ok()?;
-                (bytes.length() as usize == size).then(|| bytes.to_vec())
-            },
-        )
-        .map_err(|error| {
-            JsValue::from(if error.code == "limit_exceeded" {
-                ffi::LIMIT
-            } else {
-                ffi::INVALID_ARGUMENT
-            })
-        })?;
-        let parameters = TrustedParameters::from_bytes(
-            &input(srs, 128 * 1024 * 1024)?,
-            target.k,
-            &target.proof_parameters_sha256,
-        )
-        .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
+            MAX_BUNDLE_BYTES,
+        )?;
+        let parameters = trusted_parameters(srs, target.k, &target.proof_parameters_sha256)?;
         let state = input(state, MAX_BYTES)?;
         let mut rng = fresh_rng()?;
-        let begin: Begin = serde_json::from_slice(&input(begin, MAX_BYTES)?).map_err(invalid)?;
-        if begin.abi_version != 1 {
-            return Err(JsValue::from(ffi::INVALID_ARGUMENT));
-        }
+        let (inputs, host_context) = decode_begin(begin)?;
         let execution = WitnessExecution::begin(
             &bundle,
             &state,
-            begin.inputs,
-            begin.host_context,
+            inputs,
+            host_context,
             &parameters,
             target.ttl,
             &mut rng,
         )
         .map_err(execution_failure)?;
         Ok(Self(Some(Invocation {
-            bundle,
+            target: ProofTarget::Fresh {
+                bundle,
+                ttl: target.ttl,
+            },
             execution,
             parameters,
-            ttl: target.ttl,
         })))
     }
 
     pub fn advance(&mut self) -> Result<Uint8Array, JsValue> {
-        let result = self
-            .active()?
-            .execution
-            .advance()
-            .map_err(execution_failure)?;
-        encode(result.as_json())
+        let active = self.active()?;
+        let result = active.execution.advance().map_err(execution_failure)?;
+        let status = result.as_json();
+        if matches!(active.target, ProofTarget::Contract) && status["status"] == "completed" {
+            let completion =
+                contract_completion(status).ok_or_else(|| JsValue::from(ffi::INVALID_STATE))?;
+            return encode(&completion);
+        }
+        encode(status)
     }
 
     #[wasm_bindgen(js_name = privateRequest)]
@@ -187,13 +212,29 @@ impl AuthenticatedWitness {
         )
     }
 
+    /// Cancel an unprepared retained call and release its original state to the caller.
+    #[wasm_bindgen(js_name = cancelToState)]
+    pub fn cancel_to_state(&mut self) -> Result<BrowserContractState, JsValue> {
+        let (_, state) = self
+            .active()?
+            .execution
+            .cancel_contract_operation()
+            .map_err(execution_failure)?;
+        self.0 = None;
+        Ok(BrowserContractState::new(state))
+    }
+
     #[wasm_bindgen(js_name = prepareProof)]
     pub fn prepare_proof(&mut self) -> Result<BrowserProof, JsValue> {
         let invocation = self.active()?;
-        let proof = invocation
-            .execution
-            .prepare_proof(&invocation.bundle, invocation.ttl, &mut fresh_rng()?)
-            .map_err(execution_failure)?;
+        let mut rng = fresh_rng()?;
+        let proof = match &invocation.target {
+            ProofTarget::Fresh { bundle, ttl } => {
+                invocation.execution.prepare_proof(bundle, *ttl, &mut rng)
+            }
+            ProofTarget::Contract => invocation.execution.prepare_contract_proof(&mut rng),
+        }
+        .map_err(execution_failure)?;
         let invocation = self
             .0
             .take()
@@ -206,6 +247,17 @@ impl AuthenticatedWitness {
 }
 
 impl AuthenticatedWitness {
+    pub(crate) fn from_contract_operation(
+        execution: WitnessExecution,
+        parameters: TrustedParameters,
+    ) -> Self {
+        Self(Some(Invocation {
+            target: ProofTarget::Contract,
+            execution,
+            parameters,
+        }))
+    }
+
     fn active(&mut self) -> Result<&mut Invocation, JsValue> {
         self.0
             .as_mut()
@@ -263,6 +315,16 @@ impl BrowserProvedCall {
             .map_err(execution_failure)
     }
 
+    /// Explicit private source result for a proved named call. The witness completion stays redacted.
+    #[wasm_bindgen(js_name = privateCallResult)]
+    pub fn private_call_result(&self) -> Result<Uint8Array, JsValue> {
+        let bytes = self.0.private_call_result().map_err(execution_failure)?;
+        if bytes.len() > MAX_BYTES {
+            return Err(JsValue::from(ffi::LIMIT));
+        }
+        Ok(Uint8Array::from(bytes.as_slice()))
+    }
+
     /// Public projection of an unsealed call. The source Runtime and opening stay in WASM.
     #[wasm_bindgen(js_name = publicIntent)]
     pub fn public_intent(&self) -> Result<Uint8Array, JsValue> {
@@ -271,5 +333,28 @@ impl BrowserProvedCall {
             return Err(JsValue::from(ffi::LIMIT));
         }
         Ok(Uint8Array::from(bytes.as_slice()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contract_completion;
+    use serde_json::json;
+
+    #[test]
+    fn contract_completion_keeps_the_scalar_witness_result_inside_wasm() {
+        let completed = json!({"abiVersion":1,"status":"completed","result":"14"});
+        let public = json!({"abiVersion":1,"status":"completed"});
+        assert_eq!(contract_completion(&completed), Some(public.clone()));
+        assert_eq!(contract_completion(&public), None);
+        for (field, value) in [
+            ("abiVersion", json!(2)),
+            ("status", json!("failed")),
+            ("extra", json!(true)),
+        ] {
+            let mut malformed = completed.clone();
+            malformed[field] = value;
+            assert_eq!(contract_completion(&malformed), None);
+        }
     }
 }

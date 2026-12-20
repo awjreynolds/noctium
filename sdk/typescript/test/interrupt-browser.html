@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Noctium browser worker interruption</title>
+<body data-result="pending">
+<script type="module">
+    const runId = crypto.randomUUID().replaceAll("-", "")
+    const lockName = `noctium-writer-${runId}`
+    let worker
+    let phase = "writing"
+
+    function finish(data) {
+        if (phase === "finished") return
+        const workerRestarted = phase === "recovering"
+        phase = "finished"
+        worker?.terminate()
+        let passed = data.passed
+        let body
+        try {
+            body = JSON.stringify({ ...data, workerRestarted })
+        } catch {
+            passed = false
+            body = JSON.stringify({ passed, workerRestarted, error: "browser_recovery_failed" })
+        }
+        document.body.dataset.result = passed ? "passed" : "failed"
+        document.body.textContent = body
+        void fetch("./result", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+        }).catch(() => { document.body.dataset.result = "failed" })
+        indexedDB.deleteDatabase("noctium-localnet-" + runId)
+    }
+
+    function fail() {
+        finish({ passed: false, error: "browser_recovery_failed" })
+    }
+
+    function start(path, onMessage, resume = false) {
+        const url = new URL(path, location.href)
+        url.search = `?localnet=1&report=1&runId=${runId}${resume ? "&resume=1" : ""}`
+        worker = new Worker(url, { type: "module" })
+        worker.onmessage = ({ data }) => onMessage(data)
+        worker.onerror = fail
+        worker.onmessageerror = fail
+    }
+
+    async function interrupt(marker) {
+        if (phase !== "writing" || !marker || typeof marker !== "object" || Array.isArray(marker)
+            || Object.keys(marker).length !== 2 || marker.stage !== "durableUncertain"
+            || typeof marker.transactionId !== "string" || marker.transactionId.length !== 64
+            || !/^[0-9a-f]{64}$/.test(marker.transactionId)) {
+            fail()
+            return
+        }
+        phase = "releasing"
+        try {
+            const { held } = await navigator.locks.query()
+            if (phase !== "releasing") return
+            if (!held.some(lock => lock.name === lockName && lock.mode === "exclusive")) {
+                fail()
+                return
+            }
+            worker.terminate()
+            worker = undefined
+            // Resolve only after reacquiring and releasing the writer's lock.
+            const released = await navigator.locks.request(lockName, {
+                signal: AbortSignal.timeout(5000),
+            }, lock => lock?.name === lockName)
+            if (phase !== "releasing") return
+            if (!released) {
+                fail()
+                return
+            }
+
+            start("./witness-smoke.js", result => {
+                if (!result || typeof result !== "object" || Array.isArray(result)
+                    || result.passed !== true || Object.hasOwn(result, "restart")
+                    || Object.hasOwn(result, "stage") || Object.hasOwn(result, "error")
+                    || result.finality?.call?.transactionId !== marker.transactionId) {
+                    fail()
+                    return
+                }
+                finish({ ...result, terminatedAfterUncertainty: true, writerLockReleased: true })
+            }, true)
+            phase = "recovering"
+        } catch {
+            fail()
+        }
+    }
+
+    try {
+        start("./interrupt-browser-writer.mjs", interrupt)
+    } catch {
+        fail()
+    }
+</script>
+</body>
+</html>

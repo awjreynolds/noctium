@@ -885,6 +885,78 @@ fn respond_scalar(session: &mut Session, request: &Json, attempt_id: &str) {
         .unwrap();
 }
 
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh TypedWitness artifacts in NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS"]
+fn emitted_scalar_control_checks_independent_replies() -> anyhow::Result<()> {
+    let artifacts = std::path::PathBuf::from(std::env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
+    let source = std::fs::read_to_string(
+        artifacts.join("TypedWitness.ScalarWitness.claim.witness.control.json"),
+    )?;
+    let staged = json!({"cache/last": {"type": "UIntRange<256>", "value": "1"}});
+
+    for (attempt_digit, lookups, expected_status) in [
+        ("a", ["14", "14"], "completed"),
+        ("b", ["12", "14"], "failed"),
+        ("c", ["14", "13"], "failed"),
+        ("d", ["12", "13"], "failed"),
+    ] {
+        let attempt = attempt_digit.repeat(64);
+        let (mut session, plan) = bound_session(&source, scalar_inputs(), &attempt);
+        let relation = &binding(&plan)["nativeRelation"];
+        let mut request_ids = BTreeSet::new();
+
+        for (name, value) in [
+            ("cache", "1"),
+            ("cache", "1"),
+            ("lookup", lookups[0]),
+            ("cache", "1"),
+            ("lookup", lookups[1]),
+        ] {
+            let pending = session.advance()?;
+            assert_eq!(pending["status"], "need_host");
+            let request = &pending["request"];
+            assert_eq!(request["name"], name);
+            assert!(request_ids.insert(request["requestId"].as_str().unwrap().to_owned()));
+            let private = session.private_request()?;
+            assert_eq!(private["invocationWrites"], staged);
+
+            if name == "cache" {
+                assert_eq!(private["arguments"]["key"], "cache/last");
+                let wrong = reply(request, &attempt, "value", Some(json!("0")));
+                assert!(
+                    session.resume_typed(wrong).is_err(),
+                    "cache reply must match the staged value"
+                );
+                assert_eq!(session.advance()?, pending);
+                assert_eq!(session.private_request()?, private);
+            } else {
+                assert_eq!(private["arguments"]["seed"], "7");
+            }
+            session.resume_typed(reply(request, &attempt, "value", Some(json!(value))))?;
+        }
+
+        let terminal = session.advance()?;
+        assert_eq!(
+            terminal["status"], expected_status,
+            "lookup replies {lookups:?}"
+        );
+        assert!(session.private_request().is_err());
+        if expected_status == "completed" {
+            assert_eq!(terminal["result"], "14");
+            let completion = session.private_completion(relation)?;
+            assert_eq!(
+                completion["hostWrites"],
+                json!({"cache/last": {"type": "UIntRange<256>", "value": "14"}})
+            );
+        } else {
+            assert!(session.private_completion(relation).is_err());
+        }
+        assert_eq!(session.advance()?, terminal);
+    }
+    Ok(())
+}
+
 #[test]
 fn typed_repeated_calls_bind_exact_relation_inputs_and_transfer_staged_runtime() {
     let attempt = "a".repeat(64);

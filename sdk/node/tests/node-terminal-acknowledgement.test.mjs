@@ -12,11 +12,10 @@ const read = bytes => JSON.parse(bytes.toString('utf8'));
 
 async function loadProbe() {
   const mocks = new Map([
-    ['./contract-request.mjs', 'export const checkedWitnessRequest = null'],
     ['./k7.mjs', 'export const planSha256 = null, receiptIdentity = null'],
-    ['./node_modules/@noctium/sdk/node/transaction.mjs', 'export const nativeAttempt = null'],
+    ['./node_modules/@noctium/sdk/node/transaction.mjs', 'export const driveNativeWitness = null, nativeAttempt = null'],
     ['node:worker_threads', `
-      export const isMainThread = true, parentPort = null, workerData = null;
+      export const isMainThread = true, parentPort = {postMessage(value) { this.sent = value; }}, workerData = null;
       export class Worker {
         stdout = {resume() {}};
         stderr = {resume() {}};
@@ -35,10 +34,10 @@ async function loadProbe() {
       if (url !== worker.href) return loaded;
       // Expose the intact replay helper only in this test. The Worker stub keeps startup offline.
       const source = Buffer.from(loaded.source).toString('utf8');
-      return {...loaded, source: source + '\nexport {retryCrossedTerminal}\n'};
+      return {...loaded, source: source + '\nexport {retryCrossedTerminal, holdAcceptedWriter, parentPort}\n'};
     }
   });
-  try { return (await import(worker.href)).retryCrossedTerminal; } finally { hooks.deregister(); }
+  try { return await import(worker.href); } finally { hooks.deregister(); }
 }
 
 const failed = {
@@ -135,7 +134,7 @@ async function scratch(t) {
 }
 
 test('Node terminal persistence rejects a stale revision and crosses only the opaque request ID', async t => {
-  const retry = await loadProbe();
+  const {retryCrossedTerminal: retry} = await loadProbe();
   const run = fixture(await scratch(t));
   assert.deepEqual(await retry(run.options), read(json(completed)));
   assert.deepEqual(run.commands, ['commit', 'commit']);
@@ -160,4 +159,20 @@ test('Node terminal persistence rejects a stale revision and crosses only the op
       for (const wire of rejected.buffers) assert.ok(wire.every(byte => byte === 0));
     });
   }
+});
+
+test('accepted writer stays blocked after reporting the checkpoint until process termination', async t => {
+  const {holdAcceptedWriter, parentPort} = await loadProbe();
+  const result = {followupReceipt: {height: '12'}};
+  const stopped = new Error('blocked');
+  const wait = t.mock.method(Atomics, 'wait', (...args) => {
+    assert.deepEqual(parentPort.sent, {ok: true, kill: true, result});
+    const [latch, ...rest] = args;
+    assert.ok(latch instanceof Int32Array && latch.buffer instanceof SharedArrayBuffer);
+    assert.deepEqual(rest, [0, 0]);
+    assert.equal(latch[0], 0);
+    throw stopped;
+  });
+  assert.throws(() => holdAcceptedWriter(result), error => error === stopped);
+  assert.equal(wait.mock.callCount(), 1);
 });

@@ -11,6 +11,14 @@
 - POC checks cover compilation, the changed execution boundary and essential rejection cases. Run broader checks for a concrete failure or an explicit qualification gate.
 - Historical backwards compatibility is not a delivery requirement. Avoid legacy artifact retention and compatibility campaigns.
 
+## Mutation testing before completion
+
+1. Run the relevant tests on the correct implementation and confirm they pass.
+2. Deliberately introduce plausible bugs into the changed code, one at a time. For each bug, verify a test fails for the expected reason.
+3. If a bug goes undetected, strengthen the tests and confirm they catch the bug. Restore the correct implementation before trying the next bug.
+4. Rerun the tests on the restored implementation. Confirm they pass and check the diff for leftover mutations.
+5. Before declaring the task complete, report each bug tried, which test caught each bug, any gaps found, and the final test results.
+
 ## Roadmap delegation
 
 - Keep six workers moving when six independent assignments are available. Give each worker a distinct scope and coordinate shared builds.

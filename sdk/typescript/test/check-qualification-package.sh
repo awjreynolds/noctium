@@ -25,6 +25,7 @@ sdk/typescript/node_modules/.bin/esbuild --version
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 --crate-type cdylib
 tests/typescript-bindings.sh --native-constructor
+bash tests/typescript-map-readback.sh
 node sdk/typescript/pack.mjs "$work"
 package=("$work"/*.tgz)
 [[ ${#package[@]} == 1 && -f "${package[0]}" ]]

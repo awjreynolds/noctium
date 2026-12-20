@@ -21,7 +21,7 @@ TEST = ROOT / "sdk/typescript/test"
 MANIFEST = "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc"
 PARAMETERS = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
 BINDING = "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"
-APP = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
+APP = "1d024b502d28df776c950c71b09b877b082af8b3eeddfbef5f854ca877e889a7"
 FIXTURE = "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d"
 SELECTOR = "packaged_typescript_and_rust_verify_one_scalar_witness_statement"
 CALLS = ["cache", "cache", "lookup", "cache", "lookup"]
@@ -63,7 +63,7 @@ def setup(work, args):
         name = entry["path"]
         pinned_copy(source / name, web / "bundle" / name, entry["sha256"])
 
-    # Materialize only the 24 reviewed files. Run no package install scripts.
+    # Materialize only the reviewed inventory. Run no package install scripts.
     with tarfile.open(archive, "r:gz") as tar:
         for name in FILES:
             member = tar.getmember("package/" + name)
@@ -96,7 +96,7 @@ def setup(work, args):
     shutil.copyfile(ROOT / "sdk/web/tests/proof-replay.mjs", web / "proof-replay.mjs")
     (web / "index.html").write_text(
         '<!doctype html><meta charset="utf-8">'
-        '<script type="importmap">{"imports":{"@noctium/sdk":"./sdk/index.js"}}</script>'
+        '<script type="importmap">{"imports":{"@noctium/sdk":"./sdk/index.js","@noctium/sdk/transaction-host":"./sdk/transaction-host.js"}}</script>'
         '<script type="module" src="./proof-replay.mjs"></script>')
     node = work / "sdk/node"
     (node / "tests").mkdir(parents=True)

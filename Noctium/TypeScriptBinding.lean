@@ -16,13 +16,21 @@ private def checkName (seen : Array String) (name : String) : Except String Unit
       !name.toList.all (fun c => c.isAlphanum || c == '_') then
     throw s!"unsupported or ambiguous name '{name}'"
 
-private def fields (items : Array Json) (render : Json → Except String String) :
+-- Provider names are exact dispatch keys. Check each namespace component
+-- without splitting the key in the emitted object or relaxing record fields.
+private def checkProviderName (seen : Array String) (name : String) : Except String Unit := do
+  if seen.contains name then throw s!"unsupported or ambiguous name '{name}'"
+  for part in name.splitOn "." do
+    checkName #[] part
+
+private def fields (items : Array Json) (render : Json → Except String String)
+    (validate : Array String → String → Except String Unit := checkName) :
     Except String String := do
   let mut names := #[]
   let mut parts := #[]
   for item in items do
     let name ← str item "name"
-    checkName names name
+    validate names name
     names := names.push name
     parts := parts.push (quoteName name ++ ": " ++ (← render item))
   return "{" ++ String.intercalate ", " parts.toList ++ "}"
@@ -89,7 +97,7 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
   let witnesses ← match control with
     | some c => rows c "witnesses"
     | none => pure #[]
-  let providers ← fields witnesses fun w => do
+  let providers ← fields witnesses (validate := checkProviderName) fun w => do
     let args ← record types (← rows w "parameters")
     let result ← codec types (← str w "resultType")
     let op := quoteName (← str w "operation")
@@ -102,8 +110,10 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
     | none => pure #[]
   let state ← fields (← rows plan "state") fun item => do
     let kind ← item.getObjVal? "kind"
-    let .ok token := str kind "cell" | throw s!"unsupported ledger kind '{kind.compress}'"
-    codec types token
+    match kind.getObj?.toOption.map (·.toList) with
+    | some [("cell", Json.str token)] => codec types token
+    | some [("map", Json.arr #[Json.str "Native", Json.str "Bool"])] => pure "sdk.nativeBoolMap"
+    | _ => throw s!"unsupported ledger kind '{kind.compress}'"
   let returns ← match (plan.getObjVal? "returns").toOption with
     | some value => value.getArr?
     | none => pure #[]

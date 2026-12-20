@@ -261,6 +261,17 @@ static napi_value deployment_start(napi_env env, napi_callback_info info) {
   if (code != 0) return status_error(env, code);
   return bigint(env, client);
 }
+static napi_value call_recover(napi_env env, napi_callback_info info) {
+  napi_value values[5]; uint64_t target, client = 0;
+  Bytes attempt, transaction, descriptor, context;
+  if (!args(env, info, 5, values) || !handle(env, values[0], &target) ||
+      !bytes(env, values[1], &attempt) || !bytes(env, values[2], &transaction) ||
+      !bytes(env, values[3], &descriptor) || !bytes(env, values[4], &context)) return nullptr;
+  auto fn = SYM(noctium_native_contract_call_recover_checked); if (!fn) return nullptr;
+  int32_t code = fn(target, attempt.data, attempt.length, transaction.data, transaction.length,
+                    descriptor.data, descriptor.length, context.data, context.length, &client);
+  return code ? status_error(env, code) : bigint(env, client);
+}
 static napi_value witness_begin(napi_env env, napi_callback_info info) {
   napi_value values[7]; uint64_t target, state, witness = 0;
   Bytes descriptor, inputs, context, srs, coins;
@@ -283,6 +294,15 @@ static napi_value witness_resume(napi_env env, napi_callback_info info) {
   int32_t code = fn(witness, reply.data, reply.length, &token);
   if (code != 0) return status_error(env, code);
   return take_result(env, token, false);
+}
+static napi_value witness_prove_result(napi_env env, napi_callback_info info) {
+  napi_value values[2]; uint64_t witness, token = 0; Bytes coins;
+  if (!args(env, info, 2, values) || !handle(env, values[0], &witness) ||
+      !bytes(env, values[1], &coins)) return nullptr;
+  auto fn = SYM(noctium_native_contract_witness_prove_result); if (!fn) return nullptr;
+  int32_t code = fn(witness, coins.data, coins.length, &token);
+  if (code != 0) return status_error(env, code);
+  return take_result(env, token, true);
 }
 static napi_value witness_cancel(napi_env env, napi_callback_info info) {
   napi_value values[1]; uint64_t witness, state = 0;
@@ -434,11 +454,12 @@ static napi_value proof_resume(napi_env env, napi_callback_info info) {
   return code ? status_error(env, code) : take_result(env, token, false);
 }
 
-static napi_value ledger_cell(napi_env env, napi_callback_info info) {
+template<bool Map> static napi_value ledger_read(napi_env env, napi_callback_info info) {
   napi_value values[3]; uint64_t token = 0; Bytes request, plan, state;
   if (!args(env, info, 3, values) || !bytes(env, values[0], &request) ||
       !bytes(env, values[1], &plan) || !bytes(env, values[2], &state)) return nullptr;
-  auto fn = SYM(noctium_ledger_cell_get); if (!fn) return nullptr;
+  auto fn = Map ? SYM(noctium_ledger_map_lookup) : SYM(noctium_ledger_cell_get);
+  if (!fn) return nullptr;
   auto code = fn(request.data, request.length, plan.data, plan.length,
                  state.data, state.length, &token);
   return code ? status_error(env, code) : take_result(env, token, false);
@@ -447,7 +468,8 @@ static napi_value ledger_cell(napi_env env, napi_callback_info info) {
 #define EXPORT(name, callback) {name, nullptr, callback, nullptr, nullptr, nullptr, napi_default, nullptr}
 static napi_value initialize(napi_env env, napi_value exports) {
   napi_property_descriptor methods[] = {
-    EXPORT("loadRuntime", load_runtime), EXPORT("ledgerCell", ledger_cell),
+    EXPORT("loadRuntime", load_runtime), EXPORT("ledgerCell", ledger_read<false>),
+    EXPORT("ledgerMapLookup", ledger_read<true>),
     EXPORT("contextBegin", context_begin), EXPORT("contextFree", context_free),
     EXPORT("controlBegin", control_begin), EXPORT("controlFree", control_free),
     EXPORT("controlAdvance", control_read<false>), EXPORT("controlPrivate", control_read<true>),
@@ -457,10 +479,12 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("proofFree", proof_free),
     EXPORT("targetBegin", target_begin), EXPORT("targetRestore", target_restore),
     EXPORT("targetFree", target_free), EXPORT("deploymentStart", deployment_start),
+    EXPORT("callRecover", call_recover),
     EXPORT("stateTake", state_take), EXPORT("stateFree", state_free),
     EXPORT("witnessBegin", witness_begin), EXPORT("witnessAdvance", witness_advance),
     EXPORT("witnessPrivateRequest", witness_private_request),
-    EXPORT("witnessResume", witness_resume), EXPORT("witnessCancel", witness_cancel),
+    EXPORT("witnessResume", witness_resume), EXPORT("witnessProveResult", witness_prove_result),
+    EXPORT("witnessCancel", witness_cancel),
     EXPORT("witnessFree", witness_free),
     EXPORT("clientStartWitness", client_start_witness), EXPORT("clientRecover", client_recover),
     EXPORT("clientCommand", client_command), EXPORT("clientAdvance", client_advance),

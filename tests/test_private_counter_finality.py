@@ -1,0 +1,178 @@
+"""Offline regression checks for private counter receipt and recovery evidence."""
+import copy
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import unittest
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-private-counter-finality.py"))
+REPORT_PATH = ROOT / "docs/development/private-counter-finality.json"
+
+
+def digest(n):
+    return f"{n:064x}"
+
+
+def receipt(event, n, contract=digest(90)):
+    state = CHECK["STATES"][0 if event == "Deploy" else 1]
+    return {
+        "event": event,
+        "transactionId": digest(n),
+        "contractAddress": contract,
+        "height": str(n + 1),
+        "blockHash": digest(n + 100),
+        "finalizedHeight": str(n + 2),
+        "finalizedHash": digest(n + 101),
+        "extrinsicIndex": 0,
+        "extrinsicHash": digest(n + 200),
+        "contractStateSha256": state,
+        "intentId": digest(n + 300),
+        "contractStateBytes": 1484,
+    }
+
+
+def sample():
+    deployment = receipt("Deploy", 1)
+    first = receipt("Call", 4)
+    second = receipt("Call", 7)
+    second["contractStateSha256"] = CHECK["STATES"][2]
+    rows = [deployment, first, second]
+    calls = []
+    for row, expected, revision in zip(rows[1:], ("1", "2"), ("r2", "r3"), strict=True):
+        calls.append({
+            "expected": expected,
+            "privateRevision": revision,
+            "receipt": row,
+            "recovery": {
+                "boundary": "clientDroppedBeforeSubmitAck",
+                "submittedSha256": row["transactionId"],
+                "recoveredSha256": row["transactionId"],
+                "journalReloaded": True,
+                "broadcasts": 1,
+            },
+        })
+    return {**CHECK["PINS"], "manifestSha256": digest(999), "deployment": deployment, "calls": calls}
+
+
+class PrivateCounterFinalityTest(unittest.TestCase):
+    def setUp(self):
+        self.report = sample()
+        self.manifest = self.report["manifestSha256"]
+
+    def reject(self, mutate):
+        bad = copy.deepcopy(self.report)
+        mutate(bad)
+        with self.assertRaises(ValueError):
+            CHECK["validate"](bad, self.manifest)
+
+    def test_accepts_two_ordered_calls(self):
+        self.assertEqual(CHECK["validate"](self.report, self.manifest),
+                         [self.report["deployment"], *(c["receipt"] for c in self.report["calls"])])
+
+    def test_retained_run(self):
+        raw = REPORT_PATH.read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "a7d5784088485da807ef5243ff37dddf88c94d15f8a27a5a42174c4138c43cb6")
+        retained = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
+        manifest = "76b75206b2b6fc4e93711112c1db4511aea9ca6e897b8414d6dfe3f355ed84d6"
+        self.assertEqual(CHECK["validate"](retained, manifest),
+                         [retained["deployment"], *(c["receipt"] for c in retained["calls"])])
+
+    def test_rejects_changed_effects_and_wrong_manifest(self):
+        for field, value in (("expected", "2"), ("privateRevision", "r4")):
+            self.reject(lambda bad, field=field, value=value: bad["calls"][0].__setitem__(field, value))
+        with self.assertRaises(ValueError):
+            CHECK["validate"](self.report, digest(998))
+
+    def test_rejects_alias_identity_and_repeated_transaction(self):
+        self.reject(lambda bad: bad["calls"][1]["receipt"].__setitem__(
+            "intentId", bad["calls"][0]["receipt"]["intentId"]))
+        self.reject(lambda bad: bad["calls"][1]["receipt"].__setitem__(
+            "transactionId", bad["calls"][0]["receipt"]["transactionId"]))
+
+    def test_rejects_tampered_recovery_and_boolean_broadcast_count(self):
+        self.reject(lambda bad: bad["calls"][0]["recovery"].__setitem__("recoveredSha256", digest(808)))
+        self.reject(lambda bad: bad["calls"][1]["recovery"].__setitem__("broadcasts", True))
+
+    def test_rejects_premature_heights_crossed_address_and_call_order(self):
+        self.reject(lambda bad: bad["calls"][0]["receipt"].__setitem__("height", "2"))
+        self.reject(lambda bad: bad["calls"][1]["receipt"].__setitem__("contractAddress", digest(91)))
+        self.reject(lambda bad: bad["calls"][1]["receipt"].__setitem__("height", "5"))
+
+    def test_rejects_reused_block_at_different_heights(self):
+        self.reject(lambda bad: bad["calls"][1]["receipt"].update(blockHash=bad["deployment"]["finalizedHash"]))
+
+    def test_rejects_changed_public_state(self):
+        self.reject(lambda bad: bad["calls"][1]["receipt"].update(contractStateBytes=1483))
+        self.reject(lambda bad: bad["calls"][0]["receipt"].update(contractStateSha256=digest(123)))
+        self.reject(lambda bad: bad["calls"][0]["recovery"].update(journalReloaded=1))
+
+    def test_rejects_repeated_transaction_even_with_matching_recovery(self):
+        def replay(bad):
+            transaction = bad["calls"][0]["receipt"]["transactionId"]
+            last = bad["calls"][1]
+            last["receipt"]["transactionId"] = transaction
+            last["recovery"].update(submittedSha256=transaction, recoveredSha256=transaction)
+        self.reject(replay)
+
+    def test_checks_node_state_and_extrinsic_at_the_claimed_position(self):
+        rows = CHECK["validate"](self.report, self.manifest)
+        start = {"height": "1", "blockHash": digest(100)}
+        hashes = {1: "0x" + start["blockHash"]}
+        states, blocks = {}, {}
+        for index, row in enumerate(rows):
+            data = bytes([index]) * 1484
+            row["contractStateSha256"] = hashlib.sha256(data).hexdigest()
+            extrinsic = bytes([index + 1])
+            row["extrinsicHash"] = hashlib.blake2b(extrinsic, digest_size=32).hexdigest()
+            for height, field in (("height", "blockHash"), ("finalizedHeight", "finalizedHash")):
+                block = "0x" + row[field]
+                hashes[int(row[height])] = block
+                states[(row["contractAddress"], block)] = "0x" + data.hex()
+            blocks["0x" + row["blockHash"]] = {"block": {
+                "header": {"number": hex(int(row["height"]))},
+                "extrinsics": ["0x" + extrinsic.hex()]}}
+
+        def rpc(method, args):
+            if method == "chain_getBlockHash":
+                return hashes[args[0]]
+            if method == "midnight_contractState":
+                return states[tuple(args)]
+            self.assertEqual(method, "chain_getBlock")
+            return blocks[args[0]]
+
+        with patch.dict(CHECK["AUDIT"], rpc=rpc, finalized_tip=lambda: (10, digest(10))):
+            audit = CHECK["check_chain"]
+            audit(rows, start)
+            for field, value in (("extrinsicIndex", 1), ("extrinsicHash", digest(444)),
+                                 ("contractStateSha256", digest(445)), ("contractStateBytes", 1485),
+                                 ("finalizedHash", digest(446))):
+                with self.subTest(field=field), patch.dict(rows[1], {field: value}), self.assertRaises(ValueError):
+                    audit(rows, start)
+            with patch.dict(CHECK["AUDIT"], finalized_tip=lambda: (8, digest(8))), self.assertRaises(ValueError):
+                audit(rows, start)
+            with self.assertRaises(ValueError):
+                audit(rows, {"height": rows[0]["height"], "blockHash": rows[0]["blockHash"]})
+            with self.assertRaises(ValueError):
+                audit(rows, dict(start, blockHash=digest(123)))
+            with patch.dict(states, {(rows[2]["contractAddress"], "0x" + rows[2]["finalizedHash"]): "0x00"}):
+                with self.assertRaises(ValueError):
+                    audit(rows, start)
+            audit(rows, start)
+
+    def test_rejects_sensitive_extras_and_altered_operation_digests(self):
+        self.reject(lambda bad: bad.update(privateJournal="extra"))
+        self.reject(lambda bad: bad["calls"][1].update(callbacks=[]))
+        self.reject(lambda bad: bad["calls"][0]["recovery"].update(attemptId="extra"))
+        self.reject(lambda bad: bad["calls"][0]["receipt"].update(witness="extra"))
+        for field in ("entrypoint", "genesis", "parametersSha256", "circuitSha256",
+                      "impactSha256", "witnessControlSha256"):
+            self.reject(lambda bad, field=field: bad.__setitem__(field, "changed"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,8 +1,128 @@
 import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
+import { isDeepStrictEqual, types } from "node:util"
 import { isMainThread } from "node:worker_threads"
-import { approvals, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
+
+function requireWitnessReply(valid) {
+  if (!valid) throw new SdkError("invalid_reply")
+}
+
+function readWitnessReply(action) {
+  try { return JSON.parse(action().toString("utf8")) }
+  catch { throw new SdkError("invalid_reply") }
+}
+
+// The native contract witness ABI exposes correlation before private arguments.
+export function checkedWitnessRequest(context, status, witness, seen = new Set()) {
+  const request = status?.request
+  requireWitnessReply(status?.abiVersion === protocolVersions.abiVersion && status.status === "need_host" && request &&
+    isDeepStrictEqual(Object.keys(status).sort(), ["abiVersion", "request", "status"]) &&
+    isDeepStrictEqual(Object.keys(request).sort(), ["attemptId", "capability", "operation", "requestId", "schema"]) &&
+    typeof context.attemptId === "string" && /^[0-9a-f]{64}$/.test(context.attemptId) &&
+    typeof context.namespace === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(context.namespace) &&
+    request.attemptId === context.attemptId && typeof request.requestId === "string" &&
+    /^[1-9][0-9]{0,19}$/.test(request.requestId) && BigInt(request.requestId) < 1n << 64n &&
+    !seen.has(request.requestId))
+  const providers = context.providers.filter(row =>
+    row.operation === request.operation && row.capability === request.capability)
+  const operations = context.operations.filter(row => row.operation === request.operation)
+  requireWitnessReply(providers.length === 1 && operations.length === 1 && request.schema === operations[0].resultSchema)
+  const provider = providers[0]
+  let bytes
+  try {
+    const hidden = readWitnessReply(() => {
+      bytes = witness.privateRequest()
+      return bytes
+    })
+    const args = hidden?.arguments
+    requireWitnessReply(hidden?.protocolVersion === protocolVersions.witnessProtocolVersion &&
+      hidden.attemptId === request.attemptId && hidden.namespace === context.namespace && hidden.name === provider.input &&
+      hidden.requestId === request.requestId && hidden.operation === request.operation &&
+      hidden.capability === request.capability && args && typeof args === "object" && !Array.isArray(args) &&
+      isDeepStrictEqual(Object.keys(args).sort(), Object.keys(operations[0].argumentSchema).sort()) &&
+      Object.entries(provider.arguments).every(([name, value]) => args[name] === value))
+    seen.add(request.requestId)
+    return {name: hidden.name, arguments: args}
+  } finally { bytes?.fill(0) }
+}
+
+function resumeWitness(witness, reply, signal) {
+  let wire
+  try {
+    wire = Buffer.from(JSON.stringify(reply))
+  } catch {
+    throw new SdkError(signal?.aborted ? "cancelled" : "invalid_reply")
+  }
+  try {
+    // A value's serializer can synchronously abort before the native handoff.
+    if (signal?.aborted) throw new SdkError("cancelled")
+    const accepted = readWitnessReply(() => witness.resume(wire))
+    requireWitnessReply(isDeepStrictEqual(accepted, {abiVersion: protocolVersions.abiVersion, status: "accepted"}))
+  } finally { wire.fill(0) }
+}
+
+function witnessResponseError(error) {
+  let sanitized = new SdkError("provider_failed")
+  // The generated dispatcher can reject routing or codecs outside the callback.
+  // Check the fixed SDK shape even when the application bundles its own class.
+  try {
+    if (types.isProxy(error) || !(error instanceof Error)) return sanitized
+    const prototype = Object.getPrototypeOf(error)
+    if (types.isProxy(prototype) || Object.getPrototypeOf(prototype) !== Error.prototype ||
+        !isDeepStrictEqual(Reflect.ownKeys(prototype), ["constructor"])) return sanitized
+
+    const ownValue = key => Object.getOwnPropertyDescriptor(error, key)?.value
+    const code = ownValue("code")
+    const attemptId = Object.getOwnPropertyDescriptor(error, "attemptId")
+    if (!["invalid_reply", "invalid_value", "provider_failed"].includes(code) ||
+        ownValue("name") !== "SdkError" || ownValue("message") !== code ||
+        !attemptId || !("value" in attemptId) || attemptId.value !== undefined)
+      return sanitized
+    if (code !== sanitized.code) sanitized = new SdkError(code)
+
+    const keys = Reflect.ownKeys(error)
+    if (keys.length !== Reflect.ownKeys(sanitized).length || !keys.every(key => Object.hasOwn(sanitized, key)))
+      return sanitized
+
+    Object.defineProperty(error, "stack", {value: `SdkError: ${code}`, configurable: true, writable: true})
+    return error
+  } catch { return sanitized }
+}
+
+// Drive one authenticated native witness. Its owner handles cancellation,
+// state handback, and any subsequent call-client startup.
+export async function driveNativeWitness(witness, context, input, signal) {
+  const seen = new Set()
+  for (;;) {
+    if (signal?.aborted) throw new SdkError("cancelled")
+    const status = readWitnessReply(() => witness.advance())
+    if (status?.status === "completed") {
+      requireWitnessReply(isDeepStrictEqual(status, {abiVersion: protocolVersions.abiVersion, status: "completed"}))
+      return
+    }
+    const hidden = checkedWitnessRequest(context, status, witness, seen)
+    const {attemptId, requestId, operation, capability, schema} = status.request
+    const identity = {attemptId, requestId, operation, capability}
+    const reply = {...identity, schema, protocolVersion: protocolVersions.witnessProtocolVersion}
+    let value
+    try {
+      // Only the callback is interruptible. This driver retains ownership of the native handle.
+      value = await interruptible(signal, async () => input.respond(hidden.name, hidden.arguments, identity))
+    } catch (error) {
+      if (signal?.aborted) throw new SdkError("cancelled")
+      const rejected = witnessResponseError(error)
+      if (rejected.code !== "provider_failed") throw rejected
+      resumeWitness(witness, {...reply, outcome: "error", error: {code: "provider_failed"}}, signal)
+      const failed = readWitnessReply(() => witness.advance())
+      requireWitnessReply(isDeepStrictEqual(failed, {abiVersion: protocolVersions.abiVersion, status: "failed"}))
+      throw rejected
+    }
+    if (signal?.aborted) throw new SdkError("cancelled")
+    resumeWitness(witness, {...reply, outcome: "value", value}, signal)
+  }
+}
 
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
 // Neither approval callbacks nor the checkpoint store return checked client replies.

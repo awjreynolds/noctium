@@ -3,11 +3,65 @@ import { Journal } from "./browser-localnet.js"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const cas = {operation: "private_state.compare_exchange.v1", hasPrivateArguments: true, requestId: "1"}
-const check = ok => { if (!ok) throw Error("journal assertion") }
+const check = (ok, message = "journal assertion") => { if (!ok) throw Error(message) }
 async function rejected(run, reason) {
   try { await run() }
   catch (error) { check(error.message === reason); return }
   throw Error("unexpected acceptance")
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
+const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
+
+const persist = (db, record, expectedRevision) => db.reply({
+  ...cas, operation: "journal.persist.v1",
+  immutableDigest: record.identity.journalDigest, expectedRevision
+}, encode(record))
+
+function commit(db, record, {identity, revision, committed}, expectedRevision) {
+  return persist(db, {...record, phase: "Committed", cas: {identity, revision, committed}}, expectedRevision)
+}
+
+function runWorker(message) {
+  const worker = new Worker(import.meta.url, {type: "module"})
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({data}) => data.failed ? reject(Error("journal worker failed")) : resolve(data)
+    worker.onerror = reject
+    worker.onmessageerror = reject
+    worker.postMessage(message)
+  }).finally(() => worker.terminate())
+}
+
+async function workerReplay({id, attemptId, record, stopAt}) {
+  const db = await Journal.open(id)
+  if (stopAt) {
+    let revision = null
+    for (const phase of ["Prepared", "Persisted", "Submitted", "Accepted"]) {
+      revision = (await persist(db, {...record, phase}, revision)).revision
+    }
+    const receipt = await db.reply(cas, encode(record))
+    check(receipt.committed && receipt.revision === "r1" && db.casCounts.created === 1)
+    if (stopAt === "terminal") check((await commit(db, record, receipt, revision)).revision === "5")
+    // Send a barrier after IndexedDB completes. Keep the connection open and
+    // withhold the operation reply. The controller terminates this worker.
+    return {cut: stopAt}
+  }
+  try {
+    const load = () => db.reply({...cas, operation: "journal.load.v1"}, new TextEncoder().encode(attemptId))
+    const before = await load()
+    const bytes = Uint8Array.from(before.record.match(/../g), byte => Number.parseInt(byte, 16))
+    const stored = decode(bytes)
+    if (stored.phase === "Accepted") {
+      const receipt = await db.reply(cas, bytes)
+      await commit(db, stored, receipt, before.revision)
+    } else {
+      check(stored.phase === "Committed")
+    }
+    return {before, after: await load(), counts: db.casCounts}
+  } finally {
+    db.close()
+  }
 }
 
 async function replay() {
@@ -29,11 +83,47 @@ async function replay() {
     }
   }
   const apply = record => db.reply(cas, encode(record))
+  async function workerRestarts() {
+    let workerRecoveries = 0
+    for (const [tag, cut] of [["6", "cas"], ["7", "terminal"]]) {
+      const record = request(tag, "r0", cut, "worker/" + cut)
+      const {identity} = record
+      const {attemptId} = identity
+      const expectedReceipt = {identity, revision: "r1", committed: true}
+      const terminal = {...record, phase: "Committed", cas: expectedReceipt}
+      const before = cut === "cas" ? record : terminal
+      const attemptKey = "attempt/" + attemptId
+      const stateKey = "state/worker/" + cut
+      const receiptKey = "cas/" + attemptId
+      const checkStore = async () => {
+        const state = await db.read(stateKey)
+        check(state.revision === 1n && same(state.values, {key: {value: cut}}))
+        check(same(await db.read(receiptKey), expectedReceipt))
+      }
+      check(same(await runWorker({id, record, stopAt: cut}), {cut}))
+      const interrupted = await db.read(attemptKey)
+      const revision = cut === "cas" ? 4n : 5n
+      check(interrupted.phase === before.phase && interrupted.revision === revision &&
+        hex(interrupted.bytes) === hex(encode(before)), "Unexpected phase at worker termination")
+      await checkStore()
+      const recovered = await runWorker({id, attemptId})
+      check(same(recovered.before, {kind: "loaded", revision: String(revision), record: hex(interrupted.bytes)}))
+      check(same(recovered.after, {kind: "loaded", revision: "5", record: hex(encode(terminal))}),
+        "Recovery did not retain the committed attempt")
+      check(same(recovered.counts, {created: 0, cached: cut === "cas" ? 1 : 0}),
+        "Unexpected CAS work during recovery")
+      const stored = await db.read(attemptKey)
+      check(stored.phase === "Committed" && stored.revision === 5n && hex(stored.bytes) === recovered.after.record)
+      if (cut === "terminal") check(stored.digest === interrupted.digest)
+      await checkStore()
+      workerRecoveries++
+    }
+    return workerRecoveries
+  }
   async function competingAttempts() {
     const records = [request("2", "r0", "left", "race", "4"), request("3", "r0", "right", "race", "5")]
     const receiptKey = i => "cas/" + records[i].identity.attemptId
     const attemptKey = i => "attempt/" + records[i].identity.attemptId
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
     db.close()
     db = await Journal.open(id)
     let peer = await Journal.open(id)
@@ -243,12 +333,21 @@ async function replay() {
     check(db.casCounts.cached === 2 && db.casCounts.created === 0)
     check(state.revision === 2n && state.values.key.value === "later")
     const competition = await competingAttempts()
-    return {passed: true, submittedWriters, firstPersistRetries, revisionRefusals, retained, crossedRejected, ...competition}
+    const workerRecoveries = await workerRestarts()
+    return {passed: true, submittedWriters, firstPersistRetries, revisionRefusals, retained, crossedRejected,
+      workerRecoveries, ...competition}
   } finally {
     db.close()
     indexedDB.deleteDatabase("noctium-localnet-" + id)
   }
 }
 
-const verdict = await replay().catch(() => ({passed: false}))
-await fetch("/result", {method: "POST", body: JSON.stringify(verdict)})
+if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope) {
+  globalThis.onmessage = async ({data}) => {
+    const result = await workerReplay(data).catch(() => ({failed: true}))
+    globalThis.postMessage(result)
+  }
+} else {
+  const verdict = await replay().catch(() => ({passed: false}))
+  await fetch("/result", {method: "POST", body: JSON.stringify(verdict)})
+}

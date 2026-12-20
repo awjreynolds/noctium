@@ -44,6 +44,7 @@ pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness,
 pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
 mod ir_maintenance;
+mod staged_calls;
 #[cfg(all(test, feature = "localnet"))]
 pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
 pub use composition::{
@@ -243,6 +244,7 @@ pub struct WitnessContractTarget {
 }
 
 struct WitnessContractInner {
+    replacement: Option<(String, String)>,
     bundles: ContractBundleSet,
     deployment: crate::assembly::PreparedOperationMapDeployment,
     deployment_identity: String,
@@ -307,6 +309,12 @@ pub(crate) struct ContractStateBinding {
 }
 
 impl WitnessContractTarget {
+    pub(crate) fn shared_for_recovery(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+
     /// Authenticate every retained operation verifier and freeze one complete-map deployment.
     pub fn from_state_config(
         bundles: ContractBundleSet,
@@ -392,6 +400,13 @@ impl WitnessContractTarget {
 
         let mut target = Self::from_state_config(bundles, state_config, deployment_ttl, rng)?;
         let inner = Arc::get_mut(&mut target.inner).ok_or(Error::BindingMismatch)?;
+        inner.replacement = Some((
+            prior.entrypoint.clone(),
+            prior_bundle
+                .authenticated_manifest_sha256()
+                .ok_or(Error::UnauthenticatedBundle)?
+                .to_owned(),
+        ));
         inner.deployment = inner
             .deployment
             .with_initial_verifier(
@@ -532,6 +547,7 @@ impl WitnessContractTarget {
         let deployment_identity = deployment_identity(deployment.intent())?;
         Ok(Self {
             inner: Arc::new(WitnessContractInner {
+                replacement: None,
                 bundles,
                 deployment,
                 deployment_identity,
@@ -647,12 +663,14 @@ impl WitnessContractTarget {
                 }
             }
             ContractEvent::Call => {
+                let locked = state.operations == self.inner.ready_state.operations
+                    && state.maintenance_authority.committee
+                        == self.inner.ready_state.maintenance_authority.committee
+                    && state.maintenance_authority.threshold
+                        == self.inner.ready_state.maintenance_authority.threshold;
                 if self.inner.bundles.operation(operation).is_none()
-                    || state.operations != self.inner.ready_state.operations
-                    || state.maintenance_authority.committee
-                        != self.inner.ready_state.maintenance_authority.committee
-                    || state.maintenance_authority.threshold
-                        != self.inner.ready_state.maintenance_authority.threshold
+                    || !(locked || self.inner.matches_staged_state(&state, operation, false)
+                        || self.inner.matches_staged_state(&state, operation, true))
                 {
                     return Err(Error::BindingMismatch);
                 }
@@ -806,7 +824,13 @@ impl WitnessContractTarget {
             || current.deployment_identity != self.inner.deployment_identity
             || current.state_schema_sha256 != self.inner.state_schema_sha256
             || current.address != self.contract_address()
-            || current.state.data != self.inner.ready_state.data
+            || (current.state.data != self.inner.ready_state.data
+                && !(lock
+                    && names.is_empty()
+                    && current.state.maintenance_authority.counter > 0
+                    && self.inner.replacement.as_ref().is_some_and(|(name, _)| {
+                        self.inner.matches_staged_storage(&current.state, name)
+                    })))
             || current.state.balance != self.inner.ready_state.balance
             || (names.is_empty() && !lock)
             || names.len() > self.inner.bundles.iter().count()
@@ -973,18 +997,13 @@ impl WitnessContractTarget {
             SingleUpdate,
         };
 
-        let initial = self
-            .inner
-            .deployment
-            .ready_state()
-            .map_err(|_| Error::InvalidIntent)?;
         let authority = &current.state.maintenance_authority;
         if ttl == 0
             || current.contract_set_identity != self.identity()
             || current.deployment_identity != self.inner.deployment_identity
             || current.state_schema_sha256 != self.inner.state_schema_sha256
             || current.address != self.contract_address()
-            || current.state != initial
+            || !self.inner.matches_staged_state(&current.state, operation, false)
             || authority.threshold != 1
             || authority.committee
                 != vec![ContractMaintenanceVerifyingKey::Schnorr(
@@ -1073,7 +1092,7 @@ impl WitnessContractTarget {
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
         });
-        let (call, _) = crate::assembly::prepare_call_for_ready_state(
+        let (call, _, _) = crate::assembly::prepare_call_for_ready_state(
             &plan,
             &self.inner.bundles.contract_name(),
             &material.entrypoint,
@@ -1992,6 +2011,22 @@ impl Material {
     }
 }
 
+/// Local application data. Never attach clear return values to the public intent.
+pub(crate) struct PrivateCallResult(SecretInputs);
+
+impl PrivateCallResult {
+    pub(crate) fn encode(&self) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+        let SecretInputs(values) = &self.0;
+        let mut wire = zeroize::Zeroizing::new(Vec::new());
+        if values.is_empty() {
+            wire.extend_from_slice(b"null");
+        } else {
+            serde_json::to_writer(&mut *wire, values).map_err(|_| Error::InvalidPrivateInput)?;
+        }
+        Ok(wire)
+    }
+}
+
 /// Frozen intent and exact native statement. No private preimage accessor or Debug implementation.
 pub struct PreparedProof {
     intent: NativeIntent,
@@ -2000,6 +2035,8 @@ pub struct PreparedProof {
     statement: Vec<Fr>,
     activity: Vec<Option<usize>>,
     required_parameters_sha256: Option<String>,
+    // Only the retained contract path has the checked execution that built this call.
+    call_result: Option<PrivateCallResult>,
     contract_binding: Option<ContractStateBinding>,
 }
 
@@ -2017,6 +2054,10 @@ impl PreparedProof {
     }
 }
 impl PreparedProof {
+    pub(crate) fn take_call_result(&mut self) -> Option<PrivateCallResult> {
+        self.call_result.take()
+    }
+
     /// Construct the source-selected call in memory using host-owned cryptographic entropy.
     /// Authentication and public material validation precede private input parsing.
     pub fn from_config(
@@ -2183,7 +2224,7 @@ impl PreparedProof {
         unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
-        let mut inputs = SecretInputs(inputs);
+        let inputs = SecretInputs(inputs);
         if !target.context_matches(current) {
             return Err(Error::BindingMismatch);
         }
@@ -2198,6 +2239,24 @@ impl PreparedProof {
         if bundle.authenticated_manifest_sha256() != Some(target.manifest.as_str()) {
             return Err(Error::BindingMismatch);
         }
+        Self::from_checked_contract_call(
+            target, current, inputs, material, bundle, &target.inner.ready_state,
+            com_indices, block, unshielded_scope, rng,
+        )
+    }
+
+    fn from_checked_contract_call(
+        target: &ContractOperationTarget,
+        current: &CurrentStateContext,
+        mut inputs: SecretInputs,
+        material: Material,
+        bundle: &VerifiedBundle,
+        ready: &ContractState<Db>,
+        com_indices: Map<Commitment, u64, Db>,
+        block: Option<&BlockContext>,
+        unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<Self> {
         let plan: Plan = serde_json::from_slice(
             bundle
                 .file(Role::Plan)
@@ -2209,7 +2268,7 @@ impl PreparedProof {
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
         });
-        let (call, predicted) = crate::assembly::prepare_call_for_ready_state(
+        let (call, predicted, execution) = crate::assembly::prepare_call_for_ready_state(
             &plan,
             &target.inner.bundles.contract_name(),
             &target.operation,
@@ -2219,7 +2278,7 @@ impl PreparedProof {
             &material.circuit,
             target.ttl,
             &target.inner.deployment,
-            &target.inner.ready_state,
+            ready,
             &current.state,
             &com_indices,
             block,
@@ -2234,6 +2293,9 @@ impl PreparedProof {
         if address != target.contract_address() || entrypoint != target.operation {
             return Err(Error::BindingMismatch);
         }
+        // Use only the explicit return layout from the same execution whose
+        // aligned output was committed in the verified call preimage.
+        prepared.call_result = Some(PrivateCallResult(SecretInputs(execution.returns_json())));
         prepared.contract_binding = Some(ContractStateBinding {
             contract_set_identity: target.contract_set_identity().to_owned(),
             deployment_identity: target.deployment_identity().to_owned(),
@@ -2310,6 +2372,7 @@ impl PreparedProof {
             statement,
             activity,
             required_parameters_sha256: None,
+            call_result: None,
             contract_binding: None,
         };
         result.validate_statement_preimage()?;
@@ -3172,7 +3235,7 @@ mod tests {
         live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
         let prepare_statement = |parameters: &LedgerParameters| {
             let mut rng = StdRng::seed_from_u64(42);
-            let (intent, _) = crate::assembly::prepare_call_for_ready_state(
+            let (intent, _, _) = crate::assembly::prepare_call_for_ready_state(
                 &plan,
                 "BoundedScalars",
                 "apply",

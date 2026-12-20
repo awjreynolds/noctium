@@ -8,7 +8,7 @@ import sys
 
 from replay_build import build_identity
 from replay_qualification import verify_qualification
-from replay_evidence import check_live_host
+from replay_evidence import check_live_host, check_node_interruption
 from replay_host import replay
 from replay_versions import capture_versions
 from replay_corpus import PROTOCOLS, live_scenario, verify_terminal_workers
@@ -44,7 +44,22 @@ results = []
 controls = {}
 heads = {}
 receipts = {}
+followups = {}
 starts = {}
+
+
+def audited_calls(endpoint, name, host, start, drop):
+    pair = check_live_host(operation, name, host, drop, pins, finality["validate"])
+    audited = finality["verify_continuation"](
+        endpoint, {**pair, "secondCall": host.get("followupReceipt")}, auditor, work / "web/srs", start=start,
+    )
+    second = audited.pop("secondCall")
+    return audited, second
+
+
+crash_mode = os.environ.get("NOCTIUM_CRASH_AFTER_ACCEPTANCE", "0")
+if crash_mode not in ("0", "1"):
+    raise ValueError("invalid Node interruption mode")
 for drop in (False, True):
     (work / "web/mode.json").write_text(json.dumps({"dropAck": drop}))
     with disposable_node("noctium-sdk-native-", separate_relay_bridge=True) as endpoint:
@@ -60,8 +75,8 @@ for drop in (False, True):
             NOCTIUM_REPLAY_APP=str(work / "web/recover.js"),
         )
 
-        pair = check_live_host(operation, "node", node, drop, pins, finality["validate"])
-        node_pair = finality["verify"](endpoint, pair, auditor, work / "web/srs", start=node_start)
+        check_node_interruption(node, drop, crash_mode)
+        node_pair, node_second = audited_calls(endpoint, "node", node, node_start, drop)
 
     with disposable_node("noctium-sdk-web-", separate_relay_bridge=True) as endpoint:
         browser_start = finality["capture_start"](endpoint)
@@ -71,12 +86,12 @@ for drop in (False, True):
             "--parameters", parameters, "--endpoint", endpoint, "--chrome", os.environ["CHROME"],
         ])
 
-        pair = check_live_host(operation, "browser", browser, drop, pins, finality["validate"])
-        browser_pair = finality["verify"](endpoint, pair, auditor, work / "web/srs", start=browser_start)
+        browser_pair, browser_second = audited_calls(endpoint, "browser", browser, browser_start, drop)
 
     scenario = "dropped" if drop else "normal"
     starts[scenario] = {"node": node_start, "browser": browser_start}
     receipts[scenario] = {"node": node_pair, "browser": browser_pair}
+    followups[scenario] = {"node": node_second, "browser": browser_second}
     result, claims = live_scenario(operation, node, browser, drop, pins)
     results.append(result)
     controls.update(claims)
@@ -96,8 +111,10 @@ if (operation != verify_qualification(work) or versions != capture_versions()
         or pins["binding"] != results[0]["operationProfile"]["bindingSha256"]):
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
-               sdkSupplementSha256=supplement, **controls)
-checker["check_publication"](work / "scalar-profile", summary, results)
+               followupReceipts=followups, sdkSupplementSha256=supplement, **controls)
+if crash_mode == "1":
+    summary["nodeTerminatedAfterAcceptance"] = True
+checker["check_publication"](work / "scalar-profile", summary, results, terminated=crash_mode == "1")
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:

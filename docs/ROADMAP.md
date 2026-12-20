@@ -2,6 +2,8 @@
 
 The [15 December 2026 status](development/roadmap-local-qualification-2026-12-15.md) records earlier checks, failed approaches and open qualification limits. The operation reports below include later local results pending review for merge.
 
+The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records 589,824 local readback cases across six SDK operations. Three [Node recovery runs](development/sdk-worker-reply-node.json) cover nine finalized transactions, including reply loss after commit. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught. All 24 release gates stay open. Big Bang 10 has the latest hosted Linux qualification.
+
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
 **A successful source mint credits the recipient by the increase in public supply.** The [circuit equivalence proof](../proofs/ConfidentialTokenMintCompleteness.lean) constructs a native witness for every admitted source mint. The [ledger proof](../proofs/ConfidentialTokenMintPreservation.lean) links the same assignment to all fifteen reads and the encoded successor. An [offline proof](development/mint-proof.md#offline-verification) verifies one native mint. A synthetic funded localnet run finalized the composed mint and checked both exact post-states. Independent deployment certification remains open. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)
@@ -55,11 +57,76 @@ The [Ledger 9 development replay](development/typescript-sdk-replay.md) used one
 
 The [four-ledger audit](development/typescript-sdk-replay.md#independent-receipt-audit-18-december-2026) rechecked all eight inclusions before teardown. A separate Rust process verified each call against the deployed key and rejected changes to all 22 statement fields. The [development edition](development/sdk-scalar-edition-v1.json) links the emitted files to checked declarations and the K7 processor comparison. Release approval stays open.
 
-The [browser journal rejection replay](development/typescript-sdk-replay.md#browser-journal-rejection) covered four more ledgers and eight public receipts. IndexedDB saved the private write before the provider threw. Recovery retrieved the cached receipt, and each call committed private state once. The [host checker](../sdk/typescript/test/check-k7-hosts.py) compares fourteen TypeScript reports and three native reports across 66 distinct deployments, 132 transaction IDs and 132 extrinsic hashes. [Recovery dispatch](development/typescript-sdk-replay.md#recovery-dispatch) requires a valid transaction ID before either adapter contacts a driver. The [wallet cancellation replay](development/typescript-sdk-replay.md#wallet-cancellation-and-concurrent-submission) covers the revised package on four fresh ledgers. The [terminal replay](development/typescript-sdk-replay.md#lost-terminal-acknowledgement) checked signing refusal and recovery after a lost final journal acknowledgement on both hosts. Chrome also [rejected a stale revision and a wrong digest](development/typescript-sdk-replay.md#crossed-terminal-acknowledgements) before recovery. [Node retained the pending request](development/typescript-sdk-replay.md#node-terminal-retry) after refusing a stale revision and a crossed reply ID.
+The [browser journal rejection replay](development/typescript-sdk-replay.md#browser-journal-rejection) covered four more ledgers and eight public receipts. IndexedDB saved the private write before the provider threw. Recovery retrieved the cached receipt, and each call committed private state once. The [host checker](../sdk/typescript/test/check-k7-hosts.py) compares 26 TypeScript reports and seven native reports across 122 distinct deployments, 276 transaction IDs and 276 extrinsic hashes. The [interruption replay](development/typescript-sdk-replay.md#interrupting-the-second-call-before-private-commit) stopped the second Call after acceptance. Both hosts recovered total 18 with one private exchange and no repeat exchange on reload. The [call-only host](development/typescript-sdk-replay.md#recovering-a-committed-second-call) reopened the second committed Call from its own checkpoint on Node and Chrome. Both read total 18 without resubmission. The [second call replay](development/typescript-sdk-replay.md#finalizing-a-second-call-after-recovery) used the recovered state on both hosts. All four networks finalized total 18 after total 14. Each call committed private state once. The [worker restart replay](development/typescript-sdk-replay.md#restarting-a-worker-with-a-saved-contract) reopened the original deployment and began a fresh witness on both hosts after the recovered commit. Cancellation at the first read left both journals unchanged. The [transaction host replay](development/typescript-sdk-replay.md#pending-lookup-cancellation) cancelled a pending lookup on both hosts, retried a provider refusal on the original deployment and committed the accepted call once. The [retained target run](development/typescript-sdk-replay.md#retrying-from-the-deployed-state) retried from the same verified checkpoint after the staged lookup failed on both hosts. The [staged refusal replay](development/typescript-sdk-replay.md#staged-witness-refusal) checked a failed lookup before a successful call on four fresh development ledgers. [Recovery dispatch](development/typescript-sdk-replay.md#recovery-dispatch) requires a valid transaction ID before either adapter contacts a driver. The [wallet cancellation replay](development/typescript-sdk-replay.md#wallet-cancellation-and-concurrent-submission) covers the revised package on four fresh ledgers. The [terminal replay](development/typescript-sdk-replay.md#lost-terminal-acknowledgement) checked signing refusal and recovery after a lost final journal acknowledgement on both hosts. Chrome also [rejected a stale revision and a wrong digest](development/typescript-sdk-replay.md#crossed-terminal-acknowledgements) before recovery. [Node retained the pending request](development/typescript-sdk-replay.md#node-terminal-retry) after refusing a stale revision and a crossed reply ID.
 
-The [SDK inventory](development/sdk-operation-coverage.md) lists six operations. [ConstructorPreflight.inspect](development/proof-profiles.md#constructorpreflightinspect-development-profile), ScalarWitness.claim, [PairWitness.claim](development/proof-profiles.md#pairwitnessclaim-development-profile) and [PairCallArguments.claim](development/proof-profiles.md#paircallargumentsclaim-development-profile) each have four development proofs. PairCallArguments requires the caller to authenticate the ordered argument header. The [pair argument proof](development/proof-profiles.md#pair-argument-elaboration) shows why. Changing the request flag preserves the successful return and ledger update for two different inputs. [Two further reports](development/proof-profiles.md#caller-and-initializer-obligations) cover claim inspection and parsed constructor inputs. The six reports record 24 development proofs, 19 missing roles and 24 open gates. A K8 caller proof and a K7 callee proof verified for one assembled intent. The [independent specification review](development/sdk-scalar-policy-review.json) covers successful source calls. The provider sees the seed twice and a failure reveals callback validity. The [journal model](development/typed-witnesses.md#sdk-store-retries) covers commit and conflict retries under an explicit observer. The [pre-broadcast driver](../proofs/SDKPersistenceDriver.lean) matched Rust on 54 schedules, including stale revisions and cancelled attempts. [Transaction assurance](https://github.com/awjreynolds/noctium/issues/2673) still depends on the wider private-state work in [#98](https://github.com/awjreynolds/noctium/issues/98). [Qualification](https://github.com/awjreynolds/noctium/issues/2675) also requires an approved operation profile under [#95](https://github.com/awjreynolds/noctium/issues/95).
+The [named-result SDK qualification](development/typescript-sdk-replay.md#scalar-recovery-with-the-named-result-sdk)
+checked all six readbacks and 589,824 inputs. Node and Chrome each
+completed normal and lost-acknowledgement runs on separate ledgers.
+The interrupted Node process recovered after acceptance. A separate
+rebuild matched the package and all 32 build inputs. The 24 strict
+release checks and Linux qualification remain open.
 
-The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports all 43 gaps before transaction replay. Linux qualification remains open.
+The [SDK inventory](development/sdk-operation-coverage.md) lists six operations. [ConstructorPreflight.inspect](development/proof-profiles.md#constructorpreflightinspect-development-profile), ScalarWitness.claim, [PairWitness.claim](development/proof-profiles.md#pairwitnessclaim-development-profile) and [PairCallArguments.claim](development/proof-profiles.md#paircallargumentsclaim-development-profile) each have four development proofs. PairCallArguments requires the caller to authenticate the ordered argument header. The [pair argument proof](development/proof-profiles.md#pair-argument-elaboration) shows why. Changing the request flag preserves the successful return and ledger update for two different inputs. [Two further reports](development/proof-profiles.md#caller-and-initializer-obligations) cover claim inspection and parsed constructor inputs. The six base reports record 24 development proofs. The [constructor](development/sdk-operation-coverage.md#constructor-conformance), [inspection](development/sdk-operation-coverage.md#inspection-abi), [scalar](development/sdk-operation-coverage.md#scalar-conformance) and [pair and caller](development/sdk-operation-coverage.md#pair-and-caller-conformance) replays add one scoped ABI proof per operation. Six fixture elaboration proofs bring the checked total to 36. Each operation has a retained deployment identity. All eight roles per fixture have development evidence. The [24 strict diagnostics](development/sdk-operation-coverage.md#read-the-findings) identify the remaining policy review, processor agreement, host behavior and deployment qualification gaps.
+
+The [funded pair replay](development/sdk-pair-deployment-replay.md#independent-inclusion-check) settled the K8 caller and K7 claim twice on separate development ledgers. A fresh process checked the second run against canonical transaction bytes. The offline join rejected a changed request flag even with an unchanged result and ledger update.
+
+A [read-only PairWitness audit](development/sdk-pair-deployment-replay.md#independent-pairwitness-receipt-and-proof-audit) independently verified the deployment, call proof and public total on a fresh development ledger. The client supplies the separate private journal evidence.
+
+The [installed PairWitness client](development/typescript-sdk-replay.md#funded-pairwitness-recovery-on-node-and-chrome) recovered the same claim after a lost submission acknowledgement on Node and Chrome. Both hosts committed one private write and verified the public total of 14.
+
+The [named result replay](development/typescript-sdk-replay.md#recovering-a-named-call) checked PairCallArguments on Node and Chrome. Uninterrupted calls returned the declared amount. After a lost acknowledgement, both hosts recovered the original receipt and read the finalized total without another broadcast. A [separate Rust process](development/typescript-sdk-replay.md#independent-named-call-audit) verified the deployed key and proof for each of four fresh calls.
+
+The [two-writer replay](development/sdk-pair-deployment-replay.md#replay-one-funded-call-with-two-private-writers) finalized one funded call with independent caller and callee journals. Three fresh processes checked recovery after a lost caller reply and confirmed zero exchanges on terminal replay. A [separate replay](development/sdk-pair-deployment-replay.md#interrupt-the-caller-before-its-first-reply) recovered both writes after SIGKILL at the same boundary. The caller fixture sits outside the six-operation registry. Joint atomicity and production qualification remain open.
+
+The [scalar processor comparison](development/sdk-operation-coverage.md#scalar-processor-comparison) checks 512 callback schedules against Lean, Rust and the installed WASM witness. The K7 run verified 16 proofs and rejected 496 invalid assignments during preprocessing. The [two pair operations](development/sdk-operation-coverage.md#pair-processor-comparison) each matched 128 cases, including 32 verified proofs with separately pinned keys. The [caller and inspect comparison](development/sdk-operation-coverage.md#caller-and-inspection-processor-comparison) verified 72 K8 caller proofs and six K7 inspect proofs. The native checker refused 18 inspect calls. The [new ScalarWitness replay](development/typescript-sdk-replay.md#scalar-recovery-with-the-processor-replay-build) checked six deployments and 16 receipts across Node, Chrome, Rust and C++. A [funded Chrome test](development/typescript-sdk-replay.md#terminating-a-funded-chrome-writer) terminated the writer after durable uncertainty and recovered the same call in a fresh worker. A [fresh Chrome process](development/typescript-sdk-replay.md#recovering-after-chrome-main-process-termination) reopened the same journal after SIGKILL and submitted only the follow-up. General processor agreement stays open.
+
+A [second Chrome restart](development/typescript-sdk-replay.md#chrome-restart-after-second-call-acceptance) recovered an accepted ScalarWitness call after finality advanced from block 10 to 11. Recovery applied one private exchange and submitted no transactions.
+
+[Independent development reviews](development/sdk-operation-coverage.md#independent-development-policy-reviews) now cover all six SDK policies. Qualification checks the reviewed profiles and supporting files before ledger replay.
+
+The [scalar specification review](development/sdk-scalar-policy-review.json) covers successful source calls. The provider sees the seed twice and a failure reveals callback validity. The [journal model](development/typed-witnesses.md#sdk-store-retries) covers commit and conflict retries under an explicit observer. The [pre-broadcast driver](../proofs/SDKPersistenceDriver.lean) matched Rust on 54 schedules, including stale revisions and cancelled attempts. [Transaction assurance](https://github.com/awjreynolds/noctium/issues/2673) still depends on the wider private-state work in [#98](https://github.com/awjreynolds/noctium/issues/98). [Qualification](https://github.com/awjreynolds/noctium/issues/2675) also requires an approved operation profile under [#95](https://github.com/awjreynolds/noctium/issues/95).
+
+The [private counter binding](development/portable-artifacts.md#generate-typescript-from-lean)
+preserves qualified witness names. The generated caller exercised private
+reads and typed replies in memory. The [Rust replay](development/typed-witnesses.md#private-counter-recovery-on-ledger-9)
+settled two increments on one Ledger 9 deployment. Both calls recovered
+after lost submission acknowledgements and committed once after finality.
+The [installed TypeScript replay](development/typed-witnesses.md#installed-counter-client-in-node-and-chrome)
+repeated both increments in Node and Chrome on separate development ledgers.
+Each retry preserved the original inclusion and issued no further private exchange.
+The [map counter](development/typed-witnesses.md#recovering-a-map-on-two-hosts)
+adds generated Native-to-Bool lookups. Node and Chrome recovered both
+increments and checked present and absent keys on finalized snapshots.
+
+The [inspection ABI replay](development/sdk-operation-coverage.md#inspection-abi)
+matched all 262,144 combinations of UInt16 amount, permission and spent flag
+across Lean and the generated TypeScript binding. Ten checked declarations
+cover the record layout, round trips, accepted updates and refusals.
+Rust accepted 65,536 calls and refused 196,608 across the generated inputs.
+
+The [constructor argument proofs](development/sdk-initializer-elaboration.json)
+characterize which source bindings produce both initial writes. They
+connect the selected UInt16 seed to a canonical host argument. The source
+uses the first matching name, so duplicate source bindings and duplicate
+host fields require separate treatment.
+
+The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports all 24 open diagnostics before transaction replay. The [Big Bang 10 Linux run](development/big-bang-10-handoff.md#linux-and-ci) passed the development policy. The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records local macOS evidence. The [constructor check](development/sdk-initializer-deployment.json) compares all 65,536 generated input frames and checks tagged deployment actions for seeds 0, 19 and 65,535.
+Both deployment builders matched an [independent encoder](development/sdk-operation-coverage.md#constructor-deployment)
+for every UInt16 seed using fixed test entropy. This establishes the
+constructor fixture’s byte identity.
+The [funded constructor replay](development/sdk-operation-coverage.md#constructor-deployment)
+matched each tagged action to a finalized deployment, its initial cells
+and its installed inspect verifier on Ledger 9.
+The [funded inspection replay](development/sdk-operation-coverage.md#funded-inspection-after-deployment)
+then checked the allowed call at each seed and both local refusals against
+finalized state. The verifier rejected all 120 altered statements.
+A [generated Node client](development/sdk-operation-coverage.md#generated-inspection-client)
+also completed the three deployments and calls through a test transport.
+The original transaction host requires a unit result. The
+[result hosts](../sdk/typescript/README.md#use-the-transaction-host-inside-a-worker)
+accept a declared return through the generated codec. The funded
+PairCallArguments replay covers this path. The inspection client above
+used a test transport.
 
 The [SDK theorem reports](development/proof-profiles.md#elaboration-reconstruction-and-caller-outcomes)
 give exact statements for 46 boundary proofs and 110 supplementary proofs.
@@ -69,6 +136,26 @@ reproduced all 27 SDK outputs and four scalar proof roles on one host.
 The [paired compiler runs](development/sdk-rewrite-measurements.md) preserved
 five SDK circuits. A separate K7 control saved 12 rows without a measured
 proof speedup.
+
+The [registration replay](development/sdk-operation-coverage.md#scalarwitness-registration-and-translation-checks)
+connects both ScalarWitness source decoders to the bound host plan and
+the six emitted files. Five more theorems cover a restricted family of
+programs. The executable checks 24 variants. The strict review lists 24 open SDK diagnostics.
+
+The [callback proofs](development/sdk-operation-coverage.md#recorded-callbacks-and-sdk-fields)
+connect Lean's recorded replies to the SDK fields. Under checked replay
+and control gates, [a successful host frame](../proofs/SDKScalarSuccessfulReplay.lean)
+matches an exact replay from a pure provider. A complete record alone
+does not establish success. Both lookup replies must match the expected byte.
+
+The [independent reply checks](development/typescript-sdk-replay.md#independent-callback-replies)
+cover six refused sequences in each installed client and retries on the
+native session. The model checks all 32 combinations of correct and
+incorrect replies for the selected input.
+
+The [second-call restart](development/typescript-sdk-replay.md#second-call-across-node-processes)
+reopened an accepted call after the Node writer exited. The next process
+committed once and reloaded the same receipt without another exchange.
 
 Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
 after losing an acknowledgement. Each host recovered one private commit.
@@ -110,6 +197,13 @@ four incorrect name combinations.
 Strict mode still lists nine unmet requirements for each operation.
 
 ## Outstanding evidence
+
+- [Contract maintenance](development/big-bang-11-handoff.md#contract-maintenance-boundary)
+  supports single-key rotation, authenticated circuit insertion and removal,
+  and locking. A [funded upgrade](development/staged-verifier-upgrade.md)
+  preserved a changed scalar at the same address across verifier replacement.
+  Schema migration, interrupted maintenance and TypeScript maintenance
+  still need separate evidence.
 
 - The [four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduced the finalized states. The original receipt in [#791](https://github.com/awjreynolds/noctium/issues/791) cannot be replayed because its signed transaction, bound prediction and matching node archive are unavailable; #791 is closed for that historical observation. The [replacement replay](development/native-client.md#fresh-funded-receipt-replay-for-2665) for [#2665](https://github.com/awjreynolds/noctium/issues/2665) restored the block database and Midnight ledger storage to a second node. All four sealed transactions, charged states, ordered Zswap outputs and the final root matched. The original node supplies historical proof and signature checks.
 - The [Android SDK](development/android-1598-qualification.md) passed authenticated [List](development/android-list-pages-1378.md), [Map](development/android-map-pages-1379.md) and [Set](development/android-set-pages-1380.md) paging on synthetic snapshots. The [Android/Rust proof replay](development/android-rust-k7-replay-1663.md) used the same AAR and matched all 20 compared transcript fields. Coverage is limited to an API 35 ARM64 AOSP emulator. Physical devices and a finalized one-time claim still need separate evidence.

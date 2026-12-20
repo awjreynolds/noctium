@@ -226,19 +226,26 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         deployment_state(&plan, &config.state)
     };
     // Match the parsed-map refusals in scripts/proofs/SDKInitializerOperation.lean.
-    // Duplicate names must fail before collection into a BTreeMap loses a member.
     for state in [
+        r#"null"#,
+        r#"[]"#,
+        // Duplicate names must fail before a BTreeMap loses a member.
         r#"{"seedValue":"19","seedValue":"20"}"#,
         r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
     ] {
-        assert!(parse(state).is_err());
+        assert!(parse(state).is_err(), "parsed invalid raw state {state}");
     }
     for state in [
         r#"{}"#,
         r#"{"initialAmount":"19"}"#,
+        // The SDK projects this extra field from an object. Rust receives a
+        // raw map and requires an exact set of constructor arguments.
         r#"{"seedValue":"19","spent":false}"#,
     ] {
-        assert!(deployment_state(&plan, &parse(state)?.state).is_err());
+        assert!(
+            deployment_state(&plan, &parse(state)?.state).is_err(),
+            "accepted invalid constructor argument map {state}"
+        );
     }
     for value in [
         Json::Null,
@@ -259,7 +266,10 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         json!("9".repeat(78)),
     ] {
         let state = json!({"seedValue": value}).to_string();
-        assert!(deployment_state(&plan, &parse(&state)?.state).is_err());
+        assert!(
+            deployment_state(&plan, &parse(&state)?.state).is_err(),
+            "accepted invalid constructor argument value {value}"
+        );
     }
     let bytes = |data| {
         let mut state = ContractState::<Db>::default();
@@ -302,6 +312,210 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     let escaped = parse(r#"{"seed\u0056alue":"1\u0039"}"#)?;
     assert_eq!(bytes(deployment_state(&plan, &escaped.state)?), actual);
     Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh generated SDK constructor and inspection frames"]
+fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
+    use anyhow::{Context, ensure};
+    use noctium_runtime::{field_value, parse_private_config};
+    use onchain_runtime::state::{ChargedState, StateValue};
+    use std::io::{BufRead, BufReader};
+    use std::sync::mpsc::sync_channel;
+    use std::thread;
+    use transient_crypto::curve::Fr;
+
+    type Record = BTreeMap<String, Json>;
+
+    fn check_cells(state: &ChargedState<Db>, sdk: &Record) -> [u64; 2] {
+        let StateValue::Array(cells) = state.get_ref() else {
+            panic!("expected inspection state array");
+        };
+        let amount = sdk["initialAmount"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap();
+        let spent = u64::from(sdk["spent"].as_bool().unwrap());
+        assert_eq!(cells.len(), 2, "inspection state {amount}, spent {spent}");
+        for (slot, expected) in [amount, spent].into_iter().enumerate() {
+            let StateValue::Cell(value) = cells.get(slot).unwrap() else {
+                panic!("expected scalar slot {slot} for amount {amount}, spent {spent}");
+            };
+            assert_eq!(
+                **value,
+                field_value(Fr::from(expected)),
+                "slot {slot} for amount {amount}, spent {spent}"
+            );
+        }
+        [amount, spent]
+    }
+
+    fn check_preimage(
+        execution: &noctium_runtime::Execution,
+        public: &Record,
+        [amount, spent]: [u64; 2],
+    ) {
+        let allow = u64::from(public["allowCall"].as_bool().unwrap());
+        let preimage = &execution.preimage;
+        assert!(
+            preimage.inputs.is_empty(),
+            "private inputs for amount {amount}, allow {allow}, spent {spent}"
+        );
+        assert!(
+            preimage.private_transcript.is_empty(),
+            "private transcript for amount {amount}, allow {allow}, spent {spent}"
+        );
+        assert_eq!(
+            preimage.public_transcript_outputs,
+            [allow, amount, spent].map(Fr::from),
+            "public transcript outputs for amount {amount}, allow {allow}, spent {spent}"
+        );
+    }
+
+    fn check_amount(
+        plan: &Plan,
+        circuit: &IrSource,
+        amount: u16,
+        raw_config: String,
+        frames: Vec<[Record; 4]>,
+    ) -> anyhow::Result<()> {
+        let constructor = parse_private_config(raw_config.as_bytes())?;
+        let initial = deployment_state(plan, &constructor.state)
+            .with_context(|| format!("deployment for amount {amount}"))?;
+
+        let prepare_call = |public, state| {
+            prepare(
+                plan,
+                public,
+                state,
+                &ledger::structure::INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )
+        };
+        // The sole successful frame supplies the actual spent state for both
+        // spent rejection cases.
+        let [public, _, sdk_state, expected_return] = &frames[2];
+        let expected_cells = check_cells(&initial, sdk_state);
+        let success = prepare_call(public, &initial)
+            .with_context(|| format!("prepare successful inspection for amount {amount}"))?;
+        check_preimage(&success, public, expected_cells);
+        assert_eq!(
+            check(&success, circuit)
+                .with_context(|| format!("check successful inspection for amount {amount}"))?,
+            [None; 11],
+            "inspection groups for amount {amount}"
+        );
+        assert_eq!(
+            &success.returns_json(),
+            expected_return,
+            "return for amount {amount}"
+        );
+
+        let spent_state = &success.after.state;
+        for (frame, state) in [(0, &initial), (1, spent_state), (3, spent_state)] {
+            let [public, _, sdk_state, _] = &frames[frame];
+            let expected_cells = check_cells(state, sdk_state);
+            let context = || {
+                format!(
+                    "amount {amount}, allow {}, spent {}",
+                    public["allowCall"], sdk_state["spent"]
+                )
+            };
+            let rejected = prepare_call(public, state).with_context(context)?;
+            check_preimage(&rejected, public, expected_cells);
+            let error = check(&rejected, circuit).expect_err(&context());
+            assert_eq!(
+                error.to_string(),
+                "native circuit assertion or preimage check failed",
+                "{}",
+                context()
+            );
+        }
+        Ok(())
+    }
+
+    let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+    let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
+    let circuit = IrSource::load(zkir.as_slice())?;
+    let mut constructors =
+        BufReader::new(fs::File::open(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?);
+    let mut inspections =
+        BufReader::new(fs::File::open(env::var("NOCTIUM_INSPECTION_SDK_FRAMES")?)?);
+    let mut line = String::new();
+
+    // Read both ordered streams once. Each worker owns all four calls for
+    // one deployment. Small queues bound memory and stop on a failed worker.
+    let workers = thread::available_parallelism()?.get().min(4);
+    thread::scope(|scope| -> anyhow::Result<()> {
+        let mut senders = Vec::new();
+        let mut handles = Vec::new();
+        for _ in 0..workers {
+            let (tx, rx) = sync_channel(8);
+            senders.push(tx);
+            let (plan, circuit) = (&plan, &circuit);
+            handles.push(scope.spawn(move || -> anyhow::Result<usize> {
+                let mut checked = 0;
+                for (amount, raw, frames) in rx {
+                    check_amount(plan, circuit, amount, raw, frames)?;
+                    checked += 1;
+                }
+                Ok(checked)
+            }));
+        }
+
+        for amount in 0..=u16::MAX {
+            line.clear();
+            constructors.read_line(&mut line)?;
+            ensure!(
+                line == format!(r#"{{"seedValue":"{amount}"}}"#) + "\n",
+                "unexpected SDK constructor frame for amount {amount}"
+            );
+            let raw_config = format!(r#"{{"inputs":{{}},"state":{}}}"#, line.trim_end());
+            let mut frames = Vec::with_capacity(4);
+            for allow in [false, true] {
+                for spent in [false, true] {
+                    line.clear();
+                    inspections.read_line(&mut line)?;
+                    let expected = format!(
+                        r#"[{{"allowCall":{allow}}},{{}},{{"initialAmount":"{amount}","spent":{spent}}},{{"amountResult":"{amount}"}}]"#
+                    );
+                    ensure!(
+                        line.strip_suffix('\n') == Some(expected.as_str()),
+                        "unexpected SDK inspection frame for amount {amount}, allow {allow}, spent {spent}"
+                    );
+                    frames.push(serde_json::from_str::<[Record; 4]>(&line)?);
+                }
+            }
+
+            if senders[usize::from(amount) % workers]
+                .send((amount, raw_config, frames))
+                .is_err()
+            {
+                break;
+            }
+        }
+        drop(senders);
+        let mut checked = 0;
+        for handle in handles {
+            checked += handle.join().expect("inspection worker panicked")?;
+        }
+        ensure!(
+            checked == 65536,
+            "checked only {checked} inspection amounts"
+        );
+        ensure!(
+            constructors.fill_buf()?.is_empty(),
+            "extra SDK constructor frame"
+        );
+        ensure!(
+            inspections.fill_buf()?.is_empty(),
+            "extra SDK inspection frame"
+        );
+        Ok(())
+    })
 }
 
 fn inspect_once(

@@ -1,6 +1,10 @@
+import assert from "node:assert/strict"
 import { join } from "node:path"
 import { check } from "./consumer.js"
+import { checkCallHost } from "./call-host.js"
 import { k7 } from "./k7.mjs"
+
+await checkCallHost()
 
 const root = process.env.NOCTIUM_REPLAY_FIXTURE
 const config = {
@@ -9,4 +13,6 @@ const config = {
 }
 console.log(await check({...config, addonPath: join(root, "missing.node")}, true))
 console.log(await check({...config, runtimePath: join(root, "missing.dylib")}, true))
-console.log(await check(config))
+const result = await check(config)
+assert.deepEqual(result.refusedCallbacks, ["cache-1", "cache-2", "cache-3", "lookup-1", "lookup-2", "lookup-both"])
+console.log(result)

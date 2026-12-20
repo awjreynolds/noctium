@@ -2777,9 +2777,43 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
             output(out_target)?;
             output(out_metadata)?;
         }
-        let begin: ContractTargetBegin =
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct CheckedRestore {
+            target: ContractTargetBegin,
+            client: crate::native_client::Descriptor,
+            transaction_id: String,
+            contract_address: String,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Restore {
+            Checked(CheckedRestore),
+            ByAttempt(ContractTargetBegin),
+        }
+        let restore: Restore =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
                 .map_err(|_| INVALID_ARGUMENT)?;
+        let (begin, checkpoint) = match restore {
+            Restore::Checked(checked) => {
+                crate::native_client::Driver::validate_descriptor(&checked.client)
+                    .map_err(|_| INVALID_ARGUMENT)?;
+                if !crate::client::canonical_hash(&checked.transaction_id)
+                    || !crate::client::canonical_hash(&checked.contract_address)
+                {
+                    return Err(INVALID_ARGUMENT);
+                }
+                (
+                    checked.target,
+                    Some((
+                        checked.client.policy,
+                        checked.transaction_id,
+                        checked.contract_address,
+                    )),
+                )
+            }
+            Restore::ByAttempt(begin) => (begin, None),
+        };
         validate_contract_target_begin(&begin)?;
         let attempt_id = std::str::from_utf8(unsafe {
             input(deployment_attempt_id, deployment_attempt_id_len, 256)?
@@ -2801,10 +2835,21 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
             Duration::from_secs(2),
         )
         .map_err(|_| INVALID_ARGUMENT)?;
-        let target = block_on(
-            target.restore_deployment_from_journal(&store, attempt_id, begin.ttl, &mut rng),
-        )
-        .map_err(|_| INVALID_RESPONSE)?;
+        // Check the same authoritative record used to reconstruct the deployment.
+        let attempt = block_on(crate::client::SubmissionAttempt::recover(&store, attempt_id))
+            .map_err(|_| INVALID_RESPONSE)?;
+        if let Some((policy, transaction_id, address)) = checkpoint {
+            let transaction = attempt.transaction();
+            if transaction.policy() != &policy
+                || transaction.transaction_id() != transaction_id
+                || transaction.contract_address() != address
+            {
+                return Err(INVALID_RESPONSE);
+            }
+        }
+        let target = target
+            .restore_deployment(&attempt, begin.ttl, &mut rng)
+            .map_err(|_| INVALID_RESPONSE)?;
         let metadata = contract_target_metadata(&target, &contract_name, &operations, begin.ttl)?;
         let target = Arc::new(target);
         registry(|r| {
@@ -3145,6 +3190,64 @@ pub unsafe extern "C" fn noctium_native_contract_witness_resume(
     })
 }
 
+fn prove_contract_witness(lease: &mut ContractWitnessLease, mut rng: StdRng) -> Result<(), i32> {
+    if lease.witness()?.proved_call.is_none() {
+        if lease.witness()?.proof.is_none() {
+            let execution = lease.witness()?.execution.as_mut().ok_or(INVALID_STATE)?;
+            let proof = execution
+                .prepare_contract_proof(&mut rng)
+                .map_err(contract_witness_error)?;
+            let owner = lease.witness()?;
+            owner.execution = None;
+            owner.proof = Some(proof);
+        }
+        let owner = lease.witness()?;
+        let proof = owner.proof.as_mut().ok_or(INVALID_STATE)?;
+        let parameters = owner.parameters.as_ref().ok_or(INVALID_STATE)?;
+        let proved_call = block_on(proof.prove(
+            &LocalProver::new(rng),
+            parameters,
+            MAX_BYTES,
+            futures::future::pending(),
+        ))
+        .map_err(contract_witness_error)?;
+        let owner = lease.witness()?;
+        owner.proof = None;
+        owner.parameters = None;
+        owner.proved_call = Some(proved_call);
+    }
+    Ok(())
+}
+
+/// # Safety
+/// Fresh entropy bytes must remain readable until return. The returned private token is owned
+/// by the witness and is revoked by client startup or witness free.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_witness_prove_result(
+    witness: u64,
+    coins: *const u8,
+    coins_len: usize,
+    out_private: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_private)? };
+        let rng = unsafe { entropy(coins, coins_len)? };
+        let _work = Work::reserve()?;
+        let mut lease = ContractWitnessLease::reserve(witness)?;
+        prove_contract_witness(&mut lease, rng)?;
+        let bytes = lease
+            .witness()?
+            .proved_call
+            .as_ref()
+            .ok_or(INVALID_STATE)?
+            .private_call_result()
+            .map_err(contract_witness_error)?;
+        let token = service_private_bytes(witness, bytes)?;
+        unsafe { out_private.write(token) };
+        Ok(())
+    })
+}
+
 /// # Safety
 /// Descriptor and fresh entropy bytes must remain readable until return. Successful client
 /// startup consumes this witness handle. Proof and client startup errors retain its retry phase.
@@ -3161,37 +3264,14 @@ pub unsafe extern "C" fn noctium_client_contract_witness_start(
         unsafe { output(out_client)? };
         let descriptor =
             unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
-        let mut rng = unsafe { entropy(coins, coins_len)? };
+        let rng = unsafe { entropy(coins, coins_len)? };
         let _work = Work::reserve()?;
         let mut lease = ContractWitnessLease::reserve(witness)?;
+        service_private_revoke(witness);
         let target_token = lease.witness()?.target_token;
         let target = Arc::clone(&lease.witness()?.target);
         let registration = ContractClientRegistration::reserve_replacing_witness(witness)?;
-        if lease.witness()?.proved_call.is_none() {
-            if lease.witness()?.proof.is_none() {
-                let execution = lease.witness()?.execution.as_mut().ok_or(INVALID_STATE)?;
-                let proof = execution
-                    .prepare_contract_proof(&mut rng)
-                    .map_err(contract_witness_error)?;
-                let owner = lease.witness()?;
-                owner.execution = None;
-                owner.proof = Some(proof);
-            }
-            let owner = lease.witness()?;
-            let proof = owner.proof.as_mut().ok_or(INVALID_STATE)?;
-            let parameters = owner.parameters.as_ref().ok_or(INVALID_STATE)?;
-            let proved_call = block_on(proof.prove(
-                &LocalProver::new(rng),
-                parameters,
-                MAX_BYTES,
-                futures::future::pending(),
-            ))
-            .map_err(contract_witness_error)?;
-            let owner = lease.witness()?;
-            owner.proof = None;
-            owner.parameters = None;
-            owner.proved_call = Some(proved_call);
-        }
+        prove_contract_witness(&mut lease, rng)?;
         let driver = lease
             .witness()?
             .proved_call
@@ -3330,8 +3410,61 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
     })
 }
 
+#[cfg(feature = "localnet")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn register_recovered_contract_call(
+    target: u64,
+    call_attempt_id: *const u8,
+    call_attempt_id_len: usize,
+    expected_transaction: Option<(*const u8, usize)>,
+    client_descriptor: *const u8,
+    client_descriptor_len: usize,
+    host_context: *const u8,
+    host_context_len: usize,
+    out_client: *mut u64,
+) -> Result<(), i32> {
+    unsafe { output(out_client)? };
+    let attempt_id =
+        std::str::from_utf8(unsafe { input(call_attempt_id, call_attempt_id_len, 256)? })
+            .map_err(|_| INVALID_ARGUMENT)?;
+    let expected_transaction = expected_transaction
+        .map(|(bytes, len)| {
+            if len != 64 {
+                return Err(INVALID_ARGUMENT);
+            }
+            std::str::from_utf8(unsafe { input(bytes, len, 64)? }).map_err(|_| INVALID_ARGUMENT)
+        })
+        .transpose()?;
+    let descriptor = unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
+    let context = unsafe { input(host_context, host_context_len, MAX_RECOVERY_CONTEXT)? };
+    let _work = Work::reserve()?;
+    let target_reservation = ContractTargetReservation::reserve(target)?;
+    let registration = ContractClientRegistration::reserve()?;
+    let store = crate::localnet::journal::DirectoryJournal::new(
+        &target_reservation.journal_directory,
+        Duration::from_secs(2),
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    let client = block_on(target_reservation.target.recover_call_client(
+        &store,
+        attempt_id,
+        expected_transaction,
+        descriptor,
+        context,
+    ))
+    .map_err(|_| INVALID_RESPONSE)?;
+    let token = registration.commit(
+        client.into_driver(),
+        target,
+        Arc::clone(&target_reservation.target),
+        false,
+    )?;
+    unsafe { out_client.write(token) };
+    Ok(())
+}
+
 /// # Safety
-/// The explicit host journal context and SDK60 descriptor must remain readable until return.
+/// Caller buffers and the output pointer must remain valid until return.
 #[cfg(feature = "localnet")]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_native_contract_call_recover(
@@ -3344,38 +3477,18 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover(
     host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
-        unsafe { output(out_client)? };
-        let attempt_id =
-            std::str::from_utf8(unsafe { input(call_attempt_id, call_attempt_id_len, 256)? })
-                .map_err(|_| INVALID_ARGUMENT)?;
-        let descriptor =
-            unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
-        let context = unsafe { input(host_context, host_context_len, MAX_RECOVERY_CONTEXT)? };
-        let _work = Work::reserve()?;
-        let target_reservation = ContractTargetReservation::reserve(target)?;
-        let registration = ContractClientRegistration::reserve()?;
-        let client = {
-            let store = crate::localnet::journal::DirectoryJournal::new(
-                &target_reservation.journal_directory,
-                Duration::from_secs(2),
-            )
-            .map_err(|_| INVALID_ARGUMENT)?;
-            block_on(
-                target_reservation
-                    .target
-                    .recover_client(&store, attempt_id, descriptor, context),
-            )
-            .map_err(|_| INVALID_RESPONSE)?
-        };
-        let client_token = registration.commit(
-            client.into_driver(),
+    guard(|| unsafe {
+        register_recovered_contract_call(
             target,
-            Arc::clone(&target_reservation.target),
-            false,
-        )?;
-        unsafe { out_client.write(client_token) };
-        Ok(())
+            call_attempt_id,
+            call_attempt_id_len,
+            None,
+            client_descriptor,
+            client_descriptor_len,
+            host_context,
+            host_context_len,
+            out_client,
+        )
     })
 }
 
@@ -3385,6 +3498,59 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover(
     _target: u64,
     _call_attempt_id: *const u8,
     _call_attempt_id_len: usize,
+    _client_descriptor: *const u8,
+    _client_descriptor_len: usize,
+    _host_context: *const u8,
+    _host_context_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_client)? };
+        Err(INVALID_STATE)
+    })
+}
+
+/// Recover the call named by a trusted checkpoint transaction ID.
+///
+/// # Safety
+/// Caller buffers and the output pointer must remain valid until return.
+#[cfg(feature = "localnet")]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
+    target: u64,
+    call_attempt_id: *const u8,
+    call_attempt_id_len: usize,
+    transaction_id: *const u8,
+    transaction_id_len: usize,
+    client_descriptor: *const u8,
+    client_descriptor_len: usize,
+    host_context: *const u8,
+    host_context_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| unsafe {
+        register_recovered_contract_call(
+            target,
+            call_attempt_id,
+            call_attempt_id_len,
+            Some((transaction_id, transaction_id_len)),
+            client_descriptor,
+            client_descriptor_len,
+            host_context,
+            host_context_len,
+            out_client,
+        )
+    })
+}
+
+#[cfg(not(feature = "localnet"))]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
+    _target: u64,
+    _call_attempt_id: *const u8,
+    _call_attempt_id_len: usize,
+    _transaction_id: *const u8,
+    _transaction_id_len: usize,
     _client_descriptor: *const u8,
     _client_descriptor_len: usize,
     _host_context: *const u8,

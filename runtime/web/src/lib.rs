@@ -1,6 +1,7 @@
 //! Browser adapter for the same bounded Control ABI used by native hosts.
 mod client;
 mod proved;
+mod retained;
 
 use js_sys::Uint8Array;
 use noctium_runtime::{control::MAX_BYTES, control_ffi as ffi};

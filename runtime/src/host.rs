@@ -801,6 +801,10 @@ impl Runtime {
         self.target == target && self.entrypoint == entrypoint
     }
 
+    pub(crate) fn has_staged_writes(&self) -> bool {
+        !self.writes.is_empty()
+    }
+
     pub fn finish_input(
         &mut self,
         input: &str,

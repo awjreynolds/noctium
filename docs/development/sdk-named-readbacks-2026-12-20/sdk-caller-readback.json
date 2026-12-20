@@ -1,0 +1,24 @@
+{
+  "artifactSha256": {
+    "TypedWitness.PairCaller.forward.impact.json": "e96479a39fb6c8c841dc6fc10258e1829e3e2bc2632b6026b0e6d3701a68d391",
+    "TypedWitness.PairCaller.forward.zkir": "17f67e8a40aa0396941dc22f7a63ed05a88ac986481c3356d5378825f83a9efa",
+    "bindings/typescript/TypedWitness.PairCaller.forward.ts": "3c5e990ce891f6177bdfb31861089095570a1abd0ba7718543ba29ea7bfc882b",
+    "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+  },
+  "clientSha256": {
+    "dist/TypedWitness.PairCaller.forward.js": "d89df475188c1f3d4169d31fb110c504d480fdf586579ca7becb99df4238f796",
+    "node_modules/@noctium/sdk/dist/binding.js": "c9a53bdebb62e41b14781030a825fcd793a3309633ff7abb07bbc28f3c49f0a0",
+    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
+    "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
+    "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
+  },
+  "count": 131072,
+  "framesSha256": "0afe5c7ad3f6fa9c513653fa87526a9ded1ec4c5778a723b44a78c9cd9f16576",
+  "operation": "TypedWitness.PairCaller.forward",
+  "proofReportSha256": "23181af9bcfc4bdc98b7b941c27b23d2322cf963fd67f606830be960464333ba",
+  "releaseCredit": false,
+  "resultsSha256": "f59b77437f03c302a193fb2c03061d473eaa8c4250f36f9304c527e03d0bb131",
+  "rustTest": "generated_pair_caller_abi_readback",
+  "schemaVersion": 1,
+  "smokeTest": "generated_pair_caller_readback_smoke"
+}
