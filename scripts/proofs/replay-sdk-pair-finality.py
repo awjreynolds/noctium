@@ -131,6 +131,15 @@ def run_case(case, env):
     require(result.stdout.splitlines().count(f"test {case} ... ok") == 1, "wrong Rust test selection")
 
 
+def cold_audit(work, env, report):
+    # Give the observer exactly the parsed submission evidence, independent
+    # of any later changes to the submitter's output file.
+    path = work / "public-inclusion.json"
+    path.write_bytes(SDK["encoded"](report))
+    run_case("localnet::tests::sdk_pair_deployment::sdk_pair_cold_audit",
+             {**env, "NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE": str(path)})
+
+
 def run(work, config, registry, env, preflight, *, composed=False):
     raw = registry.read_bytes()
     require(digest(raw) == SDK["registry_pin"], "unexpected SDK registry")
@@ -163,6 +172,8 @@ def run(work, config, registry, env, preflight, *, composed=False):
         report.update(start=start, registrySha256=SDK["registry_pin"])
         rows = validate(report, source, composed=composed)
         COUNTER["check_chain"](rows, start)
+        if composed:
+            cold_audit(work, env, report)
         require(check_config(staged) == settings and registry.read_bytes() == raw, "changed replay inputs")
     return report
 

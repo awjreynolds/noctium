@@ -1,10 +1,10 @@
-fn composed_pair_value(amount: &str) -> Json {
+fn composed_pair_value(amount: &str, okay: bool) -> Json {
     json!({
         "kind": "struct",
         "id": "TypedWitness.Pair",
         "fields": [
             {"name": "amount", "value": {"kind": "uint", "maximum": "255", "value": amount}},
-            {"name": "okay", "value": {"kind": "bool", "value": true}}
+            {"name": "okay", "value": {"kind": "bool", "value": okay}}
         ]
     })
 }
@@ -13,6 +13,7 @@ fn composed_pair_witness(
     bundle: &crate::artifacts::VerifiedBundle,
     address: &str,
     amount: &str,
+    request_okay: bool,
     expected: &str,
     reply_value: Json,
 ) -> anyhow::Result<BTreeMap<String, Json>> {
@@ -21,7 +22,7 @@ fn composed_pair_witness(
     let control = serde_json::from_slice(bundle.file(Role::WitnessControl)?)?;
     let binding_digest = artifacts::digest(bundle.file(Role::WitnessBinding)?);
     let relation = serde_json::from_slice(bundle.file(Role::Circuit)?)?;
-    let request_value = composed_pair_value(amount);
+    let request_value = composed_pair_value(amount, request_okay);
     let context = serde_json::from_value(json!({
         "protocolVersion": 1,
         "namespace": "noctium",
@@ -82,17 +83,25 @@ fn composed_pair_witness(
 }
 
 #[test]
-#[ignore = "requires the authenticated WitnessSource claim bundle, without a node"]
+#[ignore = "requires authenticated WitnessSource bundles, without a node"]
 fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
+    use crate::{
+        assembly::{CheckedNativeCall, assemble_checked_calls},
+        zkir::IrSource,
+    };
+    use onchain_runtime::context::QueryContext;
+    use transient_crypto::curve::Fr;
+
     let config: DeploymentConfig =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_SDK_PAIR_DEPLOY_CONFIG")?)?)?;
-    let arguments = BoundBundle::open(&config.arguments, &ARGUMENTS)?;
+    let [_, arguments, caller] = verified_bundles(&config)?;
     let bundle = arguments
         .bundles
         .operation(ARGUMENTS.entrypoint)
         .context("missing claim bundle")?;
     let address = "a1".repeat(32);
-    let inputs = composed_pair_witness(bundle, &address, "7", "14", composed_pair_value("14"))?;
+    let reply = composed_pair_value("14", true);
+    let inputs = composed_pair_witness(bundle, &address, "7", true, "14", reply.clone())?;
     assert_eq!(
         inputs,
         BTreeMap::from([
@@ -103,7 +112,137 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
             ("$helper8".into(), json!("1")),
         ])
     );
-    assert!(composed_pair_witness(bundle, &address, "7", "14", composed_pair_value("13")).is_err());
+    assert!(
+        composed_pair_witness(
+            bundle,
+            &address,
+            "7",
+            true,
+            "14",
+            composed_pair_value("13", true)
+        )
+        .is_err()
+    );
+
+    let caller_bundle = caller
+        .bundles
+        .operation(CALLER.entrypoint)
+        .context("missing forward bundle")?;
+    let claim_circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let forward_circuit = IrSource::load(caller_bundle.file(Role::Circuit)?)?;
+    let parameters = LedgerState::<Db>::new("undeployed").parameters;
+    let claim_address = ContractAddress(HashOutput(canonical_address(&address)?));
+    let forward_address = ContractAddress(HashOutput([0xb2; 32]));
+    let claim_state = crate::create_state(
+        &arguments.plan,
+        &BTreeMap::from([("total".into(), json!("0"))]),
+    )?;
+    let prepare_claim = |inputs| {
+        crate::prepare(
+            &arguments.plan,
+            inputs,
+            &claim_state,
+            &parameters,
+            claim_address,
+        )
+    };
+    let claim = prepare_claim(&inputs)?;
+    let crossed_request = composed_pair_witness(bundle, &address, "7", false, "14", reply)?;
+    let crossed_claim = prepare_claim(&crossed_request)?;
+    assert_eq!(
+        claim.returns_json(),
+        BTreeMap::from([("amount".into(), json!("14"))])
+    );
+    assert_eq!(crossed_claim.returns_json(), claim.returns_json());
+    assert_eq!(crossed_claim.after.state, claim.after.state);
+
+    let opening = 101u64;
+    let forward_inputs = BTreeMap::from([
+        ("opening".into(), json!(opening.to_string())),
+        ("requestAmount".into(), json!("7")),
+        ("requestOkay".into(), json!(true)),
+        ("expected".into(), json!("14")),
+    ]);
+    let prepare_forward = |route: &str| -> anyhow::Result<_> {
+        let state = crate::create_state(&caller.plan, &caller_state(route)?)?;
+        let execution = crate::prepare(
+            &caller.plan,
+            &forward_inputs,
+            &state,
+            &parameters,
+            forward_address,
+        )?;
+        Ok((execution, QueryContext::new(state, forward_address)))
+    };
+    let (forward, context) = prepare_forward(&address)?;
+    let (crossed_forward, crossed_context) = prepare_forward(&"c3".repeat(32))?;
+    let mut calls = [
+        CheckedNativeCall {
+            execution: &forward,
+            circuit: &forward_circuit,
+            initial_context: context,
+            entry_point: EntryPointBuf(CALLER.entrypoint.as_bytes().to_vec()),
+            communication_commitment_rand: Fr::from(53u64),
+        },
+        CheckedNativeCall {
+            execution: &claim,
+            circuit: &claim_circuit,
+            initial_context: QueryContext::new(claim_state, claim_address),
+            entry_point: EntryPointBuf(ARGUMENTS.entrypoint.as_bytes().to_vec()),
+            communication_commitment_rand: Fr::from(opening),
+        },
+    ];
+    let assemble = |calls: &[CheckedNativeCall<'_>]| {
+        assemble_checked_calls(
+            calls,
+            &parameters,
+            1_800_000_000,
+            &mut StdRng::seed_from_u64(11),
+        )
+    };
+    let intent = assemble(&calls)?;
+    let mut linked = intent.calls();
+    let first = linked.next().context("intent omitted forward")?;
+    let second = linked.next().context("intent omitted claim")?;
+    assert_eq!(first.address, forward_address);
+    assert_eq!(second.address, claim_address);
+    assert!(first.calls(second) && linked.next().is_none());
+
+    let reject_unlinked = |case, calls: &[CheckedNativeCall<'_>]| -> anyhow::Result<()> {
+        // Each call must pass native checking on its own. The failure is joining them.
+        for call in calls {
+            call.composition_offer(&parameters)
+                .with_context(|| format!("{case}: invalid individual composition offer"))?;
+        }
+        let Err(error) = assemble(calls) else {
+            anyhow::bail!("{case}: assembly accepted a mismatched call");
+        };
+        assert!(
+            matches!(
+                error.to_string().as_str(),
+                "official native call forest partition failed"
+                    | "contract claim has no matching later call in this intent"
+            ),
+            "{case}: unexpected rejection: {error}"
+        );
+        Ok(())
+    };
+
+    calls[1].execution = &crossed_claim;
+    reject_unlinked("changed requestOkay", &calls)?;
+    calls[1].execution = &claim;
+
+    calls[1].communication_commitment_rand = Fr::from(opening + 1);
+    reject_unlinked("wrong opening", &calls)?;
+    calls[1].communication_commitment_rand = Fr::from(opening);
+
+    calls.swap(0, 1);
+    reject_unlinked("callee before caller", &calls)?;
+    calls.swap(0, 1);
+
+    calls[0].execution = &crossed_forward;
+    calls[0].initial_context = crossed_context;
+    reject_unlinked("wrong route", &calls)?;
     Ok(())
 }
 
@@ -218,8 +357,9 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
                 arguments_bundle,
                 &arguments_deploy.contract_address,
                 amount,
+                true,
                 expected,
-                composed_pair_value(expected),
+                composed_pair_value(expected, true),
             )?,
             &arguments_before.data,
             &snapshot.state.parameters,

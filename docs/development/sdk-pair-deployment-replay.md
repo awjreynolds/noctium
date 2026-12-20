@@ -176,3 +176,24 @@ The offline check pins the report bytes. This fixture uses direct witness
 execution. Private journal recovery belongs to the separate PairWitness
 run above. General caller authorization and crash recovery across both
 contracts need separate evidence.
+
+The expanded offline preflight also verifies four mismatches before
+dispatch. Both offers pass individually. The join rejects a changed
+request flag even though the callee returns the same amount and writes
+the same total. A wrong opening, reversed order and a different route
+also fail the join.
+
+## Independent inclusion check
+
+A [second funded replay](sdk-pair-cold-audit.json) deployed the same
+artifacts at blocks 5 and 8 and settled at block 11. A separate Rust
+process opened a read-only connection. It decoded each included extrinsic,
+re-encoded the envelope with the node metadata and reconstructed the
+transaction and intent IDs from the native bytes. The observer checked
+the ordered forward and claim actions, events and both state snapshots.
+The original and second runs share no transaction IDs, intent IDs,
+contract addresses or extrinsic hashes.
+
+The observer checks inclusion. The submitting Rust test checks the link
+between the two calls, installed keys and decoded total. Both processes
+trust the local development node for finality.

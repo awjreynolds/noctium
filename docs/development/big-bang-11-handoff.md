@@ -40,7 +40,9 @@ transaction. One broadcast led to one private commit after finality.
 The [funded composition](sdk-pair-deployment-replay.md#funded-caller-and-callee)
 settled PairCaller and PairCallArguments in one transaction at block 10
 after deployments at blocks 4 and 7. The route stayed fixed and the
-callee total reached 14. This direct Rust run covers settlement for one
+callee total reached 14. A [second replay](sdk-pair-cold-audit.json)
+settled at block 11. A fresh process reconstructed the transaction
+and intent IDs from the three included extrinsics. Both runs cover one
 fixture. Private recovery across both contracts is still open.
 
 ## Verified on macOS

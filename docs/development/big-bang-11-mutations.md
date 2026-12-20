@@ -1071,3 +1071,23 @@ recovery write lost the committed record. Repeating the private exchange
 after a terminal load changed the recovery counters. The restored run
 passed both interruptions. All 46 Python journal tests and the full
 Lean, Rust and Chrome journal script passed.
+
+## Pair assembly and independent inclusion
+
+The offline witness preflight now checks each native offer before testing
+the pair. Changing the request flag preserves the successful callee result
+and state, but breaks the link to the caller. The other cases change the
+opening, reverse the calls and change the route. Substituting the matching
+value or order in each negative case made the corresponding rejection
+assertion fail. The restored authenticated bundle preflight passed.
+
+The Rust inclusion test caught ignoring the transaction ID and ignoring
+the intent ID in separate runs. Its restored run passed. The Python
+snapshot test caught giving the observer an empty report and skipping
+the observer inside the helper. Removing the call to the helper from
+the replay itself survived the first 15 tests. The new
+`test_live_run_requires_cold_observer_before_publication` injects a failed
+observation and requires the entire replay to fail. The same omission
+now fails this test. The comparison test rejected altered report bytes and
+reuse of the second ledger as the original. The restored Python suite
+passed 68 checks.

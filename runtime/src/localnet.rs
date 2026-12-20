@@ -2405,6 +2405,7 @@ mod tests {
     mod sdk_pair_deployment {
         include!("localnet/sdk_pair_deployment_test.rs");
         include!("localnet/sdk_pair_composed_test.rs");
+        include!("localnet/sdk_pair_audit_test.rs");
     }
 
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
