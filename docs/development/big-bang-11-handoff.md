@@ -52,6 +52,14 @@ at block 12 after deploying at block 9. The Rust client dropped the
 submission acknowledgement, reopened its journal and recovered the same
 transaction. One broadcast led to one private commit after finality.
 
+An [independent Rust audit](sdk-pair-deployment-replay.md#independent-pairwitness-receipt-and-proof-audit)
+checked a new PairWitness deployment at height 5 and claim at height 8.
+The read-only process matched both receipts, verified the proof against
+the deployed key and confirmed only the total changed from 0 to 14.
+Coverage now includes this separate record. Regenerate sdk-coverage.json
+for new prepared runs. The previous prepared archive keeps its own report.
+See the [mutation results](big-bang-11-mutations.md#independent-pairwitness-audit).
+
 The [funded composition](sdk-pair-deployment-replay.md#funded-caller-and-callee)
 settled PairCaller and PairCallArguments in one transaction at block 10
 after deployments at blocks 4 and 7. The route stayed fixed and the

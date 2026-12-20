@@ -198,6 +198,69 @@ The observer checks inclusion. The submitting Rust test checks the link
 between the two calls, installed keys and decoded total. Both processes
 trust the local development node for finality.
 
+## Independent PairWitness receipt and proof audit
+
+The [retained PairWitness audit](sdk-pair-witness-audit.json) covers
+deployment at block 5 and claim at block 8 on a new development ledger.
+The auditor checked the proof with the pinned K7 parameters and the
+ledger verifier parameters. It then changed each of the 22 public fields
+separately and confirmed rejection. The deployed identity section of the
+[SDK coverage report](sdk-operation-coverage.md) links this audit only
+to PairWitness. A fresh replay produces new transaction identities.
+
+Build the standalone Rust auditor from the locked toolchain and offline Cargo
+cache. The command requires the localnet and zkir-321 features.
+
+```sh
+cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
+  --no-default-features --features localnet,zkir-321 \
+  --example sdk_pair_witness_receipt_audit
+```
+
+Use the PairWitness bundle and registry generated above. The script runs its
+bundle, registry, parameter and Rust selector preflight before starting a
+fresh disposable Ledger 9 node. `--preflight` stops after those checks and
+prints nothing.
+
+```sh
+python3 -B scripts/proofs/audit-sdk-pair-witness.py \
+  "$w/pair-deploy-bundles/pair-witness" \
+  "$w/constructor-conformance/full/sdk-registry.json" \
+  "$CARGO_TARGET_DIR/debug/examples/sdk_pair_witness_receipt_audit" \
+  --preflight
+```
+
+Run the full replay without `--preflight`. It needs the local node and relay
+images, a working Docker daemon, and loopback port 39944. The Python runner
+sends the deployment and call receipt projection to the separate Rust auditor
+while the disposable node is available. The auditor receives the node endpoint
+and K7 parameter path as arguments. It checks the PairWitness key, pinned state
+hashes, the total transition from 0 to 14, and the call proof public statement.
+It also checks fresh finalized chain, block and extrinsic identities, the full
+success receipt, and cold state. Its JSON response must match the input
+projection exactly. The Python runner validates the report against the pinned
+bundle, checks the new contract address and receipt identities against the
+retained PairWitness report, and compares the auditor binary digest before and
+after use. Before accepting the valid pair, it sends a pair with a corrupted
+call extrinsic hash and requires failure with empty stdout. The accepted output
+must echo the valid projection exactly, including JSON value types. Save the
+output if you want to retain a replay result.
+
+```sh
+python3 -B scripts/proofs/audit-sdk-pair-witness.py \
+  "$w/pair-deploy-bundles/pair-witness" \
+  "$w/constructor-conformance/full/sdk-registry.json" \
+  "$CARGO_TARGET_DIR/debug/examples/sdk_pair_witness_receipt_audit" \
+  > "$w/pair-witness-independent-audit.json"
+```
+
+The report uses `auditScope: independentPublicLedgerReceiptAndProof` and
+sets `releaseCredit` to false. This audit covers the public deployment and
+call receipt pair and the proof check performed by the separate Rust example.
+It does not establish the private provider argument, journal revision or commit
+ordering. It does not provide release credit or replace the local node's
+finality.
+
 ## Callee journal recovery
 
 The current composed command runs a [third schedule](sdk-pair-callee-recovery.json).

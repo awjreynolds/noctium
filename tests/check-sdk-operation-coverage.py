@@ -513,9 +513,19 @@ def check_reports():
                                 "reportSha256": pin,
                                 **{key: replay[key] for key in ("deployments", "call", "callee", "result", "recovery")},
                             }
+                    assert ("independentAudit" in record) == (name == PAIR)
                     assert ("fundedCall" in record) == (name == PAIR)
                     if name == PAIR:
                         funded = record["fundedCall"]
+                        audit = record["independentAudit"]
+                        raw = (ROOT / "docs/development/sdk-pair-witness-audit.json").read_bytes()
+                        assert audit["reportSha256"] == COVERAGE["SDK"]["digest"](raw)
+                        assert audit["reportSha256"] in section
+                        assert audit["scope"] == "independentPublicLedgerReceiptAndProof"
+                        assert audit["releaseCredit"] is False
+                        assert audit["deployment"]["contractAddress"] != funded["deployment"]["contractAddress"]
+                        for key in ("deployment", "call"):
+                            assert audit[key] == json.loads(raw)["auditedPair"][key]
                         assert funded["reportSha256"] in section
                         assert funded["deployment"]["contractAddress"] == funded["receipt"]["contractAddress"]
                         assert funded["privateCommits"] == funded["recovery"]["broadcasts"] == 1
@@ -864,9 +874,23 @@ def check_trace_rejections(data):
         composed = Path(COVERAGE["COMPOSED_PATH"])
         recovery = Path(COVERAGE["RECOVERY_PATH"])
         interruption = Path(COVERAGE["INTERRUPT_PATH"])
-        for evidence in (path, composed, recovery, interruption, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
+        audit = Path(COVERAGE["PAIR_AUDIT_PATH"])
+        for evidence in (path, composed, recovery, interruption, audit, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
             shutil.copyfile(ROOT / evidence, root / evidence)
         assert deployments(rows, root) == retained
+        audit_raw = (root / audit).read_bytes()
+        (root / audit).write_bytes(audit_raw + b" ")
+        reject(deployments, rows, root, "differs from reviewed evidence")
+        (root / audit).unlink()
+        reject(deployments, rows, root, "expected a regular file")
+        wrong = json.loads(audit_raw)
+        wrong["auditedPair"]["call"]["transactionId"] = "f" * 64
+        encoded = json.dumps(wrong).encode()
+        (root / audit).write_bytes(encoded)
+        with patch.dict(COVERAGE["retained_pair_identities"].__globals__,
+                        PAIR_AUDIT_PIN=COVERAGE["SDK"]["digest"](encoded)):
+            reject(deployments, rows, root, "independent PairWitness audit differs")
+        (root / audit).write_bytes(audit_raw)
         raw = (root / interruption).read_bytes()
         (root / interruption).write_bytes(raw + b" ")
         reject(deployments, rows, root, "differs from reviewed evidence")

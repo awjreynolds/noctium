@@ -546,7 +546,10 @@ SCALAR_FINALIZED = runpy.run_path(str(HERE / "check-sdk-scalar-deployed-identity
 
 
 PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
-PAIR_FUNDED = runpy.run_path(str(HERE / "replay-sdk-pair-witness-call.py"))
+PAIR_AUDIT = runpy.run_path(str(HERE / "audit-sdk-pair-witness.py"))
+PAIR_FUNDED = PAIR_AUDIT["REPLAY"]
+PAIR_AUDIT_PATH = "docs/development/sdk-pair-witness-audit.json"
+PAIR_AUDIT_PIN = "1658eb33d7f962688d798837deaead9bc1de3eeeb6a2885f44974a8b3aa88d2b"
 COMPOSED_PATH = "docs/development/sdk-pair-composed-call.json"
 RECOVERY_PATH = "docs/development/sdk-pair-callee-recovery.json"
 RECOVERY_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
@@ -573,6 +576,9 @@ def retained_pair_identities(index, target, registry, root):
     require({row[key] for row in recovered_receipts for key in identity_fields}.isdisjoint(
         row[key] for row in interrupted_receipts for key in identity_fields), "reused pair recovery receipt identity")
     funded = PAIR_FUNDED["check_retained"](source, root=root)
+    audited = SDK["ART"]["strict_json"](VERIFY["checked"](root / PAIR_AUDIT_PATH, PAIR_AUDIT_PIN), PAIR_AUDIT_PATH)
+    baseline = VERIFY["checked"](root / PAIR_FUNDED["RETAINED"], PAIR_FUNDED["REPORT_PIN"])
+    public_pair = PAIR_AUDIT["validate_audit_report"](audited, retained=json.loads(baseline))
     roles = {}
     for entry in report["deployments"]:
         op = entry["operation"]
@@ -603,6 +609,10 @@ def retained_pair_identities(index, target, registry, root):
             "reportSha256": pin,
             **{key: evidence[key] for key in ("deployments", "call", "callee", "result", "recovery")},
         }
+    roles[PAIR_OP]["independentAudit"] = {
+        "reportSha256": PAIR_AUDIT_PIN, "scope": audited["auditScope"],
+        "releaseCredit": False, **public_pair,
+    }
     roles[PAIR_OP]["fundedCall"] = {
         "reportSha256": PAIR_FUNDED["REPORT_PIN"],
         "deployment": funded["deployment"], "receipt": funded["receipt"],
@@ -873,7 +883,7 @@ def markdown(result):
                 key = record.get("verifierKeySha256") or record["inspectVerifierSha256"]
                 pins = ([record["reportSha256"]] if "reportSha256" in record
                         else list(record["finalityReportSha256"].values()))
-                for name in ("composedCall", "calleeRecovery", "calleeInterruption", "fundedCall"):
+                for name in ("composedCall", "calleeRecovery", "calleeInterruption", "fundedCall", "independentAudit"):
                     if name in record:
                         pins.append(record[name]["reportSha256"])
                 detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "

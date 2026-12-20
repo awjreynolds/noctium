@@ -1627,3 +1627,31 @@ Each trial changed one behavior in isolation. The restored suites passed
   Removing the height index initially survived because receipt validation
   already rejected the sample. A direct conflicting-height test now catches
   the missing index. All 20 Python mutations failed as expected on rerun.
+
+## Independent PairWitness audit
+
+The restored Rust example passed three tests. The Python suite passed
+274 tests, including 12 focused audit tests. The coverage checks exercised
+six operations, 36 scoped proofs and 24 strict findings. A separate copy
+of the prepared SDK policy rejected 23 altered inputs.
+
+- Rust exact_pair_statement caught removing the communication comparison
+  and the Impact comparison separately. strict_public_pair caught missing
+  checks for a shared transaction ID, overlapping heights, a crossed
+  contract, an incorrect state digest and noncanonical heights. The
+  duplicate transaction initially survived. The new case uses the same ID
+  for both events. exact_v4_envelope caught ignoring the version and
+  ignoring a truncated payload inside an otherwise valid envelope.
+- The Python scope test caught accepting a boolean schema version. The
+  metadata test caught skipping identity checks. The public pair test caught
+  equating a boolean with an integer. Freshness tests caught dropping the
+  contract comparison, dropping intent IDs and skipping the identity set
+  comparison. The echo test caught omitting the negative auditor result
+  check. The CLI test caught ignoring preflight.
+- Coverage trace rejection caught skipping the report digest and skipping
+  semantic validation independently. A recomputed test pin let the crossed
+  transaction reach the semantic check.
+- The live driver changed one hex digit in the call extrinsic hash and
+  required a failure with empty output before checking the valid pair.
+  The Rust verifier rejected each single-field change to the 22 public
+  inputs. The public check makes no claim about private commit timing.
