@@ -647,6 +647,7 @@ impl WitnessContractTarget {
             ContractEvent::Maintain => {
                 if operation != "__noctium_maintenance"
                     || !supported_maintenance_authority(&state.maintenance_authority)
+                    || !self.inner.admits_maintenance_successor(&state)
                     || !ir_maintenance::recoverable_operations(
                         &self.inner.ready_state,
                         &state,

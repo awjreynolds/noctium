@@ -86,10 +86,13 @@ test('Node binding keeps native handles and pending replies bound', () => {
     const descriptor = Buffer.from('{}');
     const callId = Buffer.from('call');
     const deployId = Buffer.from('deploy');
+    const maintenanceId = Buffer.from('maintain');
     const transactionId = Buffer.from('1'.repeat(64));
     const deployTransactionId = Buffer.from('2'.repeat(64));
+    const maintenanceTransactionId = Buffer.from('a'.repeat(64));
     const deployContext = Buffer.from('private-deploy-test');
     const recoveryContext = client.recoveryContext();
+    const maintenanceContext = Buffer.from('private-maintenance-test');
     const restored = Target.restore(descriptor, descriptor, Buffer.alloc(32), deployId);
     try {
       assert.throws(() => target.recoverCall(callId, transactionId, descriptor, recoveryContext),
@@ -130,12 +133,79 @@ test('Node binding keeps native handles and pending replies bound', () => {
       } finally {
         recovered.close();
       }
+
+      const recoverMaintenance = () => restored.recoverMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext);
+      const invalidResponse = (error) => error.status === 4;
+      assert.throws(() => target.recoverMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext),
+        (error) => error.status === 3);
+      assert.throws(() => restored.recoverCall(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext), invalidResponse);
+      assert.throws(() => restored.recoverMaintenance(
+        callId, transactionId, descriptor, recoveryContext), invalidResponse);
+      assert.throws(() => restored.recoverMaintenance(
+        deployId, deployTransactionId, descriptor, deployContext), invalidResponse);
+      assert.throws(() => restored.recoverMaintenance(
+        maintenanceId, transactionId, descriptor, maintenanceContext), invalidResponse);
+      assert.throws(() => restored.recoverMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, recoveryContext), invalidResponse);
+      assert.throws(() => restored.recoverMaintenance(
+        maintenanceId, undefined, descriptor, maintenanceContext), /transactionId must be a Buffer/);
+      assert.throws(() => restored.recoverMaintenance(
+        maintenanceId, Buffer.alloc(0), descriptor, maintenanceContext), (error) => error.status === 1);
+      assert.throws(() => restored.recoverMaintenance(
+        maintenanceId, Buffer.from('A'.repeat(64)), descriptor, maintenanceContext), invalidResponse);
+      assert.throws(() => native.maintenanceRecover(
+        restored.active(), maintenanceId, descriptor, maintenanceContext), /Wrong number/);
+      assert.throws(() => native.maintenanceRecover(restored.active(), maintenanceId,
+        maintenanceTransactionId, descriptor, Buffer.from(new SharedArrayBuffer(maintenanceContext.length))),
+        /nonshared ArrayBuffer/);
+
+      const maintained = recoverMaintenance();
+      const maintainedHandle = maintained.active();
+      try {
+        assert.deepEqual(JSON.parse(maintained.advance()), { status: 'accepted', event: 'Maintain' });
+      } finally {
+        maintained.close();
+      }
+      assert.throws(() => maintained.advance(), /closed or consumed/);
+      assert.throws(() => native.clientAdvance(maintainedHandle), (error) => error.status === 2);
+      recoverMaintenance().close();
+
+      assert.throws(() => target.submitPreparedMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext),
+        (error) => error.status === 3);
+      assert.throws(() => restored.submitPreparedMaintenance(
+        maintenanceId, transactionId, descriptor, maintenanceContext), invalidResponse);
+      assert.throws(() => restored.submitPreparedMaintenance(
+        maintenanceId, undefined, descriptor, maintenanceContext), /transactionId must be a Buffer/);
+      assert.throws(() => native.maintenanceSubmitPrepared(restored.active(), maintenanceId,
+        maintenanceTransactionId, descriptor, Buffer.from(new SharedArrayBuffer(maintenanceContext.length))),
+        /nonshared ArrayBuffer/);
+
+      const prepared = restored.submitPreparedMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext);
+      const preparedHandle = prepared.active();
+      try {
+        assert.deepEqual(JSON.parse(prepared.advance()), {
+          status: 'need_host', event: 'Maintain', operation: 'journal.load.v1',
+        });
+      } finally {
+        prepared.close();
+      }
+      assert.throws(() => native.clientAdvance(preparedHandle), (error) => error.status === 2);
     } finally {
       recoveryContext.fill(0);
       deployContext.fill(0);
+      maintenanceContext.fill(0);
       restored.close();
     }
     assert.throws(() => restored.recoverCall(callId, transactionId, descriptor, recoveryContext), /closed or consumed/);
+    assert.throws(() => restored.recoverMaintenance(
+      maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext), /closed or consumed/);
+    assert.throws(() => restored.submitPreparedMaintenance(
+      maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext), /closed or consumed/);
 
     const state = client.takeState();
     const witness = Witness.begin(target, state, Buffer.from('{}'), Buffer.from('{}'),

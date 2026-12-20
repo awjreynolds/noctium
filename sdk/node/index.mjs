@@ -74,6 +74,9 @@ export function openNoctium({ addonPath, runtimePath }) {
         buffer(stateConfiguration, 'stateConfiguration'), buffer(entropy, 'entropy'));
       return new Target(result.handle, result.metadata);
     }
+    // The checked restore descriptor accepts optional stagedVerifier with a
+    // prior bundle descriptor and bootstrapKeyHex, a canonical lowercase hex
+    // tagged Schnorr verifying key.
     static restore(descriptor, stateConfiguration, entropy, deploymentAttemptId) {
       const result = native.targetRestore(buffer(descriptor, 'descriptor'),
         buffer(stateConfiguration, 'stateConfiguration'), buffer(entropy, 'entropy'),
@@ -87,6 +90,16 @@ export function openNoctium({ addonPath, runtimePath }) {
     }
     recoverCall(attemptId, transactionId, clientDescriptor, recoveryContext) {
       return new Client(native.callRecover(this.active(), buffer(attemptId, 'attemptId'),
+        buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(recoveryContext, 'recoveryContext')));
+    }
+    recoverMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext) {
+      return new Client(native.maintenanceRecover(this.active(), buffer(attemptId, 'attemptId'),
+        buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(recoveryContext, 'recoveryContext')));
+    }
+    submitPreparedMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext) {
+      return new Client(native.maintenanceSubmitPrepared(this.active(), buffer(attemptId, 'attemptId'),
         buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
         buffer(recoveryContext, 'recoveryContext')));
     }

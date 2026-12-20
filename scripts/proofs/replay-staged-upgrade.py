@@ -7,11 +7,14 @@ import os
 from pathlib import Path
 import runpy
 import signal
+import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+ARCHIVE = runpy.run_path(str(ROOT / "sdk/typescript/test/installed/archive.py"))
 COUNTER = runpy.run_path(str(HERE / "replay-private-counter-finality.py"))
 AUDIT = COUNTER["AUDIT"]
 PINS = {
@@ -21,9 +24,18 @@ PINS = {
 }
 K6 = "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df"
 CASE = "localnet::tests::staged_upgrade::finalized_calls_survive_staged_replacement_and_lock"
+RECOVERY_CASE = "localnet::tests::staged_upgrade::recovers_replacement_and_lock_after_broadcast"
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path", "runtime/Cargo.toml",
-         "--no-default-features", "--features", "zkir-321,localnet", "--lib", CASE]
+         "--no-default-features", "--features", "zkir-321,localnet", "--lib"]
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
+PREPARED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-prepared.json"
+PREPARED_PIN = "667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f"
+INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
+INSTALLED_PIN = "4fc03869d8aa784679aa68420cfc6d5087bcf6ea99de19708522caca4244740b"
+NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
+NODE_PIN = "eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92"
+RECOVERY_RECORD = ROOT / "docs/development/sdk-staged-upgrade-recovery.json"
+RECOVERY_PIN = "62b84c51f1c76675b9976d08761fb8b54be1b4913556a7d21a121666cce625f8"
 RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
 PIN = "99347e730d588c003f1e7d7c24be3cdbe82a873418d626e2880353e12563838e"
 
@@ -57,7 +69,124 @@ def validate(report):
     return rows
 
 
-def run(bundles, work):
+def validate_recovery(report, *, node=False):
+    require(type(report) is dict and "recoveries" in report, "missing recovery evidence")
+    rows = validate({key: value for key, value in report.items() if key != "recoveries"})
+    recoveries = report["recoveries"]
+    require(type(recoveries) is list and len(recoveries) == 2, "recovery count")
+    phases = ("Submitted" if node else "AwaitingCas", "AwaitingCas")
+    for entry, row, phase in zip(recoveries, (rows[2], rows[4]), phases, strict=True):
+        expected = {
+            "transactionId": row["transactionId"],
+            "deploymentTransactionId": rows[0]["transactionId"],
+            "phaseAfterLostAcknowledgement": "Submitted",
+            "terminalPhase": "Committed",
+            "terminalReplayMatched": True,
+            "publicClientResumePhase": phase,
+            "childExitCode": 42,
+            "submissions": 1,
+            "recoverySubmissions": 0,
+        }
+        require(type(entry) is dict and entry == expected
+                and all(type(entry[k]) is type(v) for k, v in expected.items()), "maintenance recovery")
+    return rows
+
+
+def validate_node_recovery(report):
+    require(type(report) is dict and "nodeRecoveries" in report, "missing Node recovery")
+    rows = validate_recovery({key: value for key, value in report.items() if key != "nodeRecoveries"}, node=True)
+    observed = report["nodeRecoveries"]
+    require(type(observed) is list and len(observed) == 2, "Node recovery count")
+    fields = AUDIT["FIELDS"] | {"contractStateBytes", "resumePhase", "casRequests"}
+    for pair, row, recovery in zip(observed, (rows[2], rows[4]), report["recoveries"], strict=True):
+        require(type(pair) is dict and set(pair) == {"accepted", "terminal"}, "Node phases")
+        for key, phase, count, tip in (("accepted", recovery["publicClientResumePhase"], 1, row),
+                                       ("terminal", "Committed", 0, rows[-1])):
+            entry = pair[key]
+            require(type(entry) is dict and set(entry) == fields and type(entry["contractStateBytes"]) is int,
+                    "Node receipt fields")
+            require(entry["resumePhase"] == phase and type(entry["casRequests"]) is int
+                    and entry["casRequests"] == count, "Node private commit")
+            AUDIT["validate_row"]({k: entry[k] for k in AUDIT["FIELDS"]}, "Maintain", row["contractStateSha256"])
+            require(all(entry[k] == row[k] for k in fields - {"finalizedHeight", "finalizedHash", "resumePhase", "casRequests"}),
+                    "Node inclusion")
+            require(int(entry["finalizedHeight"]) >= int(tip["finalizedHeight"])
+                    and (entry["finalizedHeight"] != tip["finalizedHeight"]
+                         or entry["finalizedHash"] == tip["finalizedHash"]), "Node head")
+    # The first private commit must precede the successor call. Terminal replays follow the lock.
+    observations = [observed[0]["accepted"], observed[1]["accepted"],
+                    observed[0]["terminal"], observed[1]["terminal"]]
+    require(int(observations[0]["finalizedHeight"]) < int(rows[3]["height"]), "Node commit order")
+    for left, right in zip(observations, observations[1:]):
+        require(int(left["finalizedHeight"]) <= int(right["finalizedHeight"])
+                and (left["finalizedHeight"] != right["finalizedHeight"]
+                     or left["finalizedHash"] == right["finalizedHash"]), "Node replay order")
+    return rows
+
+
+def file_digest(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def install_node_sdk(work, source, pin, env):
+    archive = work / "sdk.tgz"
+    shutil.copyfile(source, archive)
+    require(file_digest(archive) == pin, "SDK archive pin")
+    (work / "package.json").write_text('{"private":true,"type":"module"}')
+    subprocess.run(["npm", "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+                    "--cache", str(work / "cache"), "--prefix", str(work), str(archive)],
+                   cwd=work, check=True, stdout=sys.stderr, timeout=120)
+    package = work / "node_modules/@noctium/sdk"
+    web = work / "web"
+    web.mkdir()
+    for name in ARCHIVE["WASM"]:
+        shutil.copyfile(package / name, work / name)
+    subprocess.run([sys.executable, "-B", str(ROOT / "sdk/typescript/test/check-replay-package.py"),
+                    str(work), str(archive)], cwd=ROOT, check=True, stdout=sys.stderr, timeout=120)
+    env["NOCTIUM_STAGED_NODE_PACKAGE"] = str(package)
+    env["NOCTIUM_REPLAY_ADDON"] = str(package / "node/noctium_node.node")
+    return installed_identity(work, env)
+
+
+def installed_identity(work, env):
+    archive = work / "sdk.tgz"
+    return {"archiveSha256": file_digest(archive),
+            "nativeRuntimeSha256": file_digest(Path(env["NOCTIUM_REPLAY_RUNTIME"])),
+            "files": ARCHIVE["verify_archive"](work, archive)}
+
+
+def validate_installed_recovery(report):
+    require(type(report) is dict and "installedSdk" in report, "missing installed SDK")
+    identity = report["installedSdk"]
+    require(type(identity) is dict and set(identity) == {"archiveSha256", "nativeRuntimeSha256", "files"},
+            "installed SDK fields")
+    for field in ("archiveSha256", "nativeRuntimeSha256"):
+        value = identity[field]
+        require(type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value),
+                "installed SDK digest")
+    ARCHIVE["validate_archive_pins"](identity["files"])
+    return validate_node_recovery({key: value for key, value in report.items() if key != "installedSdk"})
+
+
+def validate_submission(report, *, node, installed=False):
+    """Require explicit submission provenance on both actions in new runs."""
+    require(type(report) is dict and type(report.get("recoveries")) is list, "submission evidence")
+    entries = report["recoveries"]
+    host = "node" if node else "rust"
+    require(len(entries) == 2 and all(type(entry) is dict and entry.get("submissionHost") == host
+                                      for entry in entries), "submission host")
+    normalized = report | {"recoveries": [
+        {key: value for key, value in entry.items() if key != "submissionHost"} for entry in entries
+    ]}
+    if installed:
+        require(node, "installed host")
+        return validate_installed_recovery(normalized)
+    return validate_node_recovery(normalized) if node else validate_recovery(normalized)
+
+
+def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=None):
+    case = RECOVERY_CASE if restart else CASE
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
     k6 = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p6"
@@ -67,18 +196,54 @@ def run(bundles, work):
     env = dict(os.environ, NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES=str(bundles),
                NOCTIUM_VERIFIER_MAINTENANCE_PINS=json.dumps(PINS), NOCTIUM_STAGED_UPGRADE_REPORT=str(output),
                NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"), CARGO_NET_OFFLINE="true")
-    subprocess.run([*CARGO, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
+    env.pop("NOCTIUM_STAGED_UPGRADE_NODE_REPLAY", None)
+    env.pop("NOCTIUM_STAGED_NODE_PACKAGE", None)
+    if archive is not None:
+        require(node and env.get("NOCTIUM_REPLAY_RUNTIME") and Path(env["NOCTIUM_REPLAY_RUNTIME"]).is_absolute()
+                and Path(env["NOCTIUM_REPLAY_RUNTIME"]).is_file(), "native runtime")
+        identity = install_node_sdk(work, archive, archive_pin, env)
+    if node:
+        require(restart and all(env.get(name) and Path(env[name]).is_absolute() and Path(env[name]).is_file()
+                                for name in ("NOCTIUM_REPLAY_ADDON", "NOCTIUM_REPLAY_RUNTIME")), "native libraries")
+        env["NOCTIUM_STAGED_UPGRADE_NODE_REPLAY"] = "1"
+    subprocess.run([*CARGO, case, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
     with COUNTER["CHAIN"]["disposable_node"]("noctium-upgrade-", separate_relay_bridge=True) as endpoint:
         start = AUDIT["capture_start"](endpoint)
         env["NOCTIUM_STAGED_UPGRADE_NODE"] = endpoint
-        result = subprocess.run([*CARGO, "--", "--ignored", "--nocapture", "--exact", "--format", "pretty", "--color", "never"],
+        if restart:
+            journal = work / "journal"
+            journal.mkdir(mode=0o700)
+            env.update(NOCTIUM_STAGED_UPGRADE_JOURNAL=str(journal), NOCTIUM_STAGED_UPGRADE_START=start["height"])
+        result = subprocess.run([*CARGO, case, "--", "--ignored", "--nocapture", "--exact", "--format", "pretty", "--color", "never"],
                                 cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, timeout=1200)
-        require(result.returncode == 0 and result.stdout.splitlines().count(f"test {CASE} ... ok") == 1,
+        require(result.returncode == 0 and result.stdout.splitlines().count(f"test {case} ... ok") == 1,
                 "funded test failed or missing")
-        report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False,
-                  "receipts": json.loads(output.read_bytes(), object_pairs_hook=AUDIT["unique"])}
-        COUNTER["check_chain"](validate(report), start)
+        data = json.loads(output.read_bytes(), object_pairs_hook=AUDIT["unique"])
+        if restart:
+            require(type(data) is dict and set(data) == ({"receipts", "recoveries", "nodeRecoveries"} if node else {"receipts", "recoveries"}), "restart fields")
+        else:
+            data = {"receipts": data}
+        report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False, **data}
+        rows = validate_submission(report, node=node) if restart else validate(report)
+        if node:
+            tip, _ = AUDIT["finalized_tip"]()
+            for entry in (item for pair in report["nodeRecoveries"] for item in pair.values()):
+                height = int(entry["finalizedHeight"])
+                require(height <= tip and AUDIT["rpc"]("chain_getBlockHash", [height]) == "0x" + entry["finalizedHash"],
+                        "Node finalized head")
+        COUNTER["check_chain"](rows, start)
+    if archive is not None:
+        require(installed_identity(work, env) == identity, "installed SDK changed during replay")
+        report["installedSdk"] = identity
+        validate_submission(report, node=True, installed=True)
     return report
+
+
+def check_record(raw, pin, verify):
+    require(hashlib.sha256(raw).hexdigest() == pin, "record pin")
+    rows = verify(json.loads(raw, object_pairs_hook=AUDIT["unique"]))
+    return {"releaseCredit": False, "liveLedgerRun": False, "recordSha256": pin,
+            "heights": [row["height"] for row in rows]}
 
 
 def main():
@@ -86,17 +251,36 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--live", type=Path, metavar="BUNDLE_PARENT")
+    modes.add_argument("--live-node-recovery", type=Path, metavar="BUNDLE_PARENT")
+    modes.add_argument("--live-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--check", action="store_true")
+    modes.add_argument("--check-prepared-submission", action="store_true")
+    modes.add_argument("--check-installed-recovery", action="store_true")
+    modes.add_argument("--check-node-recovery", action="store_true")
+    modes.add_argument("--check-recovery", action="store_true")
+    parser.add_argument("--sdk-archive", type=Path)
+    parser.add_argument("--sdk-sha256")
     args = parser.parse_args()
-    if args.check:
-        raw = RECORD.read_bytes()
-        require(hashlib.sha256(raw).hexdigest() == PIN, "record pin")
-        rows = validate(json.loads(raw, object_pairs_hook=AUDIT["unique"]))
-        result = {"releaseCredit": False, "liveLedgerRun": False, "recordSha256": PIN,
-                  "heights": [row["height"] for row in rows]}
+    if args.sdk_archive is not None or args.sdk_sha256 is not None:
+        if not (args.live_node_recovery and args.sdk_archive and args.sdk_sha256):
+            parser.error("--sdk-archive and --sdk-sha256 require each other and --live-node-recovery")
+    if args.check_prepared_submission:
+        result = check_record(PREPARED_RECORD.read_bytes(), PREPARED_PIN,
+                              lambda report: validate_submission(report, node=True, installed=True))
+    elif args.check_installed_recovery:
+        result = check_record(INSTALLED_RECORD.read_bytes(), INSTALLED_PIN, validate_installed_recovery)
+    elif args.check_node_recovery:
+        result = check_record(NODE_RECORD.read_bytes(), NODE_PIN, validate_node_recovery)
+    elif args.check_recovery:
+        result = check_record(RECOVERY_RECORD.read_bytes(), RECOVERY_PIN, validate_recovery)
+    elif args.check:
+        result = check_record(RECORD.read_bytes(), PIN, validate)
     else:
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments", prefix="upgrade.") as directory:
-            result = run(args.live.resolve(strict=True), Path(directory))
+            bundles = args.live_node_recovery or args.live_recovery or args.live
+            result = run(bundles.resolve(strict=True), Path(directory), restart=args.live is None,
+                         node=args.live_node_recovery is not None, archive=args.sdk_archive,
+                         archive_pin=args.sdk_sha256)
     print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 
 

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { isDeepStrictEqual, types } from "node:util"
 import { isMainThread } from "node:worker_threads"
-import { approvals, interruptible, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, preparationInterrupted, submitPreparedMaintenance, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 function requireWitnessReply(valid) {
@@ -126,7 +126,7 @@ export async function driveNativeWitness(witness, context, input, signal) {
 
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
 // Neither approval callbacks nor the checkpoint store return checked client replies.
-export function nativeAttempt({client, localnet, profile, attemptId, contractAddress, event,
+function nativeDriver({client, localnet, profile, attemptId, contractAddress, event,
   approve, checkpoint, dropSubmitAcknowledgement = false}) {
   if (isMainThread) throw new SdkError("unavailable_capability")
   const decide = approvals(profile, attemptId, approve, contractAddress, event)
@@ -174,5 +174,14 @@ export function nativeAttempt({client, localnet, profile, attemptId, contractAdd
       finally { context.fill(0) }
     }
   }
-  return transactions(driver)
+  return driver
+}
+
+export function nativeAttempt(options) {
+  return transactions(nativeDriver(options))
+}
+
+// Only submit the signed transaction already journaled by the trusted host.
+export function submitNativePreparedMaintenance(options, transactionId) {
+  return submitPreparedMaintenance(nativeDriver(options), transactionId)
 }

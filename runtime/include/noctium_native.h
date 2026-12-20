@@ -384,6 +384,10 @@ int32_t noctium_native_begin_from_witness(const uint8_t*,size_t,uint64_t,uint64_
    "client":<client descriptor>,"transactionId":"<deployment transaction ID>",
    "contractAddress":"<deployment address>"}. Rust checks the full client policy,
    transaction ID and address against the same record before registration.
+   The checked wrapper accepts optional "stagedVerifier":{
+     "prior":{"bundleDirectory":"<explicit directory>",
+       "trustedManifestSha256":"<independent lowercase SHA-256>"},
+     "bootstrapKeyHex":"<canonical lowercase hex tagged Schnorr verifying key>"}.
    call_recover
    takes that restored target, a separate interrupted call attempt ID, an SDK60
    client descriptor and its private hostContext JSON. It recovers through the
@@ -505,6 +509,25 @@ int32_t noctium_native_contract_call_recover(
 int32_t noctium_native_contract_call_recover_checked(
   uint64_t target,
   const uint8_t *call_attempt_id,size_t call_attempt_id_len,
+  const uint8_t *transaction_id,size_t transaction_id_len,
+  const uint8_t *client_descriptor,size_t client_descriptor_len,
+  const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
+
+/* Recover a maintenance attempt bound to the checkpoint's 64-byte lowercase
+   hex maintenance transaction ID. */
+int32_t noctium_native_contract_maintenance_recover_checked(
+  uint64_t target,
+  const uint8_t *maintenance_attempt_id,size_t maintenance_attempt_id_len,
+  const uint8_t *transaction_id,size_t transaction_id_len,
+  const uint8_t *client_descriptor,size_t client_descriptor_len,
+  const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
+
+/* Open a submit-only client for a prepared maintenance attempt bound to the
+   checkpoint's 64-byte lowercase hex maintenance transaction ID. Use the
+   returned client handle to submit the stored transaction. */
+int32_t noctium_native_contract_maintenance_submit_prepared_checked(
+  uint64_t target,
+  const uint8_t *maintenance_attempt_id,size_t maintenance_attempt_id_len,
   const uint8_t *transaction_id,size_t transaction_id_len,
   const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);

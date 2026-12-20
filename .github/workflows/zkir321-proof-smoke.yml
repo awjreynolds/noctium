@@ -14,7 +14,9 @@ jobs:
   native-proof:
     name: Native 3.2.1 keygen and proof binding
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A cold runner needed 57 minutes to reach constructor conformance,
+    # before scalar replay, escrow and guarded reads.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -75,13 +77,29 @@ jobs:
             909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
             "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
           npm test --prefix sdk/typescript
-          node --test sdk/node/tests/contract-request.test.mjs
+          mkdir -p build/experiments
+          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs
           python3 -B tests/test_mint_sequence.py
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
             --no-default-features --features localnet,zkir-321 \
             composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact \
             | tee "$scratch/mint-offer-test.log"
           grep -Fq 'test result: ok. 1 passed;' "$scratch/mint-offer-test.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --no-default-features --features localnet,zkir-321 -- --color never \
+            maintenance_recovery_requires_a_canonical_id_and_maintenance_event \
+            maintenance_recovery_forbids_fresh_commands_before_dispatch \
+            prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase \
+            prepared_maintenance_driver_dispatches_at_most_one_broadcast \
+            maintenance_submit_prepared_checked_clears_output_on_error \
+            staged_restore_requires_a_canonical_tagged_bootstrap_key \
+            insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
+            | tee "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 13 passed;' "$scratch/maintenance-recovery.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+            --no-default-features --features localnet,zkir-321 --example confidential_token_localnet \
+            | tee "$scratch/token-recovery.log"
+          grep -Fq 'test result: ok. 3 passed;' "$scratch/token-recovery.log"
           python3 -B tests/test_sdk_scalar_finality.py
           python3 -B tests/test_sdk_module_quotation_rebuild.py
           python3 -B tests/test_sdk_bootstrap.py

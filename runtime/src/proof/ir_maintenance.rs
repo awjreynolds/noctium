@@ -467,6 +467,44 @@ mod tests {
                     .verify(&update.data_to_sign(), signature)
             );
         }
+        let bind = |intent: &NativeIntent, successor: &ContractState<Db>| {
+            let proved = crate::native_client::prove_maintenance(
+                intent,
+                &ledger::structure::INITIAL_PARAMETERS,
+            )
+            .unwrap();
+            let sealed = funding::one_intent("local-test", funding::CONTRACT_SEGMENT, proved)
+                .seal(StdRng::seed_from_u64(1660));
+            let policy = NetworkPolicy {
+                network_id: "local-test".into(),
+                genesis: "1".repeat(64),
+                spec_version: 2_001_100,
+                transaction_version: 4,
+                profile: crate::profile::NAME.into(),
+                max_dust: 10u128.pow(22),
+            };
+            client::PublicTransactionReference::from_bytes(
+                policy,
+                &encode(&sealed).unwrap(),
+                20,
+                &encode(successor).unwrap(),
+            )
+            .unwrap()
+            .bound_view()
+        };
+        let insertion = bind(&insert, &inserted);
+        let removal = bind(&remove, &restored);
+        assert_ne!(insertion.transaction_id(), removal.transaction_id());
+        crate::native_client::RecoveryScope::maintenance(insertion.transaction_id())
+            .unwrap()
+            .validate_transaction(&insertion)
+            .unwrap();
+        assert_eq!(
+            crate::native_client::RecoveryScope::maintenance(removal.transaction_id())
+                .unwrap()
+                .validate_transaction(&insertion),
+            Err(client::Error::Identity)
+        );
         let signed_bytes = |intent: &NativeIntent| {
             let Some(ContractAction::Maintain(update)) = intent.actions.iter_deref().next() else {
                 panic!("expected maintenance action")
