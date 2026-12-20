@@ -1462,3 +1462,30 @@ digest check separately. A second review fix checks the return status
 of the final archive verification before comparing the two digests.
 The restored wrapper passed both operations with the nested package
 present and again with the clean installation.
+
+## Caller and inspection processor matrices
+
+Each test started with a passing baseline. Isolated changes ran one at a
+time. The restored Lean schedules reproduced the same 72 and 24 rows.
+
+- The Lean caller evaluator caught swapped amount and expected inputs
+  at the hash preimage check. A reversed route and reversed selector each
+  failed observation equality. Simulated successful foreign dispatch
+  failed the refusal check.
+- The Lean constructor and inspect evaluator caught a seed narrowed to
+  one byte at 256, a cleared prior spent flag, a removed permission
+  constraint, a bypassed spent guard, a missing return and a cleared
+  spent write. Clearing optional guard metadata left the actual guard
+  intact. Replacing the guard effect triggered the intended failure.
+- Rust `caller_processor_matrix` rejected a changed selector, swapped
+  amount and flag, a shifted commitment opening and a wrong claim sequence.
+  The commitment check caught both preimage changes.
+- Rust `inspect_processor_matrix` caught reversed failure precedence,
+  a cleared spent write in the public statement and a skipped verification
+  count for seed 256. The restored tests verified 72 K8 and six K7 proofs.
+- The TypeScript ABI assertions caught reversed route bytes, an inverted
+  private flag and an incremented result. Review found row counts allowed
+  duplicate dispatches. Per-request counters now catch duplicate reads,
+  duplicate proof requests and dispatch of a malformed input even when
+  the SDK swallows the transport error. The restored SDK passed 96 rows
+  and six decoded result fixtures.

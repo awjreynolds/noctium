@@ -274,6 +274,15 @@ archive and the generated binding identities. The archive SHA-256 was
 `c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c`.
 This comparison used local previews and required no ledger.
 
+## Caller and inspect comparisons
+
+The [standalone comparison](sdk-operation-coverage.md#caller-and-inspection-processor-comparison)
+verified 72 caller proofs and six inspect proofs against the prepared SDK
+archive beginning `c72f6c5f`. The native checker rejected 18 inspect cases.
+The installed clients handled all 96 input frames with synthetic transport
+replies. See the [mutation results](big-bang-11-mutations.md#caller-and-inspection-processor-matrices).
+These tests ran separately from the integrated development replay.
+
 ## Outstanding work
 
 The strict policy reports 24 open gates covering policy review, processor

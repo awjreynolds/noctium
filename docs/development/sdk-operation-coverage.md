@@ -833,6 +833,41 @@ directory. Run from the repository root.
 bash sdk/typescript/test/check-pair-processors.sh "$work" "$w/pair-deploy-bundles"
 ```
 
+## Caller and inspection processor comparison
+
+Run the [comparison](../../sdk/typescript/test/check-caller-inspect-processors.sh)
+on a prepared SDK with `NOCTIUM_REPLAY_PARAMETERS` set to the directory
+containing `bls_midnight_2p8`. The wrapper recompiles the Lean policies,
+checks both ordered schedules and verifies the installed archive and
+operation registry before and after the native and TypeScript checks.
+
+```sh
+bash sdk/typescript/test/check-caller-inspect-processors.sh "$work"
+```
+
+The [caller evaluator](../../scripts/proofs/SDKCallerProcessorMatrix.lean)
+checks two routes, three openings, two amounts, both flags and three
+expected values. Lean checks the ordered hash inputs using a test digest
+and refuses foreign dispatch. The [native test](../../runtime/tests/sdk_caller_matrix.rs)
+checks a single claim at sequence zero, its route, selector and commitment,
+unchanged state and all 36 statement fields. All 72 K8 proofs verified.
+This comparison covers claim construction. It leaves hash equivalence,
+callee execution and finality open.
+
+The [constructor and inspect evaluator](../../scripts/proofs/SDKInspectProcessorMatrix.lean)
+uses seeds 0, 1, 255, 256, 32768 and 65535, both spent states and both
+permission values. Lean reported six successes, twelve permission
+failures and six spent guards. The [native check](../../runtime/tests/sdk_inspect_matrix.rs)
+uses the first accepted call to obtain spent state. It checks the initial
+cells, return, successor cells and 40 statement fields. Six K7 proofs
+verified. The native checker rejected the other 18 calls with one generic
+error. The test infers the reason from the reads and assertion order.
+
+The [TypeScript test](../../sdk/typescript/test/caller-inspect-processor.mjs)
+checks one read and one proof request per row, six synthetic result decodes
+and zero dispatches on malformed inputs. Its transport supplies fixture
+responses. The native verifier performs the proof checks.
+
 ## Retained deployment identity
 
 The [constructor verifier](../../scripts/proofs/check-sdk-finalized-identity.py)
