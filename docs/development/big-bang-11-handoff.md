@@ -43,7 +43,15 @@ after deployments at blocks 4 and 7. The route stayed fixed and the
 callee total reached 14. A [second replay](sdk-pair-cold-audit.json)
 settled at block 11. A fresh process reconstructed the transaction
 and intent IDs from the three included extrinsics. Both runs cover one
-fixture. Private recovery across both contracts is still open.
+fixture.
+
+A [third run](sdk-pair-deployment-replay.md#callee-journal-recovery)
+deployed at blocks 10 and 13 and settled at block 16. After independent
+inclusion verification, three fresh Rust processes recovered the callee
+journal. One private write survived a lost reply. The final reload issued
+zero exchanges. The separate Lean kernel accepted five theorem roots.
+This covers one private writer. A caller and callee with independent
+private journals still need a recovery protocol.
 
 ## Verified on macOS
 

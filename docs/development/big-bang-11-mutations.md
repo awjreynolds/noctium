@@ -1129,3 +1129,45 @@ the earlier expected count in separate runs. After restoration all five
 crash tests and eight inventory tests passed. The fresh comparison refused
 20 changed inputs. The complete inventory counted 104 deployments and
 228 receipts.
+
+## Composed callee recovery
+
+The Rust constructor test rejected a missing parent link. The cold recovery
+test caught acceptance of a changed secondary state and a wrong trusted
+digest. The funded witness preflight failed with a stale attempt ID and
+again with a staging grant for the wrong prefix.
+
+The restart schedule test caught a skipped phase check and an unchecked
+exchange count. The private state test caught a wrong value. On a disposable
+ledger, dropping the request before the write left the wrong revision.
+Returning success instead of losing the reply failed the acknowledgement
+check. An extra terminal exchange failed the schedule check. Each live
+fault ran on a separate copy of the private journal.
+
+The Python composition tests caught reordered restart stages, reuse of
+submitter evidence, missing snapshot checks before a stage and after the
+last stage, private traceback disclosure, inherited journal settings,
+boolean and integer substitution, and continuation after a failed restart.
+The restored deployment and SDK suites passed 74 tests.
+
+The Lean driver checked five theorems, delayed retry and 14 refusals on
+each side of the write. Removing the identity, callee, route, header,
+snapshot, batch or native check broke the corresponding refusal case.
+Bypassing authorization broke the missing receipt case. A duplicate
+write broke the lost reply case. The restored driver passed.
+
+Skipping the first successful host acknowledgement survived the original
+cold recovery test. The journal held a commit receipt, but the host still
+awaited a reply. The strengthened test checks the host outcome and revision
+immediately. The same mutation then failed. The funded replay also checks
+the pending host after a lost reply and the committed host after both
+successful reloads. After restoration the Rust library passed 189 tests
+with 103 opt-in tests ignored. The six offline pair checks passed.
+
+The operation coverage test caught moving the recovery record to the
+caller, mixing in deployments from the earlier ledger, bypassing the
+report digest and omitting the Markdown digest. Both restored coverage
+suites passed with 36 scoped proofs and 24 strict findings. The scalar
+edition check and the Lean, Rust and Chrome journal replay also passed.
+The final funded replay settled at block 16. All three restart stages
+passed with the host acknowledgement checks enabled.

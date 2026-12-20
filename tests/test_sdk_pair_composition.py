@@ -1,9 +1,12 @@
 """A composed call has two state witnesses for one inclusion."""
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import copy
 import json
 from pathlib import Path
+import stat
+import subprocess
 import tempfile
+import traceback
 import unittest
 from unittest.mock import Mock, patch
 
@@ -66,7 +69,8 @@ class ComposedReceipt(unittest.TestCase):
                     CHECK["cold_audit"](Path(work), env, self.report)
             self.assertEqual(env["NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE"], "submitter.json")
 
-    def test_live_run_requires_cold_observer_before_publication(self):
+    @contextmanager
+    def live_run(self, run_case, *, composed=True, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             registry = work / "registry.json"
@@ -76,26 +80,149 @@ class ComposedReceipt(unittest.TestCase):
             k7.parent.mkdir(parents=True)
             k7.write_bytes(b"test")
             (work / "params").mkdir()
-            payload = {k: v for k, v in self.report.items() if k not in ("start", "registrySha256")}
+            evidence = self.report if composed else sample()[0]
+            payload = {k: v for k, v in evidence.items() if k not in ("start", "registrySha256")}
             (work / "deployments.json").write_text(json.dumps(payload))
             chain = Mock()
-            observer = Mock(side_effect=ValueError("cold observation differs"))
             counter = CHECK["COUNTER"]
             with (
-                patch.dict(CHECK["run"].__globals__, check_config=lambda path: {}, run_case=Mock(),
-                           cold_audit=observer),
+                patch.dict(CHECK["run"].__globals__, check_config=lambda path: {}, run_case=run_case,
+                           **overrides),
                 patch.dict(CHECK["SDK"], registry_pin=pin),
                 patch.dict(CHECK["AUDIT"], capture_start=lambda url: self.report["start"],
                            SRS=counter["FUNDS"]["digest"](k7)),
                 patch.dict(counter, check_chain=chain),
                 patch.dict(counter["CHAIN"], disposable_node=lambda *a, **kw: nullcontext("local")),
                 patch.dict(counter["FUNDS"], prepare_parameters=Mock()),
-                self.assertRaisesRegex(ValueError, "cold observation differs"),
             ):
-                CHECK["run"](work, None, registry, {"NOCTIUM_CHECKOUT": str(work)}, False, composed=True)
-            chain.assert_called_once_with(self.validate(self.report), self.report["start"])
-            observer.assert_called_once()
-            self.assertEqual(observer.call_args.args[2], {**self.report, "registrySha256": pin})
+                env = {"NOCTIUM_CHECKOUT": str(work), CHECK["JOURNAL_ENV"]: "external-private",
+                       CHECK["RESTART_ENV"]: "terminal"}
+                yield lambda preflight=False: CHECK["run"](
+                    work, None, registry, env, preflight, composed=composed), chain, pin, work
+
+    def test_live_run_requires_cold_observer_before_publication(self):
+        observer = Mock(side_effect=ValueError("cold observation differs"))
+        runner = Mock()
+        with self.live_run(runner, cold_audit=observer) as (run, chain, pin, _):
+            with self.assertRaisesRegex(ValueError, "cold observation differs"):
+                run()
+            chain.assert_called_once_with(self.validate({**self.report, "registrySha256": pin}),
+                                          self.report["start"])
+        observer.assert_called_once()
+        self.assertEqual(observer.call_args.args[2], {**self.report, "registrySha256": pin})
+        self.assertEqual(runner.call_args.args[0], CHECK["COMPOSE"])
+
+    def test_live_run_orders_restart_processes_and_keeps_journal_private(self):
+        runner = Mock()
+        with self.live_run(runner) as (run, _, pin, work):
+            result = run()
+            calls = runner.call_args_list
+            self.assertEqual(len(calls), 7)
+            (compose, submit), (cold, observe), *restarts = [call.args for call in calls[2:]]
+            self.assertEqual(compose, CHECK["COMPOSE"])
+            self.assertTrue(cold.endswith("::sdk_pair_cold_audit"))
+            journal = Path(submit[CHECK["JOURNAL_ENV"]])
+            self.assertEqual(journal.parent, work.resolve())
+            self.assertTrue(journal.is_dir())
+            self.assertEqual(stat.S_IMODE(journal.stat().st_mode), 0o700)
+            self.assertNotIn(CHECK["RESTART_ENV"], submit)
+            self.assertNotIn(CHECK["JOURNAL_ENV"], observe)
+            path = observe[CHECK["EVIDENCE_ENV"]]
+            self.assertNotEqual(path, submit[CHECK["EVIDENCE_ENV"]])
+            verified = {**self.report, "registrySha256": pin}
+            self.assertEqual(json.loads(Path(path).read_bytes()), verified)
+            self.assertEqual(restarts, [(CHECK["RESUME"], {
+                **observe, CHECK["JOURNAL_ENV"]: str(journal), CHECK["RESTART_ENV"]: stage,
+            }) for stage in ("drop-cas", "commit", "terminal")])
+            summary = {"boundary": "calleeAccepted", "lostCasReply": True,
+                       "privateCommits": 1, "terminalExchanges": 0}
+            self.assertEqual(result, {**verified, "recovery": summary})
+            self.assertEqual(CHECK["validate_recovered"](result, self.source), self.validate(verified))
+
+    def test_restart_stops_on_failure(self):
+        for failed_stage in ("drop-cas", "commit", "terminal"):
+            stages = []
+
+            def invoke(case, env):
+                if case == CHECK["RESUME"]:
+                    stage = env[CHECK["RESTART_ENV"]]
+                    stages.append(stage)
+                    if stage == failed_stage:
+                        raise ValueError("restart failed")
+
+            with self.subTest(stage=failed_stage), self.live_run(invoke) as (run, _, _, _):
+                with self.assertRaisesRegex(ValueError, "restart failed"):
+                    run()
+                self.assertEqual(stages[-1], failed_stage)
+
+    def test_restart_rejects_changed_evidence_at_every_boundary(self):
+        phases = ("cold", "drop-cas", "commit", "terminal")
+        for replace_after in phases:
+            seen = []
+
+            def invoke(case, env):
+                if case.endswith("::sdk_pair_cold_audit"):
+                    phase = "cold"
+                elif case == CHECK["RESUME"]:
+                    phase = env[CHECK["RESTART_ENV"]]
+                else:
+                    return
+                seen.append(phase)
+                if phase == replace_after:
+                    Path(env[CHECK["EVIDENCE_ENV"]]).write_bytes(b"{}")
+
+            with self.subTest(phase=replace_after), self.live_run(invoke) as (run, _, _, _):
+                with self.assertRaisesRegex(ValueError, "changed cold-audited pair evidence"):
+                    run()
+                self.assertEqual(seen, list(phases[:phases.index(replace_after) + 1]))
+
+    def test_preflight_and_deploy_only_skip_restarts(self):
+        for composed, preflight in ((True, True), (False, False)):
+            runner = Mock()
+            with self.subTest(composed=composed), self.live_run(runner, composed=composed) as (run, _, _, work):
+                result = run(preflight)
+                self.assertEqual(len(runner.call_args_list), 2)
+                for invocation in runner.call_args_list:
+                    case, env = invocation.args
+                    self.assertNotEqual(case, CHECK["RESUME"])
+                    self.assertNotIn(CHECK["JOURNAL_ENV"], env)
+                    self.assertNotIn(CHECK["RESTART_ENV"], env)
+                self.assertEqual(list(work.glob("callee-journal.*")), [])
+                if preflight:
+                    self.assertIsNone(result)
+                else:
+                    self.assertNotIn("recovery", result)
+
+    def test_private_process_failure_scrubs_diagnostics(self):
+        runner = CHECK["run_case"]
+        for case in (CHECK["COMPOSE"], CHECK["RESUME"]):
+            failure = subprocess.CalledProcessError(1, ["private journal path"],
+                                                    output="private seed", stderr="private state")
+            with self.subTest(case=case), patch.object(subprocess, "run", side_effect=failure) as process:
+                try:
+                    runner(case, {})
+                except ValueError as error:
+                    self.assertEqual(str(error), f"{case.rsplit('::', 1)[-1]} failed")
+                    display = "".join(traceback.format_exception(error))
+                    for secret in ("private journal path", "private seed", "private state"):
+                        self.assertNotIn(secret, display)
+                else:
+                    self.fail("accepted failed Rust test")
+                self.assertEqual(process.call_args.kwargs["stderr"], subprocess.DEVNULL)
+
+    def test_recovered_summary_is_exact_and_typed(self):
+        validate_recovered = CHECK["validate_recovered"]
+        with self.assertRaises(ValueError):
+            validate_recovered(self.report, self.source)
+        valid = {"boundary": "calleeAccepted", "lostCasReply": True, "privateCommits": 1, "terminalExchanges": 0}
+        for key, value in (("boundary", "published"), ("lostCasReply", 1), ("privateCommits", True),
+                           ("terminalExchanges", False), ("journal", "/private")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_recovered({**self.report, "recovery": {**valid, key: value}}, self.source)
+        with self.assertRaises(ValueError):
+            self.validate({**self.report, "recovery": valid})
+        with self.assertRaises(ValueError):
+            validate_recovered({**self.report, "result": {}, "recovery": valid}, self.source)
 
     def test_crossed_calls(self):
         arguments, caller = (entry["receipt"] for entry in self.report["deployments"])

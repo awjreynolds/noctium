@@ -766,6 +766,10 @@ verified a call and recovery after a dropped submission acknowledgement.
 The [composed call](sdk-pair-deployment-replay.md#funded-caller-and-callee)
 links PairCaller and PairCallArguments to one inclusion and two snapshots.
 Each role carries both deployments from the same run.
+Only PairCallArguments carries the [callee recovery](sdk-pair-callee-recovery.json)
+record. The recovery report binds both deployments and the public call
+from a separate run to one private commit and zero terminal exchanges.
+The proof count and release gates stay unchanged.
 
 Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public

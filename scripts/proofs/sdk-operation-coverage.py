@@ -548,6 +548,8 @@ SCALAR_FINALIZED = runpy.run_path(str(HERE / "check-sdk-scalar-deployed-identity
 PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
 PAIR_FUNDED = runpy.run_path(str(HERE / "replay-sdk-pair-witness-call.py"))
 COMPOSED_PATH = "docs/development/sdk-pair-composed-call.json"
+RECOVERY_PATH = "docs/development/sdk-pair-callee-recovery.json"
+RECOVERY_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
 COMPOSED_PIN = "81b804f83195e325657c54af00fb1ee911795b20cc04b65e63f44a30f904830c"
 PAIR_FINALITY_PIN = "1b8ada96d20c13f0e1c600cc240c3246dfbeef4b6ccc8a9d02ba4cdb9eb86be8"
 
@@ -561,6 +563,8 @@ def retained_pair_identities(index, target, registry, root):
     checker["validate"](report, source)
     composed = json.loads(VERIFY["checked"](root / COMPOSED_PATH, COMPOSED_PIN))
     checker["validate"](composed, source, composed=True)
+    recovered = json.loads(VERIFY["checked"](root / RECOVERY_PATH, RECOVERY_PIN))
+    checker["validate_recovered"](recovered, source)
     funded = PAIR_FUNDED["check_retained"](source, root=root)
     roles = {}
     for entry in report["deployments"]:
@@ -586,6 +590,10 @@ def retained_pair_identities(index, target, registry, root):
             "reportSha256": COMPOSED_PIN,
             **{key: composed[key] for key in ("deployments", "call", "callee", "result")},
         }
+    roles[ARGUMENT_OP]["calleeRecovery"] = {
+        "reportSha256": RECOVERY_PIN,
+        **{key: recovered[key] for key in ("deployments", "call", "callee", "result", "recovery")},
+    }
     roles[PAIR_OP]["fundedCall"] = {
         "reportSha256": PAIR_FUNDED["REPORT_PIN"],
         "deployment": funded["deployment"], "receipt": funded["receipt"],
@@ -837,6 +845,8 @@ def markdown(result):
                         else list(record["finalityReportSha256"].values()))
                 if "composedCall" in record:
                     pins.append(record["composedCall"]["reportSha256"])
+                if "calleeRecovery" in record:
+                    pins.append(record["calleeRecovery"]["reportSha256"])
                 if "fundedCall" in record:
                     pins.append(record["fundedCall"]["reportSha256"])
                 detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "

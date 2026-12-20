@@ -197,3 +197,28 @@ contract addresses or extrinsic hashes.
 The observer checks inclusion. The submitting Rust test checks the link
 between the two calls, installed keys and decoded total. Both processes
 trust the local development node for finality.
+
+## Callee journal recovery
+
+The current composed command runs a [third schedule](sdk-pair-callee-recovery.json).
+The caller owns the public transaction. Only the callee stages a private
+write. Rust binds the completed invocation to the second of two ordered,
+linked actions and persists a version 2 record. A fresh process needs the
+trusted immutable digest and must observe both finalized states before
+requesting a private commit. The ordinary single-call loader refuses
+this record.
+
+After the independent inclusion check, three fresh processes reopen the
+journal. The first writes once and loses the acknowledgement. The second
+retrieves the original receipt and checks the host revision. The third
+restores the terminal state without a store exchange. The public report
+omits the journal, staged value and recovery context. The test trusts
+the local recovery directory and exercises process restarts, not power loss.
+
+The [Lean model](../../proofs/SDKPairCalleeFinality.lean) connects the staged
+batch to the native call checks and finality conditions. The replay exports
+five theorem roots for a separate kernel check. The model assumes host
+authentication, route binding, atomic compare-and-exchange and retained
+receipts. Its snapshot comparison concerns one observation. The funded
+test checks actual reobservation. Recovery of two private journals in one
+transaction remains open.

@@ -280,6 +280,12 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     proofs/SDKPairPending.lean > "$scratch/pair-provider/report.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairPending.lean \
     > "$scratch/pair-provider/pending.jsonl"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairCalleeFinality.olean" proofs/SDKPairCalleeFinality.lean
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairCalleeFinality.lean
+  "$exporter" proofs.SDKPairCalleeFinality -- \
+    Noctium.SDKPairCalleeFinality.{freeze_iff,refused,mismatch_refused,applied_iff,commit_once} \
+    propext Classical.choice Quot.sound > "$scratch/pair-provider/callee-finality.ndjson"
+  lake env leanchecker --from-export "$scratch/pair-provider/callee-finality.ndjson"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairProviderControls.lean
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean --vectors \

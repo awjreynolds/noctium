@@ -2044,8 +2044,76 @@ struct PersistedVersion {
     revision: u64,
     record_sha256: String,
 }
+#[derive(Clone, Copy)]
+enum RecoveryKind {
+    Single,
+    ComposedCallee,
+}
+impl RecoveryKind {
+    fn version(self) -> u32 {
+        match self {
+            Self::Single => 1,
+            Self::ComposedCallee => 2,
+        }
+    }
+}
+
+fn composed_callee_subject(
+    bound: &BoundData,
+    transaction: &SealedTransaction,
+) -> Result<(String, String)> {
+    let invalid = Error::InvalidTransaction;
+    let Transaction::Standard(standard) = transaction else {
+        return Err(invalid);
+    };
+    let intent = standard.intents.get(&CONTRACT_SEGMENT).ok_or(invalid)?;
+    require(
+        bound.event == ContractEvent::Call
+            && bound.checkpoint.is_none()
+            && intent.actions.len() == 2
+            && standard
+                .intents
+                .iter()
+                .all(|item| *item.0 == CONTRACT_SEGMENT || item.1.actions.is_empty()),
+        invalid,
+    )?;
+    let mut actions = intent.actions.iter_deref();
+    let (Some(ContractAction::Call(caller)), Some(ContractAction::Call(callee))) =
+        (actions.next(), actions.next())
+    else {
+        return Err(invalid);
+    };
+    require(
+        caller.address != callee.address
+            && crate::assembly::composition_parents(&[caller, callee])
+                .is_ok_and(|parents| parents == [None, Some(0)]),
+        invalid,
+    )?;
+    standard.sequencing_check().map_err(|_| invalid)?;
+
+    let caller_address = hex::encode(caller.address.0.0);
+    let callee_address = hex::encode(callee.address.0.0);
+    require(
+        caller_address == bound.contract_address
+            && bound.call_counts.len() == 2
+            && bound.call_counts.get(&caller_address) == Some(&1)
+            && bound.call_counts.get(&callee_address) == Some(&1)
+            && bound.secondary_states.len() == 1
+            && !bound.expected_state.is_empty()
+            && bound.expected_state.len() <= MAX_STATE
+            && bound
+                .secondary_states
+                .get(&callee_address)
+                .is_some_and(|state| !state.is_empty() && state.len() <= MAX_STATE),
+        invalid,
+    )?;
+    let entrypoint = String::from_utf8(callee.entry_point.0.clone()).map_err(|_| invalid)?;
+    Ok((callee_address, entrypoint))
+}
+
 pub struct SubmissionAttempt {
     record: RecoveryRecord,
+    journal_address: String,
     last_persisted: Option<PersistedVersion>,
     observed: bool,
 }
@@ -2055,7 +2123,48 @@ impl SubmissionAttempt {
         attempt_id: &str,
         runtime: &mut host::Runtime,
     ) -> Result<Self> {
-        require(bound.data.call_counts.is_empty(), Error::InvalidTransaction)?;
+        require(
+            bound.data.call_counts.is_empty() && bound.data.secondary_states.is_empty(),
+            Error::InvalidTransaction,
+        )?;
+        let journal_address = bound.contract_address().to_owned();
+        Self::bind(
+            bound,
+            attempt_id,
+            runtime,
+            RecoveryKind::Single,
+            journal_address,
+        )
+    }
+
+    /// Bind one callee journal to an already prepared caller-to-callee transaction.
+    /// Full finality must match both predicted contract states before the journal CAS.
+    pub fn new_composed_callee(
+        bound: BoundTransaction,
+        attempt_id: &str,
+        runtime: &mut host::Runtime,
+    ) -> Result<Self> {
+        let transaction =
+            tagged_deserialize(bound.bytes()).map_err(|_| Error::InvalidTransaction)?;
+        let (address, entrypoint) = composed_callee_subject(&bound.data, &transaction)?;
+        require(runtime.has_target(&address, &entrypoint), Error::Identity)?;
+        require(runtime.has_staged_writes(), Error::State)?;
+        Self::bind(
+            bound,
+            attempt_id,
+            runtime,
+            RecoveryKind::ComposedCallee,
+            address,
+        )
+    }
+
+    fn bind(
+        bound: BoundTransaction,
+        attempt_id: &str,
+        runtime: &mut host::Runtime,
+        kind: RecoveryKind,
+        journal_address: String,
+    ) -> Result<Self> {
         runtime
             .notify(host::Notice {
                 abi_version: 1,
@@ -2066,7 +2175,7 @@ impl SubmissionAttempt {
             .map_err(|_| Error::Identity)?;
         let journal = runtime.private_journal().map_err(|_| Error::State)?;
         require(
-            journal["contractAddress"].as_str() == Some(bound.contract_address()),
+            journal["contractAddress"].as_str() == Some(journal_address.as_str()),
             Error::Identity,
         )?;
         let identity: JournalIdentity = JournalIdentity {
@@ -2083,7 +2192,7 @@ impl SubmissionAttempt {
         };
         journal_valid(&journal, &identity)?;
         let record = RecoveryRecord {
-            version: 1,
+            version: kind.version(),
             bound: bound.data,
             identity,
             journal: serde_json::to_vec(&journal).map_err(|_| Error::Persistence)?,
@@ -2093,6 +2202,7 @@ impl SubmissionAttempt {
         };
         let attempt = Self {
             record,
+            journal_address,
             last_persisted: None,
             observed: false,
         };
@@ -2100,30 +2210,54 @@ impl SubmissionAttempt {
         Ok(attempt)
     }
     pub async fn recover(store: &impl JournalStore, attempt_id: &str) -> Result<Self> {
+        Self::recover_kind(store, attempt_id, RecoveryKind::Single).await
+    }
+
+    /// Restore a composed callee attempt pinned to its trusted immutable digest.
+    pub async fn recover_composed_callee(
+        store: &impl JournalStore,
+        attempt_id: &str,
+        expected_immutable_digest: &str,
+    ) -> Result<Self> {
+        require(canonical_hash(expected_immutable_digest), Error::Identity)?;
+        let attempt = Self::recover_kind(store, attempt_id, RecoveryKind::ComposedCallee).await?;
+        require(
+            attempt.record.immutable_digest()? == expected_immutable_digest,
+            Error::Identity,
+        )?;
+        Ok(attempt)
+    }
+
+    async fn recover_kind(
+        store: &impl JournalStore,
+        attempt_id: &str,
+        kind: RecoveryKind,
+    ) -> Result<Self> {
         require(canonical_hash(attempt_id), Error::Identity)?;
         let loaded = store
             .load(attempt_id)
             .await
             .map_err(|_| Error::Persistence)?;
         require(loaded.revision > 0, Error::Persistence)?;
-        let attempt = Self::decode_record(&loaded.private_bytes, loaded.revision)?;
+        let attempt = Self::decode_record(&loaded.private_bytes, loaded.revision, kind)?;
         require(
             attempt.record.identity.attempt_id == attempt_id,
             Error::Identity,
         )?;
         Ok(attempt)
     }
-    fn decode_record(bytes: &[u8], revision: u64) -> Result<Self> {
+    fn decode_record(bytes: &[u8], revision: u64, kind: RecoveryKind) -> Result<Self> {
         require(bytes.len() <= 32 * 1024 * 1024, Error::Persistence)?;
         let record: RecoveryRecord =
             serde_json::from_slice(bytes).map_err(|_| Error::Persistence)?;
         record.bound.policy.validate()?;
         require(
-            record.version == 1
+            record.version == kind.version()
                 && record.bound.transaction.len() <= MAX_TRANSACTION
                 && record.bound.expected_state.len() <= MAX_STATE
-                && record.bound.call_counts.is_empty()
-                && record.bound.secondary_states.is_empty()
+                && (matches!(kind, RecoveryKind::ComposedCallee)
+                    || (record.bound.call_counts.is_empty()
+                        && record.bound.secondary_states.is_empty()))
                 && record.journal.len() <= host::MAX_PRIVATE_BYTES,
             Error::Persistence,
         )?;
@@ -2143,8 +2277,7 @@ impl SubmissionAttempt {
             journal["attemptId"].as_str() == Some(&record.identity.attempt_id)
                 && journal["transactionId"].as_str() == Some(&record.identity.transaction_id)
                 && journal["baseRevision"].as_str() == Some(&record.identity.base_revision)
-                && journal["journalDigest"].as_str() == Some(&record.identity.journal_digest)
-                && journal["contractAddress"].as_str() == Some(&record.bound.contract_address),
+                && journal["journalDigest"].as_str() == Some(&record.identity.journal_digest),
             Error::Identity,
         )?;
         journal_valid(&journal, &record.identity)?;
@@ -2153,8 +2286,7 @@ impl SubmissionAttempt {
         };
         let contract = stx.intents.get(&CONTRACT_SEGMENT).ok_or(Error::Identity)?;
         require(
-            contract.actions.len() == 1
-                && stx.network_id == record.bound.policy.network_id
+            stx.network_id == record.bound.policy.network_id
                 && hex::encode(
                     contract
                         .erase_proofs()
@@ -2165,24 +2297,48 @@ impl SubmissionAttempt {
                 ) == record.bound.intent_id,
             Error::Identity,
         )?;
-        let (address, event) = match contract.actions.iter_deref().next() {
-            Some(ContractAction::Deploy(deployment)) => {
-                (deployment.address(), ContractEvent::Deploy)
-            }
-            Some(ContractAction::Maintain(update)) => (update.address, ContractEvent::Maintain),
-            Some(ContractAction::Call(call)) => {
+        let journal_address = match kind {
+            RecoveryKind::Single => {
+                require(contract.actions.len() == 1, Error::Identity)?;
+                let (address, event) = match contract.actions.iter_deref().next() {
+                    Some(ContractAction::Deploy(deployment)) => {
+                        (deployment.address(), ContractEvent::Deploy)
+                    }
+                    Some(ContractAction::Maintain(update)) => {
+                        (update.address, ContractEvent::Maintain)
+                    }
+                    Some(ContractAction::Call(call)) => {
+                        require(
+                            journal["entrypoint"].as_str().map(str::as_bytes)
+                                == Some(call.entry_point.0.as_slice()),
+                            Error::Identity,
+                        )?;
+                        (call.address, ContractEvent::Call)
+                    }
+                    None => return Err(Error::Identity),
+                };
                 require(
-                    journal["entrypoint"].as_str().map(str::as_bytes)
-                        == Some(call.entry_point.0.as_slice()),
+                    record.bound.event == event
+                        && record.bound.contract_address == hex::encode(address.0.0),
                     Error::Identity,
                 )?;
-                (call.address, ContractEvent::Call)
+                hex::encode(address.0.0)
             }
-            None => return Err(Error::Identity),
+            RecoveryKind::ComposedCallee => {
+                let (address, entrypoint) = composed_callee_subject(&record.bound, &transaction)
+                    .map_err(|_| Error::Identity)?;
+                require(
+                    journal["entrypoint"].as_str() == Some(&entrypoint)
+                        && journal["writes"]
+                            .as_object()
+                            .is_some_and(|writes| !writes.is_empty()),
+                    Error::Identity,
+                )?;
+                address
+            }
         };
         require(
-            record.bound.event == event
-                && record.bound.contract_address == hex::encode(address.0.0),
+            journal["contractAddress"].as_str() == Some(&journal_address),
             Error::Identity,
         )?;
         if let Some(prefix) = &record.bound.checkpoint {
@@ -2199,6 +2355,7 @@ impl SubmissionAttempt {
         }
         let attempt = Self {
             record,
+            journal_address,
             last_persisted: Some(PersistedVersion {
                 revision,
                 record_sha256: hash(bytes),
@@ -2378,11 +2535,17 @@ impl SubmissionAttempt {
     /// Before retry, restore a host runtime with the same prepared reads/writes and replay
     /// notifications. A changed journal is rejected even when attempt/transaction IDs match.
     pub fn restore_runtime(&self, runtime: &mut host::Runtime) -> Result<()> {
+        let journal: serde_json::Value =
+            serde_json::from_slice(&self.record.journal).map_err(|_| Error::Identity)?;
+        require(
+            journal["entrypoint"]
+                .as_str()
+                .is_some_and(|entrypoint| runtime.has_target(&self.journal_address, entrypoint)),
+            Error::Identity,
+        )?;
         self.notify(runtime, "bind")?;
         require(
-            runtime.private_journal().map_err(|_| Error::State)?
-                == serde_json::from_slice::<serde_json::Value>(&self.record.journal)
-                    .map_err(|_| Error::Identity)?,
+            runtime.private_journal().map_err(|_| Error::State)? == journal,
             Error::Identity,
         )?;
         if self.record.phase != DurablePhase::Prepared
@@ -2600,7 +2763,7 @@ impl SubmissionAttempt {
                 &id.attempt_id,
                 &id.transaction_id,
                 &id.base_revision,
-                &self.record.bound.contract_address,
+                &self.journal_address,
                 &id.journal_digest,
             ),
             Error::Identity,
@@ -2690,6 +2853,11 @@ pub(crate) mod tests {
 
     #[cfg(all(feature = "localnet", unix))]
     include!("client/competing_attempts.rs");
+
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    mod composed_callee {
+        include!("client/composed_callee.rs");
+    }
 
     fn policy() -> NetworkPolicy {
         NetworkPolicy {
@@ -3500,13 +3668,23 @@ pub(crate) mod tests {
             journal["writes"]["claims/used"]["value"] = "43".into();
             value["journal"] = serde_json::to_value(serde_json::to_vec(&journal).unwrap()).unwrap();
             assert_eq!(
-                SubmissionAttempt::decode_record(&serde_json::to_vec(&value).unwrap(), 1).err(),
+                SubmissionAttempt::decode_record(
+                    &serde_json::to_vec(&value).unwrap(),
+                    1,
+                    RecoveryKind::Single
+                )
+                .err(),
                 Some(Error::Identity)
             );
             let mut value: serde_json::Value = serde_json::from_slice(&saved).unwrap();
             value["bound"]["transaction"][10] = 255.into();
             assert!(
-                SubmissionAttempt::decode_record(&serde_json::to_vec(&value).unwrap(), 1).is_err()
+                SubmissionAttempt::decode_record(
+                    &serde_json::to_vec(&value).unwrap(),
+                    1,
+                    RecoveryKind::Single
+                )
+                .is_err()
             );
             let mut other_runtime = self::runtime('a', &address, "43");
             let changed =

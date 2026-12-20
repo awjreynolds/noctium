@@ -501,6 +501,14 @@ def check_reports():
                         assert composed["call"]["contractAddress"] == caller["receipt"]["contractAddress"]
                         assert composed["callee"]["contractAddress"] == callee["receipt"]["contractAddress"]
                         assert composed["result"] == {"total": "14", "route": composed["callee"]["contractAddress"]}
+                    assert ("calleeRecovery" in record) == (name == ARGUMENTS)
+                    if name == ARGUMENTS:
+                        recovery = record["calleeRecovery"]
+                        assert recovery["reportSha256"] == COVERAGE["RECOVERY_PIN"]
+                        assert recovery["reportSha256"] in section
+                        replay = json.loads((ROOT / COVERAGE["RECOVERY_PATH"]).read_bytes())
+                        for field in ("deployments", "call", "callee", "result", "recovery"):
+                            assert recovery[field] == replay[field]
                     assert ("fundedCall" in record) == (name == PAIR)
                     if name == PAIR:
                         funded = record["fundedCall"]
@@ -849,9 +857,15 @@ def check_trace_rejections(data):
         path = Path("docs/development/sdk-pair-finality.json")
         (root / path).parent.mkdir(parents=True)
         composed = Path(COVERAGE["COMPOSED_PATH"])
-        for evidence in (path, composed, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
+        recovery = Path(COVERAGE["RECOVERY_PATH"])
+        for evidence in (path, composed, recovery, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
             shutil.copyfile(ROOT / evidence, root / evidence)
         assert deployments(rows, root) == retained
+        (root / recovery).write_bytes((ROOT / recovery).read_bytes() + b" ")
+        reject(deployments, rows, root)
+        (root / recovery).unlink()
+        reject(deployments, rows, root)
+        shutil.copyfile(ROOT / recovery, root / recovery)
         changed = json.loads((ROOT / composed).read_bytes())
         changed["call"]["transactionId"] = "a" * 64
         (root / composed).write_text(json.dumps(changed))

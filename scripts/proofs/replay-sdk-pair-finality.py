@@ -18,6 +18,13 @@ SDK = INIT["BUILDER"]["REGISTRY"]
 require, digest = SDK["require"], SDK["digest"]
 CASE = "localnet::tests::sdk_pair_deployment::sdk_pair_deployed_identity"
 COMPOSE = "localnet::tests::sdk_pair_deployment::sdk_pair_funded_composition"
+RESUME = "localnet::tests::sdk_pair_deployment::sdk_pair_resume_callee"
+JOURNAL_ENV = "NOCTIUM_SDK_PAIR_JOURNAL"
+RESTART_ENV = "NOCTIUM_SDK_PAIR_RESTART"
+EVIDENCE_ENV = "NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE"
+RECOVERY = {
+    "boundary": "calleeAccepted", "lostCasReply": True, "privateCommits": 1, "terminalExchanges": 0,
+}
 PREFLIGHT = "localnet::tests::sdk_pair_deployment::sdk_pair_deployment_bundle_preflight"
 CARGO = [*INIT["CARGO"][:-2], "--lib"]
 HEADER = {
@@ -100,6 +107,15 @@ def validate(report, source, *, composed=False):
     return rows
 
 
+def validate_recovered(report, source):
+    recovery = report.get("recovery")
+    require(isinstance(recovery, dict) and set(recovery) == set(RECOVERY)
+            and all(type(recovery[key]) is type(value) and recovery[key] == value
+                    for key, value in RECOVERY.items()), "wrong pair recovery summary")
+    return validate({key: value for key, value in report.items() if key != "recovery"},
+                    source, composed=True)
+
+
 def check_composition(rows, report):
     arguments, caller = rows
     call, callee = report["call"], report["callee"]
@@ -126,8 +142,17 @@ def check_composition(rows, report):
 
 
 def run_case(case, env):
-    result = subprocess.run([*CARGO, case, "--", "--exact", "--ignored", "--nocapture", "--color", "never"],
-                            cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, text=True, timeout=1200)
+    private = case in (COMPOSE, RESUME)
+    options = {"stderr": subprocess.DEVNULL} if private else {}
+    try:
+        result = subprocess.run(
+            [*CARGO, case, "--", "--exact", "--ignored", "--nocapture", "--color", "never"],
+            cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE,
+            text=True, timeout=1200, **options)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        if private:
+            raise ValueError(f"{case.rsplit('::', 1)[-1]} failed") from None
+        raise
     require(result.stdout.splitlines().count(f"test {case} ... ok") == 1, "wrong Rust test selection")
 
 
@@ -137,10 +162,29 @@ def cold_audit(work, env, report):
     path = work / "public-inclusion.json"
     path.write_bytes(SDK["encoded"](report))
     run_case("localnet::tests::sdk_pair_deployment::sdk_pair_cold_audit",
-             {**env, "NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE": str(path)})
+             {**env, EVIDENCE_ENV: str(path)})
+    return path
+
+
+def confirm_snapshot(path, expected):
+    try:
+        matches = not path.is_symlink() and path.read_bytes() == expected
+    except OSError:
+        matches = False
+    require(matches, "changed cold-audited pair evidence")
+
+
+def resume_callee(path, env, report):
+    expected = SDK["encoded"](report)
+    restart = {**env, EVIDENCE_ENV: str(path)}
+    for stage in ("drop-cas", "commit", "terminal"):
+        confirm_snapshot(path, expected)
+        run_case(RESUME, {**restart, RESTART_ENV: stage})
+    confirm_snapshot(path, expected)
 
 
 def run(work, config, registry, env, preflight, *, composed=False):
+    env = {key: value for key, value in env.items() if key not in (JOURNAL_ENV, RESTART_ENV)}
     raw = registry.read_bytes()
     require(digest(raw) == SDK["registry_pin"], "unexpected SDK registry")
     source = SDK["inventory"](json.loads(raw)["sources"], "source", "SDK source")["WitnessSource"]
@@ -161,11 +205,16 @@ def run(work, config, registry, env, preflight, *, composed=False):
     if preflight:
         return
     evidence = work / "deployments.json"
+    if composed:
+        journal = Path(tempfile.mkdtemp(dir=work.resolve(), prefix="callee-journal."))
+        private_env = {JOURNAL_ENV: str(journal)}
+    else:
+        private_env = {}
     with COUNTER["CHAIN"]["disposable_node"]("noctium-sdk-pair-", separate_relay_bridge=True) as url:
         start = AUDIT["capture_start"](url)
-        env.update(NOCTIUM_SDK_PAIR_DEPLOY_NODE=url, NOCTIUM_SDK_PAIR_DEPLOY_CACHE=str(work / "params"),
-                   NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE=str(evidence))
-        run_case(COMPOSE if composed else CASE, env)
+        env.update(NOCTIUM_SDK_PAIR_DEPLOY_NODE=url, NOCTIUM_SDK_PAIR_DEPLOY_CACHE=str(work / "params"))
+        env[EVIDENCE_ENV] = str(evidence)
+        run_case(COMPOSE if composed else CASE, {**env, **private_env})
         report = load(evidence)
         extra = {"call", "callee", "result"} if composed else set()
         require(set(report) == set(HEADER) | {"deployments"} | extra, "unexpected pair evidence fields")
@@ -173,7 +222,9 @@ def run(work, config, registry, env, preflight, *, composed=False):
         rows = validate(report, source, composed=composed)
         COUNTER["check_chain"](rows, start)
         if composed:
-            cold_audit(work, env, report)
+            snapshot = cold_audit(work, env, report)
+            resume_callee(snapshot, {**env, **private_env}, report)
+            report["recovery"] = RECOVERY.copy()
         require(check_config(staged) == settings and registry.read_bytes() == raw, "changed replay inputs")
     return report
 

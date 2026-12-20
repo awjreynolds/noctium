@@ -12,22 +12,39 @@ fn composed_pair_value(amount: &str, okay: bool) -> Json {
 fn composed_pair_witness(
     bundle: &crate::artifacts::VerifiedBundle,
     address: &str,
+    attempt_id: &str,
     amount: &str,
     request_okay: bool,
     expected: &str,
     reply_value: Json,
-) -> anyhow::Result<BTreeMap<String, Json>> {
-    use crate::control::{InvocationTarget, Session};
+) -> anyhow::Result<crate::control::CompletedInvocation> {
+    use crate::control::{AuthenticatedNativeTarget, Session};
 
-    let control = serde_json::from_slice(bundle.file(Role::WitnessControl)?)?;
-    let binding_digest = artifacts::digest(bundle.file(Role::WitnessBinding)?);
-    let relation = serde_json::from_slice(bundle.file(Role::Circuit)?)?;
+    ensure!(
+        bundle.authenticated_manifest_sha256().is_some(),
+        "pair witness requires a manifest-pinned bundle"
+    );
+    let context_id = 1;
+    let entrypoint = ARGUMENTS.entrypoint;
+    let control_bytes = bundle.file(Role::WitnessControl)?;
+    let control: Json = serde_json::from_slice(control_bytes)?;
+    let binding = bundle.file(Role::WitnessBinding)?;
+    let relation: Json = serde_json::from_slice(bundle.file(Role::Circuit)?)?;
+    let target = AuthenticatedNativeTarget {
+        context_id,
+        contract_address: address.into(),
+        entrypoint: entrypoint.into(),
+        control_plan: control.clone(),
+        control_plan_bytes: control_bytes.to_vec(),
+        binding_bytes: binding.to_vec(),
+        relation: relation.clone(),
+    };
     let request_value = composed_pair_value(amount, request_okay);
     let context = serde_json::from_value(json!({
         "protocolVersion": 1,
         "namespace": "noctium",
         "baseRevision": "r0",
-        "attemptId": "f".repeat(64),
+        "attemptId": attempt_id,
         "commitCapability": "commit",
         "capabilities": [
             {"id": "pair", "namespace": "noctium", "keyPrefix": "lookup/", "operations": ["noctium.pair.v1"]},
@@ -41,18 +58,14 @@ fn composed_pair_witness(
         }],
         "providers": [{"input": "pair", "operation": "noctium.pair.v1", "capability": "pair", "arguments": {}}]
     }))?;
-    let mut session = Session::from_json_with_invocation_target(
-        control,
+    let mut session = Session::from_authenticated_native_target(
+        control_bytes,
         BTreeMap::from([
             ("expected".into(), json!(expected)),
             ("request".into(), request_value.clone()),
         ]),
         context,
-        Some(&binding_digest),
-        Some(InvocationTarget {
-            contract_address: address.into(),
-            entrypoint: ARGUMENTS.entrypoint.into(),
-        }),
+        target,
     )?;
     let pending = session.advance()?;
     let request = &pending["request"];
@@ -78,8 +91,12 @@ fn composed_pair_witness(
         completed["status"] == "completed" && completed["result"] == reply_value,
         "pair witness did not complete"
     );
-    let handoff = session.private_completion(&relation)?;
-    Ok(serde_json::from_value(handoff["inputs"].clone())?)
+    let inputs = session.peek_completed_invocation(
+        context_id, address, entrypoint, &control, binding, &relation,
+    )?;
+    session.take_completed_invocation(
+        context_id, &control, binding, &relation, &inputs, address, entrypoint,
+    )
 }
 
 #[test]
@@ -100,10 +117,19 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
         .operation(ARGUMENTS.entrypoint)
         .context("missing claim bundle")?;
     let address = "a1".repeat(32);
+    let attempt_id = "f".repeat(64);
     let reply = composed_pair_value("14", true);
-    let inputs = composed_pair_witness(bundle, &address, "7", true, "14", reply.clone())?;
+    let mut completed = composed_pair_witness(
+        bundle,
+        &address,
+        &attempt_id,
+        "7",
+        true,
+        "14",
+        reply.clone(),
+    )?;
     assert_eq!(
-        inputs,
+        completed.inputs.values,
         BTreeMap::from([
             ("expected".into(), json!("14")),
             ("request.amount".into(), json!("7")),
@@ -112,10 +138,28 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
             ("$helper8".into(), json!("1")),
         ])
     );
+    let transaction_id = "e".repeat(64);
+    assert!(!completed.runtime.notify(crate::host::Notice {
+        abi_version: 1,
+        event: "bind".into(),
+        attempt_id: attempt_id.clone(),
+        transaction_id: transaction_id.clone(),
+    })?);
+    let journal = completed.runtime.private_journal()?;
+    assert_eq!(journal["attemptId"], attempt_id);
+    assert_eq!(journal["transactionId"], transaction_id);
+    assert_eq!(journal["contractAddress"], address);
+    assert_eq!(journal["entrypoint"], ARGUMENTS.entrypoint);
+    assert_eq!(
+        journal["writes"],
+        json!({"cache/last": {"type": "UIntRange<256>", "value": "14"}})
+    );
+
     assert!(
         composed_pair_witness(
             bundle,
             &address,
+            &"d".repeat(64),
             "7",
             true,
             "14",
@@ -146,9 +190,10 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
             claim_address,
         )
     };
-    let claim = prepare_claim(&inputs)?;
-    let crossed_request = composed_pair_witness(bundle, &address, "7", false, "14", reply)?;
-    let crossed_claim = prepare_claim(&crossed_request)?;
+    let claim = prepare_claim(&completed.inputs.values)?;
+    let crossed_request =
+        composed_pair_witness(bundle, &address, &"c".repeat(64), "7", false, "14", reply)?;
+    let crossed_claim = prepare_claim(&crossed_request.inputs.values)?;
     assert_eq!(
         claim.returns_json(),
         BTreeMap::from([("amount".into(), json!("14"))])
@@ -351,16 +396,19 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
         let amount = "7";
         let expected = "14";
         let opening = 101u64;
+        let attempt_id = hex::encode(rand::random::<[u8; 32]>());
+        let completed = composed_pair_witness(
+            arguments_bundle,
+            &arguments_deploy.contract_address,
+            &attempt_id,
+            amount,
+            true,
+            expected,
+            composed_pair_value(expected, true),
+        )?;
         let claim = crate::prepare(
             &arguments.plan,
-            &composed_pair_witness(
-                arguments_bundle,
-                &arguments_deploy.contract_address,
-                amount,
-                true,
-                expected,
-                composed_pair_value(expected, true),
-            )?,
+            &completed.inputs.values,
             &arguments_before.data,
             &snapshot.state.parameters,
             arguments_address,
@@ -443,10 +491,10 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
             "proof attachment changed the composed intent"
         );
 
-        let (bound, receipt) = funded
-            .finalize(proved.native())
-            .await
-            .context("finalize the funded pair composition")?;
+        let (bound, receipt) =
+            finalize_journaled_pair(&funded, proved.native(), completed.runtime, &attempt_id)
+                .await
+                .context("finalize the funded pair composition")?;
         bound.check_receipt(&receipt)?;
         ensure!(
             receipt.event == ContractEvent::Call
