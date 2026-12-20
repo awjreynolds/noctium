@@ -28,6 +28,7 @@ CTOR_SOURCE = runpy.run_path(str(HERE / "check-sdk-constructor-source.py"))
 CTOR_SOURCE["FRAME"] = "tests/ConstructorPreflight.lean"
 CTOR_SOURCE["SUPPORT"] = dict(CTOR_SOURCE["SUPPORT"])
 CTOR_SOURCE["FRAME_SHA256"] = CTOR_SOURCE["SUPPORT"].pop(CTOR_SOURCE["FRAME"])
+SCALAR_CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-scalar-readback.py"))
 INSPECT_CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-inspect-readback.py"))
 INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
@@ -407,10 +408,33 @@ def inspection_conformance(index, root):
     return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
 
 
+def scalar_conformance(index, root):
+    checker = SCALAR_CONFORMANCE
+    row = index[OP]
+    check_subject(OP, row)
+    trace = supporting_trace(root, [OP], checker, "scalar-conformance")
+    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    edition = checker["HOST"]["EDITION"]
+    pins = json.loads(VERIFY["checked"](root / edition, checker["SUPPORT"][edition]))["artifacts"]["sha256"]
+    require(runtime["operation"] == checker["OPERATION"] == OP
+            and runtime["releaseCredit"] is False and runtime["rustTest"] == checker["CASE"]
+            and runtime["refusalTest"] == checker["REFUSALS"]
+            and runtime["proofReportSha256"] == trace["reportSha256"]
+            and runtime["clientSha256"] == checker["CLIENT"]
+            and runtime["framesSha256"] == checker["FRAMES"] and runtime["count"] == 65536
+            and runtime["artifactSha256"] == row["artifactSha256"] == pins,
+            "wrong SDK scalar conformance inputs")
+    names = ("callback_frame", "successor_readback", "agreement", "refused")
+    require([entry["declaration"] for entry in trace["evidence"]] ==
+            ["Noctium.SDKScalarConformance." + name for name in names],
+            "wrong SDK scalar ABI theorem inventory")
+    return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
+
+
 def apply_abi_role(index, directory, trace):
     operation, = trace["operations"]
-    fresh = directory / Path(CONFORMANCE["RUNTIME"] if operation == INIT_OP
-                             else INSPECT_CONFORMANCE["RUNTIME"]).name
+    checker = {INIT_OP: CONFORMANCE, INSPECT_OP: INSPECT_CONFORMANCE, OP: SCALAR_CONFORMANCE}[operation]
+    fresh = directory / Path(checker["RUNTIME"]).name
     if fresh.exists() or fresh.is_symlink():
         VERIFY["checked"](fresh, trace["readbackSha256"])
     agreement, = (item for item in trace["evidence"] if item["declaration"].endswith(".agreement"))
@@ -469,6 +493,8 @@ def review(directory, inventory=None, *, scalar_registration=False):
     inspection = inspection_conformance(index, SDK["ROOT"])
     apply_abi_role(index, directory, conformance)
     apply_abi_role(index, directory, inspection)
+    scalar = scalar_conformance(index, SDK["ROOT"])
+    apply_abi_role(index, directory, scalar)
     for role in index[INIT_OP]["roles"]:
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
@@ -492,7 +518,7 @@ def review(directory, inventory=None, *, scalar_registration=False):
                                  scalar_source_trace(index, SDK["ROOT"]),
                                  scalar_body_trace(index, SDK["ROOT"]),
                                  scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection,
-                                 constructor_source_trace(index, SDK["ROOT"])],
+                                 constructor_source_trace(index, SDK["ROOT"]), scalar],
             "operations": rows}
     if scalar_registration:
         result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
@@ -512,6 +538,7 @@ def gaps(result):
 
 
 TRACE_TITLES = {
+    "scalar-conformance": "Scalar conformance",
     "constructor-source": "Constructor source reconstruction",
     "inspect-conformance": "Inspection conformance",
     "constructor-conformance": "Constructor conformance",
@@ -533,6 +560,8 @@ TRACE_TITLES = {
 }
 
 TRACE_SCOPES = {
+    "scalar-conformance": "Five supplied replies, checked native relation and one prior UInt8 cell. "
+                          "The caller authenticates provider responses and prior state.",
     "constructor-source": "Fixed reviewed tokens and reconstructed declarations only. Syntax parsing is trusted.",
     "inspect-conformance": "Parsed inspection input, native observation and successor readback under "
                            "checked plans. The generated transport replays native successes and simulates "

@@ -492,10 +492,36 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The reviewer credits 26 scoped proofs and reports 40 strict findings.
+The reviewer credits 27 scoped proofs and reports 39 strict findings.
 The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.
+
+## Scalar conformance
+
+The [four theorem roots](sdk-scalar-conformance.json) connect a supplied
+sequence of five replies to seven named inputs, the source call and the
+checked native relation. For an arbitrary prior UInt8 total, successful
+execution writes the expected amount to the cell and the final cache
+entry. The SDK returns no value. The [refusal theorem](../../proofs/SDKScalarConformance.lean)
+excludes successful transitions for each conforming rejected request.
+Malformed projections admit no conforming request.
+
+The [offline replay](sdk-scalar-readback.json) covers all 65,536 pairs
+of expected amount and private seed. The generated client and Lean
+emit identical public and private records and five reply values per pair.
+Rust checks the callback order, arguments and staged cache, then compares
+the private transcript after preparation with the seed followed by all
+five replies. The circuit check and native cell reader run on each row.
+The client decodes the empty result and reads the successor total.
+Separate controls replace each reply individually. The three cache
+errors leave the same request pending. Either wrong lookup fails the
+call. No refusal produces a private completion.
+
+The role covers the pinned fixture and supplied replies. The JavaScript
+transport runs locally. The proof assumes the checked control, plan,
+relation and field modulus. Provider authentication, prior state
+authentication and settlement need separate evidence.
 
 ## ScalarWitness source and successive calls
 
@@ -667,7 +693,7 @@ operation list and its 18 strict findings stay separate.
 
 | Operations | Recorded evidence | Missing roles |
 | --- | --- | ---: |
-| TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
+| TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement | 2 |
 | TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
 | TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness | 3 |
 | TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity | 3 |
@@ -721,8 +747,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 26 development proofs and six fixture identities.
-The 16 missing roles and 24 open gates give 40 strict diagnostics.
+The six operations have 27 development proofs and six fixture identities.
+The 15 missing roles and 24 open gates give 39 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

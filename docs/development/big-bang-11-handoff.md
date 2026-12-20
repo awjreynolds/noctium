@@ -166,9 +166,18 @@ verified five kernel roots and all 65,536 native results and successors
 through the generated client. The full scalar run started before this
 addition. The focused checks ran separately. No hosted qualification ran.
 
+The [scalar ABI replay](sdk-operation-coverage.md#scalar-conformance)
+checked 65,536 pairs through the generated SDK and Rust. Four kernel
+roots cover the supplied callbacks, successful write and refusals.
+Independent review exposed an unchecked seed after native preparation.
+The new assertion compares every private transcript element. The full
+focused rerun reproduced the result and state digest. Both the Rust
+test and its cell reader are pinned. This adds one scoped development
+proof and leaves all 24 release gates open.
+
 ## Outstanding work
 
-The strict policy now reports 16 missing roles and 24 open gates. The
+The strict policy now reports 15 missing roles and 24 open gates. The
 supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set

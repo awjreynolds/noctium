@@ -803,3 +803,39 @@ whitespace variation. All 21 negative controls failed as expected.
 The restored integrated driver passed all controls. A real fresh kernel
 checked all six roots and their transitive axioms. Both offline coverage
 suites passed with 40 strict findings. No additional role received credit.
+
+## Scalar witness ABI
+
+Each trial introduced one change. The private seed mutation exposed a
+gap. Overwriting the prepared seed with zero passed the circuit and cell
+checks at expected 0 and seed 1. The new transcript comparison rejected
+the same mutation on row two. The restored code consumed both rows and
+stopped at the deliberate end of the two-row fixture.
+
+- Lean callback_frame caught a seed in the public slot. claim_iff caught a
+  seed result and a bypassed success check. successor_readback caught a
+  constant-zero cell. Comparing emitted records caught swapped public and
+  private fields and a seed in the second lookup reply on row two.
+- The native refusal test caught removal of the first lookup assertion
+  and removal of the staged cache assertion. Writing the seed instead of
+  the result failed native checking at expected 0 and seed 1.
+- The generated client controls caught a non-unit result, a skipped state
+  decoder and a widened total bound. Each lookup control independently
+  caught bypassed reply validation. The skipped decoder trial used
+  synthetic rows. The other changes also failed with real native rows.
+  Truncated and extra native rows failed the client count checks.
+- Python exact_end_of_file caught ignored trailing bytes and crossed_fields
+  caught length-only validation. reviewed_support_pins detected a missing
+  Rust test pin and skipped compiled client checks. Independent review
+  also added the shared cell snapshot helper to the pinned inputs.
+- check_trace_rejections rejected a join ignoring the operation's artifact
+  hashes. check_reports caught omission of the scoped ABI role.
+
+The restored operation and registration suites passed with 27 scoped
+proofs and 39 strict findings. All 20 scalar, constructor and inspection
+Python tests passed. The original six profile reports still list 24 roles.
+
+Removing the snapshot helper pin also failed reviewed_support_pins.
+The restored focused replay passed a second fresh kernel audit, both
+native tests and 65,536 generated client decodes with 11 malformed
+cases. The result stream matched the first run byte for byte.

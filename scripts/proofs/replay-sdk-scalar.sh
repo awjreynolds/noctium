@@ -105,6 +105,18 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarHostInputs.lean \
     > "$scratch/scalar-host-inputs/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-host-inputs.py "$scratch/scalar-host-inputs" "$exporter"
+  mkdir "$scratch/scalar-conformance"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKScalarConformance.olean" \
+    proofs/SDKScalarConformance.lean > "$scratch/scalar-conformance/report.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKScalarFrames.lean \
+    > "$scratch/scalar-conformance/lean.jsonl"
+  scalar_args=("$scratch" "$exporter")
+  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
+    bash scripts/proofs/build-sdk-scalar-client.sh "$scratch"
+    scalar_args+=(--runtime)
+  fi
+  python3 -B scripts/proofs/check-sdk-scalar-readback.py "${scalar_args[@]}"
+  python3 -B -m unittest tests.test_sdk_scalar_readback
   mkdir "$scratch/scalar-tape"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarTape.lean > "$scratch/scalar-tape/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-tape.py "$scratch/scalar-tape" "$exporter" "$scratch/first"
@@ -329,6 +341,7 @@ cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
 if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
   cp "$scratch/constructor-conformance/readback.json" "$scratch/scalar-report/sdk-constructor-readback.json"
   cp "$scratch/inspect-conformance/readback.json" "$scratch/scalar-report/sdk-inspect-readback.json"
+  cp "$scratch/scalar-conformance/readback.json" "$scratch/scalar-report/sdk-scalar-readback.json"
 fi
 if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
   cp "$scratch/initializer-deployment/corpus.json" "$scratch/scalar-report/sdk-deployment-corpus.json"
