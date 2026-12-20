@@ -1,4 +1,5 @@
 use super::call::InspectMaterial;
+use super::driver::{self, Driver};
 use anyhow::{Context, Result, ensure};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::LedgerParameters;
@@ -9,8 +10,7 @@ use noctium_runtime::{
     prepare,
 };
 use onchain_runtime::state::ContractState;
-use serde_json::json;
-use std::collections::BTreeMap;
+
 use transient_crypto::curve::Fr;
 
 #[derive(Debug)]
@@ -27,6 +27,7 @@ pub(super) fn check_refusal(
     finalized: &[u8],
     seed: u64,
     refusal: InspectRefusal,
+    client: &mut Option<Driver>,
 ) -> Result<()> {
     let address_hex = hex::encode(address.0.0);
     let before = node.finalized_contract_state(&address_hex)?;
@@ -41,7 +42,7 @@ pub(super) fn check_refusal(
     };
     let execution = prepare(
         &material.plan,
-        &BTreeMap::from([("allowCall".into(), json!(allow_call))]),
+        &driver::inputs(client, allow_call)?,
         &state.data,
         parameters,
         address,

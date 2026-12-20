@@ -87,6 +87,9 @@ and its installed inspect verifier on Ledger 9.
 The [funded inspection replay](development/sdk-operation-coverage.md#funded-inspection-after-deployment)
 then checked the allowed call at each seed and both local refusals against
 finalized state. The verifier rejected all 120 altered statements.
+A [generated Node client](development/sdk-operation-coverage.md#generated-inspection-client)
+also completed the three deployments and calls through a test transport.
+The standard transaction host still requires a unit result.
 
 The [SDK theorem reports](development/proof-profiles.md#elaboration-reconstruction-and-caller-outcomes)
 give exact statements for 46 boundary proofs and 110 supplementary proofs.

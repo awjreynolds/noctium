@@ -65,6 +65,10 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   calls returned the initial amount and set the spent flag. Six local
   refusals preserved the finalized state. The installed keys rejected
   120 altered statements.
+- The [generated inspection client](sdk-operation-coverage.md#generated-inspection-client)
+  completed the same sequence on a separate disposable ledger. The client
+  checked both refusals, the typed result and native snapshots at all three
+  seeds. The test transport is specific to this fixture.
 - The [private counter caller](portable-artifacts.md#generate-typescript-from-lean)
   exercised the qualified read and next-value callbacks. The
   [compiler replay](sdk-scalar-edition-qualified-providers.json) changed only
@@ -134,6 +138,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `b7c91713` | Installed SDK counter recovery on Node and Chrome |
 | `70ee64d3` | Funded deployments at three pinned constructor addresses |
 | `0345ff67` | Funded inspection calls and both local refusal cases |
+| `f1b5fc62` | Seven constructor argument and host projection theorems |
 
 ## Outstanding work
 

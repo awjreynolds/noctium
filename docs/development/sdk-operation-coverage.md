@@ -261,6 +261,37 @@ python3 -B scripts/proofs/replay-sdk-initializer-finality.py --inspect --preflig
 python3 -B scripts/proofs/replay-sdk-initializer-finality.py --inspect
 ```
 
+### Generated inspection client
+
+The [Node replay](sdk-generated-inspection-finality.json) runs the
+[generated client driver](../../sdk/typescript/test/generated/inspect-live.mjs)
+against a fresh Ledger 9 node. For seeds 0, 19 and 65535, Rust reconstructs
+the initial state from the generated deployment request and compares the
+result with the tagged action. The generated public arguments drive both
+refusals and the successful inspection. Rust checks the proof, submits
+the accepted transactions and reads both cells from each finalized receipt
+through the native ABI. A wrong plan digest or state digest must fail.
+The client reads the last accepted snapshot after each refusal. Rust
+separately checks the unchanged state on the node.
+
+Node checks the returned amount and spent flag before reporting success.
+Each transcript digest covers the address, seed, deployment and call
+inclusions, state hashes, refusal reasons and decoded result. The auditor
+reconstructs the digest from the two receipts and expected sequence.
+The SDK receipt identifies the inclusion block. The report also records
+the later finalized head. Attempt IDs stay local to the test.
+
+The six file hashes identify the compiled binding, the test driver,
+two package manifests and the SDK entry and binding modules. This
+development evidence covers a test transport on Node. Production host
+support for non-unit submissions and browser execution are outside this run.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated --preflight
+python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated
+```
+
 ### Pair witness and caller evidence
 
 Another trace links `PairWitness.claim` and `PairCallArguments.claim` to

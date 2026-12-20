@@ -142,6 +142,11 @@ The factory checks the versions, address format and generated binding
 before dispatch. A fresh client requires the generated unit result codec.
 A non-unit client fails to connect before any deployment.
 
+The [generated inspection replay](sdk-operation-coverage.md#generated-inspection-client)
+uses the public transport interface in a separate Node test. Rust submits
+the transactions and reads the finalized cells. The generated client
+decodes the returned amount. This test leaves the unit check in place.
+
 Each operation uses the signal selected at entry. The factory checks for
 cancellation again after the asynchronous open. An abort during a pending
 witness callback lets the worker cancel the unprepared witness and retrieve

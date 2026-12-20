@@ -665,3 +665,36 @@ The restored initializer, inspection and counter suites passed 40 tests.
 The coverage check rejected missing and crossed reports and 24 stale
 bindings. It counted 24 development proofs and 43 strict findings across
 the six operations. Supporting trace declarations receive no release role.
+
+## Generated inspection client
+
+The Node host suite ran each changed driver separately against the compiled
+binding. The positive case and all 18 rejection cases passed after restoration.
+
+| Bug introduced | Test that caught the bug |
+| --- | --- |
+| Drop the receipt address comparison | Deployment from another contract |
+| Allow equal inclusion heights | Call at the deployment height |
+| Allow an unchanged state digest | Call with the deployment state digest |
+| Skip the immediate post-call read | Unspent call state |
+| Skip the decoded amount comparison | Wrong call result |
+| Ignore a refusal attempt ID | Permission refusal from another attempt |
+| Accept either refusal reason | Spent refusal during the permission check |
+| Accept extra refusal keys | Permission refusal carrying a receipt |
+| Hash the deployment twice | Successful exchange with a fixed expected transcript |
+| Allow trailing output, oversized requests or an unpinned driver, separately | Isolated Rust channel harness, exit, frame size and wrong-source cases |
+| Skip staging hash checks or select the native test | Staging and test selection checks in an isolated replay harness |
+| Ignore report digest values, missing pins or additional files | Generated report inventory and changed-pin tests |
+| Drop the SDK binding dependency | Independent six-path inventory |
+| Allow either report mode to accept the other mode's metadata | Swapped-mode tests |
+
+Review found a native receipt set with the six hashes added passed the
+first validator. The client now emits a digest after completing each
+sequence. The per-seed completion test rejects native rows carrying only
+the hashes and a transcript copied from another seed.
+
+Disabling the per-seed digest comparison failed the crossed-transcript
+test. After restoration, 45 Python tests, 19 Node cases, the Rust native
+cell reader and the funded replay passed. Two fresh networks produced
+12 distinct transactions. Only the second report includes the transcript
+digests.

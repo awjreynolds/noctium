@@ -29,6 +29,7 @@ use transient_crypto::{
 
 pub(super) struct InspectMaterial {
     pub(super) plan: Plan,
+    pub(super) impact: Vec<u8>,
     pub(super) circuit: IrSource,
     pub(super) verifier_params: ParamsVerifier,
     parameters: TrustedParameters,
@@ -41,7 +42,7 @@ impl InspectMaterial {
         let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
         let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
         ensure!(
-            digest(&impact) == "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+            digest(&impact) == super::read::INSPECT_PLAN_SHA256
                 && digest(&zkir)
                     == "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0",
             "wrong inspect relation"
@@ -73,6 +74,7 @@ impl InspectMaterial {
             "wrong inspect key material"
         );
         Ok(Self {
+            impact,
             plan,
             circuit,
             verifier_params,
@@ -87,7 +89,8 @@ impl InspectMaterial {
         address: ContractAddress,
         before: &[u8],
         seed: u64,
-    ) -> Result<(ProvedNativeIntent, Vec<u8>, Fr)> {
+        inputs: BTreeMap<String, serde_json::Value>,
+    ) -> Result<(ProvedNativeIntent, Vec<u8>, Fr, serde_json::Value)> {
         let initial: ContractState<Db> = decode(before)?;
         let live = snapshot
             .state
@@ -115,15 +118,10 @@ impl InspectMaterial {
         context.call_context.tblock_err = snapshot.block.tblock_err;
         context.call_context.parent_block_hash = snapshot.block.parent_block_hash;
         context.call_context.last_block_time = snapshot.block.last_block_time;
-        let execution = prepare_with_context(
-            &self.plan,
-            &BTreeMap::from([("allowCall".into(), json!(true))]),
-            context.clone(),
-            params,
-        )?;
+        let execution = prepare_with_context(&self.plan, &inputs, context.clone(), params)?;
+        let result = serde_json::to_value(execution.returns_json())?;
         ensure!(
-            serde_json::to_value(execution.returns_json())?
-                == json!({"amountResult": seed.to_string()}),
+            result == json!({"amountResult": seed.to_string()}),
             "inspect amountResult differs from seed {seed}"
         );
 
@@ -165,7 +163,7 @@ impl InspectMaterial {
             .await?;
         let mut predicted = initial;
         predicted.data = execution.after.state;
-        Ok((proved, encode(&predicted)?, opening))
+        Ok((proved, encode(&predicted)?, opening, result))
     }
 }
 

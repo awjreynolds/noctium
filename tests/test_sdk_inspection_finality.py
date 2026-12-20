@@ -11,6 +11,16 @@ INITIALIZER = runpy.run_path(str(ROOT / "tests/test_sdk_initializer_finality.py"
 SAMPLE = INITIALIZER["sample"]
 RECEIPT = INITIALIZER["RECEIPT"]
 
+GENERATED_FIELD = "generatedClientSha256"
+GENERATED_PATHS = (
+    "package.json",
+    "dist/ConstructorPreflight.inspect.js",
+    "dist/inspect-live.mjs",
+    "node_modules/@noctium/sdk/package.json",
+    "node_modules/@noctium/sdk/dist/index.js",
+    "node_modules/@noctium/sdk/dist/binding.js",
+)
+
 
 def sample():
     report = SAMPLE()
@@ -84,6 +94,65 @@ class InspectionFinality(unittest.TestCase):
     def test_cross_seed_state(self):
         self.reject(lambda r: r["deployments"][1]["call"].update(
             contractStateSha256=CHECK["SPENT"]["0"][1]))
+
+
+class GeneratedInspectionFinality(unittest.TestCase):
+    def setUp(self):
+        self.report = sample()
+        self.pins = CHECK["GENERATED_PINS"]
+        self.report[GENERATED_FIELD] = dict(self.pins)
+        for entry in self.report["deployments"]:
+            entry["transcriptSha256"] = CHECK["transcript_digest"](entry)
+
+    def test_retained_generated_inspections(self):
+        raw = (ROOT / "docs/development/sdk-generated-inspection-finality.json").read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), "b9ebcff443295b5177b694e16b57103686065e8b0bfe02d0da775d5f0321e7cd")
+        report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
+        self.assertEqual(len(CHECK["validate"](report, generated=True)), 6)
+        driver = ROOT / "sdk/typescript/test/generated/inspect-live.mjs"
+        self.assertEqual(hashlib.sha256(driver.read_bytes()).hexdigest(),
+                         report[GENERATED_FIELD]["dist/inspect-live.mjs"])
+
+    def test_generated_completion_required_per_seed(self):
+        with self.assertRaises(ValueError):
+            CHECK["validate"]({**sample(), GENERATED_FIELD: self.pins}, generated=True)
+        first, second, _ = self.report["deployments"]
+        first["transcriptSha256"] = second["transcriptSha256"]
+        with self.assertRaisesRegex(ValueError, "transcript"):
+            CHECK["validate"](self.report, generated=True)
+
+    def test_generated_report_requires_pinned_client_inventory(self):
+        self.assertEqual(set(self.pins), set(GENERATED_PATHS))
+        for path in GENERATED_PATHS:
+            with self.subTest(path=path):
+                self.assertRegex(self.pins[path], r"\A[0-9a-f]{64}\Z")
+        rows = CHECK["validate"](self.report, inspect=True, generated=True)
+        self.assertEqual(rows, [entry[field] for entry in self.report["deployments"]
+                                for field in ("receipt", "call")])
+
+    def test_generated_report_rejects_missing_extra_and_changed_pins(self):
+        for path in GENERATED_PATHS:
+            missing = dict(self.pins)
+            del missing[path]
+            digest = self.pins[path]
+            changed = {**self.pins, path: ("1" if digest[0] == "0" else "0") + digest[1:]}
+            for change, pins in (("missing", missing), ("changed", changed)):
+                with self.subTest(path=path, change=change), self.assertRaises(ValueError):
+                    CHECK["validate"]({**self.report, GENERATED_FIELD: pins}, inspect=True, generated=True)
+        extra = {**self.pins, "dist/extra.js": self.pins["dist/inspect-live.mjs"]}
+        with self.assertRaises(ValueError):
+            CHECK["validate"]({**self.report, GENERATED_FIELD: extra}, inspect=True, generated=True)
+
+    def test_generated_and_native_reports_reject_swapped_modes(self):
+        for report, inspect, generated in (
+            (sample(), True, True),
+            (SAMPLE(), True, True),
+            (self.report, True, False),
+            (self.report, False, False),
+        ):
+            with self.subTest(operation=report["operation"], inspect=inspect, generated=generated,
+                              has_generated_pins=GENERATED_FIELD in report), self.assertRaises(ValueError):
+                CHECK["validate"](report, inspect=inspect, generated=generated)
 
 
 if __name__ == "__main__":

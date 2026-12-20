@@ -255,6 +255,10 @@ under NodeNext and browser bundler resolution. The test script builds both
 from fresh compiler output, runs the caller with an in-memory transport and
 checks rejection of a stale caller after a Lean field rename.
 
+The [funded inspection test](sdk-operation-coverage.md#generated-inspection-client)
+runs the generated ConstructorPreflight client on Node with a test transport
+backed by Rust. The test covers a named UInt16 return and two scalar cells.
+
 The compiler reads witness parameters from the source control plan. A private
 record stays under `input.private`. Only declared public keys reach
 `call.public`. Integer inputs use bigint. Codecs check bounds before dispatch

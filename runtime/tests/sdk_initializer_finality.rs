@@ -3,6 +3,12 @@
 
 #[path = "sdk_initializer_finality/call.rs"]
 mod call;
+#[path = "sdk_initializer_finality/channel.rs"]
+mod channel;
+#[path = "sdk_initializer_finality/driver.rs"]
+mod driver;
+#[path = "sdk_initializer_finality/read.rs"]
+mod read;
 #[path = "sdk_initializer_finality/refusal.rs"]
 mod refusal;
 #[path = "sdk_initializer_finality/verify.rs"]
@@ -196,7 +202,7 @@ fn sdk_initializer_action_preflight() -> Result<()> {
 #[test]
 #[ignore = "requires tagged initializer replay actions and a funded disposable Ledger 9 node"]
 fn sdk_initializer_funded_finality() -> Result<()> {
-    funded(false)
+    funded(false, false)
 }
 
 #[test]
@@ -209,10 +215,16 @@ fn sdk_inspection_preflight() -> Result<()> {
 #[test]
 #[ignore = "requires a funded disposable Ledger 9 node and the inspect fixture"]
 fn sdk_inspection_funded_finality() -> Result<()> {
-    funded(true)
+    funded(true, false)
 }
 
-fn funded(inspect: bool) -> Result<()> {
+#[test]
+#[ignore = "requires generated inspection client and funded disposable Ledger 9 node"]
+fn sdk_generated_inspection_funded_finality() -> Result<()> {
+    funded(true, true)
+}
+
+fn funded(inspect: bool, generated: bool) -> Result<()> {
     let actions = load_actions(Path::new(&env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?))?;
     let output = env::var("NOCTIUM_CONSTRUCTOR_FINALITY")?;
     ensure!(
@@ -296,6 +308,16 @@ fn funded(inspect: bool) -> Result<()> {
             let native_address = deploy.address();
             let address = hex::encode(native_address.0.0);
             let expected = encode(&deploy.initial_state)?;
+            let mut client = if generated {
+                Some(driver::Driver::deploy(
+                    seed,
+                    &address,
+                    material.as_ref().context("missing inspect material")?,
+                    &deploy.initial_state,
+                )?)
+            } else {
+                None
+            };
             let intent = NativeIntent::empty(&mut StdRng::from_entropy(), ttl).add_deploy(deploy);
             let (_, proved) = intent
                 .prove(
@@ -323,6 +345,9 @@ fn funded(inspect: bool) -> Result<()> {
             check_state(&decode(&receipt.contract_state)?, seed, false)?;
             let mut row = json!({"seedValue":seed.to_string(),"receipt":project(&receipt)});
             if let Some(material) = &material {
+                if let Some(peer) = &mut client {
+                    peer.commit(&receipt, &material.impact, None)?;
+                }
                 let before = node.sync()?;
                 refusal::check_refusal(
                     &node,
@@ -332,9 +357,19 @@ fn funded(inspect: bool) -> Result<()> {
                     &receipt.contract_state,
                     seed,
                     InspectRefusal::CallNotAllowed,
+                    &mut client,
                 )?;
-                let (proved, predicted, opening) = material
-                    .prove(&before, native_address, &receipt.contract_state, seed)
+                if let Some(peer) = &mut client {
+                    peer.refuse("permission")?;
+                }
+                let (proved, predicted, opening, result) = material
+                    .prove(
+                        &before,
+                        native_address,
+                        &receipt.contract_state,
+                        seed,
+                        driver::inputs(&mut client, true)?,
+                    )
                     .await?;
                 let call = BoundTransaction::prepare(
                     &proved,
@@ -361,6 +396,9 @@ fn funded(inspect: bool) -> Result<()> {
                 )?;
                 let accepted = settle(&node, &rpc, &call, &predicted, seed).await?;
                 check_state(&decode(&accepted.contract_state)?, seed, true)?;
+                if let Some(peer) = &mut client {
+                    peer.commit(&accepted, &material.impact, Some(result))?;
+                }
                 refusal::check_refusal(
                     &node,
                     native_address,
@@ -369,7 +407,12 @@ fn funded(inspect: bool) -> Result<()> {
                     &accepted.contract_state,
                     seed,
                     InspectRefusal::AlreadySpent,
+                    &mut client,
                 )?;
+                if let Some(mut peer) = client {
+                    peer.refuse("spent")?;
+                    row["transcriptSha256"] = Value::String(peer.finish()?);
+                }
                 row["call"] = project(&accepted);
             }
             rows.push(row);
