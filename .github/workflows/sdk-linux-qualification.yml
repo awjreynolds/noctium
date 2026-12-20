@@ -23,7 +23,7 @@ jobs:
   sdk-qualification:
     name: Rebuild and qualify the SDK on Node and Chrome
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       LAKE_ARTIFACT_CACHE: 'false'
       LAKE_RESTORE_ARTIFACTS: 'false'
