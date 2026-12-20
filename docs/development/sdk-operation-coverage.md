@@ -284,6 +284,17 @@ refusal equivalences for the selected field and UInt8 ledger. Lean's
 parser and this restricted decoder remain trusted. These four supporting
 theorems add no release credit.
 
+The [host input model](../../proofs/SDKScalarHostInputs.lean) selects
+the public and private fields, checks BigInt bounds and callback presence,
+and validates the seed and five replies before decoding the ordered frame.
+The [eight checked propositions](sdk-scalar-host-inputs.json) include
+the relation to the decoded native successor. A separate
+[generated-client test](../../sdk/typescript/test/scalar-host-inputs.mjs)
+exercises all 256 byte values and rejects 19 malformed inputs or dispatches.
+The model assumes stable own properties, callback outputs, sites and keys.
+Getters, proxies, transport authentication and equivalence with JavaScript
+and Rust execution stay outside this proof.
+
 The [continuation theorem](../../proofs/SDKScalarContinuation.lean) starts
 at any private revision with room for two updates. The first authorized
 claim writes 14. The next starts from public total 14 and writes 18.

@@ -71,6 +71,7 @@ node runtime/web/tests/retained-target.mjs "$web" "$web"
 "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
   --target ES2022 --module ESNext --moduleResolution bundler --noEmit "$work"/*.ts
 node "$sdk/test/transaction-host.mjs" "$work/TypedWitness.ScalarWitness.claim.ts"
+node "$sdk/test/scalar-host-inputs.mjs" "$work/TypedWitness.ScalarWitness.claim.ts"
 node "$sdk/test/shared-client.mjs" "$work"
 (
   cd "$work"
