@@ -6,7 +6,9 @@ from pathlib import Path
 import runpy
 import sys
 
-from replay_corpus import CALL_HOST_NAME, EDITION, FINALITY, FOLLOWUP_NAME, ROOT, receipt_chains
+from replay_corpus import (
+    CALL_HOST_NAME, EDITION, FINALITY, FOLLOWUP_NAME, INTERRUPTED_NAME, ROOT, receipt_chains,
+)
 
 HISTORY = runpy.run_path(str(ROOT / "scripts/proofs/check-k7-retained-sdk-evidence.py"))
 SDK = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
@@ -173,7 +175,7 @@ def main(directory):
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
     expected_deployments = 4 * len(sdk_reports) + 10  # Two native audit hosts and two four-host reports.
-    second_call_reports = {FOLLOWUP_NAME, CALL_HOST_NAME} & sdk_reports.keys()
+    second_call_reports = {FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME} & sdk_reports.keys()
     expected_calls = expected_deployments + 4 * len(second_call_reports)
     REQUIRE(result["distinctAcrossRuns"] == {
         "deployments": expected_deployments, "receipts": expected_deployments + expected_calls,

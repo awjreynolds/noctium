@@ -101,5 +101,21 @@ class SDKReceiptReportInventory(unittest.TestCase):
                 distinct(crossed + previous)
 
 
+    def test_interrupted_dropped_second_receipt_extends_the_existing_inventory(self):
+        current, previous = (
+            json.loads(SDK["head_report"](name)) for name in ("interrupted", "call-host")
+        )
+        chains = HOSTS["receipt_chains"]
+        distinct = HOSTS["distinct_receipts"]
+        self.assertEqual(distinct(list(chains(current)) + list(chains(previous))),
+                         {"deployments": 8, "receipts": 24})
+        for field in ("transactionId", "extrinsicHash"):
+            changed = json.loads(SDK["head_report"]("interrupted"))
+            receipt = changed["followupReceipts"]["dropped"]["node"]
+            receipt[field] = previous["followupReceipts"]["dropped"]["browser"][field]
+            with self.subTest(field=field), self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                distinct(list(chains(changed)) + list(chains(previous)))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   inclusion after head advancement. Lost acknowledgements required no resubmission.
 - The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The retained corpus now covers 90 deployments and 188 receipts.
+  shared inputs. The retained corpus now covers 94 deployments and 200 receipts.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
 - The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and
@@ -33,6 +33,11 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   verified the installed package on Node and Chrome. Both reopened the
   second committed Call and read total 18 without another submission. A
   clean rebuild matched 32 inputs and 26 installed files.
+- The [interruption replay](typescript-sdk-replay.md#interrupting-the-second-call-before-private-commit)
+  stopped after acceptance, before private commit. Both hosts observed
+  the same second Call without resubmitting. Recovery issued one private
+  exchange and a further reload issued none. The rebuilt package and
+  application matched the new reports.
 - The [operation replay](sdk-operation-coverage.md) checked six operations
   and 24 development proofs. Seven compiler agreement roots characterize the
   checked circuit, including the reverse implication. The pending lookup
@@ -58,6 +63,8 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 | `8b4d0a0b` | Four kernel roots for the witness program body |
 | `1101e4a0` | Second-call interruption before private commit in the Lean model |
 | `772c1b7e` | Host fields and callbacks, eight roots and 256 binding calls |
+| `ff87e3d1` | Call-only host and reload of a committed second Call |
+| `7d13dd69` | Operation-specific coverage links for 17 supporting propositions |
 
 ## Outstanding work
 
@@ -67,7 +74,8 @@ Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set
 with its original archive, application and worker digests.
 
-The next worker check interrupts the second Call after durable acceptance
-and before the private exchange. Recover the retained attempt and verify
-exactly one private write. The [Lean model](sdk-operation-coverage.md#scalarwitness-source-and-successive-calls)
-checks this schedule under explicit host and storage assumptions.
+The interrupted second Call now has worker and model evidence. The
+remaining private-state work includes wider operations and storage
+implementations. The Node second-call check uses fresh handles in the
+existing recovery process. Chrome uses a fresh worker. Neither result
+establishes production crash durability.

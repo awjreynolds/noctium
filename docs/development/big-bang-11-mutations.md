@@ -296,3 +296,22 @@ source report, a skipped body source digest and acceptance of crossed
 host artifacts. The restored reviewer matched all six operations in JSON
 and Markdown. Both policy outputs still report 24 registered development
 proofs and 43 strict findings.
+
+## Interrupted second Call on Node and Chrome
+
+| Change tried separately | Test result |
+| --- | --- |
+| Drop the progress callback or signal, commit before Accepted progress, or mask uncertainty with a close error | Shared generated-client schedules caught all four changes. |
+| Omit the Node abort options, ignore an early exchange, ignore undurable acceptance or skip checking the first record | The Node interruption fixture caught each writer fault. |
+| Ignore another write on replay or skip the replay | The recovery fixture required a second client and the original journal entries. |
+| Skip explicit client close, permit a missing exchange, permit a redundant exchange with the same result, or count a different operation | The detach and native request-count tests caught all four changes. The earlier journal comparison alone did not rule out an idempotent exchange. The final live run checked request counts. |
+| Use the wrong browser schedule, omit SDK options, allow an early exchange or skip durable acknowledgement | The browser writer fixture caught each fault. |
+| Accept a preexisting exchange, skip the Accepted persist or omit the committed reload | The fresh worker fixtures rejected each change. |
+| Cross the exchange identity, change the terminal exchange revision or use the wrong observed inclusion | The browser exchange, commit and parent-worker tests failed. |
+| Omit the live interruption check, accept an integer as a Boolean or reverse the expected schedule | The evidence test rejected the wrong flag on both hosts. |
+| Cross the retained workers, use current worker pins, skip the build digest or report digest, retain the private observation, select the previous build, omit successor identities, undercount the inventory or remove the schedule check | All nine isolated retention changes failed. The restored run passed 66 retention and 15 evidence tests. |
+
+The restored SDK passed 143 tests. The prepared build passed 66 Node
+tests, six additional adapter tests and 19 transaction-host tests. The
+browser and redaction group passed 68 tests. The integrated run checked
+both acknowledgement modes, the installed package and all 12 receipts.

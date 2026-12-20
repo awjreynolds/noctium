@@ -38,6 +38,7 @@ def host_height(operation, name, host, drop):
         valid = (
             host["stagedWitnessRefused"] is True and host["stagedWitnessCancelled"] is True
             and host["recoveredTargetReused"] is True and host["followupCommitted"] is True
+            and host["followupPrivateCommitInterrupted"] is drop
             and all((key not in host if drop else host.get(key) is True)
                 for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
             and host["committedProgressInterrupted"] is True

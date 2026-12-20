@@ -250,7 +250,7 @@ console.log("Shared app checks the negotiated host before using either transport
 const continuationId = "d".repeat(64)
 const continuationReceipt = {...receipt, attemptId: continuationId, transactionId: "e".repeat(64),
   finalizedHeight: 9n, finalizedHash: "f".repeat(64), contractStateSha256: "0".repeat(64)}
-function continuationWorker(effects, fault) {
+function continuationWorker(effects, fault, transaction) {
   return {
     metadata: fault === "binding" ? invalidHost : metadata,
     close() {
@@ -261,7 +261,7 @@ function continuationWorker(effects, fault) {
       effects.push("open call")
       assert.deepEqual(input.public, {expected: "18"})
       assert.deepEqual(input.private, {seed: "9"})
-      assert.equal(options, undefined)
+      if (!transaction) assert.equal(options, undefined)
       const schedule = fault === "order" ? ["cache", "lookup", "cache", "cache", "lookup"] : witnessNames
       for (const [slot, name] of schedule.entries()) {
         if (fault === "missing callback" && slot === 4) continue
@@ -278,8 +278,9 @@ function continuationWorker(effects, fault) {
       return {
         attemptId: fault === "native attempt" ? attemptId : continuationId,
         result: fault === "result" ? {} : null,
-        transaction: {async submit() {
+        transaction: {async submit(submitOptions) {
           effects.push("submit")
+          if (transaction) return transaction(submitOptions)
           if (fault === "receipt attempt") return {...continuationReceipt, attemptId}
           if (fault === "receipt contract") return {...continuationReceipt, contractAddress: "0".repeat(64)}
           return continuationReceipt
@@ -313,6 +314,60 @@ for (const fault of ["receipt attempt", "receipt contract", "worker close"]) {
   assert.deepEqual(effects, ["open call", "submit", "close attempt", "close worker"], fault)
 }
 console.log("Shared generated continuation submits one call and checks witness and receipt identities")
+
+{
+  const effects = []
+  const steps = []
+  const phases = []
+  const controller = new AbortController()
+  const {transactionId, finalizedHeight, finalizedHash, contractStateSha256} = continuationReceipt
+  const identity = {abiVersion: 1, attemptId: continuationId, transactionId, contractAddress,
+    event: "Call", profile: metadata.binding.profile}
+  const status = {...identity, status: "step_done", durableAcknowledged: true}
+  const nativeReceipt = {transactionId, contractAddress, event: "Call",
+    height: String(finalizedHeight), blockHash: finalizedHash,
+    finalizedHeight: String(finalizedHeight), finalizedHash, contractStateSha256}
+  const driver = {
+    ...identity,
+    async checkpoint(id) {
+      assert.equal(id, transactionId)
+      steps.push("checkpoint")
+    },
+    async wait() { assert.fail("unexpected continuation poll") },
+    async step(command) {
+      steps.push(command)
+      switch (command) {
+        case "prepare": return {...status, phase: "Prepared", durableAcknowledged: false}
+        case "submit": return {...status, phase: "Submitted"}
+        case "restore": return {...status, phase: "AwaitingCas"}
+        case "observe": return {...status, phase: "AwaitingCas", receipt: nativeReceipt}
+        case "commit": return {...status, phase: "Committed", receipt: nativeReceipt,
+          privateCommitted: true, privateAcknowledged: true}
+        default: assert.fail("unexpected continuation command: " + command)
+      }
+    }
+  }
+  const worker = continuationWorker(effects, "worker close", options => transact(driver, undefined, options))
+  const stop = {
+    signal: controller.signal,
+    onProgress(event) {
+      assert.equal(event.kind, "transaction")
+      assert.equal(event.attemptId, continuationId)
+      phases.push(event.phase)
+      if (event.phase === "Accepted") controller.abort(Error("private progress halt"))
+    }
+  }
+  await assert.rejects(runContinuation(worker, continuationId, stop), error =>
+    error.name === "SdkError" && error.code === "uncertain" && error.message === "uncertain" &&
+    error.attemptId === continuationId && !("cause" in error))
+  assert.deepEqual(phases, ["Prepared", "Submitted", "Accepted"])
+  assert.deepEqual(steps, ["prepare", "checkpoint", "submit", "observe"])
+  assert.deepEqual(effects, ["open call", "submit", "close attempt", "close worker"])
+  assert.deepEqual(await transact(driver, transactionId), continuationReceipt)
+  assert.deepEqual(steps.slice(4), ["restore", "observe", "commit"])
+}
+console.log("Shared continuation interrupts after durable acceptance and recovers without resubmitting")
+
 
 for (const prepareBeforeDeploy of [true, false]) {
   for (const fault of ["attempt", "duplicate", "overflow", "numeric", "seed", "skipped", "cause", "detail", "diagnostic", "name", "success", "reuse", "reuse-cancel"]) {

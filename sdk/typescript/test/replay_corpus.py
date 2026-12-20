@@ -67,8 +67,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "59220d2dd4ec819d5a437e07937946a58988c04dae06d8e54147681653afd5c8",
-    "browserWorker": "add7a9aca42c13809e4d60047d49e57fc7a90a4eeb3b6f525d3eadcb9cf6537b",
+    "nodeWorker": "0663c62800d2e50235f0135c73471097f24654eea1f6ffb4821efe1d201b6a46",
+    "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
 
@@ -224,8 +224,8 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "59220d2dd4ec819d5a437e07937946a58988c04dae06d8e54147681653afd5c8",
-    "browserWorker": "add7a9aca42c13809e4d60047d49e57fc7a90a4eeb3b6f525d3eadcb9cf6537b",
+    "nodeWorker": "0663c62800d2e50235f0135c73471097f24654eea1f6ffb4821efe1d201b6a46",
+    "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
@@ -325,6 +325,16 @@ RETAINED_CALL_HOST_WORKERS = {
     "browserWorker": "add7a9aca42c13809e4d60047d49e57fc7a90a4eeb3b6f525d3eadcb9cf6537b",
 }
 
+INTERRUPTED_NAME = "interrupted"
+INTERRUPTED_APPLICATION = "1d024b502d28df776c950c71b09b877b082af8b3eeddfbef5f854ca877e889a7"
+INTERRUPTED_RECOVERY = "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"
+INTERRUPTED_BUILD = "f9c1df43945c5396fb87aca7e6e8914e5128b4ef53d621fe9c5d4da4daf35b6f"
+INTERRUPTED_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+RETAINED_INTERRUPTED_WORKERS = {
+    "nodeWorker": "0663c62800d2e50235f0135c73471097f24654eea1f6ffb4821efe1d201b6a46",
+    "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
+}
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
@@ -412,6 +422,15 @@ def retained_call_host_fields(summary):
         summary, archive=CALL_HOST_ARCHIVE, application=CALL_HOST_APPLICATION,
         recovery=CALL_HOST_RECOVERY, workers=RETAINED_CALL_HOST_WORKERS,
         build_pin=CALL_HOST_BUILD, supplement=CALL_HOST_SUPPLEMENT, edition="CALL_HOST_",
+    )
+
+
+def retained_interrupted_fields(summary):
+    """Pin the interrupted workers independently of the earlier run on this archive."""
+    return _retained_two_call_fields(
+        summary, archive=CALL_HOST_ARCHIVE, application=INTERRUPTED_APPLICATION,
+        recovery=INTERRUPTED_RECOVERY, workers=RETAINED_INTERRUPTED_WORKERS,
+        build_pin=INTERRUPTED_BUILD, supplement=INTERRUPTED_SUPPLEMENT, edition="CALL_HOST_",
     )
 
 
@@ -532,6 +551,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(CALL_HOST_ARCHIVE, RETAINED_INTERRUPTED_WORKERS, True):
+        (INTERRUPTED_NAME, retained_interrupted_fields),
     _retained_build(CALL_HOST_ARCHIVE, RETAINED_CALL_HOST_WORKERS, True):
         (CALL_HOST_NAME, retained_call_host_fields),
     _retained_build(FOLLOWUP_ARCHIVE, RETAINED_FOLLOWUP_WORKERS, True):

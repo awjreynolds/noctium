@@ -154,7 +154,7 @@ export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
   return {deployment, calls, receipt}
 }
 
-export async function runContinuation(worker: CallWorker, attemptId: string) {
+export async function runContinuation(worker: CallWorker, attemptId: string, options?: Options) {
   if (typeof worker?.openCall !== "function" || typeof worker.close !== "function")
     throw new SdkError("invalid_value")
   const calls: string[] = []
@@ -192,7 +192,7 @@ export async function runContinuation(worker: CallWorker, attemptId: string) {
   let receipt: Receipt
   try {
     const app = client(opened.host, ["transact"], opened.transport)
-    receipt = (await app.submit(input)).receipt
+    receipt = (await app.submit(input, options)).receipt
   } catch (error) {
     try { await opened.close() }
     catch { /* Preserve the submission outcome, including any recovery identity. */ }

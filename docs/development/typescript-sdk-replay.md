@@ -15,7 +15,7 @@ and retains the map in the native plan.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [call-only host build](#recovering-a-committed-second-call),
+To check whether a checkout reproduces the [interrupted build](#interrupting-the-second-call-before-private-commit),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
@@ -962,10 +962,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares twenty TypeScript reports, including the
-[call-only host replay](sdk-scalar-call-host-2026-12-20.json), and three native
-reports for the same K7 operation. The checker verifies 90 distinct
-deployment addresses, 188 transaction IDs and 188 extrinsic hashes.
+compares 21 TypeScript reports, including the
+[interruption replay](sdk-scalar-interrupted-2026-12-20.json), and three native
+reports for the same K7 operation. The checker verifies 94 distinct
+deployment addresses, 200 transaction IDs and 200 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1257,3 +1257,40 @@ was lost, recovery observed head 8 and the second Call entered block 11.
 
 This run reopened a committed second Call. The evidence does not cover
 an interruption before the second private commit.
+
+## Interrupting the second call before private commit
+
+The [interrupted replay](sdk-scalar-interrupted-2026-12-20.json) uses the
+same 26-file archive as the call-only host replay. Both workers and the
+shared application changed. The [K7 comparison](sdk-k7-interrupted-2026-12-20.json)
+agrees on all eight shared inputs. A separate rebuild reproduced all 32
+build inputs. Four fresh local Ledger 9 networks on macOS produced twelve
+audited receipts.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion | Second private revision |
+| --- | --- | ---: | ---: | ---: | --- |
+| Normal | Node | 8 | 9 | 12 | r3 |
+| Normal | Chrome | 8 | 9 | 12 | r2 |
+| Lost acknowledgement and interruption | Node | 7 | 7 | 10 | r3 |
+| Lost acknowledgement and interruption | Chrome | 7 | 7 | 10 | r2 |
+
+The normal schedule reopened a committed second Call. In the other
+schedule the first Call lost its submission acknowledgement. After
+recovering the first Call, the application submitted the second Call
+and aborted during its Accepted callback. The second receipt already
+identified the inclusion. Private state still held 14. Both hosts
+checked the durable entry and the absence of a private exchange.
+
+Node closed the interrupted client, restored the target and opened fresh
+handles inside the first recovery process. Chrome closed the writer's
+journal and started a worker with a new IndexedDB connection. Each host
+observed the original transaction, issued one private compare-and-exchange
+request and read total 18. A further reload issued no exchange request.
+The logical journal entries and revisions stayed unchanged. An idempotent
+persist still permits rewriting the same bytes.
+
+The workers verify the interruption and request counts during the run.
+The reviewer requires the interruption flag on the dropped schedule and
+requires false on the normal schedule. Retained evidence contains the
+public receipts and reviewed worker hashes. Private journal contents and
+the transient flag stay out of the reports.

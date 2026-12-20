@@ -350,9 +350,13 @@ for (const fault of ['valid cancellation', 'early abort', 'resumed lookup', 'cli
   });
 }
 
-for (const fault of [null, 'cancelled probe changed the journal', 'original attempt changed',
-  'namespace advanced twice', 'finalized total differed']) {
-  test(`Node recovered continuation ${fault ? 'rejects when the ' + fault : 'isolates the follow-up checkpoint'}`, {timeout: 1000}, async () => {
+for (const scenario of ['isolates the follow-up checkpoint', 'cancelled probe changed the journal', 'original attempt changed',
+  'namespace advanced twice', 'finalized total differed', 'stops at Accepted', 'private CAS before restart',
+  'undurable Accepted', 'interrupted client remains busy']) {
+  const interruptBeforeCas = ['stops at Accepted', 'private CAS before restart', 'undurable Accepted',
+    'interrupted client remains busy'].includes(scenario);
+  const fault = ['isolates the follow-up checkpoint', 'stops at Accepted'].includes(scenario) ? null : scenario;
+  test(`Node recovered continuation ${fault ? 'rejects when the ' + fault : scenario}`, {timeout: 1000}, async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-continuation.'));
     try {
       const namespace = 'test';
@@ -378,6 +382,8 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
       writeJournal(initial);
 
       let taken = false, probeId, active = true, cancelled = false, detached = false, run, status;
+      const commands = [];
+      let detachAttempts = 0;
       const recovered = {active() { if (!active) throw Error('closed or consumed'); }};
       const handedBack = {close() {}};
       const client = {
@@ -419,11 +425,18 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
           run.witness.close = () => {};
           run.witness.startClient = () => ({
             command(name) {
+              commands.push(name);
               const phase = {prepare: 'Prepared', submit: 'Submitted', observe: 'AwaitingCas', commit: 'Committed'}[name];
               const {attemptId} = context;
               status = {abiVersion: 1, status: 'step_done', phase, attemptId, contractAddress, transactionId,
                 event: 'Call', profile: 'midnight-ledger-9-zkir-3.2.1', durableAcknowledged: true};
               if (name === 'observe' || name === 'commit') status.receipt = receipt;
+              if (name === 'observe') {
+                const journal = readJournal();
+                journal.attempts[attemptId] = {phase};
+                if (fault === 'private CAS before restart') journal.receipts[attemptId] = {committed: true};
+                writeJournal(journal);
+              }
               if (name === 'commit') {
                 Object.assign(status, {privateCommitted: true, privateAcknowledged: true, privateRevision: 'r3'});
                 const journal = readJournal();
@@ -437,10 +450,17 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
               }
               return json(status);
             },
-            advance: () => json(status),
+            advance: () => json(fault === 'undurable Accepted' && status.phase === 'AwaitingCas'
+              ? {...status, durableAcknowledged: false}
+              : status),
             receiptCell: () => json({abiVersion: 1, kind: 'cell', value: fault === 'finalized total differed' ? '14' : '18'}),
             recoveryContext: () => Buffer.from('follow-up'),
-            close() { detached = true; },
+            close() {
+              if (detached) return;
+              detachAttempts++;
+              if (fault === 'interrupted client remains busy') throw Object.assign(Error('client is busy'), {status: 3});
+              detached = true;
+            },
           });
           return run.witness;
         },
@@ -448,16 +468,26 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
       const result = runRecoveredContinuation({
         Witness, SdkError, client, publicInfo: {namespace, contractAddress, deploymentAttemptId},
         localnet: {privateValue: () => json(readJournal().namespaces[namespace].values[key])},
-        scratch, journalPath, journalAfterRetry: initial, firstReceipt: original,
-        async runContinuation(worker, attemptId) {
+        scratch, journalPath, journalAfterRetry: initial, firstReceipt: original, interruptBeforeCas,
+        async runContinuation(worker, attemptId, options) {
           const attempt = await worker.openCall({public: {expected: '18'}, private: {seed: '9'},
             respond: (...args) => run.input.respond(...args)});
           assert.equal(attempt.attemptId, attemptId);
-          try { return {receipt: await attempt.transaction.submit()}; }
-          finally { try { await attempt.close(); } finally { await worker.close(); } }
+          let failure;
+          try { return {receipt: await attempt.transaction.submit(options)}; }
+          catch (error) { failure = error; throw error; }
+          finally {
+            try { await attempt.close(); }
+            catch (error) { if (!failure) throw error; }
+            finally { await worker.close(); }
+          }
         },
       });
-      if (fault) {
+      if (fault === 'interrupted client remains busy') {
+        await assert.rejects(result, {status: 3, message: 'client is busy'});
+        assert.equal(detachAttempts, 2);
+        assert.equal(detached, false);
+      } else if (fault) {
         await assert.rejects(result, fault === 'cancelled probe changed the journal'
           ? {code: 'ERR_ASSERTION', message: /^cancelled continuation changed the journal/}
           : {code: 'ERR_ASSERTION'});
@@ -465,6 +495,12 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
       } else {
         assert.deepEqual(await result, receipt);
         assert.ok(detached);
+        if (interruptBeforeCas) {
+          assert.deepEqual(commands, ['prepare', 'submit', 'observe']);
+          assert.deepEqual(readJournal(), {...initial,
+            attempts: {...initial.attempts, [run.context.attemptId]: {phase: 'AwaitingCas'}},
+          });
+        }
         assert.equal(await readFile(join(scratch, 'followup', checkpointNames[0]), 'utf8'), 'follow-up');
         assert.deepEqual(JSON.parse(await readFile(join(scratch, 'followup', checkpointNames[1]))),
           {attemptId: run.context.attemptId, transactionId});
@@ -476,8 +512,15 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
   });
 }
 
-for (const fault of [null, 'crossed inclusion', 'wrong total', 'journal rewrite']) {
-  test(`Node restarts the finalized follow-up${fault ? ' and rejects ' + fault : ' twice'}`, {timeout: 1000}, async () => {
+for (const scenario of ['twice', 'crossed inclusion', 'wrong total', 'journal rewrite',
+  'commits after interruption', 'first record rewrite while committing', 'second CAS after restart',
+  'missing CAS request while committing', 'redundant CAS request in committed replay']) {
+  const interrupted = ['commits after interruption', 'first record rewrite while committing', 'second CAS after restart',
+    'missing CAS request while committing', 'redundant CAS request in committed replay'].includes(scenario);
+  const fault = ['twice', 'commits after interruption'].includes(scenario) ? null : scenario;
+  const label = fault ? 'rejects ' + fault
+    : scenario === 'twice' ? 'restarts the finalized follow-up twice' : scenario;
+  test(`Node follow-up recovery ${label}`, {timeout: 1000}, async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-followup-restart.'));
     try {
       const firstIdentity = {attemptId: 'a'.repeat(64), transactionId: 'b'.repeat(64)};
@@ -501,12 +544,23 @@ for (const fault of [null, 'crossed inclusion', 'wrong total', 'journal rewrite'
         receipts: {[attemptId]: {identity: {transactionId}}},
         namespaces: {[namespace]: {revision: 3, values: {[key]: cell}}},
       };
-      await writeFile(journalPath, json(initial));
+      const originalJournal = {
+        attempts: {[firstIdentity.attemptId]: initial.attempts[firstIdentity.attemptId]},
+        receipts: {},
+        namespaces: {[namespace]: {revision: 2, values: {[key]: {type: schema, value: '14'}}}},
+      };
+      const awaitingCas = {
+        ...originalJournal, attempts: {...originalJournal.attempts, [attemptId]: {phase: 'AwaitingCas'}},
+      };
+      const committed = structuredClone(initial);
+      committed.receipts[attemptId] = {committed: true, revision: 'r3',
+        identity: {attemptId, transactionId, baseRevision: 'r2'}};
+      await writeFile(journalPath, json(interrupted ? awaitingCas : initial));
 
       const descriptorBytes = Buffer.from('descriptor');
       const plan = Buffer.from('plan');
       const events = [];
-      const localnet = {privateValue: () => json(cell)};
+      const localnet = {privateValue: () => json(JSON.parse(readFileSync(journalPath)).namespaces[namespace].values[key])};
       const restoreTarget = () => ({
         recoverCall(id, tx, descriptor, context) {
           assert.equal(id.toString(), attemptId);
@@ -522,20 +576,42 @@ for (const fault of [null, 'crossed inclusion', 'wrong total', 'journal rewrite'
             contractAddress, event: 'Call', durableAcknowledged: true, receipt,
             privateCommitted: true, privateAcknowledged: true, privateRevision: 'r3'});
           const reload = json({abiVersion: 1, status: 'need_host', profile, operation: 'journal.load.v1'});
+          const cas = json({abiVersion: 1, status: 'need_host', profile, requestId: '2',
+            operation: 'private_state.compare_exchange.v1', capability: 'journal', schema: 'native.cas-receipt.v1'});
           let loaded = false;
+          function persistCommit() {
+            const changed = structuredClone(committed);
+            if (fault === 'first record rewrite while committing') changed.attempts[firstIdentity.attemptId].phase = 'Rejected';
+            writeFileSync(journalPath, json(changed));
+          }
           return {
             advance: () => loaded ? reply('Committed') : reload,
             resolve(pending, host) {
-              assert.equal(pending, reload);
               assert.equal(host, localnet);
+              if (pending === cas) {
+                events.push('cas');
+                if (pass === 1) persistCommit();
+                return reply('Committed');
+              }
+              assert.equal(pending, reload);
               events.push('reload');
               loaded = true;
-              return reply('Committed');
+              return reply(interrupted && pass === 1 ? 'AwaitingCas' : 'Committed');
             },
             command(command) {
               events.push(command);
               if (command === 'observe') return reply('AwaitingCas');
               assert.equal(command, 'commit');
+              if (interrupted && pass === 1) {
+                if (fault !== 'missing CAS request while committing') return cas;
+                persistCommit();
+              }
+              if (fault === 'redundant CAS request in committed replay' && pass === 2) return cas;
+              if (fault === 'second CAS after restart' && pass === 2) {
+                const changed = structuredClone(committed);
+                changed.namespaces[namespace].revision++;
+                writeFileSync(journalPath, json(changed));
+              }
               if (fault === 'journal rewrite') {
                 const changed = structuredClone(initial);
                 changed.attempts[firstIdentity.attemptId].phase = 'Rejected';
@@ -557,15 +633,24 @@ for (const fault of [null, 'crossed inclusion', 'wrong total', 'journal rewrite'
       const pending = recoverFinalizedFollowup({
         restoreTarget, localnet, publicInfo: {namespace, contractAddress},
         descriptorBytes, plan, scratch, journalPath, firstIdentity, followupReceipt,
+        journalBeforeInterruptedCall: interrupted ? originalJournal : undefined,
       });
-      const pass = ['open', 'reload', 'observe', 'commit', 'close'];
+      const pass = cas => ['open', 'reload', 'observe', 'commit', ...(cas ? ['cas'] : []), 'close'];
+      const firstPass = pass(interrupted && fault !== 'missing CAS request while committing');
       if (fault) {
-        await assert.rejects(pending, {code: 'ERR_ASSERTION'});
-        assert.deepEqual(events, [...pass, 'target closed']);
+        const wrongCasCount = ['missing CAS request while committing', 'redundant CAS request in committed replay'].includes(fault);
+        await assert.rejects(pending, wrongCasCount
+          ? {code: 'ERR_ASSERTION', message: /^unexpected follow-up recovery CAS request count/}
+          : {code: 'ERR_ASSERTION'});
+        const secondPass = fault === 'redundant CAS request in committed replay' ? pass(true)
+          : fault === 'second CAS after restart' ? pass(false) : [];
+        assert.deepEqual(events, [...firstPass, ...secondPass, 'target closed']);
       } else {
-        await pending;
-        assert.deepEqual(events, [...pass, ...pass, 'target closed']);
-        assert.deepEqual(JSON.parse(await readFile(journalPath)), initial);
+        const receipt = await pending;
+        assert.deepEqual(receipt, interrupted ? {...followupReceipt, finalizedHeight: '22', finalizedHash: '5'.repeat(64)}
+          : followupReceipt);
+        assert.deepEqual(events, [...firstPass, ...pass(false), 'target closed']);
+        assert.deepEqual(JSON.parse(await readFile(journalPath)), interrupted ? committed : initial);
       }
     } finally {
       await rm(scratch, {recursive: true, force: true});

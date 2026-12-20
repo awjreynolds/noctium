@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.CALL_HOST_NAME)
+        current = report(corpus.INTERRUPTED_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.CALL_HOST_NAME])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.INTERRUPTED_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (32, 26))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -56,6 +56,7 @@ class RetainedBuild(unittest.TestCase):
                         report(corpus.TRANSACTION_HOST_NAME)["buildSha256"],
                         report(corpus.TARGET_REUSE_NAME)["buildSha256"],
                         report(corpus.FOLLOWUP_NAME)["buildSha256"],
+                        report(corpus.CALL_HOST_NAME)["buildSha256"],
                         dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
@@ -651,6 +652,59 @@ class CallHostReport(unittest.TestCase):
                     for pin in (None, SDK["HEAD_REPORTS"][wrong_name]):
                         with self.assertRaises(ValueError):
                             pairs(summary, auditor, profile, deepcopy(rows), pin=pin)
+
+
+class InterruptedReport(unittest.TestCase):
+    def setUp(self):
+        self.current = report(corpus.INTERRUPTED_NAME)
+        self.prior = report(corpus.CALL_HOST_NAME)
+
+    def test_same_archive_keeps_worker_pairs_and_applications_distinct(self):
+        current = self.current["buildSha256"]
+        prior = self.prior["buildSha256"]
+        for key in ("archive", "installedFiles", "scalarDevelopmentEdition"):
+            self.assertEqual(current[key], prior[key])
+        for key in ("application", *WORKERS):
+            self.assertNotEqual(current[key], prior[key])
+        other = dict.fromkeys(WORKERS, "0" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, other), patch.dict(corpus.TRANSACTION_HOST_WORKERS, other):
+            for name, summary in ((corpus.CALL_HOST_NAME, self.prior), (corpus.INTERRUPTED_NAME, self.current)):
+                self.assertEqual(corpus.retained_receipt_scenario(summary)[0], name)
+        for summary, source, wrong_name in (
+            (self.current, self.prior, corpus.CALL_HOST_NAME),
+            (self.prior, self.current, corpus.INTERRUPTED_NAME),
+        ):
+            with self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(summary, expected=wrong_name)
+            for key in ("application", *WORKERS):
+                crossed = deepcopy(summary)
+                crossed["buildSha256"][key] = source["buildSha256"][key]
+                with self.subTest(swapped=key), self.assertRaises(ValueError):
+                    corpus.retained_receipt_scenario(crossed)
+
+    def test_native_sdk_audit_requires_exact_interrupted_pin(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        _, profile, rows = native["subject"]()
+        auditor = self.current["buildSha256"]["receiptAuditor"]
+        pairs = native["sdk_pairs"]
+        result = pairs(self.current, auditor, profile, deepcopy(rows), pin=SDK["HEAD_REPORTS"][corpus.INTERRUPTED_NAME])
+        self.assertEqual(len(result), 4)
+        self.assertTrue(all(set(chain) == {"deployment", "call", "secondCall"} for chain in result))
+        for pin in (None, SDK["HEAD_REPORTS"][corpus.CALL_HOST_NAME]):
+            with self.subTest(pin=pin), self.assertRaises(ValueError):
+                pairs(self.current, auditor, profile, deepcopy(rows), pin=pin)
+
+    def test_private_interruption_observation_stays_out_of_both_public_reports(self):
+        fields = ("followupPrivateCommitInterrupted", "followupPrivateCommitInterruptedOnBothHosts")
+        for summary in (self.current, self.prior):
+            self.assertTrue(all(field not in summary for field in fields))
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        _, profile, rows = native["subject"]()
+        auditor = self.current["buildSha256"]["receiptAuditor"]
+        for field in fields:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                native["sdk_pairs"]({**self.current, field: True}, auditor, profile, deepcopy(rows),
+                                    pin=SDK["HEAD_REPORTS"][corpus.INTERRUPTED_NAME])
 
 
 class CellReplyReport(unittest.TestCase):
