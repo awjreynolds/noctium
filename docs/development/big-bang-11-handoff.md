@@ -324,4 +324,18 @@ The [store checks](sdk-pair-deployment-replay.md#two-private-writers-in-the-deve
 show how two journals with the same transaction ID recover independently.
 A stale second writer receives a durable conflict. The first write stays
 committed. The tests supply acceptance on a single-action fixture.
-The funded two-action replay still exercises only the callee writer.
+The original funded two-action replay exercised only the callee writer.
+
+The native ComposedPair API in abf0b93b binds two attempts to one
+transaction and requires a fresh full observation before private writes.
+All 14 composition tests passed, including recovery after interruption
+between durable rejection records.
+
+The [separate funded replay](sdk-pair-deployment-replay.md#replay-one-funded-call-with-two-private-writers)
+links the private K8 caller to the K7 claim. The [public record](sdk-private-pair-finality.json)
+covers deployment heights 5 and 8 and call height 11. Three fresh
+processes verified a lost caller reply, recovery of both commits and
+a terminal read with zero exchanges. This schedule injects a store
+error after sync. Process termination at this boundary still needs a
+separate run. The fixture adds no registry entry or release credit.
+Earlier SDK archive checks keep their original build identities.

@@ -63,6 +63,8 @@ The [SDK inventory](development/sdk-operation-coverage.md) lists six operations.
 
 The [funded pair replay](development/sdk-pair-deployment-replay.md#independent-inclusion-check) settled the K8 caller and K7 claim twice on separate development ledgers. A fresh process checked the second run against canonical transaction bytes. The offline join rejected a changed request flag even with an unchanged result and ledger update.
 
+The [two-writer replay](development/sdk-pair-deployment-replay.md#replay-one-funded-call-with-two-private-writers) finalized one funded call with independent caller and callee journals. Three fresh processes checked recovery after a lost caller reply and confirmed zero exchanges on terminal replay. The caller fixture sits outside the six-operation registry. Joint atomicity and production qualification remain open.
+
 The [independent specification review](development/sdk-scalar-policy-review.json) covers successful source calls. The provider sees the seed twice and a failure reveals callback validity. The [journal model](development/typed-witnesses.md#sdk-store-retries) covers commit and conflict retries under an explicit observer. The [pre-broadcast driver](../proofs/SDKPersistenceDriver.lean) matched Rust on 54 schedules, including stale revisions and cancelled attempts. [Transaction assurance](https://github.com/awjreynolds/noctium/issues/2673) still depends on the wider private-state work in [#98](https://github.com/awjreynolds/noctium/issues/98). [Qualification](https://github.com/awjreynolds/noctium/issues/2675) also requires an approved operation profile under [#95](https://github.com/awjreynolds/noctium/issues/95).
 
 The [private counter binding](development/portable-artifacts.md#generate-typescript-from-lean)

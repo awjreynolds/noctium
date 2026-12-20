@@ -220,8 +220,7 @@ batch to the native call checks and finality conditions. The replay exports
 five theorem roots for a separate kernel check. The model assumes host
 authentication, route binding, atomic compare-and-exchange and retained
 receipts. Its snapshot comparison concerns one observation. The funded
-test checks actual reobservation. Recovery of two private journals in one
-transaction remains open.
+test checks actual reobservation for the single callee journal.
 
 ## Interrupting the callee writer
 
@@ -258,9 +257,8 @@ after a later write advances the namespace to revision 2.
 
 Run `bash sdk/typescript/test/journal.sh "$archive"` to check the two
 Lean roots, [three examples](../../scripts/proofs/SDKTwoWriterRecovery.lean)
-and both filesystem schedules. The funded composition above still has
-one private writer. A protocol for dispatch and recovery with two
-authorized writers requires separate work.
+and both filesystem schedules. These schedules start after both journals
+reach the accepted phase.
 
 ## One dispatch with two private journals
 
@@ -293,3 +291,105 @@ interrupt each of the four pre-dispatch acknowledgements. The
 [refusal cases](../../runtime/src/client/composed_pair_refusals.rs) use a
 sealed two-action fixture, a simulated chain adapter and real directory
 journals.
+
+## Replay one funded call with two private writers
+
+Run from the repository root with the standard Pair bundles and registry
+in `$w`, as generated above. The private caller imports
+`tests/WitnessSource.lean` and uses the same ordered claim ABI as
+`TypedWitness.PairCaller.forward`. The caller authenticates the amount
+with a typed provider, stages one write to its own namespace and reads
+the callee address from route slot 0. The K8 caller relation uses 241
+rows. The replay uses the existing K7 `TypedWitness.PairCallArguments.claim`
+bundle. The private caller bundle has its own config and manifest pin
+outside the six-operation SDK registry.
+
+Use the cached Lean compiler corresponding to revision
+`1b9e9e3e8d8e0986dabdb279459957ae4e08db4d` and the same native ZKIR and
+bundle tools as above. The source check compares the caller's emitted
+claim and route read with the standard caller and checks the witness
+binding, private write and constrained reply.
+
+```sh
+source scripts/noctium-dev-env.sh
+mkdir -p build/experiments
+private_run=$(mktemp -d "$(pwd -P)/build/experiments/private-pair.XXXXXX")
+
+bash tests/pair-private-caller.sh "$private_run/emitted"
+
+python3 -B scripts/proofs/build-private-pair-caller.py \
+  --artifacts "$private_run/emitted/caller" \
+  --parameters "$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321" \
+  --zkir "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir/bin/zkir" \
+  --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle" \
+  --compiler-revision 1b9e9e3e8d8e0986dabdb279459957ae4e08db4d \
+  --output "$private_run/private-caller-bundle"
+
+NOCTIUM_PRIVATE_CALLER_ARTIFACTS="$private_run/emitted/caller" \
+NOCTIUM_PRIVATE_CALLER_CONFIG="$private_run/private-caller-bundle/deployments.json" \
+python3 -B tests/test_private_pair_caller_bundle.py -v
+```
+
+The replay pins both bundles and verifies the installed verifier bytes
+against them. The private manifest covers both Lean sources, compiler
+metadata, ZKIR, Impact plan, witness binding, witness control, target,
+runtime ABI, ledger parameters, toolchain and keys. The builder checks
+the pinned K8 parameters before generating keys.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Private caller bundle manifest | `3a6a0a9f14474190345ce86e26e6e81bec52e75b93a9c1f6930cd6a8c2043ff5` |
+| Private caller verifier key | `21d3a1055b36414bb483e4d7e58868cc06111c24afe8f2941ee54872d78359f4` |
+| `tests/PairPrivateCaller.lean` | `6856d66d61595ae3060944393972b507b744f306edc08cffe0a6c4604a587d04` |
+| Imported `tests/WitnessSource.lean` | `2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8` |
+| Caller compiler metadata | `091d52dfd3741eb0e43073d2c4514bd82fbc7cdbeda09665805e559e161f9eb5` |
+| Caller ZKIR | `32edd62b6348f21d67dcb074b589ef8567bce24aba510f8526f7162dd3675184` |
+| Caller Impact plan | `d67d485a16840a84a413c715baa16fe085e889cbf7dc8e1f6cdbf6749a55de3f` |
+| Caller witness binding | `4e6e1cbc58f554b03a2ea133f8c2441eab8d4cc60081fccbc07b0b3a20f8c1ea` |
+| Caller witness control | `0a70034cb02fc07bc729c879d494480c7139e516fe9c825c5349a0771540a4b2` |
+| Ledger 9 ZKIR 3.2.1 target | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
+| Runtime ABI header | `551b849cf4c3d05efd9efc498369fa301b14d9d12bf16e0649f1c19fff7eaa0e` |
+| Ledger parameters | `6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679` |
+| Local native ZKIR build manifest | `57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b` |
+| K8 proving parameters | `909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933` |
+| Existing callee bundle manifest | `67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1` |
+| Existing callee verifier key | `89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad` |
+
+Preflight checks the registry, bundle files, development parameters and
+native witness paths without starting a node. The live command also
+requires the cached node and relay images, Docker and free loopback port
+39944. Run one live replay at a time.
+
+```sh
+pair_config="$w/pair-deploy-bundles/deployments.json"
+pair_registry="$w/constructor-conformance/full/sdk-registry.json"
+private_config="$private_run/private-caller-bundle/deployments.json"
+
+python3 -B scripts/proofs/replay-private-pair-finality.py \
+  "$pair_config" "$pair_registry" "$private_config" --preflight
+
+python3 -B scripts/proofs/replay-private-pair-finality.py \
+  "$pair_config" "$pair_registry" "$private_config" \
+  > "$private_run/private-pair-finality.json"
+```
+
+The live runner requires both deployments and one finalized transaction
+with the ordered caller and callee actions. It checks both contract states
+and invokes a separate, read-only inclusion observer. Three fresh Rust
+processes then reopen the private journals and reobserve finality. The
+first syncs the caller write and receipt before injecting a store reply
+failure. The second retrieves that receipt and commits the callee. The
+third confirms both terminal receipts with zero exchanges. The public
+report omits the journal, recovery contexts and private values.
+
+The schedule exercises one lost store reply on a disposable development
+ledger. Each namespace has an independent compare-and-exchange. The
+fixture trusts the local node for finality and the private recovery
+directory for authority. Power-loss durability and deployed-network
+qualification require separate evidence.
+
+The [20 December development run](sdk-private-pair-finality.json)
+deployed the callee at height 5 and the caller at height 8. Their shared
+call finalized at height 11. The three recovery processes issued 1, 2
+and 0 store exchanges. The second process retrieved the first receipt
+without advancing the caller revision again. Both revisions ended at r1.

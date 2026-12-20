@@ -77,11 +77,21 @@ impl BoundBundle {
             bundle.manifest().profile == crate::profile::NAME,
             "wrong bundle profile"
         );
-        let source_sha = artifacts::digest(bundle.source(WITNESS_SOURCE)?);
+        let imported_sha = artifacts::digest(bundle.source(WITNESS_SOURCE)?);
         ensure!(
-            source_sha == artifacts::digest(include_bytes!("../../../tests/WitnessSource.lean")),
+            imported_sha == artifacts::digest(include_bytes!("../../../tests/WitnessSource.lean")),
             "bundle was compiled from a different WitnessSource fixture"
         );
+        let source_sha = if operation.name == PRIVATE_CALLER.name {
+            let bytes = bundle.source("tests/PairPrivateCaller.lean")?;
+            ensure!(
+                bytes == include_bytes!("../../../tests/PairPrivateCaller.lean"),
+                "private caller fixture differs from the compiled source"
+            );
+            artifacts::digest(bytes)
+        } else {
+            imported_sha
+        };
         let plan_bytes = bundle.file(Role::Plan)?;
         let plan: Plan = serde_json::from_slice(plan_bytes)?;
         let evidence = json!({

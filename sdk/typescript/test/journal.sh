@@ -44,6 +44,13 @@ for test_name in restart_stale_writer_conflict_and_private_permissions retries_l
     only_one_fresh_attempt_dispatches_identical_bytes; do
   grep -Fxq "test ${suite}${test_name} ... ok" "$scratch/rust.log"
 done
+bash tests/pair-private-caller.sh "$scratch/private-pair"
+linked=private_caller_and_callee_stage_and_assemble_linked_calls
+NOCTIUM_PRIVATE_CALLER_ARTIFACTS="$scratch/private-pair" cargo +1.100.0 test --locked \
+  --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
+  --test private_caller_pair -- "$linked" --ignored --exact --color never --format pretty \
+  | tee "$scratch/linked.log"
+grep -Fxq "test $linked ... ok" "$scratch/linked.log"
 pair=localnet::journal::tests::same_transaction_namespaces_recover_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$pair" -- --color never --format pretty \

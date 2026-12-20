@@ -294,6 +294,51 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
 #[test]
 #[ignore = "finalizes a composed call on an explicitly supplied disposable development ledger"]
 fn sdk_pair_funded_composition() -> anyhow::Result<()> {
+    run_funded_composition(None)
+}
+
+const PRIVATE_CALLER: Operation = Operation {
+    name: "TypedWitness.PairPrivateCaller.forward",
+    contract: "TypedWitness.PairPrivateCaller",
+    entrypoint: "forward",
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrivatePairConfig {
+    #[serde(rename = "TypedWitness.PairPrivateCaller.forward")]
+    caller: BundlePin,
+}
+
+fn private_caller_pin() -> anyhow::Result<BundlePin> {
+    let path = env::var("NOCTIUM_PRIVATE_PAIR_CONFIG")?;
+    let config: PrivatePairConfig = serde_json::from_slice(&fs::read(path)?)?;
+    Ok(config.caller)
+}
+
+#[test]
+#[ignore = "requires the authenticated private caller bundle, without a node"]
+fn sdk_pair_dual_preflight() -> anyhow::Result<()> {
+    use transient_crypto::proofs::Zkir;
+    let caller = BoundBundle::open(&private_caller_pin()?, &PRIVATE_CALLER)?;
+    let bundle = caller
+        .bundles
+        .operation(PRIVATE_CALLER.entrypoint)
+        .context("caller operation")?;
+    ensure!(
+        crate::zkir::IrSource::load(bundle.file(Role::Circuit)?)?.k() == 8,
+        "private caller K"
+    );
+    check_private_caller_witness(bundle)
+}
+
+#[test]
+#[ignore = "requires two staged witnesses and a disposable development ledger"]
+fn sdk_pair_funded_dual_composition() -> anyhow::Result<()> {
+    run_funded_composition(Some(private_caller_pin()?))
+}
+
+fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
     use crate::{
         assembly::{CheckedNativeCall, assemble_checked_calls},
         proof::{CompositionMaterial, PreparedComposition},
@@ -314,7 +359,15 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
             !Path::new(&evidence).exists(),
             "composition evidence path already exists"
         );
-        let [_, arguments, caller] = verified_bundles(&config)?;
+        let [_, arguments, original] = verified_bundles(&config)?;
+        let (caller_operation, caller_pin, caller) = match &private {
+            None => (&CALLER, &config.caller, original),
+            Some(pin) => (
+                &PRIVATE_CALLER,
+                pin,
+                BoundBundle::open(pin, &PRIVATE_CALLER)?,
+            ),
+        };
         let cache = ProofCache::new(
             setting("NOCTIUM_SDK_PAIR_DEPLOY_CACHE")?.into(),
             endpoint.parse()?,
@@ -340,8 +393,14 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
             deploy(&funded, arguments, &ARGUMENTS, &zero, json!(zero)).await?;
         let route = caller_state(&arguments_deploy.contract_address)?;
         let route_summary = json!({"route": arguments_deploy.contract_address});
-        let (caller_deploy, caller_evidence) =
-            deploy(&funded, caller, &CALLER, &route, route_summary.clone()).await?;
+        let (caller_deploy, caller_evidence) = deploy(
+            &funded,
+            caller,
+            caller_operation,
+            &route,
+            route_summary.clone(),
+        )
+        .await?;
         ensure!(
             arguments_deploy.finalized_height < caller_deploy.height
                 && arguments_deploy.contract_address != caller_deploy.contract_address,
@@ -355,14 +414,14 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
         )?));
 
         let arguments = BoundBundle::open(&config.arguments, &ARGUMENTS)?;
-        let caller = BoundBundle::open(&config.caller, &CALLER)?;
+        let caller = BoundBundle::open(caller_pin, caller_operation)?;
         let arguments_bundle = arguments
             .bundles
             .operation(ARGUMENTS.entrypoint)
             .context("missing claim bundle")?;
         let caller_bundle = caller
             .bundles
-            .operation(CALLER.entrypoint)
+            .operation(caller_operation.entrypoint)
             .context("missing forward bundle")?;
         let arguments_circuit = IrSource::load(arguments_bundle.file(Role::Circuit)?)?;
         let caller_circuit = IrSource::load(caller_bundle.file(Role::Circuit)?)?;
@@ -417,14 +476,37 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
             claim.returns_json() == BTreeMap::from([("amount".into(), json!(expected))]),
             "claim returned the wrong amount"
         );
+        let caller_id = hex::encode(rand::random::<[u8; 32]>());
+        let caller_completion = if private.is_some() {
+            Some(private_caller_witness(
+                caller_bundle,
+                &caller_deploy.contract_address,
+                &caller_id,
+                opening,
+                amount,
+                true,
+                expected,
+                amount,
+            )?)
+        } else {
+            None
+        };
+        let direct_inputs;
+        let caller_inputs = match &caller_completion {
+            Some(invocation) => &invocation.inputs.values,
+            None => {
+                direct_inputs = BTreeMap::from([
+                    ("opening".into(), json!(opening.to_string())),
+                    ("requestAmount".into(), json!(amount)),
+                    ("requestOkay".into(), json!(true)),
+                    ("expected".into(), json!(expected)),
+                ]);
+                &direct_inputs
+            }
+        };
         let forward = crate::prepare(
             &caller.plan,
-            &BTreeMap::from([
-                ("opening".into(), json!(opening.to_string())),
-                ("requestAmount".into(), json!(amount)),
-                ("requestOkay".into(), json!(true)),
-                ("expected".into(), json!(expected)),
-            ]),
+            caller_inputs,
             &caller_before.data,
             &snapshot.state.parameters,
             caller_address,
@@ -436,7 +518,7 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
                     execution: &forward,
                     circuit: &caller_circuit,
                     initial_context: QueryContext::new(caller_before.data.clone(), caller_address),
-                    entry_point: entry(&CALLER),
+                    entry_point: entry(caller_operation),
                     communication_commitment_rand: Fr::from(53u64),
                 },
                 CheckedNativeCall {
@@ -460,7 +542,7 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
             let second = calls.next().context("intent omitted claim")?;
             ensure!(
                 first.address == caller_address
-                    && first.entry_point == entry(&CALLER)
+                    && first.entry_point == entry(caller_operation)
                     && second.address == arguments_address
                     && second.entry_point == entry(&ARGUMENTS)
                     && first.calls(second)
@@ -491,10 +573,24 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
             "proof attachment changed the composed intent"
         );
 
-        let (bound, receipt) =
-            finalize_journaled_pair(&funded, proved.native(), completed.runtime, &attempt_id)
+        let (bound, receipt) = match caller_completion {
+            Some(writer) => {
+                finalize_dual_pair(
+                    &funded,
+                    proved.native(),
+                    writer.runtime,
+                    &caller_id,
+                    completed.runtime,
+                    &attempt_id,
+                )
                 .await
-                .context("finalize the funded pair composition")?;
+            }
+            None => {
+                finalize_journaled_pair(&funded, proved.native(), completed.runtime, &attempt_id)
+                    .await
+            }
+        }
+        .context("finalize the funded pair composition")?;
         bound.check_receipt(&receipt)?;
         ensure!(
             receipt.event == ContractEvent::Call
@@ -525,7 +621,7 @@ fn sdk_pair_funded_composition() -> anyhow::Result<()> {
         )?;
         check_installed_operation(
             &caller_after,
-            CALLER.entrypoint,
+            caller_operation.entrypoint,
             caller_bundle.file(Role::VerifierKey)?,
         )?;
         check_installed_operation(

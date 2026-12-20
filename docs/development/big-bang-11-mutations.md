@@ -1338,3 +1338,43 @@ caller receipt for both writers. The incomplete-finality test caught
 a skipped receipt check. The interruption test caught ignored durable
 rejection, and the namespace test caught acceptance of a shared namespace.
 Each change ran separately. All 14 passed after restoration.
+
+## Funded caller and callee journals
+
+The Lean source check compiled three separate changes successfully.
+Its stage check rejected the missing caller write. The relation check
+caught comparison against the expected return. The typed claim check
+caught forwarding the expected return in place of the request amount.
+The native linked-call test separately caught removed caller and callee
+writes through the two private key checks. Its mismatched callback case
+caught removal of the caller equality constraint. Both restored runs passed.
+
+All four bundle tests passed before and after mutation. The source test
+caught separate omissions of the caller and imported WitnessSource pins.
+The artifact test caught a skipped digest across five outputs. The
+parameter test caught omission of the K8 parameter pin.
+
+The driver tests caught a crossed caller source, release credit, a
+substituted manifest pin, skipped chain audit, ignored restart marker
+and a changed registry. The original corruption example changed file
+length. A same-length substitution now catches a length-only check.
+The retained report tests rejected an unchecked total, crossed installed
+verifier, integer substitution for a Boolean, replaced transaction under
+a skipped file pin and an extra registry credit field. Each bug ran in
+isolation. All 21 private replay and 11 existing replay tests passed.
+
+The first preflight exposed an incorrect test expectation for a scalar
+Boolean. The fixture now checks the native Boolean independently of
+aggregate field encoding. With a passing baseline, substituting the
+request amount for the provider reply and reversing the request flag
+each failed the native input comparison in sdk_pair_dual_preflight.
+The first fault reached this comparison before the outer refusal check.
+The restored preflight passed.
+
+All three offline restart checks passed before and after four isolated
+changes. The private state test caught ignored JSON values. The durable
+phase test caught a skipped phase check on a submitted record. The
+receipt test caught unordered exchanges and an unchecked retained value
+in separate runs. A fresh shared build passed all three. The updated
+journal suite passed the Lean kernel, native linked-call test, store
+schedules, composition tests and Chrome recovery checks.
