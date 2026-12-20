@@ -82,6 +82,16 @@ jobs:
             composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact \
             | tee "$scratch/mint-offer-test.log"
           grep -Fq 'test result: ok. 1 passed;' "$scratch/mint-offer-test.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --no-default-features --features localnet,zkir-321 -- --color never \
+            maintenance_recovery_requires_a_canonical_id_and_maintenance_event \
+            insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
+            | tee "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 8 passed;' "$scratch/maintenance-recovery.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+            --no-default-features --features localnet,zkir-321 --example confidential_token_localnet \
+            | tee "$scratch/token-recovery.log"
+          grep -Fq 'test result: ok. 3 passed;' "$scratch/token-recovery.log"
           python3 -B tests/test_sdk_scalar_finality.py
           python3 -B tests/test_sdk_module_quotation_rebuild.py
           python3 -B tests/test_sdk_bootstrap.py

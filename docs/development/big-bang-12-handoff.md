@@ -80,8 +80,9 @@ stops polling at its existing deadline and preserves the attempt for recovery.
 | Allow an out-of-range saved cell after locking | `post_call_replacement_preserves_storage_and_accepts_successor` |
 | Accept the wrong deployment ID | `test_recovery_rejects_wrong_phase_retries_and_unexpected_fields` |
 | Skip the digest check | `test_recovery_pin_rejects_reformatted_report` |
+| Misspell the signed maintenance test filter | Smoke workflow expected eight passing tests and rejected seven |
 
-All 14 changes failed their expected checks when introduced individually.
+All 15 changes failed their expected checks when introduced individually.
 The restored code passed 214 Rust library tests, three selected K6
 maintenance tests, three confidential-token example tests, 15 receipt
 tests and five bundle tests. The library run skipped 112 opt-in tests.
