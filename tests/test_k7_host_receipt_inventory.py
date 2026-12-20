@@ -20,7 +20,7 @@ class SDKReceiptReportInventory(unittest.TestCase):
         reports = {name: None for name in SDK["HEAD_REPORTS"]
                    if "publicReceipts" in json.loads(SDK["head_report"](name))}
         expected = HOSTS["expected_inventory"]
-        self.assertEqual(expected(reports), {"deployments": 116, "receipts": 260})
+        self.assertEqual(expected(reports), {"deployments": 122, "receipts": 276})
         for name in reports:
             with self.subTest(omitted=name), self.assertRaisesRegex(
                 HOSTS["HISTORY"]["EvidenceError"], "incomplete SDK receipt inventory"

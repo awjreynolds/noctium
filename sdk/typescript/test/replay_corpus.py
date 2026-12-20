@@ -22,7 +22,7 @@ BINDING_BY_EDITION = {
     EDITION["TRANSACTION_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
     EDITION["CALL_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
     EDITION["FINALITY_RECORD_PIN"]: "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44",
-    EDITION["CURRENT_RECORD_PIN"]: LIVE_GRAPH_SDK["typescript/dist/binding.js"],
+    EDITION["NAMED_RESULT_RECORD_PIN"]: "c9a53bdebb62e41b14781030a825fcd793a3309633ff7abb07bbc28f3c49f0a0",
 }
 PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
 PACKED = {
@@ -156,7 +156,9 @@ def _audit_fields(summary, *, bootstrap, edition, standalone_request=True, trans
     require(all(build[k] == files[name] for k, name in PACKED.items()))
     if edition != "PREVIOUS_":
         # Native binaries vary by host. The reviewed TypeScript output is common.
-        require(files["typescript/dist/binding.js"] == BINDING_BY_EDITION.get(EDITION[edition + "RECORD_PIN"]))
+        expected_binding = (LIVE_GRAPH_SDK["typescript/dist/binding.js"] if edition == "CURRENT_"
+                            else BINDING_BY_EDITION.get(EDITION[edition + "RECORD_PIN"]))
+        require(files["typescript/dist/binding.js"] == expected_binding)
     require(build["proofParameters"] == FINALITY["SRS"] and
             build["scalarDevelopmentEdition"] == EDITION[edition + "RECORD_PIN"] == digest(EDITION[edition + "RECORD"].read_bytes()) and
             build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
@@ -357,6 +359,10 @@ RETAINED_CRASH_WORKERS = {
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
+NAMED_CRASH_NAME = "named-crash"
+NAMED_CRASH_ARCHIVE = "3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa"
+NAMED_CRASH_BUILD = "21cff9e668c72002ad18875752eb4dd2783195ef29a0d64f8819f8264d63d7d0"
+
 PROCESSOR_CRASH_NAME = "processor-crash"
 PROCESSOR_CRASH_APPLICATION = CRASH_APPLICATION
 PROCESSOR_CRASH_RECOVERY = CRASH_RECOVERY
@@ -483,6 +489,15 @@ def retained_crash_fields(summary):
         summary, archive=CRASH_ARCHIVE, application=CRASH_APPLICATION,
         recovery=CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
         build_pin=CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="CALL_HOST_",
+    )
+
+
+def retained_named_crash_fields(summary):
+    """Check the termination replay on the SDK with named results."""
+    return _retained_crash_fields(
+        summary, archive=NAMED_CRASH_ARCHIVE, application=CRASH_APPLICATION,
+        recovery=CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
+        build_pin=NAMED_CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="NAMED_RESULT_",
     )
 
 
@@ -628,6 +643,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(NAMED_CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
+        (NAMED_CRASH_NAME, retained_named_crash_fields),
     _retained_build(PROCESSOR_CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
         (PROCESSOR_CRASH_NAME, retained_processor_crash_fields),
     _retained_build(MAP_CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):

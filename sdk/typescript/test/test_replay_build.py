@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import replay_build
 
-RECORDS = ("crash", "map-crash", "processor-crash")
+RECORDS = ("crash", "map-crash", "processor-crash", "named-crash")
 
 
 class ReplayBuild(unittest.TestCase):
@@ -27,7 +27,7 @@ class ReplayBuild(unittest.TestCase):
                 patch.object(replay_build, "compare_build", return_value={}) as compare,
                 redirect_stdout(StringIO()),
             ):
-                selections = [([], "crash"), *((["--record", name], name) for name in RECORDS)]
+                selections = [([], "named-crash"), *((["--record", name], name) for name in RECORDS)]
                 for args, record in selections:
                     with self.subTest(args=args):
                         compare.reset_mock()

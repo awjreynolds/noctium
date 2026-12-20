@@ -1841,3 +1841,26 @@ The first replaced the input total with the number of files. The
 second granted release credit. The third substituted a zero digest
 for the measured inspection report. All six summary tests passed
 after restoration. No measured file changed during these checks.
+
+## Named-result ledger retention
+
+The measured summary test caught three altered values as described
+above. Seven further changes targeted the retained ledger checks.
+Each ran separately in memory.
+
+| Bug introduced | Test that caught the bug |
+| --- | --- |
+| Select the changing current edition for the retained named-result run | `test_retained_named_result_survives_live_edition_changes` |
+| Skip the full build digest | `test_later_crashes_require_their_full_builds_and_termination_claims` |
+| Accept integer 1 for the termination flag | The same termination test |
+| Pair the named SDK record with the earlier processor native run | `test_crash_reports_keep_separate_native_sdk_and_k7_evidence` |
+| Omit four second calls from the expected inventory | `test_complete_inventory_rejects_missing_reports_even_when_counts_shrink` |
+| Default the CLI to the processor archive | `test_python_passes_the_selected_record_to_comparison` |
+| Default the Python comparison to the first crash archive | `test_build_comparison_is_separate_from_live_evidence` |
+
+The first selector trial copied the module namespace and missed the
+test's build stub. Repeating with the original module globals isolated
+the selector change. All seven mutations failed their intended checks.
+After restoration, 372 repository tests and 65 replay tests passed.
+A fresh package comparison matched the 32 build fields and 26 installed
+files. The combined K7 check rejected 20 changes to the native companion.

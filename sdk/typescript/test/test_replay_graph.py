@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from replay_build import compare_build
 from replay_corpus import (
-    CRASH_CLAIM, CRASH_NAME, EDITION, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, live_fields, retained_receipt_scenario,
+    CRASH_CLAIM, CRASH_NAME, EDITION, MAP_CRASH_NAME, NAMED_CRASH_NAME, PROCESSOR_CRASH_NAME,
+    live_fields, retained_receipt_scenario,
 )
 from replay_graph import (
     LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES, checked_live_graph, verify_live_graph,
@@ -24,7 +25,7 @@ def digest(data):
 class ReplayGraph(unittest.TestCase):
     def test_crash_records_have_distinct_build_identities(self):
         checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
-        names = (CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME)
+        names = (CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME)
         reports = {name: json.loads(checker["head_report"](name)) for name in names}
         operation = json.dumps(json.loads(checker["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
@@ -34,10 +35,15 @@ class ReplayGraph(unittest.TestCase):
                 selected, retained = retained_receipt_scenario(report)
                 self.assertEqual(selected, name)
                 self.assertIs(retained[CRASH_CLAIM], True)
-                with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
-                    live_fields(report)
-                with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                if name == NAMED_CRASH_NAME:
                     verify_live_graph(build)
+                    fields = live_fields(report)
+                    self.assertEqual(fields, {key: retained[key] for key in fields})
+                else:
+                    with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                        live_fields(report)
+                    with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                        verify_live_graph(build)
 
                 profile = (build, report["protocolVersions"], report["toolVersions"], operation)
                 result = compare_build(*profile, name=name)
@@ -51,10 +57,10 @@ class ReplayGraph(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "replay differs from retained buildSha256"):
                             compare_build(*profile, name=other)
 
-    def test_map_and_processor_crashes_require_their_full_builds_and_termination_claims(self):
+    def test_later_crashes_require_their_full_builds_and_termination_claims(self):
         checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
         historical = json.loads(checker["head_report"](CRASH_NAME))
-        for name in (MAP_CRASH_NAME, PROCESSOR_CRASH_NAME):
+        for name in (MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME):
             retained = json.loads(checker["head_report"](name))
             for field, replacement in {
                 "scalarDevelopmentEdition": historical["buildSha256"]["scalarDevelopmentEdition"],
@@ -67,6 +73,17 @@ class ReplayGraph(unittest.TestCase):
 
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
                 retained_receipt_scenario(retained | {CRASH_CLAIM: 1}, expected=name)
+
+    def test_retained_named_result_survives_live_edition_changes(self):
+        checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
+        retained = json.loads(checker["head_report"](NAMED_CRASH_NAME))
+        with patch.dict(EDITION, CURRENT_RECORD_PIN=EDITION["FINALITY_RECORD_PIN"],
+                        CURRENT_RECORD=EDITION["FINALITY_RECORD"]), patch.dict(
+            LIVE_GRAPH_SDK, {"typescript/dist/binding.js": "0" * 64}
+        ):
+            self.assertEqual(retained_receipt_scenario(retained)[0], NAMED_CRASH_NAME)
+            with self.assertRaises(ValueError):
+                live_fields(retained)
 
     def test_live_evidence_requires_current_edition_and_graph(self):
         checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))

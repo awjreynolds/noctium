@@ -7,7 +7,7 @@ import runpy
 import sys
 
 from replay_corpus import (
-    CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME,
+    CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME,
     INTERRUPTED_NAME, PROCESS_NAME, RETAINED_SCENARIO_NAMES, ROOT, receipt_chains,
 )
 
@@ -68,6 +68,8 @@ LOSS_PIN = "08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773"
 
 # Each SDK report must use the receipt auditor from its paired native run.
 NATIVE_RUNS = {
+    NAMED_CRASH_NAME: ("native-k7-named-crash-2026-12-20.json",
+                       "92b0cfbebb77553942a2b5be63fc8d2be5604992972a0974e1b7290d1cc35e26", True, False),
     PROCESSOR_CRASH_NAME: ("native-k7-processor-crash-2026-12-20.json",
                            "41ed00882d580fd1d4b0af68ec46def5eb51a2d76901498f5fb161a6e61fb9a2", True, False),
     "audit": ("native-k7-audit-2026-12-18.json", NATIVE_PIN, True, False),
@@ -153,12 +155,13 @@ def distinct_receipts(pairs):
 
 
 NATIVE_LABELS = {
+    NAMED_CRASH_NAME: "namedResultNodeTermination",
     "progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination",
     MAP_CRASH_NAME: "mapNodeTermination", PROCESSOR_CRASH_NAME: "processorNodeTermination",
 }
 SECOND_CALL_REPORTS = {
     FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME,
-    CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME,
+    CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME,
 }
 
 

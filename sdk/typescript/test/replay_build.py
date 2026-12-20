@@ -9,7 +9,7 @@ import sys
 
 from installed.archive import verify_archive
 from replay_corpus import (
-    BOOTSTRAP, CRASH_NAME, EDITION as edition, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, ROOT as root,
+    BOOTSTRAP, CRASH_NAME, EDITION as edition, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME, ROOT as root,
     retained_receipt_fields,
     verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
 )
@@ -72,7 +72,7 @@ def build_identity(work, target):
     return pins
 
 
-def compare_build(pins, protocols, versions, operation, *, name=CRASH_NAME):
+def compare_build(pins, protocols, versions, operation, *, name=NAMED_CRASH_NAME):
     checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
     raw = checker["head_report"](name)
     digest = hashlib.sha256(raw).hexdigest()
@@ -94,7 +94,8 @@ def compare_build(pins, protocols, versions, operation, *, name=CRASH_NAME):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Compare a prepared SDK build with a retained ledger record.")
     parser.add_argument("work", type=Path, help="directory containing the prepared build")
-    parser.add_argument("--record", choices=(CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME), default=CRASH_NAME)
+    parser.add_argument("--record", choices=(CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME),
+                        default=NAMED_CRASH_NAME)
     args = parser.parse_args(argv)
     work = args.work.resolve()
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"

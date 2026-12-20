@@ -75,7 +75,7 @@ class RetainedCrashReport(unittest.TestCase):
                 verify(raw, pin, sdk_name=corpus.CRASH_NAME)
 
     def test_crash_reports_keep_separate_native_sdk_and_k7_evidence(self):
-        names = (corpus.CRASH_NAME, corpus.MAP_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME)
+        names = (corpus.CRASH_NAME, corpus.MAP_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME, corpus.NAMED_CRASH_NAME)
         raw_reports = {name: SDK["head_report"](name) for name in names}
         reports = {name: json.loads(raw) for name, raw in raw_reports.items()}
         self.assertNotEqual(reports[corpus.MAP_CRASH_NAME]["buildSha256"]["archive"],
@@ -83,7 +83,7 @@ class RetainedCrashReport(unittest.TestCase):
         native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
         _, profile, rows = native["subject"]()
         check_comparison = SDK["check_k7_comparison"]
-        for name in (corpus.MAP_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME):
+        for name in (corpus.MAP_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME, corpus.NAMED_CRASH_NAME):
             with self.subTest(name=name):
                 raw, pin, current = raw_reports[name], SDK["HEAD_REPORTS"][name], reports[name]
                 build = current["buildSha256"]
@@ -109,7 +109,8 @@ class RetainedCrashReport(unittest.TestCase):
                             check_comparison(build, SDK["K7_REPORTS"][other][0].read_bytes(), other)
 
         for name, wrong in ((corpus.MAP_CRASH_NAME, corpus.CRASH_NAME),
-                            (corpus.PROCESSOR_CRASH_NAME, corpus.MAP_CRASH_NAME)):
+                            (corpus.PROCESSOR_CRASH_NAME, corpus.MAP_CRASH_NAME),
+                            (corpus.NAMED_CRASH_NAME, corpus.PROCESSOR_CRASH_NAME)):
             with self.subTest(name=name, wrong_native=wrong), patch.dict(
                 HOSTS["NATIVE_RUNS"], {name: HOSTS["NATIVE_RUNS"][wrong]}
             ):
@@ -118,7 +119,7 @@ class RetainedCrashReport(unittest.TestCase):
 
         chains = HOSTS["receipt_chains"]
         all_chains = [chain for report in reports.values() for chain in chains(report)]
-        self.assertEqual(HOSTS["distinct_receipts"](all_chains), {"deployments": 12, "receipts": 36})
+        self.assertEqual(HOSTS["distinct_receipts"](all_chains), {"deployments": 16, "receipts": 48})
 
     def test_second_call_receipts_are_distinct_from_process_replay(self):
         chains = HOSTS["receipt_chains"]

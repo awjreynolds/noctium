@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.CRASH_NAME)
+        current = report(corpus.NAMED_CRASH_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.CRASH_NAME])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.NAMED_CRASH_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (32, 26))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -59,6 +59,9 @@ class RetainedBuild(unittest.TestCase):
                         report(corpus.CALL_HOST_NAME)["buildSha256"],
                         report(corpus.INTERRUPTED_NAME)["buildSha256"],
                         report(corpus.PROCESS_NAME)["buildSha256"],
+                        report(corpus.CRASH_NAME)["buildSha256"],
+                        report(corpus.MAP_CRASH_NAME)["buildSha256"],
+                        report(corpus.PROCESSOR_CRASH_NAME)["buildSha256"],
                         dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):

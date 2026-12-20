@@ -7,6 +7,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The [named-result SDK run](typescript-sdk-replay.md#scalar-recovery-with-the-named-result-sdk)
+finished at 10:33 UTC on 20 December. Six fresh ledgers produced 16
+receipts across Node, Chrome, Rust and C++. The current K7 inventory
+covers 122 deployments and 276 receipts. Including the three earlier
+Chrome interruption runs gives 125 deployments and 285 receipts.
+The [mutation checks](big-bang-11-mutations.md#named-result-ledger-retention)
+exercise build and evidence selection. The run adds development
+evidence only. All 24 strict findings remain open.
+
 A separate local package rebuild reproduced archive
 `3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`,
 all 32 build fields and all 26 installed files. The offline K7 comparison
@@ -17,14 +26,12 @@ acknowledgement. The receipt auditor matched the rebuilt SDK auditor.
 The native run and the SDK use different runtime binaries.
 
 The local outputs under `build/experiments/bb11/named-qualified/` are
-`rebuilt-identity.json`, `k7.json` and `native-k7.json`. The six-report
-native inventory below excludes the new companion until the matching
-SDK ledger record passes review. A separate Linux ARM64 preflight after
+`rebuilt-identity.json`, `k7.json` and `native-k7.json`. The combined review passed.
+A separate Linux ARM64 preflight after
 native teardown measured 1,206,524 KiB available against the 2,097,152 KiB
 minimum. The four development services stayed up.
 
-The named-result package `3574cc3dec07` passed the 32-field build
-identity check. Installed WASM matched 512 scalar cases and 128 cases
+Installed WASM matched 512 scalar cases and 128 cases
 for each pair entry point. The caller and inspection checks covered
 72 caller inputs, 24 inspection inputs and six decoded results.
 The [eight mutation checks](big-bang-11-mutations.md#named-sdk-qualification-inputs)
@@ -387,7 +394,7 @@ also covers abrupt termination after two durable writes using synthetic
 records. A [funded Chrome replay](typescript-sdk-replay.md#terminating-a-funded-chrome-writer)
 terminated the writer after durable uncertainty and the retry marker.
 A new worker recovered the original transaction. The standalone
-inventory includes 117 deployments and 263 receipts. The restored
+inventory includes 123 deployments and 279 receipts. The restored
 suites passed 18 interruption tests and 27 SDK Python tests.
 See the [mutation results](big-bang-11-mutations.md#funded-chrome-writer-interruption).
 
@@ -396,15 +403,15 @@ killed the original Chrome main process after the retry marker committed.
 The replacement recovered the same first call. The provider saw two
 submissions before SIGKILL and only the follow-up after restart.
 The process report adds a distinct deployment and three receipts,
-bringing the combined inventory to 118 deployments and 266 receipts.
+bringing the combined inventory to 124 deployments and 282 receipts.
 See the [mutation results](big-bang-11-mutations.md#chrome-main-process-interruption).
 Wider operations and power loss still require evidence.
 
 The [second-call replay](typescript-sdk-replay.md#chrome-restart-after-second-call-acceptance)
 killed Chrome after durable Accepted and before the private exchange.
 Recovery at head 11 preserved inclusion at block 10, advanced r1 to r2
-once and made no submissions. The retained inventory now covers 119
-deployments and 269 receipts. See the [mutation results](big-bang-11-mutations.md#accepted-second-call).
+once and made no submissions. The retained inventory now covers 125
+deployments and 285 receipts. See the [mutation results](big-bang-11-mutations.md#accepted-second-call).
 
 The [abrupt callee interruption](sdk-pair-deployment-replay.md#interrupting-the-callee-writer)
 also passed on a separate Ledger 9 chain. Rust recovered after SIGKILL

@@ -49,13 +49,13 @@ evidence of deployment, settlement or a browser session.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [processor replay build](#scalar-recovery-with-the-processor-replay-build),
+To reproduce the [named-result SDK build](#scalar-recovery-with-the-named-result-sdk),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
 
 ```sh
-bash sdk/typescript/test/compare-replay-build.sh --record processor-crash
+bash sdk/typescript/test/compare-replay-build.sh --record named-crash
 ```
 
 This command builds a new archive and uses the same preparation steps as
@@ -1523,7 +1523,7 @@ The [K7 comparison](sdk-k7-map-crash-2026-12-20.json) matched the eight
 shared inputs. The prepared package matched all 32 build inputs and
 26 installed files. To compare a fresh build with the map edition, run
 `bash sdk/typescript/test/compare-replay-build.sh --record map-crash`.
-The default selects the historical crash report. A build comparison
+The default now selects the named-result report. A build comparison
 does not start a ledger or grant release approval.
 
 The [native companion](native-k7-map-crash-2026-12-20.json) used two
@@ -1560,8 +1560,8 @@ The archive SHA-256 is
 This run uses the same scalar development edition as the map run.
 Only `web/noctium_witness_bg.wasm` changed among the 26 installed files.
 The native runtime, browser provider and receipt auditor also changed.
-Keep the earlier records under `crash` and `map-crash`. The default
-build comparison still selects `crash`.
+The selector for this historical build is `processor-crash`. The current
+checkout defaults to `named-crash` and requires a different archive.
 
 The [offline K7 comparison](sdk-k7-processor-crash-2026-12-20.json)
 matched all eight shared build inputs. The [native run](native-k7-processor-crash-2026-12-20.json)
@@ -1577,6 +1577,44 @@ python3 -B scripts/proofs/check-native-k7-audit.py \
   --sdk docs/development/sdk-scalar-processor-crash-2026-12-20.json \
   --sdk-sha256 a77c06f13b9dd1a3489af0614f89889cc3bebeb45d2e564f0436fa22a2d758c3
 ```
+
+### Scalar recovery with the named-result SDK
+
+The [four-ledger run](sdk-scalar-named-crash-2026-12-20.json) used the
+[named-result edition](sdk-scalar-edition-named-result.json) and archive
+`3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`.
+The operation here is still ScalarWitness.claim. The [named call
+replay](#named-results-on-node-and-chrome) exercises PairCallArguments.
+
+| Scenario | Host | Deployment | First call | Second call |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 5 | 8 | 12 |
+| Normal | Chrome | 5 | 8 | 12 |
+| Lost acknowledgement | Node | 5 | 8 | 11 |
+| Lost acknowledgement | Chrome | 4 | 7 | 10 |
+
+Both normal runs observed head 9 after inclusion at 8. In the dropped
+run, Node terminated after acceptance. The restarted client recovered
+the transaction and both hosts committed once per call. The preflight
+refused 23 changed inputs and three invalid readback sets. The
+[measured readbacks](sdk-named-readbacks-2026-12-20/summary.json)
+cover the six operation fixtures. The separate [K7 comparison](sdk-k7-named-crash-2026-12-20.json)
+matched all eight shared inputs. [Rust and C++](native-k7-named-crash-2026-12-20.json)
+each deployed at 5, called at 8 and recovered from a lost submission
+acknowledgement. Their receipt auditor matched the SDK auditor.
+The combined run contributes six deployments and 16 receipts.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-named-crash-2026-12-20.json --base-only \
+  --sha256 92b0cfbebb77553942a2b5be63fc8d2be5604992972a0974e1b7290d1cc35e26 \
+  --sdk docs/development/sdk-scalar-named-crash-2026-12-20.json \
+  --sdk-sha256 2f82ee5adafe75a23ecba1b60d1a6134f957d7c7d42c2f5e2dae9a75da7eac19
+```
+
+The browser interruption runs below still use the processor build.
+Their offline inventory counts include the new receipts. Replaying
+those historical live commands requires the matching checkout.
 
 ### Terminating a funded Chrome writer
 
@@ -1612,7 +1650,7 @@ python3 -B sdk/typescript/test/replay_browser_interruption.py --live "$work"
 ```
 
 The offline check verifies the report, both driver hashes, receipt
-structure and distinct identities across 117 deployments and 263 receipts.
+structure and distinct identities across 123 deployments and 279 receipts.
 Only the live run observes worker termination and checks inclusion on
 the node. Chrome and the page stay alive. Browser process death,
 device power loss and a crash before the retry marker commits are
@@ -1654,8 +1692,8 @@ python3 -B sdk/typescript/test/replay_browser_process.py --check
 python3 -B sdk/typescript/test/replay_browser_process.py --live "$work"
 ```
 
-The offline inventory contains 118 distinct deployment addresses and
-266 distinct receipts. The live command additionally rejects reuse of
+The offline inventory contains 124 distinct deployment addresses and
+282 distinct receipts. The live command additionally rejects reuse of
 the retained process run. Neither command changes the release policy.
 
 ### Chrome restart after second call acceptance
@@ -1683,7 +1721,7 @@ python3 -B sdk/typescript/test/replay_browser_accepted.py --live "$work"
 
 The offline check verifies the pinned public report, driver sources,
 history and consistent block identities across all reported heights.
-The retained inventory covers 119 deployments and 269 receipts. The live
+The retained inventory covers 125 deployments and 285 receipts. The live
 run also checks the chain and audits the receipts with Rust. This test
 covers Chrome main process termination on a development ledger. Renderer
 termination, power loss and other operations require separate evidence.

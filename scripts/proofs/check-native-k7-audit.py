@@ -17,7 +17,7 @@ TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
     from replay_corpus import (
-        CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, EDITION, FINALITY,
+        CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME, EDITION, FINALITY,
         FOLLOWUP_NAME, INTERRUPTED_NAME, PROCESS_NAME,
         TARGET_REUSE_NAME, TRANSACTION_HOST_NAME,
         receipt_chains, retained_receipt_scenario,
@@ -111,7 +111,7 @@ def sdk_pairs(record, auditor, profile, rows, *, pin=None):
     name, fields = retained_receipt_scenario(record)
     if name in {
         TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME,
-        CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME,
+        CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME,
     }:
         require(pin == SDK["HEAD_REPORTS"][name])
     else:
