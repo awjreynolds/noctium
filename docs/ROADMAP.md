@@ -64,6 +64,9 @@ preserves qualified witness names. The generated caller exercised private
 reads and typed replies in memory. The [Rust replay](development/typed-witnesses.md#private-counter-recovery-on-ledger-9)
 settled two increments on one Ledger 9 deployment. Both calls recovered
 after lost submission acknowledgements and committed once after finality.
+The [installed TypeScript replay](development/typed-witnesses.md#installed-counter-client-in-node-and-chrome)
+repeated both increments in Node and Chrome on separate development ledgers.
+Each retry preserved the original inclusion and issued no further private exchange.
 
 The [inspection ABI replay](development/sdk-operation-coverage.md#inspection-abi)
 matched all 262,144 combinations of UInt16 amount, permission and spent flag

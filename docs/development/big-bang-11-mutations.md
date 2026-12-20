@@ -539,3 +539,42 @@ and nine distinct transactions, intents and extrinsics. Only the restored
 run supplies the retained report. The journal regression suite passed 46
 tests. The earlier scalar, guarded and block-time targets compiled together
 with the counter. This check did not replay those three other ledgers.
+
+## Installed counter recovery, 20 December
+
+The [shared client tests](../../sdk/typescript/test/counter-host.mjs) passed
+nine cases before and after the following single changes. Each changed
+implementation failed the corresponding rejection test. Two early tests
+also failed inside the fixture. Isolating the wallet read and callback
+argument exposed which check rejected each change.
+
+| Change | Test or observation |
+| --- | --- |
+| Ignore the saved value | Wrong wallet revision |
+| Ignore the previous value sent to nextValue | Changed nextValue argument |
+| Skip the callback attempt check | Wrong attempt |
+| Accept repeated request IDs | Reused correlation IDs |
+| Accept a missing second callback | Skipped nextValue |
+| Accept an acknowledged call | Delivered acknowledgement |
+| Skip the recovered count comparison | Stale public count |
+| Skip the changed state check | Stale state digest |
+| Change the plan digest or wallet prefix | Emitted plan and control comparison |
+| Change the callback argument schema or force revision zero | Provider schema and revision checks |
+| Skip the Chrome restart check | Browser verdict test |
+| Ignore the contract address or reuse a receipt | Receipt identity test |
+| Accept extra fields or a wrong state length | Report shape test |
+| Accept a single recovery or broadcast | Counter totals test |
+| Supply one for the absent wallet cell | Live Node first submission failed |
+| Deliver the acknowledgement | Live Chrome first submission failed |
+
+Independent review found gaps in Node receipt comparison and Chrome
+wallet typing. Focused checks rejected changed inclusion heights, hashes,
+state digests, retry extrinsic indices and hashes, a changed hash at the
+same finalized height and a Boolean wallet type. The restored live pair
+used the reviewed drivers. The [retained record](sdk-counter-finality.json)
+contains public receipts and build identities.
+
+Removing the separate deployment check or allowing reused transaction
+and extrinsic IDs across hosts failed the retained pair test. The restored
+suite passed 20 Python tests and nine TypeScript tests. Both fresh ledgers
+finalized at heights 5, 8 and 11 with six distinct transactions.

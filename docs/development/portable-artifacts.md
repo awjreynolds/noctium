@@ -273,6 +273,8 @@ component or a component named `__proto__` fails generation. Record fields
 still require a single identifier. This in-memory test covers callback
 dispatch. The [Rust replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
 covers two finalized transactions and private journal recovery.
+The [installed TypeScript replay](typed-witnesses.md#installed-counter-client-in-node-and-chrome)
+runs the generated module with both the Node and browser adapters.
 
 The `typescriptBinding` inventory row records the file, ABI version 1 and
 SHA-256 of the emitted bytes. The bundle verifier checks the inventory row

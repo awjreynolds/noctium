@@ -64,7 +64,12 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 - The [private counter replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
   used one Rust deployment and two calls. Recovered clients verified
   both K7 proofs and rejected all 62 altered statements. The wallet
-  advanced from r1 to r3. The TypeScript counter still needs a live host replay.
+  advanced from r1 to r3.
+- The [installed counter replay](typed-witnesses.md#installed-counter-client-in-node-and-chrome)
+  ran the same generated TypeScript client on two fresh ledgers. Node reopened
+  its directory journal. Chrome used fresh workers with IndexedDB. Each host recovered
+  two lost acknowledgements, committed once per call and repeated recovery
+  without a second exchange.
 - The [mutation record](big-bang-11-mutations.md) lists the rejected changes,
   test gaps and restoration checks.
 
@@ -113,6 +118,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `5d19c022` | Inspection record semantics and exhaustive generated codec comparison |
 | `31dd5ba0` | Native inspection replay for every generated state and permission |
 | `4d494145` | Qualified provider names and generated private counter callbacks |
+| `a2f47443` | Rust private counter recovery, proof checks and audited receipts |
 
 ## Outstanding work
 

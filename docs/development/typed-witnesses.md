@@ -598,6 +598,44 @@ python3 -B scripts/proofs/replay-private-counter-finality.py --preflight
 python3 -B scripts/proofs/replay-private-counter-finality.py
 ```
 
+### Installed counter client in Node and Chrome
+
+The [SDK replay](../../scripts/proofs/replay-sdk-counter-finality.py)
+checks the installed package and compiles one [TypeScript application](../../sdk/typescript/test/proof/counter.ts)
+against the Lean-generated binding. It compares the circuit, plan, witness
+files and metadata with the authenticated bundle. The additional TypeScript
+inventory row must match the generated file and ABI version.
+
+Both hosts deploy at zero, advance to one and use the recovered count for
+the next call. Each host drops two submission acknowledgements. The
+[Node driver](../../sdk/node/tests/private-counter-replay.mjs) reopens the
+directory journal in the same process. The [browser driver](../../sdk/web/tests/private-counter-replay.mjs)
+starts a fresh worker for each recovery and opens the same IndexedDB store.
+Deployment uses the wallet namespace in Node and a separate namespace in
+Chrome. The two wallet revisions therefore end at r3 and r2 respectively.
+The drivers check one private exchange per call after acceptance and no
+further exchange on a second recovery. The values are public.
+
+The [retained receipts](sdk-counter-finality.json) include the archive,
+client, configuration, driver and manifest digests. The Python check reads
+canonical blocks from each disposable ledger, locates the extrinsic by
+hash and index, and checks all 1,484 state bytes by length and digest at
+inclusion and finality. Rust supplies transaction IDs and event labels.
+The independent check does not decode transactions or reverify the proof.
+This exercise covers orderly client and worker recovery on macOS.
+
+Use the [local SDK replay prerequisites](typescript-sdk-replay.md#run-the-check).
+The first command checks retained evidence offline. Preflight builds the
+bundle, validates the installed SDK and tests the generated client without
+starting a ledger. Omit `--archive` to build a new package.
+
+```sh
+python3 -B tests/test_sdk_counter_finality.py
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-sdk-counter-finality.py --preflight
+python3 -B scripts/proofs/replay-sdk-counter-finality.py --archive "$archive"
+```
+
 ## Native C/C++ handoff
 
 The additive C entrypoints live in [`noctium_native.h`](../../runtime/include/noctium_native.h) and [`noctium_control.h`](../../runtime/include/noctium_control.h):
