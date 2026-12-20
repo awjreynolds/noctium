@@ -13,6 +13,22 @@ files used by the Node and browser workers. The [binding test](../../tests/types
 checks the compiler rejects this request without publishing partial output
 and retains the map in the native plan.
 
+## Reading cells from plans with shared bindings
+
+Node and Web pass the plan and tagged snapshot to the same native
+[Cell getter](../../runtime/src/collection_ffi.rs). A version 2 Impact
+plan with shared circuit bindings now passes through the runtime
+environment validator for root Cell reads. The request ABI stays at
+version 1. The getter checks the target profile, both digests, declared
+cell type and stored encoding. A version 1 plan with shared bindings
+fails. Other collection reads still require version 1 plans.
+
+The [pair cell tests](../../runtime/tests/sdk_pair_cell.rs) exercise both
+generated pair contracts at 0 and 255. They reject 256, mismatched
+digests, malformed bindings, schema changes and version 2 map size.
+These tests exercise the native interface directly. They give no
+evidence of deployment, settlement or a browser session.
+
 ## Compare a build without a ledger
 
 To check whether a checkout reproduces the [interrupted build](#interrupting-the-second-call-before-private-commit),

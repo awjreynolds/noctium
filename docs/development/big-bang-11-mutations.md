@@ -839,3 +839,24 @@ Removing the snapshot helper pin also failed reviewed_support_pins.
 The restored focused replay passed a second fresh kernel audit, both
 native tests and 65,536 generated client decodes with 11 malformed
 cases. The result stream matched the first run byte for byte.
+
+## Version 2 root Cell reads
+
+The generated pair plans failed the original getter with invalid argument
+at expected 14 and request (7, false). Both plans use shared bindings.
+The corrected getter validates the complete version 2 environment.
+A test-only lock keeps concurrent snapshot calls within the shared
+native work limit.
+
+- Disabling version 2 Cell reads failed reads_pair_claims_initial_and_written_uint8_bounds.
+- Skipping environment validation admitted absent shared bindings.
+  Permitting a schema downgrade admitted version 1 with shared bindings.
+  rejects_malformed_pair_plan_bindings_and_schema_versions caught each
+  fault separately.
+- Allowing version 2 for map size failed rejects_schema_two_collection_size.
+
+The restored 3.2.1 build passed four collection tests and four generated
+pair tests. The 3.3.0 collection suite passed six tests after the fixture
+adopted the linked profile's native relation. The version 1 constructor
+and inspection readbacks reproduced both retained reports across all
+65,536 seeds. The source pin now covers the new reader.

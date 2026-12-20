@@ -40,7 +40,7 @@ SUPPORT = {
     "runtime/tests/sdk_constructor_abi.rs": "5cefeecf9904b1ba13ca4f885b95ff445d5eb4042d138d86f59fa72806092908",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
-    "runtime/src/collection_ffi.rs": "adc022ba77e55792cccea48e20d5fbf5d56c0546060bd0fee27989e620f1c8df",
+    "runtime/src/collection_ffi.rs": "ca653752a6be85139111ac1b67f40a98ac05df22dfb62a4fcb4bf96a46199401",
     "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
     "runtime/src/native_ffi.rs": "9f2085b7154ce1c9ed764f4ac243b01845dd34fa6b078784edb23fa8f0140473",
     "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
