@@ -1,6 +1,21 @@
 # Big Bang 11 mutation checks
 
-Each row lists changes tried separately. The reviewer restored each change before the next run. These controls test the checks themselves. The ledger reports record execution of the restored builds.
+## Clean checkout regressions
+
+Each test introduced one fault at a time. The correct configuration passed
+before and after each mutation.
+
+| Fault | Detection |
+| --- | --- |
+| Add `--noEmit` when building the transaction host | Both browser failure tests failed. The offline suite dropped from 74 passes to 72. |
+| Omit the native addon build | Node proof replay failed with `unavailable_capability`. |
+| Omit the scratch addon selector | The worker looked for an absent shared build and returned `unavailable_capability`. |
+| Use the wrong Lean library directory | The simulated Linux loader probe failed its `libLake_shared.so` file check. |
+| Discard the inherited loader path | The probe rejected the missing search path. |
+
+The restored suite passed all 74 tests. The native replay and both loader
+probes passed. The [handoff](big-bang-11-handoff.md#merged-qualification-update)
+links to the hosted Linux and compiler results.
 
 ## Node witness handling
 
@@ -22,7 +37,6 @@ The first set used isolated copies of the Node adapter and replay worker. Test n
 | Collapse generated routing failure into provider refusal | Propagates generated dispatch `invalid_reply` without reporting a provider refusal |
 | Invoke traps on a fabricated SDK error | Sanitizes generic or malformed rejections with validation-like codes |
 | Read an accessor from a fabricated validation error | Sanitizes generic or malformed rejections with validation-like codes |
-
 | Accept extra fields on a pending request, accepted reply or completed reply | Contract request tests for public metadata and success status |
 | Accept a repeated public ID, a crossed private ID or extra fields on failure | Node staged refusal tests for repeated ID, crossed private ID and public failure details |
 

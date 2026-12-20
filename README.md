@@ -8,6 +8,7 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
   <a href="#openzeppelin-benchmark">Benchmark</a> ·
   <a href="#try-the-compiler">Quick start</a> ·
   <a href="docs/README.md">Documentation</a> ·
+  <a href="https://awjreynolds.github.io/noctium/clients/">SDK guide</a> ·
   <a href="docs/designs/architecture.md">Architecture &amp; assurance</a> ·
   <a href="https://github.com/awjreynolds/noctium/issues/1">Roadmap</a>
 </p>
@@ -17,6 +18,14 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 </p>
 
 [![Toolchain goal. Authors prove properties of the source. The typed compiler lowers the contract to ZKIR v3 circuits and Impact ledger plans. Private hosts prepare proofs and ledger operations. Midnight verifies calls and finalizes public state. Validation requires differential tests, localnet checks and reproducible builds. An auditor checks the source theorems, artifact bytes, verifier key, finalized operation and assumptions.](docs/assets/noctium-toolchain.png)](docs/assets/noctium-toolchain.svg)
+
+## Recover transactions and upgrade contracts
+
+- **Use one TypeScript client on Node and Chrome.** Generate types and codecs from Lean. [Replay a claim](docs/development/typescript-sdk-replay.md) and recover the original receipt if the worker loses the acknowledgement.
+- **Replace a verifier at the same address.** In the [staged upgrade](docs/development/big-bang-12-handoff.md#prepared-maintenance-submission), Rust signed the update and Node submitted it. The contract kept its saved value of 14, accepted a call under the new verifier and locked at 15.
+- **Check the recovery evidence.** The [installed SDK replay](docs/development/sdk-staged-upgrade-prepared.json) recovered both maintenance operations after worker exits. Each committed private state once, with no repeat submission.
+
+The [Linux checks](docs/development/typescript-sdk-replay.md#linux-qualification-results) cover the claim on four fresh development ledgers per run. The upgrade used a separate development ledger on macOS. Noctium remains a research preview.
 
 Start with the [proof-first roadmap](docs/ROADMAP.md) for the next Lean theorem, the six outcomes and their acceptance criteria.
 

@@ -1,8 +1,14 @@
 # Noctium roadmap
 
-The [15 December 2026 status](development/roadmap-local-qualification-2026-12-15.md) records earlier checks, failed approaches and open qualification limits. The operation reports below include later local results pending review for merge.
+## Merged on 20 December 2026
 
-The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records 589,824 local readback cases across six SDK operations. Three [Node recovery runs](development/sdk-worker-reply-node.json) cover nine finalized transactions, including reply loss after commit. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught. All 24 release gates stay open. Big Bang 10 has the latest hosted Linux qualification.
+[Big Bang 11](development/big-bang-11-handoff.md) brought transaction recovery and typed results to the SDK. Local checks compared 589,824 readback cases across six operations. Three [Node recovery runs](development/sdk-worker-reply-node.json) cover nine finalized transactions, including reply loss after commit. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught.
+
+[Big Bang 12](development/big-bang-12-handoff.md) added recovery for verifier replacement and locking. In the [installed SDK run](development/sdk-staged-upgrade-prepared.json), a Node worker submitted each signed update once. New workers verified finality after losing the reply and preserved the committed state across another restart.
+
+Both merges passed [Linux SDK qualification](development/typescript-sdk-replay.md#linux-qualification-results). The 24 strict release checks remain open. The [15 December status](development/roadmap-local-qualification-2026-12-15.md) records earlier experiments and limits.
+
+## Proof goals
 
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
@@ -110,7 +116,7 @@ connect the selected UInt16 seed to a canonical host argument. The source
 uses the first matching name, so duplicate source bindings and duplicate
 host fields require separate treatment.
 
-The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports all 24 open diagnostics before transaction replay. The [Big Bang 10 Linux run](development/big-bang-10-handoff.md#linux-and-ci) passed the development policy. The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records local macOS evidence. The [constructor check](development/sdk-initializer-deployment.json) compares all 65,536 generated input frames and checks tagged deployment actions for seeds 0, 19 and 65,535.
+The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports all 24 open diagnostics before transaction replay. Both [20 December Linux runs](development/typescript-sdk-replay.md#linux-qualification-results) passed the development policy. The [constructor check](development/sdk-initializer-deployment.json) compares all 65,536 generated input frames and checks tagged deployment actions for seeds 0, 19 and 65,535.
 Both deployment builders matched an [independent encoder](development/sdk-operation-coverage.md#constructor-deployment)
 for every UInt16 seed using fixed test entropy. This establishes the
 constructor fixture’s byte identity.
