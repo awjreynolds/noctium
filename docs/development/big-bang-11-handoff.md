@@ -5,6 +5,40 @@ The user requested local work only. No Big Bang 11 push, pull request,
 hosted build or publication has taken place. The last hosted Linux
 qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
+## Local integration checkpoint
+
+At `e333aa24` the local branch was 95 commits ahead of the cached
+`origin/main`. The last code change was `dac9f8f0`. The subsequent
+commits add evidence, checks and reproduction instructions. Review found
+three defects in the initial implementation. The corrected code preserves
+recovery identity after worker reply loss, rejects a mismatched signed call
+before journal binding and allows a rotated owner to lock changed storage.
+The [mutation log](big-bang-11-mutations.md#staged-verifier-upgrade) records
+the regression tests.
+
+The full local `prepare-localnet.sh` run finished at 12:20 UTC on
+20 December. Fresh Lean replay and native comparisons checked six
+operations across 589,824 readback cases. The SDK matched 14 pending
+progress schedules and 67 transaction schedules. The rebuilt archive,
+32 build fields and 26 installed files matched the parallel build used
+on the three Node ledgers. Both preparations rejected 23 altered inputs
+and three invalid readback sets. The fresh strict policy exited 1 with
+six findings each for policy review, processor agreement, host behavior
+and deployment.
+
+The offline workflow group passed 74 Node tests and 145 Python tests.
+Rust passed 207 library tests with 110 ignored. The separate K6 sequence
+passed all three selected tests. Both workflow files passed actionlint.
+These results cover local development on macOS. The current package still
+needs browser and hosted Linux qualification. The local ARM64 verifier
+rebuild has a separate 2 GiB memory requirement. The last probe measured
+1,225,684 KiB available. No development service was stopped.
+
+Before merging, refresh the remote base when GitHub work resumes, review
+any intervening changes and run the PR checks, compiler and contract
+examples, and Linux SDK development qualification on the proposed commit.
+Retain the evidence with the commit used for each run.
+
 ## Current local evidence
 
 The [worker reply edition](sdk-scalar-edition-worker-reply.json) changes
@@ -568,7 +602,7 @@ classifies `C-SDK-MAINTENANCE` as a subset. The test uses compatible
 schemas, one mutable scalar, a single signer and one staged replacement.
 No migration, interrupted maintenance submission or TypeScript maintenance
 entry point was exercised. The offline Linux workflow regression group
-passed locally (74 Node and 144 Python tests). Full Linux qualification
+passed locally (74 Node and 145 Python tests). Full Linux qualification
 and the 24 strict release checks remain open.
 
 ## Named result build comparison

@@ -2,7 +2,7 @@
 
 The [15 December 2026 status](development/roadmap-local-qualification-2026-12-15.md) records earlier checks, failed approaches and open qualification limits. The operation reports below include later local results pending review for merge.
 
-The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records local macOS checks for six SDK operations. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught. All 24 release gates stay open. Big Bang 10 has the latest hosted Linux qualification.
+The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records 589,824 local readback cases across six SDK operations. Three [Node recovery runs](development/sdk-worker-reply-node.json) cover nine finalized transactions, including reply loss after commit. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught. All 24 release gates stay open. Big Bang 10 has the latest hosted Linux qualification.
 
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
