@@ -1587,3 +1587,43 @@ the process-specific page before rechecking the common web directory.
 The final process replay repeated heights 5, 8 and 11 on another ledger.
 The restored suites passed 26 JavaScript tests, 45 SDK Python tests
 and 259 repository tests.
+
+## Accepted second call
+
+Each trial changed one behavior in isolation. The restored suites passed
+52 JavaScript tests, 54 SDK Python tests and 259 repository tests.
+
+- The page's initial-result tests caught decorated and truthy restart
+  markers. The marker test caught the wrong durable stage. Write sequencing
+  caught terminating the parked worker, deleting the database and posting
+  before checking the lock. The writer-lock test caught a crossed lock.
+- The recovery success test caught starting before lock release, choosing
+  ordinary resume and forwarding a raw receipt. The probe test caught an
+  unavailable lock. Recovery refusal caught private observation fields.
+  Mode validation caught extra phase flags.
+- The durable hold test caught early publication, normal return releasing
+  the lock and failure to wipe Accepted bytes. The named rejection cases
+  caught skipping the early exchange guard, accepting advanced state or
+  a wrong total, crossing the prior exchange identity, crossing checkpoint
+  transaction or attempt, allowing revision zero and permitting extra
+  report or receipt fields. The lock test caught shared access.
+- The fresh-observation test caught allowing another operation, observing
+  the wrong transaction, accepting one observation and treating a truthy
+  lock result as success. The incomplete-marker test caught a fourth
+  submission, missing prior observation and unchecked marker rows.
+  The reload test caught accepting the retry as the recovery observation.
+- The launch sequence test caught skipping the kill and skipping the head
+  wait. Removing the signal check initially survived because a later
+  rejection masked the error. The clean-exit test now also verifies the
+  driver never starts the head wait after normal exit.
+- Writer handoff caught duplicate replacement sites. Head advancement
+  caught allowing equal height. Inclusion tests caught mutable extrinsic
+  identity and accepting a recovery head equal to the writer head.
+  Earlier-run tests caught dropping history, ignoring the pin and using
+  loose JSON equality for booleans and numbers.
+- Review reproduced acceptance of the deployment hash at height 12 with
+  a recomputed test pin. The verifier now checks both directions of the
+  height and hash mapping. Removing the hash index failed the reuse test.
+  Removing the height index initially survived because receipt validation
+  already rejected the sample. A direct conflicting-height test now catches
+  the missing index. All 20 Python mutations failed as expected on rerun.

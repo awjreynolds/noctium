@@ -327,6 +327,12 @@ bringing the combined inventory to 118 deployments and 266 receipts.
 See the [mutation results](big-bang-11-mutations.md#chrome-main-process-interruption).
 Wider operations and power loss still require evidence.
 
+The [second-call replay](typescript-sdk-replay.md#chrome-restart-after-second-call-acceptance)
+killed Chrome after durable Accepted and before the private exchange.
+Recovery at head 11 preserved inclusion at block 10, advanced r1 to r2
+once and made no submissions. The retained inventory now covers 119
+deployments and 269 receipts. See the [mutation results](big-bang-11-mutations.md#accepted-second-call).
+
 The [abrupt callee interruption](sdk-pair-deployment-replay.md#interrupting-the-callee-writer)
 also passed on a separate Ledger 9 chain. Rust recovered after SIGKILL
 between private journal sync and acknowledgement. The recovery and

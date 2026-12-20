@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Noctium browser accepted transaction interruption</title>
+<body data-result="pending">
+<script type="module">
+    const query = new URL(location.href).searchParams
+    const phase = query.get("phase")
+    const runId = query.get("runId")
+    const lockName = `noctium-accepted-${runId}`
+    const publicFinality = new Set([
+        "event", "transactionId", "contractAddress", "height", "blockHash", "finalizedHeight",
+        "finalizedHash", "extrinsicHash", "extrinsicIndex", "contractStateSha256",
+    ])
+    let writeStep = "initial"
+    let workerRestarted = false
+    let reported = false
+
+    function isRecord(value) {
+        return value !== null && typeof value === "object" && !Array.isArray(value)
+    }
+
+    function exactKeys(value, keys) {
+        return isRecord(value) && Object.keys(value).length === keys.length
+            && keys.every(key => Object.hasOwn(value, key))
+    }
+
+    function isHex(value, length) {
+        return typeof value === "string" && value.length === length && /^[0-9a-f]+$/.test(value)
+    }
+
+    function failureReport() {
+        return { passed: false, workerRestarted, error: "browser_recovery_failed" }
+    }
+
+    function report(data, status) {
+        if (reported) return
+        let body
+        try {
+            body = JSON.stringify(data)
+        } catch {
+            body = JSON.stringify(failureReport())
+            status = "failed"
+        }
+        reported = true
+        document.body.dataset.result = status
+        document.body.textContent = body
+        void fetch("./result", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+        }).catch(() => { document.body.dataset.result = "failed" })
+    }
+
+    function fail() {
+        report(failureReport(), "failed")
+    }
+
+    function start(path, onMessage, option) {
+        const url = new URL(path, location.href)
+        url.search = `?localnet=1&report=1&runId=${runId}`
+        if (option) url.searchParams.set(option, "1")
+        const worker = new Worker(url, { type: "module" })
+        worker.onmessage = ({ data }) => onMessage(data, worker)
+        worker.onerror = fail
+        worker.onmessageerror = fail
+    }
+
+    function initialResult(result, worker) {
+        if (reported) return
+        if (writeStep !== "initial" || !exactKeys(result, ["restart"]) || result.restart !== true) {
+            fail()
+            return
+        }
+        writeStep = "accepted"
+        try {
+            worker.terminate()
+            start("./accepted-writer.js", writerMarker, "resume")
+            workerRestarted = true
+        } catch {
+            fail()
+        }
+    }
+
+    async function writerMarker(marker) {
+        if (reported) return
+        if (writeStep !== "accepted" || !exactKeys(marker, ["stage", "first", "second"])
+            || marker.stage !== "durableAccepted" || !isRecord(marker.first) || marker.first.passed !== true
+            || !isRecord(marker.second) || !isHex(marker.second.transactionId, 64)) {
+            fail()
+            return
+        }
+        writeStep = "checking"
+        try {
+            const { held } = await navigator.locks.query()
+            if (!held.some(lock => lock.name === lockName && lock.mode === "exclusive")) {
+                fail()
+                return
+            }
+            // Leave the accepted writer and its journal in place for the process kill.
+            report(marker, "durableAccepted")
+        } catch {
+            fail()
+        }
+    }
+
+    function recoveryResult(result) {
+        if (!exactKeys(result, ["passed", "receipt", "observed"]) || result.passed !== true
+            || !isRecord(result.receipt) || !isRecord(result.observed)
+            || !isHex(result.observed.transactionId, 64)
+            || !Object.entries(result.observed).every(([key, value]) => publicFinality.has(key)
+                && (typeof value === "string" || typeof value === "number"))) {
+            fail()
+            return
+        }
+        // The raw SDK receipt carries the private attempt ID. Send only the public view.
+        report({ passed: true, observed: result.observed, writerLockAvailableOnRestart: true }, "passed")
+    }
+
+    async function main() {
+        if (query.size !== 2 || !isHex(runId, 32) || (phase !== "write" && phase !== "recover")) {
+            fail()
+            return
+        }
+        if (phase === "write") {
+            start("./witness-smoke.js", initialResult)
+            return
+        }
+        const released = await navigator.locks.request(lockName, {
+            mode: "exclusive",
+            ifAvailable: true,
+        }, lock => lock?.name === lockName && lock.mode === "exclusive")
+        if (!released) {
+            fail()
+            return
+        }
+        start("./witness-smoke.js", recoveryResult, "recoverFollowup")
+        workerRestarted = true
+    }
+
+    await main().catch(fail)
+</script>
+</body>
+</html>

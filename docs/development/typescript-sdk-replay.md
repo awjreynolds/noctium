@@ -1626,3 +1626,33 @@ python3 -B sdk/typescript/test/replay_browser_process.py --live "$work"
 The offline inventory contains 118 distinct deployment addresses and
 266 distinct receipts. The live command additionally rejects reuse of
 the retained process run. Neither command changes the release policy.
+
+### Chrome restart after second call acceptance
+
+The [retained replay](sdk-browser-accepted-interruption.json) deployed at
+block 4 and settled two ScalarWitness calls at blocks 7 and 10. A test
+worker reopened the journal and held the exclusive writer lock after
+durable Accepted. The second private exchange had yet to run. The first
+call had left revision r1 and total 14.
+
+The driver verified SIGKILL of the isolated Chrome main process and
+waited for a later finalized head. A new Chrome process opened the same
+profile and origin, probed the lock and started the original recovery
+worker. At head 11 the worker recovered the inclusion at block 10, made
+one private exchange to r2 and total 18, then reloaded without another
+exchange. The provider saw three submissions before termination and
+only two observations of the second transaction after restart.
+
+Use the prepared SDK directory and environment from the preceding run.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_accepted.py --check
+python3 -B sdk/typescript/test/replay_browser_accepted.py --live "$work"
+```
+
+The offline check verifies the pinned public report, driver sources,
+history and consistent block identities across all reported heights.
+The retained inventory covers 119 deployments and 269 receipts. The live
+run also checks the chain and audits the receipts with Rust. This test
+covers Chrome main process termination on a development ledger. Renderer
+termination, power loss and other operations require separate evidence.
