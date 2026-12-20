@@ -1586,3 +1586,43 @@ Only the live run observes worker termination and checks inclusion on
 the node. Chrome and the page stay alive. Browser process death,
 device power loss and a crash before the retry marker commits are
 outside this schedule.
+
+### Recovering after Chrome main process termination
+
+The [retained process report](sdk-browser-process-interruption.json)
+covers a deployment at block 5, a first call at 8 and a follow-up at 11.
+The [controller](../../sdk/typescript/test/browser_process_driver.py)
+started headless Chrome with a disposable profile. The writer parked
+after the same durable `Uncertain` record and retry marker used in the
+[worker test](#terminating-a-funded-chrome-writer). The page checked the
+writer's exclusive Web Lock and sent the transaction ID. The controller
+sent SIGKILL to the Chrome main process, waited for the SIGKILL exit
+status and launched a distinct process on the same profile and origin.
+
+The new page acquired the lock before opening the journal. This shows
+lock availability on restart. The test does not track renderer exit
+times. The provider and development ledger stayed alive throughout.
+Provider failure, machine power loss and interruption before the retry
+marker commits are outside this test.
+
+The [provider proxy](../../sdk/typescript/test/browser_process_server.py)
+hashed each submitted transaction and matched the three IDs in order to
+the receipts checked by the Rust auditor. The original browser submitted
+the deployment and first call. The replacement observed finality for the
+first call before submitting the follow-up. It never resubmitted the
+first call. The proxy discarded request bodies and kept only the digests
+needed for these comparisons.
+
+Use the same prepared SDK and environment as the worker test. The first
+command checks the retained evidence offline, including both browser
+reports and all earlier K7 runs. The second starts a fresh development
+ledger and an isolated Chrome profile.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_process.py --check
+python3 -B sdk/typescript/test/replay_browser_process.py --live "$work"
+```
+
+The offline inventory contains 118 distinct deployment addresses and
+266 distinct receipts. The live command additionally rejects reuse of
+the retained process run. Neither command changes the release policy.

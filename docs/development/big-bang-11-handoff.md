@@ -317,6 +317,14 @@ A new worker recovered the original transaction. The standalone
 inventory includes 117 deployments and 263 receipts. The restored
 suites passed 18 interruption tests and 27 SDK Python tests.
 See the [mutation results](big-bang-11-mutations.md#funded-chrome-writer-interruption).
+
+A [separate funded test](typescript-sdk-replay.md#recovering-after-chrome-main-process-termination)
+killed the original Chrome main process after the retry marker committed.
+The replacement recovered the same first call. The provider saw two
+submissions before SIGKILL and only the follow-up after restart.
+The process report adds a distinct deployment and three receipts,
+bringing the combined inventory to 118 deployments and 266 receipts.
+See the [mutation results](big-bang-11-mutations.md#chrome-main-process-interruption).
 Wider operations and power loss still require evidence.
 
 The [abrupt callee interruption](sdk-pair-deployment-replay.md#interrupting-the-callee-writer)

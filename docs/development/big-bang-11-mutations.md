@@ -1553,3 +1553,37 @@ A fresh funded replay after the fix also finalized at heights 5, 8 and
 extrinsic hashes. The first report supplies the retained reference.
 The separate local repeat had SHA-256
 `77e4f83fb0530285562d4120cf714dd381788f3a401fd5ea8a4ea9c1f22f59e9`.
+
+## Chrome main process interruption
+
+Each isolated change below caused the indicated test to fail. The page,
+driver, provider and report tests passed before and after the changes.
+
+| Mutation | Detecting check |
+| --- | --- |
+| Terminate the writer from the page or delete its database | Page preserves the writer and journal |
+| Signal before checking the lock, accept another lock or accept two pending signals | Page writer marker tests |
+| Start recovery before lock release, switch run ID or accept a missing lock | Page recovery probe tests |
+| Accept an ordinary restart, malformed finality or repeated phase parameter | Page message and URL checks |
+| Change profile or run ID across launches, or advance the server before SIGKILL | Driver launch and ordering checks |
+| Accept a different exit signal, reuse the original PID or accept a dead replacement | Driver SIGKILL and liveness checks |
+| Ignore the phase or first call ID, accept integer flags or skip cleanup | Driver report and timeout checks |
+| Allow duplicate or excess submissions, reuse an earlier observation or omit fresh finality | Provider recovery sequence |
+| Accept a crossed marker or third submission from the writer | Provider writer sequence |
+| Accept a rejected submission or a receipt for another transaction | Provider response tests |
+| Count submissions without matching IDs or omit follow-up observation | Ordered audited receipt test |
+| Accept integer evidence flags from the live browser | Live projection test |
+| Drop the worker run or all prior runs from duplicate checks | Retained history test |
+| Ignore the outer digest, accept integer flags or trust driver hashes from the report | Reviewed inputs and release scope tests |
+
+Review narrowed the evidence labels to the Chrome main process, lock
+availability on restart and first-call observation before follow-up
+submission. The first local run finalized at 4, 7 and 10. The retained
+run finalized at 5, 8 and 11 with distinct addresses and receipt IDs.
+
+The live runner test also caught omission of the provider comparison,
+bypass of the independent Rust receipt audit and failure to remove
+the process-specific page before rechecking the common web directory.
+The final process replay repeated heights 5, 8 and 11 on another ledger.
+The restored suites passed 26 JavaScript tests, 45 SDK Python tests
+and 259 repository tests.

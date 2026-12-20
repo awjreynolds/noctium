@@ -1,5 +1,6 @@
 """Audit a Chrome worker interruption on a disposable development ledger."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -82,7 +83,7 @@ def stage(source, web, pins, drivers):
     return expected | drivers | {"mode.json": sha(mode)}
 
 
-def distinct(receipts):
+def distinct(receipts, *additional):
     chains = []
     for name, digest in SDK["HEAD_REPORTS"].items():
         raw = SDK["head_report"](name)
@@ -94,7 +95,7 @@ def distinct(receipts):
     for filename, digest, _, _ in HOSTS["NATIVE_RUNS"].values():
         raw = checked(ROOT / "docs/development" / filename, digest)
         chains.extend(json.loads(raw)["receipts"].values())
-    return HOSTS["distinct_receipts"]([*chains, receipts])
+    return HOSTS["distinct_receipts"]([*chains, receipts, *additional])
 
 
 def report(start, receipts, drivers):
@@ -114,7 +115,8 @@ def projection(operation, host, pins):
     return FINALITY["validate_continuation"]({**pair, "secondCall": host.get("followupReceipt")})
 
 
-def run(work, drivers):
+@contextmanager
+def prepared(work, drivers):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
 
     def inputs():
@@ -125,7 +127,6 @@ def run(work, drivers):
         return operation, pins
 
     operation, pins = inputs()
-    node = runpy.run_path(str(PROOFS / "replay-bounded-scalars-finality.py"))["disposable_node"]
     funding = runpy.run_path(str(PROOFS / "replay-eligibility-escrow-funded.py"))
     params = {"bls_midnight_2p13": funding["SRS"][13], **funding["DUST"]}
     with TemporaryDirectory(dir=ROOT / "build/experiments", prefix="browser-interrupt.") as tmp:
@@ -139,6 +140,16 @@ def run(work, drivers):
         expected = stage(work / "web", web, pins, drivers)
         verify_stage(web, expected)
         verify_stage(cache, params)
+        yield operation, pins, target, web, cache
+        verify_stage(web, expected)
+        verify_stage(cache, params)
+        if inputs() != (operation, pins) or harness() != drivers:
+            raise ValueError("browser replay inputs changed")
+
+
+def run(work, drivers):
+    node = runpy.run_path(str(PROOFS / "replay-bounded-scalars-finality.py"))["disposable_node"]
+    with prepared(work, drivers) as (operation, pins, target, web, cache):
         with node("noctium-sdk-interrupt-", separate_relay_bridge=True) as endpoint:
             start = FINALITY["capture_start"](endpoint)
             host = replay([sys.executable, HERE.parents[1] / "web/tests/run-localnet.py",
@@ -147,10 +158,6 @@ def run(work, drivers):
             rows = projection(operation, host, pins)
             audited = FINALITY["verify_continuation"](
                 endpoint, rows, target / "examples/sdk_scalar_receipt_audit", web / "srs", start=start)
-        verify_stage(web, expected)
-        verify_stage(cache, params)
-        if inputs() != (operation, pins) or harness() != drivers:
-            raise ValueError("browser replay inputs changed")
         return report(start, audited, drivers)
 
 
