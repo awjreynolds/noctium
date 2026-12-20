@@ -15,6 +15,21 @@ use std::{env, future::pending, path::PathBuf};
 #[test]
 #[ignore = "requires pinned K6 bundles and a fresh disposable development node"]
 fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
+    run_staged_upgrade(None)
+}
+
+include!("staged_upgrade_restart.rs");
+include!("staged_upgrade_audit.rs");
+
+#[test]
+#[ignore = "requires pinned K6 bundles and a fresh disposable development node"]
+fn recovers_replacement_and_lock_after_broadcast() -> anyhow::Result<()> {
+    let journal = PathBuf::from(env::var("NOCTIUM_STAGED_UPGRADE_JOURNAL")?);
+    let start = env::var("NOCTIUM_STAGED_UPGRADE_START")?.parse()?;
+    run_staged_upgrade(Some((journal, start)))
+}
+
+fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
     block_on(async {
         const OP: &str = "updateValue";
         let endpoint = env::var("NOCTIUM_STAGED_UPGRADE_NODE")?;
@@ -38,27 +53,37 @@ fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
         let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
         let mut rng = StdRng::from_entropy();
         let owner = base_crypto::schnorr::SigningKey::sample(&mut rng);
-        let target = WitnessContractTarget::from_staged_verifier_replacement_config(
-            ContractBundleSet::new(vec![load("replacement")?, load("sibling")?])?,
-            &prior,
-            br#"{"state":{"saved":"0"}}"#,
-            owner.verifying_key(),
-            ttl,
-            &mut rng,
-        )?;
-        let op = target.operation(OP, &params, ttl)?;
+        let rebuild = || -> anyhow::Result<WitnessContractTarget> {
+            Ok(
+                WitnessContractTarget::from_staged_verifier_replacement_config(
+                    ContractBundleSet::new(vec![load("replacement")?, load("sibling")?])?,
+                    &load("prior")?,
+                    br#"{"state":{"saved":"0"}}"#,
+                    owner.verifying_key(),
+                    ttl,
+                    &mut StdRng::from_entropy(),
+                )?,
+            )
+        };
+        let mut target = rebuild()?;
         let plan: crate::Plan = serde_json::from_slice(prior.file(Role::Plan)?)?;
         let expected = |value: &str| {
             crate::create_state(&plan, &BTreeMap::from([("saved".into(), json!(value))]))
         };
-        let (initial, deploy) = funded.deploy(&target, OP).await?;
+        let (initial, deploy) = if let Some((journal, _)) = &restart {
+            deploy_with_journal(&funded, &target, OP, journal).await?
+        } else {
+            funded.deploy(&target, OP).await?
+        };
         ensure!(
             deploy.event == ContractEvent::Deploy && initial.data_for_test() == &expected("0")?,
             "initial state"
         );
         let mut receipts = vec![deploy];
+        let mut recoveries = Vec::new();
         let mut current = Some(initial);
         for (bundle, value, lock) in [(&prior, "14", false), (&next, "15", true)] {
+            let op = target.operation(OP, &params, ttl)?;
             let prepared = op.prepare_staged_verifier_call(
                 &mut current,
                 bundle,
@@ -100,7 +125,30 @@ fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
                 &draft,
                 &funded.node.sync()?.state.parameters,
             )?;
-            let (bound, receipt) = funded.finalize(&update).await?;
+            let (successor, receipt) = if let Some((journal, _)) = &restart {
+                let address = target.contract_address().to_owned();
+                drop((op, target));
+                let (recovered, receipt, evidence, restored) = finalize_maintenance_with_restart(
+                    &funded, &update, &address, journal, ttl, rebuild,
+                )
+                .await?;
+                target = restored;
+                ensure!(
+                    binding.expected_state() == receipt.contract_state.as_slice(),
+                    "recovered maintenance differs from the original prediction"
+                );
+                recoveries.push(evidence);
+                (recovered, receipt)
+            } else {
+                let (bound, receipt) = funded.finalize(&update).await?;
+                let admitted = binding.admit_committed_state(
+                    &receipt.contract_state,
+                    bound.expected_state(),
+                    &receipt.finalized_hash,
+                    false,
+                )?;
+                (admitted, receipt)
+            };
             ensure!(
                 receipt.event == ContractEvent::Maintain,
                 "expected maintenance"
@@ -114,16 +162,17 @@ fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
                     && after.maintenance_authority.committee.is_empty() == lock,
                 "maintenance frame changed"
             );
-            current = Some(binding.admit_committed_state(
-                &receipt.contract_state,
-                bound.expected_state(),
-                &receipt.finalized_hash,
-                false,
-            )?);
+            ensure!(
+                successor.data_for_test() == &after.data,
+                "recovered storage changed"
+            );
+            current = Some(successor);
             receipts.push(receipt);
         }
         ensure!(
-            op.context_matches(current.as_ref().unwrap()),
+            target
+                .operation(OP, &params, ttl)?
+                .context_matches(current.as_ref().unwrap()),
             "locked call route"
         );
         let public: Vec<_> = receipts.iter().map(|row| json!({
@@ -137,7 +186,12 @@ fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
             .create_new(true)
             .write(true)
             .open(env::var("NOCTIUM_STAGED_UPGRADE_REPORT")?)?;
-        serde_json::to_writer(file, &public)?;
+        if let Some((_, start)) = restart {
+            staged_upgrade_audit::audit_staged_upgrade(&endpoint, start, &public)?;
+            serde_json::to_writer(file, &json!({"receipts": public, "recoveries": recoveries}))?;
+        } else {
+            serde_json::to_writer(file, &public)?;
+        }
         Ok(())
     })
 }

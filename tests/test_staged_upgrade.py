@@ -1,4 +1,5 @@
 """Offline checks for the retained staged verifier upgrade receipts."""
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -39,6 +40,57 @@ class StagedUpgradeTests(unittest.TestCase):
                 report = {**self.report, field: value}
                 with self.assertRaisesRegex(ValueError, "staged upgrade: scope"):
                     REPLAY["validate"](report)
+
+    def test_retained_recovery_report(self):
+        raw = REPLAY["RECOVERY_RECORD"].read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["RECOVERY_PIN"])
+        report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
+        rows = REPLAY["validate_recovery"](report)
+        self.assertEqual([row["height"] for row in rows], ["5", "8", "11", "14", "17"])
+        self.assertEqual([entry["transactionId"] for entry in report["recoveries"]],
+                         [row["transactionId"] for row in rows if row["event"] == "Maintain"])
+
+    def test_recovery_pin_rejects_reformatted_report(self):
+        raw = REPLAY["RECOVERY_RECORD"].read_bytes()
+        with self.assertRaisesRegex(ValueError, "record pin"):
+            REPLAY["check_record"](raw + b" ", REPLAY["RECOVERY_PIN"], REPLAY["validate_recovery"])
+
+    def recovery_report(self):
+        # Synthetic restart fields isolate the validator from the funded test.
+        return self.report | {"recoveries": [
+            {"transactionId": self.receipts[i]["transactionId"], "submissions": 1,
+             "deploymentTransactionId": self.receipts[0]["transactionId"],
+             "publicClientResumePhase": "AwaitingCas",
+             "phaseAfterLostAcknowledgement": "Submitted", "childExitCode": 42,
+             "terminalPhase": "Committed", "terminalReplayMatched": True, "recoverySubmissions": 0}
+            for i in (2, 4)
+        ]}
+
+    def test_maintenance_recovery_requires_both_matching_attempts(self):
+        report = self.recovery_report()
+        self.assertEqual(REPLAY["validate_recovery"](report), self.receipts)
+        entries = report["recoveries"]
+        for invalid in (entries[::-1], entries[:1], entries + entries, [entries[0]] * 2):
+            with self.subTest(entries=invalid), self.assertRaises(ValueError):
+                REPLAY["validate_recovery"](report | {"recoveries": invalid})
+        with self.assertRaises(ValueError):
+            REPLAY["validate_recovery"](self.report)
+
+    def test_recovery_rejects_wrong_phase_retries_and_unexpected_fields(self):
+        for i in range(2):
+            for field, value in (
+                ("transactionId", self.receipts[1]["transactionId"]),
+                ("deploymentTransactionId", self.receipts[1]["transactionId"]),
+                ("submissions", 2), ("submissions", True), ("recoverySubmissions", 1),
+                ("recoverySubmissions", False), ("childExitCode", 0), ("childExitCode", 42.0),
+                ("phaseAfterLostAcknowledgement", "Prepared"), ("terminalPhase", "AwaitingCas"),
+                ("publicClientResumePhase", "Committed"), ("terminalReplayMatched", False), ("terminalReplayMatched", 1), ("unexpected", 1),
+            ):
+                report = self.recovery_report()
+                report["recoveries"][i][field] = value
+                with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(
+                        ValueError, "maintenance recovery"):
+                    REPLAY["validate_recovery"](report)
 
     def test_incomplete_history(self):
         self.receipts.pop()
