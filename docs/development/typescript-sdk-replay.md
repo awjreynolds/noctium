@@ -49,13 +49,13 @@ evidence of deployment, settlement or a browser session.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [Node termination build](#terminating-the-node-writer),
+To check whether a checkout reproduces the [map edition termination build](#scalar-recovery-with-the-map-capable-archive),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
 
 ```sh
-bash sdk/typescript/test/compare-replay-build.sh
+bash sdk/typescript/test/compare-replay-build.sh --record map-crash
 ```
 
 This command builds a new archive and uses the same preparation steps as
@@ -1455,4 +1455,41 @@ python3 -B scripts/proofs/check-native-k7-audit.py \
   --sha256 9c2602df0f11f6bd0ae7203a9d774260a6cbf656aa0bbcfd5a01af8afc1c5b1e \
   --sdk docs/development/sdk-scalar-crash-2026-12-20.json \
   --sdk-sha256 a60de6ec0f707d1c0e88e4e9a9fd2b52eec3a271a3ff3cb4232116377b8455c0
+```
+
+### Scalar recovery with the map-capable archive
+
+The [four-ledger replay](sdk-scalar-map-crash-2026-12-20.json) exercised
+ScalarWitness at K7 on the same archive as the [K8 map counter](sdk-map-counter-finality.json).
+Each run used separate development ledgers. The Node writer terminated
+after durable acceptance on the dropped-reply schedule. The browser
+restarted its worker. Both recovered without resubmitting.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 9 | 10 | 13 |
+| Lost acknowledgement | Node | 7 | 7 | 10 |
+| Lost acknowledgement | Chrome | 7 | 7 | 10 |
+
+The [K7 comparison](sdk-k7-map-crash-2026-12-20.json) matched the eight
+shared inputs. The prepared package matched all 32 build inputs and
+26 installed files. To compare a fresh build with the map edition, run
+`bash sdk/typescript/test/compare-replay-build.sh --record map-crash`.
+The default selects the historical crash report. A build comparison
+does not start a ledger or grant release approval.
+
+The [native companion](native-k7-map-crash-2026-12-20.json) used two
+more fresh ledgers for Rust and C++. Both recovered after a lost reply.
+The receipt auditor matched the SDK run byte for byte. The C++ and Node
+runtime digests differ. The joint check covered six deployments and
+sixteen receipts and rejected twenty altered inputs. This evidence
+covers K7 ScalarWitness, separate from the K8 map operation.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-map-crash-2026-12-20.json --base-only \
+  --sha256 dad023ed1c619ac93e8fa14a2b2d41bbbe3d3e241542db4170b90b515d2b873e \
+  --sdk docs/development/sdk-scalar-map-crash-2026-12-20.json \
+  --sdk-sha256 ed58286e9e6ff19224e15d593cba4927516ce0b3f6ce7db500cb84f179080656
 ```

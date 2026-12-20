@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from replay_build import compare_build
-from replay_corpus import CRASH_NAME, ROOT, live_fields, retained_receipt_fields
+from replay_corpus import CRASH_CLAIM, CRASH_NAME, MAP_CRASH_NAME, live_fields, retained_receipt_scenario
 from replay_graph import (
     LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES, checked_live_graph, verify_live_graph,
 )
@@ -20,35 +20,53 @@ def digest(data):
 
 
 class ReplayGraph(unittest.TestCase):
-    def test_current_edition_does_not_qualify_as_retained_crash(self):
+    def test_map_crash_and_crash_have_distinct_build_identities(self):
         checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
-        retained = json.loads(checker["head_report"](CRASH_NAME))
-        retained_fields = retained_receipt_fields(retained, expected=CRASH_NAME)
-        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
-            live_fields(retained)
-
-        current = deepcopy(retained)
+        historical = json.loads(checker["head_report"](CRASH_NAME))
+        current = json.loads(checker["head_report"](MAP_CRASH_NAME))
         build = current["buildSha256"]
-        for name in tuple(build):
-            if name.startswith("web/"):
-                del build[name]
-        build.update(LIVE_GRAPH_OUTPUTS)
-        build["scalarDevelopmentEdition"] = digest((ROOT / "docs/development/sdk-scalar-edition-map.json").read_bytes())
-        build["installedFiles"].update(LIVE_GRAPH_SDK)
-        build["transactionHost"] = LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"]
+
+        self.assertEqual(retained_receipt_scenario(historical)[0], CRASH_NAME)
+        name, retained_fields = retained_receipt_scenario(current)
+        self.assertEqual(name, MAP_CRASH_NAME)
+        self.assertIs(retained_fields[CRASH_CLAIM], True)
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            live_fields(historical)
         self.assertEqual(live_fields(current), {
             key: retained_fields[key] for key in (
                 "publicReceipts", "startHeads", "toolVersions", "protocolVersions", "followupReceipts",
             )
         })
         verify_live_graph(build)
-        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
-            retained_receipt_fields(current, expected=CRASH_NAME)
+        for summary, wrong_name in ((current, CRASH_NAME), (historical, MAP_CRASH_NAME)):
+            with self.subTest(wrong_name=wrong_name), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                retained_receipt_scenario(summary, expected=wrong_name)
 
         operation = json.dumps(json.loads(checker["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
+        result = compare_build(
+            build, current["protocolVersions"], current["toolVersions"], operation, name=MAP_CRASH_NAME,
+        )
+        self.assertEqual(result["archiveSha256"], build["archive"])
+        self.assertIs(result["liveLedgerRun"], False)
         with self.assertRaisesRegex(ValueError, "replay differs from retained buildSha256"):
-            compare_build(build, current["protocolVersions"], current["toolVersions"], operation)
+            compare_build(build, current["protocolVersions"], current["toolVersions"], operation, name=CRASH_NAME)
+
+    def test_map_crash_requires_its_full_build_and_termination_claim(self):
+        checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
+        current = json.loads(checker["head_report"](MAP_CRASH_NAME))
+        historical = json.loads(checker["head_report"](CRASH_NAME))
+        for field, replacement in {
+            "scalarDevelopmentEdition": historical["buildSha256"]["scalarDevelopmentEdition"],
+            "browserProvider": "0" * 64,
+        }.items():
+            changed = deepcopy(current)
+            changed["buildSha256"][field] = replacement
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                retained_receipt_scenario(changed, expected=MAP_CRASH_NAME)
+
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            retained_receipt_scenario(current | {CRASH_CLAIM: 1}, expected=MAP_CRASH_NAME)
 
     def test_graph_binds_sources_and_installed_modules(self):
         inputs = dict(LIVE_GRAPH_SOURCES, installedFiles=LIVE_GRAPH_SDK)

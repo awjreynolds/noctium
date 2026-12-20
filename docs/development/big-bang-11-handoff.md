@@ -64,7 +64,7 @@ private journals still need a recovery protocol.
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
   shared inputs. The [termination replay](sdk-scalar-crash-2026-12-20.json) and
   [fresh Rust and C++ audit](native-k7-crash-2026-12-20.json) bring the
-  retained corpus to 104 deployments and 228 receipts. The two reports
+  earlier corpus to 104 deployments and 228 receipts. The two reports
   use the same receipt auditor. Their native runtime builds differ.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
@@ -298,3 +298,16 @@ After the schema downgrade fix, archive `e657a1ebaf65` passed installed
 and journal checks. Node recovered at heights 8 and 11 after deployment
 at 5. Chrome recovered at 7 and 10 after deployment at 4. The retained
 map report belongs to this rebuilt archive. All 12 counter checks passed.
+
+The [map edition scalar replay](typescript-sdk-replay.md#scalar-recovery-with-the-map-capable-archive)
+used the previously checked scalar profile with coverage regenerated
+against current sources. All four fresh development ledgers passed.
+A second build under a different file creation mask reproduced the
+archive and matched all 32 build inputs and 26 installed files.
+The historical termination record keeps its original edition and archive.
+
+The [native companion](native-k7-map-crash-2026-12-20.json) added two
+fresh ledgers. Rust and C++ used the same receipt auditor as the SDK.
+The aggregate K7 inventory now covers 110 deployments and 244 receipts.
+The independent comparison rejected 20 altered inputs. Full Linux
+qualification and all 24 strict release checks remain open for this batch.

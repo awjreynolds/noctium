@@ -1,4 +1,5 @@
 """Build identity shared by live qualification and the ledger-free comparison."""
+import argparse
 import hashlib
 import json
 import os
@@ -8,7 +9,7 @@ import sys
 
 from installed.archive import verify_archive
 from replay_corpus import (
-    BOOTSTRAP, EDITION as edition, ROOT as root, CRASH_NAME, retained_receipt_fields,
+    BOOTSTRAP, CRASH_NAME, EDITION as edition, MAP_CRASH_NAME, ROOT as root, retained_receipt_fields,
     verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
 )
 from replay_evidence import OPERATION_SHA256
@@ -89,9 +90,17 @@ def compare_build(pins, protocols, versions, operation, *, name=CRASH_NAME):
             "liveLedgerRun": False, "releaseApproved": False}
 
 
-if __name__ == "__main__":
-    work = Path(sys.argv[1]).resolve()
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare a prepared SDK build with a retained ledger record.")
+    parser.add_argument("work", type=Path, help="directory containing the prepared build")
+    parser.add_argument("--record", choices=(CRASH_NAME, MAP_CRASH_NAME), default=CRASH_NAME)
+    args = parser.parse_args(argv)
+    work = args.work.resolve()
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
     result = compare_build(build_identity(work, target), json.loads((work / "protocols.json").read_bytes()),
-                           capture_versions(), (work / "operation.json").read_bytes())
+                           capture_versions(), (work / "operation.json").read_bytes(), name=args.record)
     print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

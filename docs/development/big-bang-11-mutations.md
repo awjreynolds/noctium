@@ -1280,3 +1280,33 @@ after the binding checks and before packing. With a passing baseline,
 `test_only_a_checked_archive_reaches_the_ledger` caught removal of the
 map stage and then suppression of its failure. After restoration all
 253 repository cases and 18 SDK Python cases passed.
+
+## Recovery with the map-capable archive
+
+The scalar qualification check first accepted the new four-ledger
+report. Four isolated changes then selected the wrong report date,
+selected an older application identity, substituted the earlier Rust
+comparison or changed the report digest. The report lookup and the
+application, comparison and qualification checks rejected each change
+respectively. The restored report passed.
+
+The Python comparison test caught forced use of the historical record.
+The shell test caught dropped selector arguments and acceptance of an
+arbitrary path. The historical comparison refused the map build. The
+explicit map comparison matched 32 build inputs and 26 installed files.
+
+The retained identity test caught merging both crash scenarios and
+selecting the earlier edition. The termination test caught skipping the
+full build digest check and accepting an integer in place of true.
+The restored replay tests passed. The broader suites passed 253 repository
+cases and 21 SDK Python cases. A fresh build under file creation mask
+022 matched the original mask 077 package and all checked inputs.
+
+The K7 inventory initially missed the new second calls. Restoring this
+omission or the previous deployment count failed the aggregate check.
+The native audit refused the prior native report. Reusing the previous
+output label lost one comparison in the output. The new uniqueness check
+now rejects this directly. Removing the SDK report pin check allowed the
+wrong historical pin, which the new pairing test rejects. Restored
+checks verified 110 deployments and 244 receipts across retained runs.
+The fresh six-ledger comparison rejected 20 altered inputs.

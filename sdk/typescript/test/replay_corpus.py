@@ -356,6 +356,12 @@ RETAINED_CRASH_WORKERS = {
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
+MAP_CRASH_NAME = "map-crash"
+MAP_CRASH_APPLICATION = CRASH_APPLICATION
+MAP_CRASH_RECOVERY = CRASH_RECOVERY
+MAP_CRASH_ARCHIVE = "e657a1ebaf65b815e059729a5c2906b91b7f94564b49cbf1f5ba6c1a01fe168e"
+MAP_CRASH_BUILD = "18016fdfb359b8b1c663a2be587df490dc19a670043922879078685b07e7b89b"
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
@@ -466,12 +472,25 @@ def retained_process_fields(summary):
 
 def retained_crash_fields(summary):
     """Validate the ledger run with Node termination after accepted submission."""
-    require(summary.get(CRASH_CLAIM) is True)
-    fields = _retained_two_call_fields(
+    return _retained_crash_fields(
         summary, archive=CRASH_ARCHIVE, application=CRASH_APPLICATION,
         recovery=CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
         build_pin=CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="CALL_HOST_",
     )
+
+
+def retained_map_crash_fields(summary):
+    """Validate the separately retained Node termination run on the map edition."""
+    return _retained_crash_fields(
+        summary, archive=MAP_CRASH_ARCHIVE, application=MAP_CRASH_APPLICATION,
+        recovery=MAP_CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
+        build_pin=MAP_CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="FINALITY_",
+    )
+
+
+def _retained_crash_fields(summary, **pins):
+    require(summary.get(CRASH_CLAIM) is True)
+    fields = _retained_two_call_fields(summary, **pins)
     fields[CRASH_CLAIM] = True
     return fields
 
@@ -593,6 +612,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(MAP_CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
+        (MAP_CRASH_NAME, retained_map_crash_fields),
     _retained_build(CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
         (CRASH_NAME, retained_crash_fields),
     _retained_build(CALL_HOST_ARCHIVE, RETAINED_PROCESS_WORKERS, True):

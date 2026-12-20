@@ -74,6 +74,33 @@ class RetainedCrashReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(raw, pin, sdk_name=corpus.CRASH_NAME)
 
+    def test_map_archive_has_a_separate_native_and_sdk_pair(self):
+        name = corpus.MAP_CRASH_NAME
+        raw, pin = SDK["head_report"](name), SDK["HEAD_REPORTS"][name]
+        current = json.loads(raw)
+        result = HOSTS["native_controls"](raw, pin, sdk_name=name)
+        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (6, 16))
+        self.assertEqual(result["nativeAuditSha256"], HOSTS["NATIVE_RUNS"][name][1])
+        self.assertEqual(result["sdkAuditSha256"], pin)
+        self.assertFalse(result["releaseApproved"])
+        old = corpus.CRASH_NAME
+        self.assertNotEqual(current["buildSha256"]["archive"], self.crash["buildSha256"]["archive"])
+        with self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+            HOSTS["native_controls"](raw, pin, sdk_name=old)
+        with patch.dict(HOSTS["NATIVE_RUNS"], {name: HOSTS["NATIVE_RUNS"][old]}):
+            with self.assertRaises(ValueError):
+                HOSTS["native_controls"](raw, pin, sdk_name=name)
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        _, profile, rows = native["subject"]()
+        auditor = current["buildSha256"]["receiptAuditor"]
+        with self.assertRaises(ValueError):
+            native["sdk_pairs"](current, auditor, profile, deepcopy(rows), pin=SDK["HEAD_REPORTS"][old])
+        check = SDK["check_k7_comparison"]
+        for source, target in ((name, old), (old, name)):
+            report = json.loads(SDK["head_report"](source))
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                check(report["buildSha256"], SDK["K7_REPORTS"][target][0].read_bytes(), target)
+
     def test_second_call_receipts_are_distinct_from_process_replay(self):
         chains = HOSTS["receipt_chains"]
         distinct = HOSTS["distinct_receipts"]

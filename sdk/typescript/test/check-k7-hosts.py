@@ -7,7 +7,7 @@ import runpy
 import sys
 
 from replay_corpus import (
-    CALL_HOST_NAME, CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME, INTERRUPTED_NAME, PROCESS_NAME, ROOT, receipt_chains,
+    CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME, INTERRUPTED_NAME, PROCESS_NAME, ROOT, receipt_chains,
 )
 
 HISTORY = runpy.run_path(str(ROOT / "scripts/proofs/check-k7-retained-sdk-evidence.py"))
@@ -70,6 +70,8 @@ NATIVE_RUNS = {
     "audit": ("native-k7-audit-2026-12-18.json", NATIVE_PIN, True, False),
     "delayed": ("native-k7-all-2026-12-18.json", ALL_NATIVE_PIN, False, False),
     "progress": ("native-k7-loss-2026-12-18.json", LOSS_PIN, False, True),
+    MAP_CRASH_NAME: ("native-k7-map-crash-2026-12-20.json",
+                     "dad023ed1c619ac93e8fa14a2b2d41bbbe3d3e241542db4170b90b515d2b873e", True, False),
     CRASH_NAME: ("native-k7-crash-2026-12-20.json",
                  "9c2602df0f11f6bd0ae7203a9d774260a6cbf656aa0bbcfd5a01af8afc1c5b1e", True, False),
 }
@@ -176,14 +178,16 @@ def main(directory):
         if name == "audit":
             result.update(controls)
         else:
-            label = {"progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination"}[name]
+            label = {"progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination",
+                     MAP_CRASH_NAME: "mapNodeTermination"}[name]
+            REQUIRE(label not in result, "duplicate native comparison label")
             result[label] = controls
         report = (ROOT / "docs/development" / filename).read_bytes()
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
-    expected_deployments = 4 * len(sdk_reports) + 12  # Two two-host and two four-host native runs.
-    second_call_reports = {FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME} & sdk_reports.keys()
+    expected_deployments = 4 * len(sdk_reports) + 14  # Three two-host and two four-host native runs.
+    second_call_reports = {FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME} & sdk_reports.keys()
     expected_calls = expected_deployments + 4 * len(second_call_reports)
     REQUIRE(result["distinctAcrossRuns"] == {
         "deployments": expected_deployments, "receipts": expected_deployments + expected_calls,

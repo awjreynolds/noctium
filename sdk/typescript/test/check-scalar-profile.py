@@ -8,7 +8,7 @@ import sys
 
 from scalar_review import REVIEW, verify_review
 from replay_corpus import (
-    CALL_HOST_APPLICATION, CALL_HOST_NAME, CALL_HOST_RECOVERY, CRASH_APPLICATION, CRASH_NAME, CRASH_RECOVERY,
+    CALL_HOST_APPLICATION, CALL_HOST_NAME, CALL_HOST_RECOVERY, CRASH_APPLICATION, CRASH_NAME, CRASH_RECOVERY, MAP_CRASH_NAME,
     FOLLOWUP_APPLICATION, FOLLOWUP_NAME, FOLLOWUP_RECOVERY,
     INTERRUPTED_APPLICATION, INTERRUPTED_NAME, INTERRUPTED_RECOVERY, PROCESS_NAME,
     HISTORICAL_RECOVERY_PIN, RETAINED_SCENARIO_NAMES, RETAINED_TARGET_APPLICATION, RETAINED_TARGET_NAME,
@@ -28,6 +28,7 @@ QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.jso
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
+    MAP_CRASH_NAME: "ed58286e9e6ff19224e15d593cba4927516ce0b3f6ce7db500cb84f179080656",
     CRASH_NAME: "a60de6ec0f707d1c0e88e4e9a9fd2b52eec3a271a3ff3cb4232116377b8455c0",
     PROCESS_NAME: "bf506e341d09d51b78334a436436af8367148654d9bdb312e23654b88030edb1",
     INTERRUPTED_NAME: "bbac14b8786c8186ef034cb35036aea230ee67b6d8a26b892f8d646fdbc98bae",
@@ -145,7 +146,7 @@ def replay_rows(heads):
 
 
 def head_report(name):
-    if name in {CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME}:
+    if name in {CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME}:
         return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-20.json").read_bytes()
     december_19_reports = {
         STAGED_REFUSAL_NAME, RETAINED_TARGET_NAME, TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME,
@@ -158,7 +159,7 @@ def check_qualification_inputs(build, binding_sha256, historical=False, *, name=
     if not historical:
         application_sha256 = sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes())
         recovery_sha256 = sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes())
-    elif name == CRASH_NAME:
+    elif name in {CRASH_NAME, MAP_CRASH_NAME}:
         application_sha256 = CRASH_APPLICATION
         recovery_sha256 = CRASH_RECOVERY
     elif name in {INTERRUPTED_NAME, PROCESS_NAME}:
@@ -191,6 +192,8 @@ def check_qualification_inputs(build, binding_sha256, historical=False, *, name=
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    MAP_CRASH_NAME: (ROOT / "docs/development/sdk-k7-map-crash-2026-12-20.json",
+                     "9b71817f315e28e05f0611df80b5faeb494ec44495c53dab33379310dc54c160"),
     CRASH_NAME: (ROOT / "docs/development/sdk-k7-crash-2026-12-20.json",
                  "5230987a3e880d02857568f333f5f229b20cd2cad712755375498ef9c256321c"),
     PROCESS_NAME: (ROOT / "docs/development/sdk-k7-process-2026-12-20.json",
@@ -298,7 +301,7 @@ def check_qualification(directory, raw, name=None):
                 "changed historical private commit driver")
     if name == "approval" or name in RETAINED_SCENARIO_NAMES - {
         TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME,
-        INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME,
+        INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME,
     }:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
@@ -318,7 +321,7 @@ def check_qualification(directory, raw, name=None):
     expected["buildSha256"] = build
     if name not in {
         TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME,
-        INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME,
+        INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME, MAP_CRASH_NAME,
     }:
         expected["stalePrivateRevisionRejectedOnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
