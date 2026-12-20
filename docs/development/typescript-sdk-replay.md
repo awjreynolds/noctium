@@ -1290,7 +1290,8 @@ The logical journal entries and revisions stayed unchanged. An idempotent
 persist still permits rewriting the same bytes.
 
 The workers verify the interruption and request counts during the run.
-The reviewer requires the interruption flag on the dropped schedule and
-requires false on the normal schedule. Retained evidence contains the
-public receipts and reviewed worker hashes. Private journal contents and
-the transient flag stay out of the reports.
+The live reviewer requires the interruption flag on the dropped schedule
+and requires false on the normal schedule. The public reports retain
+receipts and worker hashes. They omit the flag, request counts, private
+values and revisions, journal comparisons and restart details. Those
+observations rely on the worker assertions during replay.

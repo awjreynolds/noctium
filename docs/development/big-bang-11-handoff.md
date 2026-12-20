@@ -49,6 +49,16 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 - The [mutation record](big-bang-11-mutations.md) lists the rejected changes,
   test gaps and restoration checks.
 
+The [registration replay](sdk-operation-coverage.md#scalarwitness-registration-and-translation-checks)
+checked the selected claim against both source decoders, the compiled host
+plan and six files. A separate validator exercised 24 program variants.
+The full six-operation replay used a fixed copy of the script after an
+edit interrupted an earlier run. The new registration and translation
+steps ran separately against the compiled fixture. The final translation
+driver also checked the full ledger through the theorem's invocation path.
+The optional coverage view adds one conditional theorem to the fixture
+evidence. The default proof and strict findings counts stay unchanged.
+
 ## Local checkpoints
 
 | Revision | Scope |
@@ -65,6 +75,7 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 | `772c1b7e` | Host fields and callbacks, eight roots and 256 binding calls |
 | `ff87e3d1` | Call-only host and reload of a committed second Call |
 | `7d13dd69` | Operation-specific coverage links for 17 supporting propositions |
+| `8f54526b` | Second Call interrupted after durable acceptance on Node and Chrome |
 
 ## Outstanding work
 

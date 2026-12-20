@@ -315,3 +315,32 @@ The restored SDK passed 143 tests. The prepared build passed 66 Node
 tests, six additional adapter tests and 19 transaction-host tests. The
 browser and redaction group passed 68 tests. The integrated run checked
 both acknowledgement modes, the installed package and all 12 receipts.
+
+## Scalar registration and translation, 20 December
+
+The standalone audit checks the proposition under the supplied model pin.
+The combined checker also requires the source and compiler runs. Each
+change below ran separately. The correct sources passed again after restoration.
+
+| Deliberate change | Detection |
+| --- | --- |
+| Drop right-hand checks from a let binding or compare a predicate with itself | Lean rejected `normalize_sound` in each case. |
+| Assign the fifth reply to `$helper9` or write the request's expected value instead of the result | `checked_execution` and the store proof failed respectively. |
+| Ignore the lookup argument or compiled call order | The family driver rejected a changed argument and reversed calls. Dropping the refusal root also broke the pinned report. |
+| Add an extra ledger map or replace a refused invocation with compilation failure | Review found the original comparison looked only at cells and bypassed `invoke`. The revised comparison rejected both mutations, then reproduced the retained report. |
+| Skip the bound host check, cross lookup slots, keep the prior ledger or omit the pending stage | Lean rejected `gate`, `preservation` or `refused_iff`. Selecting `inspect` in place of `claim` failed the executable gate. |
+| Change circuit name, reverse inputs or calls, use the public argument for the second fetch, or stage the first reply | The driver rejected all five. The last two passed the circuit and call checks alone. The added bound host plan check caught both. Five separate bad replies also failed. |
+| Admit a changed proposition, definition, forbidden axiom, non-Prop anchor, theorem supplied only by the model or wrong trusted digest | The synthetic audit controls caught all six changes. The restored audit passed 14 cases. |
+| Ignore crossed control, skip a decoder or the compiled gate, ignore a failed tool, accept a crossed model, proof or report, or omit either input check | Nine isolated checker mutations failed the combined controls. The restored suite also rejected each of the six changed fixture files. |
+
+The final driver checked all 24 successful programs, 120 refused requests
+and 120 mismatched compiler results. Fresh kernels checked five translation
+theorems and the conditional registration theorem.
+
+The optional registration coverage test caught five independent changes.
+Removing the subject check admitted a crossed operation. Skipping the
+artifact comparison admitted a changed manifest. Dropping the driver
+digest admitted changed Lean code. Enabling the trace by default changed
+the baseline, and renaming the section broke its Markdown link. Restoring
+the checker preserved both formats, all 24 development proofs and the
+same 43 strict diagnostics.

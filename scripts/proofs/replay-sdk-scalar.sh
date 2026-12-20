@@ -41,8 +41,8 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
 (
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarBody SDKScalarRecording SDKScalarReplay \
-    SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarStatementJoin SDKScalarABI SDKScalarHostInputs \
+  for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarBody SDKScalarRecording SDKScalarReplay SDKScalarGeneral \
+    SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarRegistrationModel SDKScalarRegistration SDKScalarStatementJoin SDKScalarABI SDKScalarHostInputs \
     SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarContinuation SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
     SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance SDKScalarSecondRecovery; do
     lean -D Elab.async=false -D warningAsError=true \
@@ -93,6 +93,14 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarBody.lean \
     > "$scratch/scalar-body/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-body.py "$scratch/scalar-body" "$exporter"
+  mkdir "$scratch/scalar-registration"
+  python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter"
+  python3 -B tests/check-sdk-scalar-registration.py "$scratch/first"
+  python3 -B tests/check-sdk-scalar-registration-audit.py
+  mkdir "$scratch/scalar-general"
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarGeneral.lean \
+    > "$scratch/scalar-general/report.json"
+  python3 -B scripts/proofs/check-sdk-scalar-general.py "$scratch/scalar-general" "$exporter"
   mkdir "$scratch/scalar-host-inputs"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarHostInputs.lean \
     > "$scratch/scalar-host-inputs/report.json"
@@ -292,6 +300,7 @@ cmp "$scratch/supplement/report.json" docs/development/sdk-supplement.json
 cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
+python3 -B tests/check-sdk-registration-coverage.py "$1"
 if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" && -n "${NOCTIUM_SCALAR_STATEMENT_FIXTURE:-}" ]]; then
   python3 -B tests/check-sdk-scalar-edition.py "$1" "$scratch/first" \
     "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCALAR_STATEMENT_FIXTURE"

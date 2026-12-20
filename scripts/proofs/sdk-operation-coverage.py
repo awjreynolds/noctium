@@ -250,7 +250,45 @@ def supporting_trace(root, operations, checker, scope):
             "proofExportSha256": checker["PROOFS"], "evidence": evidence["evidence"]}
 
 
-def review(directory, inventory=None):
+def scalar_registration_trace(index, root):
+    """Join the retained conditional theorem. Only the replay runs the compiler gate."""
+    checker = runpy.run_path(str(HERE / "check-sdk-scalar-registration.py"))
+    row = index[OP]
+    check_subject(OP, row)
+    body = checker["BODY"]
+    support = dict(checker["INPUTS"])
+    for source in (body, checker["AGREEMENT"]):
+        support.update(source["SUPPORT"])
+        support[source["SOURCE"]] = source["SOURCE_SHA256"]
+        support[source["RETAINED"]] = source["REPORT"]
+        require(source["FRAME"] == row["source"] and source["FRAME_SHA256"] == row["sourceSha256"],
+                "wrong registration fixture")
+    proof = "proofs/SDKScalarRegistration.lean"
+    proof_pin = support.pop(proof)
+    support.pop(checker["RETAINED"])
+    for path, digest in {**support, proof: proof_pin, body["FRAME"]: body["FRAME_SHA256"]}.items():
+        VERIFY["checked"](root / path, digest)
+    edition = json.loads(VERIFY["checked"](root / body["EDITION"], body["SUPPORT"][body["EDITION"]]))
+    require(edition["operation"] == OP and edition["registrySha256"] == SDK["registry_pin"]
+            and edition["entrypointIndex"] == row["index"]
+            and edition["artifacts"]["sha256"] == row["artifactSha256"], "wrong registration artifacts")
+    record = json.loads(VERIFY["checked"](root / checker["RETAINED"], checker["REPORT"]))
+    role = record["roleRecord"]
+    anchor = "Noctium.SDKScalarRegistration.Preservation"
+    require(record["operation"] == OP and type(record["entrypointIndex"]) is int
+            and record["entrypointIndex"] == row["index"] and record["trustedModelSha256"] == checker["MODEL"]
+            and record["proofExportSha256"] == checker["PROOFS"] and role["role"] == "elaboration"
+            and role["proofDeclaration"] == "Noctium.SDKScalarRegistration.preservation"
+            and role["obligationDeclaration"] == role["policyDeclaration"] == role["proposition"] == anchor,
+            "wrong registration theorem")
+    return {"scope": "scalar-registration", "operations": [OP], "source": proof, "sourceSha256": proof_pin,
+            "supportSha256": support, "frameSource": body["FRAME"], "frameSourceSha256": body["FRAME_SHA256"],
+            "reportSha256": checker["REPORT"], "modelSha256": checker["MODEL"], "proofExportSha256": checker["PROOFS"],
+            "evidence": [{"declaration": role["proofDeclaration"], "axioms": role["axioms"],
+                          "proposition": role["policyNormalizedProposition"]}]}
+
+
+def review(directory, inventory=None, *, scalar_registration=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
         # Re-read both manifests and their files. Never accept a second copy of
@@ -292,7 +330,7 @@ def review(directory, inventory=None):
             rows.append(row)
     index = SDK["inventory"](rows, "operation", "SDK coverage")
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
-    return {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
+    result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
@@ -310,6 +348,9 @@ def review(directory, inventory=None):
                                  scalar_body_trace(index, SDK["ROOT"]),
                                  scalar_host_inputs_trace(index, SDK["ROOT"])],
             "operations": rows}
+    if scalar_registration:
+        result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
+    return result
 
 
 def gaps(result):
@@ -325,6 +366,7 @@ def gaps(result):
 
 
 TRACE_TITLES = {
+    "scalar-registration": "Scalar registration",
     "decoded-operations": "Constructor and inspection proof",
     "initializer-abi": "Constructor ABI",
     "elaborated-pair-inputs": "Pair argument elaboration",
@@ -340,6 +382,8 @@ TRACE_TITLES = {
 }
 
 TRACE_SCOPES = {
+    "scalar-registration": "Retained conditional theorem for this fixture only. The source decoders are trusted. "
+                           "The separate replay runs the compiler gate and compares the emitted host plan.",
     "decoded-operations": "Retained evidence for decoded operations only.",
     "initializer-abi": "Canonical decimal decoding of the projected seedValue from parsed JSON and initialization of the modeled ConstructorPreflight slots.",
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
@@ -419,10 +463,12 @@ def main():
     parser.add_argument("--inventory", type=Path,
                         help="recheck lean-registry.json and compiler outputs first/ and ctor/ against the report")
     parser.add_argument("--policy", required=True, choices=("sdk-development-v1", "sdk-strict-v1"))
+    parser.add_argument("--scalar-registration", action="store_true",
+                        help="include the retained ScalarWitness registration theorem as supporting evidence")
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args()
     try:
-        result = review(args.directory, args.inventory)
+        result = review(args.directory, args.inventory, scalar_registration=args.scalar_registration)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]

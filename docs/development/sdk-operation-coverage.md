@@ -331,6 +331,54 @@ bindings and fresh receipt evidence. The model assumes serialized access,
 retained receipts and final runtime acknowledgement. The model alone
 establishes no interruption behavior in a running worker.
 
+## ScalarWitness registration and translation checks
+
+Run the [full replay](../../scripts/proofs/replay-sdk-scalar.sh) in a new
+directory to check the compiler and kernel together. The
+[registration checker](../../scripts/proofs/check-sdk-scalar-registration.py)
+runs both source decoders and the [compiled claim](../../scripts/proofs/SDKScalarRegistration.lean).
+It checks the six emitted files against the selected edition, compares the
+bound plan with the emitted control, then rechecks the inputs after the
+kernel audit. The public circuit and call names alone miss a change from
+the private seed to the public argument or a change to the first reply
+for the last private write. The bound plan check rejects both changes.
+
+The [kernel record](sdk-scalar-registration.json) establishes an equivalence
+between the [registration check](../../proofs/SDKScalarRegistrationModel.lean)
+and its preservation conditions. The separate executable establishes the
+check succeeds. The kernel does not evaluate the partial compiler. A
+standalone audit with a caller-supplied model digest establishes neither
+model identity with the reviewed fixture nor compiler success.
+
+For this entrypoint the [proof](../../proofs/SDKScalarRegistration.lean)
+covers the ordered inputs, both provider calls, pending and failed
+invocations, the staged writes and the public total under the selected
+field and byte bounds. Source parsing and the restricted decoders remain
+trusted. Provider execution and durable storage need their own checks.
+
+To inspect the retained conditional theorem alongside the six operations,
+use the report directory from the full replay.
+
+```sh
+python3 -B scripts/proofs/sdk-operation-coverage.py "$report" --policy sdk-development-v1 --scalar-registration --format markdown
+python3 -B tests/check-sdk-registration-coverage.py "$report"
+```
+
+This offline view checks source and artifact identities. It does not
+execute the compiler. Both policies keep the same roles and gates.
+
+The [translation validator](../../proofs/SDKScalarGeneral.lean) covers a
+family of two-declaration programs under a fixed seven-byte interface,
+five ordered replies and a single public write. Its [five kernel
+theorems](sdk-scalar-general.json) relate the normalized expression and
+source execution to the compiled invocation for admitted programs. The
+[driver](../../scripts/proofs/SDKScalarGeneral.lean) varies two predicates
+and the return expression across 24 programs. It checks 24 successes,
+120 refused invocations and 120 mismatched compiler results. A successful
+invocation must match the whole ledger. A compiler failure cannot count
+as a refused invocation. Private writes, native execution and general
+frontend preservation fall outside this result.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the
