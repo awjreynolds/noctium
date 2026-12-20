@@ -834,8 +834,8 @@ async function writePrivate(path, bytes) {
   }
 }
 
-async function spawnRecovery(scratch) {
-  const child = spawn(process.execPath, [SCRIPT, '--recover', scratch], {
+async function recoveryProcess(scratch, mode) {
+  const child = spawn(process.execPath, [SCRIPT, mode, scratch], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: process.env,
   });
@@ -1112,6 +1112,98 @@ async function recoverFinalizedFollowup({restoreTarget, localnet, publicInfo, de
   }
 }
 
+function deploymentCheckpoint(Target, localnetConfig, descriptorBytes, publicInfo, fixture, ttl) {
+  const checkpoint = {
+    target: {
+      abiVersion: 1,
+      profile: PROFILE,
+      ttl,
+      journalDirectory: localnetConfig.journalDirectory,
+      operations: [{bundleDirectory: join(fixture, 'bundle'), trustedManifestSha256: BUNDLE_SHA256}],
+    },
+    client: readJson(descriptorBytes),
+    transactionId: publicInfo.deploymentReceipt.transactionId,
+    contractAddress: publicInfo.contractAddress,
+  };
+  function restoreDeployment(fields) {
+    const entropy = randomBytes(32);
+    try {
+      return Target.restore(jsonBytes({...checkpoint, ...fields}), jsonBytes({state: {total: '0'}}),
+        entropy, Buffer.from(publicInfo.deploymentAttemptId));
+    } finally {
+      zero(entropy);
+    }
+  }
+  return {checkpoint, restoreDeployment};
+}
+
+function journalFingerprint(journal) {
+  const bytes = jsonBytes(journal);
+  try { return digest(bytes); } finally { zero(bytes); }
+}
+
+function restartJournal(record, journal, attemptId, interrupted) {
+  assert.ok(Number.isSafeInteger(record.writer) && record.writer > 0 && record.writer !== process.pid,
+    'follow-up recovery needs another process');
+  assert.ok(Number.isSafeInteger(record.ttl) && record.ttl > 0, 'invalid restore TTL');
+  assert.equal(journalFingerprint(journal), record.journalDigest, 'journal changed between processes');
+  assert.equal(journal.attempts[attemptId]?.phase, interrupted ? 'AwaitingCas' : 'Committed');
+  if (!interrupted) return undefined;
+  assert.ok(!Object.hasOwn(journal.receipts, attemptId));
+  // The writer already checked every earlier entry against the first committed call.
+  // Reconstruct the same baseline without writing a second copy of private state.
+  const attempts = {...journal.attempts};
+  delete attempts[attemptId];
+  return {...journal, attempts};
+}
+
+async function runFollowupRecovery(scratch) {
+  failure = 'node_recovery_failed';
+  const {Target, Localnet} = await openRuntime();
+  const configBytes = await readFile(join(scratch, 'localnet-config.json'));
+  const localnetConfig = readJson(configBytes);
+  const descriptorBytes = await readFile(join(scratch, 'client-descriptor.json'));
+  const publicInfo = readJson(await readFile(join(scratch, 'public-info.json')));
+  const firstIdentity = readJson(await readFile(join(scratch, 'Call-identity.json')));
+  const checkpoint = join(scratch, 'followup');
+  const record = readJson(await readFile(join(checkpoint, 'restart.json')));
+  const {attemptId} = readJson(await readFile(join(checkpoint, 'Call-identity.json')));
+  const journalPath = join(localnetConfig.journalDirectory, 'state.json');
+  const journalBeforeInterruptedCall = restartJournal(record, readJournal(journalPath), attemptId,
+    process.env.NOCTIUM_ACK_MODE === 'lost');
+  const fixture = requiredAbsolute('NOCTIUM_REPLAY_FIXTURE');
+  const plan = await readFile(join(fixture, 'bundle/plan/entrypoint.impact.json'));
+  assert.equal(digest(plan), planSha256);
+  const seed = Buffer.alloc(32);
+  seed[31] = 1;
+  let localnet;
+  try {
+    localnet = Localnet.open(configBytes, seed);
+    const chain = readJson(localnet.context());
+    assert.equal(chain.profile, PROFILE);
+    assert.equal(chain.genesis, GENESIS);
+    const {restoreDeployment} = deploymentCheckpoint(Target, localnetConfig, descriptorBytes, publicInfo,
+      fixture, record.ttl);
+    const followupReceipt = await recoverFinalizedFollowup({
+      restoreTarget: () => restoreDeployment({}), localnet, publicInfo, descriptorBytes, plan, scratch,
+      journalPath, firstIdentity, followupReceipt: finalityReceipt(record.receipt), journalBeforeInterruptedCall,
+    });
+    return {followupReceipt, followupCommitted: true};
+  } finally {
+    zero(seed);
+    localnet?.close();
+  }
+}
+
+async function spawnRecovery(scratch, launch = recoveryProcess) {
+  const first = await launch(scratch, '--recover');
+  const next = await launch(scratch, '--recover-followup');
+  assert.equal(next.followupCommitted, true);
+  const inclusion = ({finalizedHeight, finalizedHash, ...receipt}) => receipt;
+  assert.deepEqual(inclusion(next.followupReceipt), inclusion(first.followupReceipt));
+  return {...first, followupReceipt: next.followupReceipt, followupCommitted: true};
+}
+
 async function runRecovery(scratch) {
   failure = 'node_recovery_failed';
   const { Target, Witness, Client, Localnet, addonPath } = await openRuntime();
@@ -1318,27 +1410,8 @@ async function runRecovery(scratch) {
     } finally { progress.close(); }
     const ttl = Number(BigInt(readJson(localnet.context()).blockTime) + 1800n);
     const fixture = requiredAbsolute('NOCTIUM_REPLAY_FIXTURE');
-    const checkpoint = {
-      target: {
-        abiVersion: 1,
-        profile: PROFILE,
-        ttl,
-        journalDirectory: localnetConfig.journalDirectory,
-        operations: [{bundleDirectory: join(fixture, 'bundle'), trustedManifestSha256: BUNDLE_SHA256}],
-      },
-      client: readJson(descriptorBytes),
-      transactionId: publicInfo.deploymentReceipt.transactionId,
-      contractAddress: publicInfo.contractAddress,
-    };
-    function restoreDeployment(fields) {
-      const entropy = randomBytes(32);
-      try {
-        return Target.restore(jsonBytes({...checkpoint, ...fields}), jsonBytes({state: {total: '0'}}),
-          entropy, Buffer.from(publicInfo.deploymentAttemptId));
-      } finally {
-        zero(entropy);
-      }
-    }
+    const {checkpoint, restoreDeployment} = deploymentCheckpoint(
+      Target, localnetConfig, descriptorBytes, publicInfo, fixture, ttl);
     const crossedPolicy = {...checkpoint.client.policy, maxDust: '1'};
     assert.notEqual(crossedPolicy.maxDust, checkpoint.client.policy.maxDust);
     for (const fields of [
@@ -1403,11 +1476,10 @@ async function runRecovery(scratch) {
     client = undefined;
     target.close();
     target = undefined;
-    const followupReceipt = await recoverFinalizedFollowup({
-      restoreTarget: () => restoreDeployment({}), localnet, publicInfo, descriptorBytes, plan, scratch,
-      journalPath, firstIdentity: identity, followupReceipt: finalizedFollowup,
-      journalBeforeInterruptedCall: interruptBeforeCas ? journalAfterRetry : undefined,
-    });
+    // The first recovery process must exit before the next host opens this journal.
+    await writePrivate(join(scratch, 'followup', 'restart.json'), jsonBytes({
+      writer: process.pid, ttl, receipt: finalizedFollowup, journalDigest: journalFingerprint(readJournal(journalPath)),
+    }));
     return {
       recoveredInFreshProcess: true,
       recoveredTargetReused: true,
@@ -1416,8 +1488,7 @@ async function runRecovery(scratch) {
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
-      followupReceipt,
-      followupCommitted: true,
+      followupReceipt: finalizedFollowup,
       followupPrivateCommitInterrupted: interruptBeforeCas,
       recoveredIdentity: receiptIdentity(receipt),
       finalizedStateBytes: finalizedState.length,
@@ -1799,12 +1870,14 @@ async function runQualification() {
 }
 
 async function runWorker() {
+  if (workerData.mode === 'followup') return runFollowupRecovery(workerData.scratch);
   if (workerData.mode === 'recover') return runRecovery(workerData.scratch);
   return runQualification();
 }
 
 if (isMainThread) {
-  const mode = process.argv[2] === '--recover' ? 'recover' : 'run';
+  const mode = process.argv[2] === '--recover-followup' ? 'followup' :
+    process.argv[2] === '--recover' ? 'recover' : 'run';
   const scratch = process.argv[3];
   const worker = new Worker(new URL(import.meta.url), {
     workerData: { mode, scratch }, stdout: true, stderr: true,

@@ -84,6 +84,10 @@ cover six refused sequences in each installed client and retries on the
 native session. The model checks all 32 combinations of correct and
 incorrect replies for the selected input.
 
+The [second-call restart](development/typescript-sdk-replay.md#second-call-across-node-processes)
+reopened an accepted call after the Node writer exited. The next process
+committed once and reloaded the same receipt without another exchange.
+
 Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
 after losing an acknowledgement. Each host recovered one private commit.
 Both also [interrupted pending progress callbacks](development/typescript-sdk-replay.md#pending-transaction-progress)

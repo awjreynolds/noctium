@@ -117,5 +117,22 @@ class SDKReceiptReportInventory(unittest.TestCase):
                 distinct(list(chains(changed)) + list(chains(previous)))
 
 
+    def test_process_dropped_second_call_keeps_distinct_receipt_identities(self):
+        current, previous = (
+            json.loads(SDK["head_report"](name)) for name in ("process", "interrupted")
+        )
+        chains = HOSTS["receipt_chains"]
+        distinct = HOSTS["distinct_receipts"]
+        self.assertEqual(distinct(list(chains(current)) + list(chains(previous))),
+                         {"deployments": 8, "receipts": 24})
+        for field in ("transactionId", "extrinsicHash"):
+            changed = json.loads(SDK["head_report"]("process"))
+            changed["followupReceipts"]["dropped"]["node"][field] = (
+                previous["followupReceipts"]["dropped"]["node"][field]
+            )
+            with self.subTest(field=field), self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                distinct(list(chains(changed)) + list(chains(previous)))
+
+
 if __name__ == "__main__":
     unittest.main()

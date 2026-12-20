@@ -10,11 +10,11 @@ from scalar_review import REVIEW, verify_review
 from replay_corpus import (
     CALL_HOST_APPLICATION, CALL_HOST_NAME, CALL_HOST_RECOVERY,
     FOLLOWUP_APPLICATION, FOLLOWUP_NAME, FOLLOWUP_RECOVERY,
-    INTERRUPTED_APPLICATION, INTERRUPTED_NAME, INTERRUPTED_RECOVERY,
+    INTERRUPTED_APPLICATION, INTERRUPTED_NAME, INTERRUPTED_RECOVERY, PROCESS_NAME,
     HISTORICAL_RECOVERY_PIN, RETAINED_SCENARIO_NAMES, RETAINED_TARGET_APPLICATION, RETAINED_TARGET_NAME,
     STAGED_REFUSAL_APPLICATION, STAGED_REFUSAL_NAME, TRANSACTION_HOST_APPLICATION,
     TARGET_REUSE_APPLICATION, TARGET_REUSE_NAME, TARGET_REUSE_RECOVERY,
-    TRANSACTION_HOST_NAME, TRANSACTION_HOST_RECOVERY, retained_receipt_fields,
+    TRANSACTION_HOST_NAME, TRANSACTION_HOST_RECOVERY, retained_build_scenario, retained_receipt_fields,
 )
 from replay_evidence import OPERATION_SHA256, PROFILE, STATE, height, valid_heads
 
@@ -28,6 +28,7 @@ QUALIFICATION = ROOT / "docs/development/sdk-scalar-qualification-2026-12-18.jso
 QUALIFICATION_PIN = "0ac423bae2026c4c7b8ba1db98671edbcdab429dd442bd849808be8b18e6e208"
 HISTORICAL_APPLICATION_PIN = "9ecc8ccc4fd6be66614f1467a92c675fbc604d9db98faba1196aa760eb3cbccd"
 HEAD_REPORTS = {
+    PROCESS_NAME: "bf506e341d09d51b78334a436436af8367148654d9bdb312e23654b88030edb1",
     INTERRUPTED_NAME: "bbac14b8786c8186ef034cb35036aea230ee67b6d8a26b892f8d646fdbc98bae",
     CALL_HOST_NAME: "5e192acd96b831e81877e4cfe2fe0c1ceb418151adf9e6f5e79917cd6f300fc8",
     FOLLOWUP_NAME: "af288b6ac3f15038f5975b1c0c00a6ee2efcdf4035c958f3fef0d69d3b85b1d0",
@@ -141,7 +142,7 @@ def replay_rows(heads):
 
 
 def head_report(name):
-    if name in {CALL_HOST_NAME, INTERRUPTED_NAME}:
+    if name in {CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME}:
         return (QUALIFICATION.parent / f"sdk-scalar-{name}-2026-12-20.json").read_bytes()
     december_19_reports = {
         STAGED_REFUSAL_NAME, RETAINED_TARGET_NAME, TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME,
@@ -154,7 +155,7 @@ def check_qualification_inputs(build, binding_sha256, historical=False, *, name=
     if not historical:
         application_sha256 = sha((ROOT / "sdk/typescript/test/proof/app.ts").read_bytes())
         recovery_sha256 = sha((ROOT / "sdk/typescript/test/proof/recover.ts").read_bytes())
-    elif name == INTERRUPTED_NAME:
+    elif name in {INTERRUPTED_NAME, PROCESS_NAME}:
         application_sha256 = INTERRUPTED_APPLICATION
         recovery_sha256 = INTERRUPTED_RECOVERY
     elif name == CALL_HOST_NAME:
@@ -184,6 +185,8 @@ def check_qualification_inputs(build, binding_sha256, historical=False, *, name=
 K7_COMPARISON = ROOT / "docs/development/sdk-k7-rust-comparison-2026-12-18.json"
 K7_COMPARISON_PIN = "73c9d94e919d0846c30f024ab96b097b1dcc923f9483984bd9a6cc3004fa433a"
 K7_REPORTS = {
+    PROCESS_NAME: (ROOT / "docs/development/sdk-k7-process-2026-12-20.json",
+                   "c5b2b9764e878a3c8677d3d382c8c3287efa6a8d8d785351cf14ab3162223002"),
     INTERRUPTED_NAME: (ROOT / "docs/development/sdk-k7-interrupted-2026-12-20.json",
                        "1998a8b1ab3ba9de4054b1e0e279b49257097831c2c1368b61a3a5f6b32d2aba"),
     CALL_HOST_NAME: (ROOT / "docs/development/sdk-k7-call-host-2026-12-20.json",
@@ -243,6 +246,10 @@ def check_k7_comparison(build, raw, name="unique-config"):
     check_k7_outcomes(comparison)
     for field, key in K7_SHARED_INPUTS.items():
         require(comparison[field] == build.get(key), "different K7 comparison input: " + key)
+    # Separate ledger runs may share every K7 input. Bind the selected build
+    # to its own reviewed ledger record, independently of offline proof inputs.
+    if name in RETAINED_SCENARIO_NAMES:
+        require(retained_build_scenario(build)[0] == name, "different K7 comparison input: ledger build")
 
 
 def check_qualification(directory, raw, name=None):
@@ -282,7 +289,8 @@ def check_qualification(directory, raw, name=None):
                 build["fixture"] == sha((ROOT / "sdk/typescript/test/proof/k7.mjs").read_bytes()),
                 "changed historical private commit driver")
     if name == "approval" or name in RETAINED_SCENARIO_NAMES - {
-        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME,
+        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME,
+        INTERRUPTED_NAME, PROCESS_NAME,
     }:
         expected.update(crossedApprovalsRefusedOnBothHosts=True, preparedCancellationDurableOnBothHosts=True,
                         lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,
@@ -301,7 +309,8 @@ def check_qualification(directory, raw, name=None):
     check_qualification_inputs(build, rows[0]["operationProfile"]["bindingSha256"], historical=True, name=name)
     expected["buildSha256"] = build
     if name not in {
-        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME,
+        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME,
+        INTERRUPTED_NAME, PROCESS_NAME,
     }:
         expected["stalePrivateRevisionRejectedOnBothHosts"] = True
     require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),

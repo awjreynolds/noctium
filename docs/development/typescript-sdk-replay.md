@@ -988,10 +988,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares 21 TypeScript reports, including the
-[interruption replay](sdk-scalar-interrupted-2026-12-20.json), and three native
-reports for the same K7 operation. The checker verifies 94 distinct
-deployment addresses, 200 transaction IDs and 200 extrinsic hashes.
+compares 22 TypeScript reports, including the
+[process restart replay](sdk-scalar-process-2026-12-20.json), and three native
+reports for the same K7 operation. The checker verifies 98 distinct
+deployment addresses, 212 transaction IDs and 212 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1321,3 +1321,34 @@ and requires false on the normal schedule. The public reports retain
 receipts and worker hashes. They omit the flag, request counts, private
 values and revisions, journal comparisons and restart details. Those
 observations rely on the worker assertions during replay.
+
+
+## Second call across Node processes
+
+The [restart replay](sdk-scalar-process-2026-12-20.json) used four new
+local Ledger 9 networks. Only the Node worker changed among 32 build inputs.
+The [K7 comparison](sdk-k7-process-2026-12-20.json) matched all eight shared
+inputs. The Rust auditor checked twelve public receipts.
+
+The first recovery process restored the original deployment, recovered the
+first call and submitted the second. Before exit the worker saved a private
+handoff with the public receipt, restore lifetime, process ID and journal
+digest. The parent waited for a successful close before starting the next
+process. The second process checked the writer ID and journal digest,
+opened the same store and restored the deployment and saved call.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 8 | 9 | 12 |
+| Lost acknowledgement and interruption | Node | 7 | 7 | 10 |
+| Lost acknowledgement and interruption | Chrome | 7 | 7 | 10 |
+
+In the normal schedule both reloads used the committed receipt. In the
+interrupted schedule the writer stopped after durable acceptance. The
+new process observed the same inclusion and issued one private exchange,
+advancing revision r2 to r3 and total 14 to 18. Reloading issued none.
+Chrome used a fresh worker and IndexedDB connection as in the preceding
+run. Process and storage assertions run locally. The reports retain the
+worker hashes and public receipts. This test covers an orderly process
+exit after an interrupted call. Abrupt crashes and power loss remain open.

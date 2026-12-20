@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.INTERRUPTED_NAME)
+        current = report(corpus.PROCESS_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.INTERRUPTED_NAME])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.PROCESS_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (32, 26))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -57,6 +57,7 @@ class RetainedBuild(unittest.TestCase):
                         report(corpus.TARGET_REUSE_NAME)["buildSha256"],
                         report(corpus.FOLLOWUP_NAME)["buildSha256"],
                         report(corpus.CALL_HOST_NAME)["buildSha256"],
+                        report(corpus.INTERRUPTED_NAME)["buildSha256"],
                         dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
@@ -705,6 +706,54 @@ class InterruptedReport(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 native["sdk_pairs"]({**self.current, field: True}, auditor, profile, deepcopy(rows),
                                     pin=SDK["HEAD_REPORTS"][corpus.INTERRUPTED_NAME])
+
+
+class ProcessReport(unittest.TestCase):
+    def setUp(self):
+        self.current = report(corpus.PROCESS_NAME)
+        self.prior = report(corpus.INTERRUPTED_NAME)
+
+    def test_process_pins_are_independent_of_live_workers(self):
+        changed = dict.fromkeys(WORKERS, "0" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, changed), patch.dict(corpus.TRANSACTION_HOST_WORKERS, changed):
+            self.assertEqual(corpus.retained_receipt_scenario(self.current)[0], corpus.PROCESS_NAME)
+        with patch.object(corpus, "PROCESS_BUILD", "0" * 64), self.assertRaises(ValueError):
+            corpus.retained_receipt_fields(self.current)
+
+    def test_same_build_except_node_worker_retains_both_receipt_sets(self):
+        current = self.current["buildSha256"]
+        prior = self.prior["buildSha256"]
+        self.assertEqual(current.keys(), prior.keys())
+        self.assertEqual({key for key in current if current[key] != prior[key]}, {"nodeWorker"})
+        for name, other_name, summary, source in (
+            (corpus.PROCESS_NAME, corpus.INTERRUPTED_NAME, self.current, self.prior),
+            (corpus.INTERRUPTED_NAME, corpus.PROCESS_NAME, self.prior, self.current),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(corpus.retained_receipt_scenario(summary)[0], name)
+                with self.assertRaises(ValueError):
+                    corpus.retained_receipt_fields(summary, expected=other_name)
+                crossed = deepcopy(summary)
+                crossed["buildSha256"]["nodeWorker"] = source["buildSha256"]["nodeWorker"]
+                with self.assertRaises(ValueError):
+                    corpus.retained_receipt_fields(crossed, expected=name)
+
+    def test_native_audit_requires_exact_process_report_pin_and_public_fields(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        _, profile, rows = native["subject"]()
+        auditor = self.current["buildSha256"]["receiptAuditor"]
+        pairs = native["sdk_pairs"]
+        pins = SDK["HEAD_REPORTS"]
+        pin = pins[corpus.PROCESS_NAME]
+        result = pairs(self.current, auditor, profile, deepcopy(rows), pin=pin)
+        self.assertEqual(len(result), 4)
+        self.assertTrue(all(set(chain) == {"deployment", "call", "secondCall"} for chain in result))
+        for wrong in (None, pins[corpus.INTERRUPTED_NAME]):
+            with self.subTest(pin=wrong), self.assertRaises(ValueError):
+                pairs(self.current, auditor, profile, deepcopy(rows), pin=wrong)
+        extra = dict(self.current, followupRecoveryProcessRestartedOnBothHosts=True)
+        with self.assertRaises(ValueError):
+            pairs(extra, auditor, profile, deepcopy(rows), pin=pin)
 
 
 class CellReplyReport(unittest.TestCase):

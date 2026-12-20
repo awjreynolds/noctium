@@ -17,7 +17,7 @@ TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
     from replay_corpus import (
-        CALL_HOST_NAME, EDITION, FINALITY, FOLLOWUP_NAME, INTERRUPTED_NAME,
+        CALL_HOST_NAME, EDITION, FINALITY, FOLLOWUP_NAME, INTERRUPTED_NAME, PROCESS_NAME,
         TARGET_REUSE_NAME, TRANSACTION_HOST_NAME,
         receipt_chains, retained_receipt_scenario,
     )
@@ -108,7 +108,9 @@ def native_pairs(record, identity, base_only, drop_package_submit, single_mobile
 def sdk_pairs(record, auditor, profile, rows, *, pin=None):
     require(type(record) is dict)
     name, fields = retained_receipt_scenario(record)
-    if name in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME}:
+    if name in {
+        TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME,
+    }:
         require(pin == SDK["HEAD_REPORTS"][name])
     else:
         fields.update(lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,

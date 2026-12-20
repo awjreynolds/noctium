@@ -67,7 +67,7 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "0663c62800d2e50235f0135c73471097f24654eea1f6ffb4821efe1d201b6a46",
+    "nodeWorker": "f211b657d4ddeb64267dceefcd591ba22188bd5e90a2666449ae4985a1ef1e37",
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
@@ -224,7 +224,7 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "0663c62800d2e50235f0135c73471097f24654eea1f6ffb4821efe1d201b6a46",
+    "nodeWorker": "f211b657d4ddeb64267dceefcd591ba22188bd5e90a2666449ae4985a1ef1e37",
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
@@ -335,6 +335,13 @@ RETAINED_INTERRUPTED_WORKERS = {
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
+PROCESS_NAME = "process"
+PROCESS_BUILD = "59939b46827e5c1fad36538325cf87330db5c8901de9ac1628385b46b186b4b7"
+RETAINED_PROCESS_WORKERS = {
+    **RETAINED_INTERRUPTED_WORKERS,
+    "nodeWorker": "f211b657d4ddeb64267dceefcd591ba22188bd5e90a2666449ae4985a1ef1e37",
+}
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
@@ -431,6 +438,15 @@ def retained_interrupted_fields(summary):
         summary, archive=CALL_HOST_ARCHIVE, application=INTERRUPTED_APPLICATION,
         recovery=INTERRUPTED_RECOVERY, workers=RETAINED_INTERRUPTED_WORKERS,
         build_pin=INTERRUPTED_BUILD, supplement=INTERRUPTED_SUPPLEMENT, edition="CALL_HOST_",
+    )
+
+
+def retained_process_fields(summary):
+    """Validate the separate Node process replay on the interrupted edition."""
+    return _retained_two_call_fields(
+        summary, archive=CALL_HOST_ARCHIVE, application=INTERRUPTED_APPLICATION,
+        recovery=INTERRUPTED_RECOVERY, workers=RETAINED_PROCESS_WORKERS,
+        build_pin=PROCESS_BUILD, supplement=INTERRUPTED_SUPPLEMENT, edition="CALL_HOST_",
     )
 
 
@@ -551,6 +567,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(CALL_HOST_ARCHIVE, RETAINED_PROCESS_WORKERS, True):
+        (PROCESS_NAME, retained_process_fields),
     _retained_build(CALL_HOST_ARCHIVE, RETAINED_INTERRUPTED_WORKERS, True):
         (INTERRUPTED_NAME, retained_interrupted_fields),
     _retained_build(CALL_HOST_ARCHIVE, RETAINED_CALL_HOST_WORKERS, True):
@@ -600,11 +618,15 @@ def retained_receipt_fields(summary, *, expected=None):
     return retained_receipt_scenario(summary, expected=expected)[1]
 
 
-def retained_receipt_scenario(summary, *, expected=None):
-    """Return the scenario name selected by the validated build and its receipt fields."""
-    build = summary["buildSha256"]
+def retained_build_scenario(build):
+    """Select the reviewed ledger run from the archive, worker pair and bootstrap."""
     identity = _retained_build(build.get("archive"), build, "browserBootstrap" in build)
     require(all(type(value) is str for value in identity[:3]) and identity in RETAINED_SCENARIOS)
-    name, validate = RETAINED_SCENARIOS[identity]
+    return RETAINED_SCENARIOS[identity]
+
+
+def retained_receipt_scenario(summary, *, expected=None):
+    """Return the scenario name selected by the validated build and its receipt fields."""
+    name, validate = retained_build_scenario(summary["buildSha256"])
     require(expected is None or name == expected)
     return name, validate(summary)

@@ -378,3 +378,39 @@ After restoration, all 11 archive tests and five selected Rust tests passed.
 Both installed clients rejected six sequences each and verified a valid
 claim. The broken WASM and unavailable native dependency cases passed.
 Fresh kernel replay checked three statements after the 32-case driver.
+
+## Node process restart, 20 December
+
+The journal test caught accepting the writer's own process ID, ignoring
+the journal digest and accepting a pre-existing private receipt on the
+interrupted path. The parent test caught a missing commit check, a crossed
+inclusion and launching the first recovery mode twice. The child stream
+test caught resolving on exit before the pipes closed and accepting a
+nonzero child status despite a valid-looking result. Each change ran alone.
+
+After restoration, all 53 staged witness tests and all 69 Node tests
+passed. The live run checked both a committed reload and a second call
+interrupted before private commit. The replay used two successive recovery
+processes, with the first closed before the next opened the journal.
+
+## Process report checks, 20 December
+
+The crossed-record test exposed a gap. Two ledger runs shared all eight
+offline K7 inputs. The comparison accepted the earlier Node worker. The
+checker now also matches the reviewed ledger build to the selected run.
+
+Six isolated changes failed as expected.
+
+| Change | Detecting check |
+| --- | --- |
+| Skip ledger build selection | CellReplyReport crossed ledger and offline records |
+| Compare a rebuild against the previous run | RetainedBuild comparison |
+| Read live worker pins for historical evidence | ProcessReport independent worker pins |
+| Substitute the previous build digest | ProcessReport retained receipt validation |
+| Omit the process run from native report validation | ProcessReport exact pin and public fields |
+| Omit four follow-up calls from inventory | K7 host checker, missing K7 runs |
+
+After restoration the offline workflow passed 73 JavaScript tests and
+all Python checks. The separate profile suite passed 19 tests, the journal
+suite passed 46 and the inventory suite passed eight. The host comparison
+verified 98 distinct deployments and 212 distinct receipts.

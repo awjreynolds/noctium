@@ -14,7 +14,7 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   inclusion after head advancement. Lost acknowledgements required no resubmission.
 - The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The retained corpus now covers 94 deployments and 200 receipts.
+  shared inputs. The retained corpus now covers 98 deployments and 212 receipts.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
 - The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and
@@ -52,18 +52,17 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 The [registration replay](sdk-operation-coverage.md#scalarwitness-registration-and-translation-checks)
 checked the selected claim against both source decoders, the compiled host
 plan and six files. A separate validator exercised 24 program variants.
-The full six-operation replay used a fixed copy of the script after an
-edit interrupted an earlier run. The new registration and translation
-steps ran separately against the compiled fixture. The final translation
-driver also checked the full ledger through the theorem's invocation path.
+The full six-operation replay at `b3bbbc23` passed with the registration,
+translation and callback checks. The run verified 24 scoped proofs and
+reported 43 outstanding strict findings.
 The optional coverage view adds one conditional theorem to the fixture
 evidence. The default proof and strict findings counts stay unchanged.
 
 The [callback replay](sdk-operation-coverage.md#recorded-callbacks-and-sdk-fields)
 used the compiled fixture from the interruption run. Six additional kernel
 statements connect the recorded callbacks to the projected SDK fields and
-the checked claim. The new replay block ran separately. No package or
-worker inputs changed.
+the checked claim. The later Node process test ran separately on four new
+local networks. The rebuild matched 32 inputs and 26 installed files.
 
 Both [installed proof clients](typescript-sdk-replay.md#independent-callback-replies)
 refused six independent reply sequences and then verified a valid claim.
@@ -90,6 +89,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `8f54526b` | Second Call interrupted after durable acceptance on Node and Chrome |
 | `205d4e19` | Registration gate and translation checks on 24 variants |
 | `b3bbbc23` | Projected recorder events and the checked SDK callback frame |
+| `a43e7cc9` | Independent cache and lookup replies in Lean, Rust, Node and Chrome |
 
 ## Outstanding work
 
@@ -99,8 +99,8 @@ Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set
 with its original archive, application and worker digests.
 
-The interrupted second Call now has worker and model evidence. The
-remaining private-state work includes wider operations and storage
-implementations. The Node second-call check uses fresh handles in the
-existing recovery process. Chrome uses a fresh worker. Neither result
-establishes production crash durability.
+The [second-call restart](typescript-sdk-replay.md#second-call-across-node-processes)
+now covers an orderly Node process exit and a fresh Chrome worker. On the
+interrupted path each issued one private exchange and none on reload.
+Wider operations, storage implementations and abrupt crash durability
+still require evidence.

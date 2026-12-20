@@ -17,6 +17,18 @@ await loadTransactionAdapter({worker: true});
 async function loadDriver() {
   const mocks = new Map([
     ['./k7.mjs', 'export const planSha256 = null, receiptIdentity = null'],
+    ['node:child_process', `
+      import {EventEmitter} from 'node:events';
+      import {PassThrough} from 'node:stream';
+      export function spawn(command, args) {
+        const child = Object.assign(new EventEmitter(), {
+          command, args, stdout: new PassThrough(), stderr: new PassThrough(),
+        });
+        spawn.children.push(child);
+        return child;
+      }
+      spawn.children = [];
+    `],
     ['node:worker_threads', `
       export const isMainThread = true, parentPort = null, workerData = null;
       export class Worker {
@@ -39,7 +51,7 @@ async function loadDriver() {
       if (url !== worker.href) return loaded;
       // The worker stub keeps this test offline and allows direct use of the intact driver.
       return {...loaded, source: Buffer.from(loaded.source).toString('utf8') +
-        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
+        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, journalFingerprint, restartJournal, spawn, spawnRecovery, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
     },
   });
   try {
@@ -49,7 +61,7 @@ async function loadDriver() {
   }
 }
 
-const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
+const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, journalFingerprint, restartJournal, spawn, spawnRecovery, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
 const key = 'cache/last';
 const schema = 'UIntRange<256>';
 
@@ -816,4 +828,74 @@ test('Node cancels native preparation during the signing probe without approving
   } finally {
     await rm(scratch, {recursive: true, force: true});
   }
+});
+
+test('second recovery reopens only the exact journal left by another process', () => {
+  const journal = {attempts: {first: {phase: 'Committed'}, second: {phase: 'AwaitingCas'}},
+    receipts: {first: {revision: 'r2'}}, namespaces: {test: {revision: 2}}};
+  const snapshot = structuredClone(journal);
+  const record = {writer: process.pid + 1, ttl: 2000000000, journalDigest: journalFingerprint(journal)};
+  const baseline = restartJournal(record, journal, 'second', true);
+  assert.deepEqual(journal, snapshot);
+  assert.deepEqual(baseline, {...journal, attempts: {first: journal.attempts.first}});
+  for (const changed of [{writer: process.pid}, {writer: 0}, {ttl: null}, {journalDigest: 'wrong'}])
+    assert.throws(() => restartJournal({...record, ...changed}, journal, 'second', true));
+  assert.throws(() => restartJournal(record, journal, 'first', true));
+  assert.throws(() => restartJournal(record, journal, 'second', false));
+  assert.throws(() => restartJournal(record, {...journal, namespaces: {}}, 'second', true));
+  journal.receipts.second = {revision: 'r3'};
+  record.journalDigest = journalFingerprint(journal);
+  assert.throws(() => restartJournal(record, journal, 'second', true));
+  journal.attempts.second.phase = 'Committed';
+  record.journalDigest = journalFingerprint(journal);
+  assert.equal(restartJournal(record, journal, 'second', false), undefined);
+});
+
+test('second recovery waits for exit and preserves inclusion across a new head', async () => {
+  const receipt = {transactionId: 'tx', height: '7', blockHash: 'included', finalizedHeight: '8', finalizedHash: 'h8'};
+  const later = {...receipt, finalizedHeight: '9', finalizedHash: 'h9'};
+  const modes = [];
+  let closed = false;
+  const result = await spawnRecovery('work', async (dir, mode) => {
+    assert.equal(dir, 'work');
+    modes.push(mode);
+    if (mode === '--recover') {
+      await setImmediate();
+      closed = true;
+      return {followupReceipt: receipt, recoveredInFreshProcess: true};
+    }
+    assert.equal(closed, true);
+    return {followupReceipt: later, followupCommitted: true, other: 'omitted'};
+  });
+  assert.deepEqual(modes, ['--recover', '--recover-followup']);
+  assert.deepEqual(result, {followupReceipt: later, followupCommitted: true, recoveredInFreshProcess: true});
+  for (const bad of [{followupCommitted: false}, {followupReceipt: {...later, height: '8'}},
+    {followupReceipt: {...later, transactionId: 'other'}}]) {
+    await assert.rejects(spawnRecovery('work', async (_, mode) => mode === '--recover' ?
+      {followupReceipt: receipt} : {followupReceipt: later, followupCommitted: true, ...bad}));
+  }
+  let starts = 0;
+  await assert.rejects(spawnRecovery('work', async () => { starts++; throw Error('exit'); }), /exit/);
+  assert.equal(starts, 1);
+});
+
+test('recovery waits for closed pipes and refuses a failed child even with complete output', async () => {
+  const receipt = {transactionId: 'tx', height: '7', finalizedHeight: '9'};
+  const outcome = spawnRecovery('work');
+  const first = spawn.children.shift();
+  assert.equal(first.command, process.execPath);
+  assert.deepEqual(first.args.slice(1), ['--recover', 'work']);
+  first.stdout.write(JSON.stringify({followupReceipt: receipt}));
+  first.emit('exit', 0);
+  await setImmediate();
+  assert.equal(spawn.children.length, 0);
+  first.emit('close', 0);
+  await setImmediate();
+  const second = spawn.children.shift();
+  assert.deepEqual(second.args.slice(1), ['--recover-followup', 'work']);
+  second.stdout.write(JSON.stringify({followupReceipt: receipt, followupCommitted: true}));
+  second.stderr.write('unreviewed diagnostic');
+  second.emit('close', 1);
+  await assert.rejects(outcome, {message: 'recovery process failed'});
+  assert.equal(spawn.children.length, 0);
 });
