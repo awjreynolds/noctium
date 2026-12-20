@@ -476,6 +476,12 @@ int32_t noctium_native_contract_witness_private_request(uint64_t witness,uint64_
 int32_t noctium_native_contract_witness_resume(
   uint64_t witness,const uint8_t *typed_response,size_t typed_response_len,
   uint64_t *out_result);
+/* Prove a completed witness and return its declared call outputs as a private
+   application JSON token. Fresh 32-byte entropy is required for the first proof.
+   Repeated reads return separate owned tokens without reproving. Tokens are
+   revoked by witness_start or witness_free. This does not submit the call. */
+int32_t noctium_native_contract_witness_prove_result(
+  uint64_t witness,const uint8_t *coins,size_t coins_len,uint64_t *out_private);
 int32_t noctium_client_contract_witness_start(
   uint64_t witness,const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *coins,size_t coins_len,uint64_t *out_client);

@@ -42,7 +42,7 @@ SUPPORT = {
     "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
     "runtime/src/collection_ffi.rs": "a70cd2edf942b23592046b35e37c6e3165354e29c33df658fb7d70554b2750e7",
     "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
-    "runtime/src/native_ffi.rs": "9f2085b7154ce1c9ed764f4ac243b01845dd34fa6b078784edb23fa8f0140473",
+    "runtime/src/native_ffi.rs": "d41c209d8c2ed929f998214e0048daf8e84ef913813a426f59f7f54750b3c3db",
     "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
 }
 CLIENT = {

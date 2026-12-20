@@ -7,6 +7,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The [named result replay](typescript-sdk-replay.md#named-results-on-node-and-chrome)
+used a new 26-file package on two disposable Ledger 9 nodes. The generated
+PairCallArguments client returned 14 after one call broadcast and one
+private commit per host. Node deployed at 4 and called at 7. Chrome
+deployed at 5 and called at 8. Python checked both [receipt pairs](sdk-pair-results.json)
+against canonical blocks and state. This run covers uninterrupted calls.
+The earlier recovery evidence below belongs to its original SDK archive.
+The new package still needs Linux qualification.
+
 The 20 December local run finished SDK preparation at 07:52 UTC and
 the [four-ledger replay](typescript-sdk-replay.md#scalar-recovery-with-the-processor-replay-build)
 at 07:58 UTC. The combined check used both K7 and K8 and the SDK

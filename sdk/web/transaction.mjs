@@ -152,7 +152,7 @@ function failedProviderStatus(status) {
 // Only cancellation before prepareProof leaves the original state in the witness.
 export const witnessInterrupted = new SdkError("cancelled")
 
-async function proveWitness(witness, config, call, retained, signal) {
+async function proveWitness(witness, config, call, retained, signal, named = false) {
   const {binding, manifest, payloads, hostContext: {attemptId, namespace}} = config
   // The WASM owner authenticated the manifest and its ordered payloads.
   const {entries} = decode(manifest)
@@ -161,7 +161,27 @@ async function proveWitness(witness, config, call, retained, signal) {
   const signatures = artifact("witnessControl").witnesses
   if (plan.contractName !== binding.contract || plan.entrypoint !== binding.entrypoint)
     throw new SdkError("artifact_mismatch")
-  if (plan.returns?.length) throw new SdkError("unavailable_capability")
+  const returnNames = Array.isArray(plan.returns) ? plan.returns.map(item => item?.name) : []
+  if (named) {
+    if (!retained || !Array.isArray(plan.returns) || !returnNames.length ||
+        returnNames.some(name => typeof name !== "string" || !name.length) ||
+        new Set(returnNames).size !== returnNames.length)
+      throw new SdkError("artifact_mismatch")
+  } else if (plan.returns?.length) throw new SdkError("unavailable_capability")
+  const expectedReturns = new Set(returnNames)
+  if (named && plan.returnViews != null) {
+    if (!Array.isArray(plan.returnViews)) throw new SdkError("artifact_mismatch")
+    for (const view of plan.returnViews) {
+      if (typeof view?.name !== "string" || !view.name.length ||
+          !Array.isArray(view.fields) || !view.fields.length || expectedReturns.has(view.name))
+        throw new SdkError("artifact_mismatch")
+      for (const field of view.fields) {
+        if (typeof field !== "string" || !expectedReturns.delete(field))
+          throw new SdkError("artifact_mismatch")
+      }
+      expectedReturns.add(view.name)
+    }
+  }
   const seen = new Set()
   for (;;) {
     if (signal?.aborted) throw witnessInterrupted
@@ -209,12 +229,33 @@ async function proveWitness(witness, config, call, retained, signal) {
   }
   if (signal?.aborted) throw witnessInterrupted
   const proof = witness.prepareProof()
-  try { return await proof.proveLocally() } finally { proof.free() }
+  try {
+    const proved = await proof.proveLocally()
+    if (!named) return proved
+    try {
+      const bytes = proved.privateCallResult()
+      let result
+      try { result = decodeWitnessReply(bytes) } finally { bytes.fill(0) }
+      if (!result || typeof result !== "object" || Array.isArray(result) ||
+          Object.keys(result).length !== expectedReturns.size ||
+          ![...expectedReturns].every(name => Object.hasOwn(result, name)))
+        throw new SdkError("invalid_reply")
+      return {proved, result}
+    } catch (error) {
+      proved.free()
+      throw error
+    }
+  } finally { proof.free() }
 }
 
 // The caller owns the retained witness and can return its state on refusal.
 export function proveRetainedTransaction(witness, config, call, signal) {
   return proveWitness(witness, config, call, true, signal)
+}
+
+// Explicit opt-in for retained calls with named source returns.
+export function proveRetainedNamedTransaction(witness, config, call, signal) {
+  return proveWitness(witness, config, call, true, signal, true)
 }
 
 // Prepare a fresh proof and deployment for the legacy preflight controls.

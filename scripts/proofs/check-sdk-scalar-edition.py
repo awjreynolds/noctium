@@ -46,6 +46,9 @@ CELL_FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-finality.json
 CELL_FINALITY_RECORD_PIN = "94a044072b49404076c94929bdf4556a9cf8ee45a4b4a23bf76ee546bc0d6649"
 FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-map.json"
 FINALITY_RECORD_PIN = "ed758c3cad12baf1ad97327f685621c9a5ed01582950ac0cae141d780a36e599"
+# Current SDK source. Prior funded runs retain the original map edition.
+CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-named-result.json"
+CURRENT_RECORD_PIN = "d6dd03e7abccca92dccaee94fbc97c6628e0705c7c491222abefab4dc9a46b39"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
@@ -150,7 +153,7 @@ def measure(directory, artifacts, boundaries, fixture):
 
 
 def verify(directory, artifacts, boundaries, fixture):
-    expected = checked(FINALITY_RECORD, FINALITY_RECORD_PIN)
+    expected = checked(CURRENT_RECORD, CURRENT_RECORD_PIN)
     actual = measure(directory, artifacts, boundaries, fixture)
     encoded = (json.dumps(actual, sort_keys=True, indent=2) + "\n").encode()
     require(encoded == expected, "ScalarWitness edition changed, review the measured inputs")

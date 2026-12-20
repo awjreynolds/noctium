@@ -3190,6 +3190,64 @@ pub unsafe extern "C" fn noctium_native_contract_witness_resume(
     })
 }
 
+fn prove_contract_witness(lease: &mut ContractWitnessLease, mut rng: StdRng) -> Result<(), i32> {
+    if lease.witness()?.proved_call.is_none() {
+        if lease.witness()?.proof.is_none() {
+            let execution = lease.witness()?.execution.as_mut().ok_or(INVALID_STATE)?;
+            let proof = execution
+                .prepare_contract_proof(&mut rng)
+                .map_err(contract_witness_error)?;
+            let owner = lease.witness()?;
+            owner.execution = None;
+            owner.proof = Some(proof);
+        }
+        let owner = lease.witness()?;
+        let proof = owner.proof.as_mut().ok_or(INVALID_STATE)?;
+        let parameters = owner.parameters.as_ref().ok_or(INVALID_STATE)?;
+        let proved_call = block_on(proof.prove(
+            &LocalProver::new(rng),
+            parameters,
+            MAX_BYTES,
+            futures::future::pending(),
+        ))
+        .map_err(contract_witness_error)?;
+        let owner = lease.witness()?;
+        owner.proof = None;
+        owner.parameters = None;
+        owner.proved_call = Some(proved_call);
+    }
+    Ok(())
+}
+
+/// # Safety
+/// Fresh entropy bytes must remain readable until return. The returned private token is owned
+/// by the witness and is revoked by client startup or witness free.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_witness_prove_result(
+    witness: u64,
+    coins: *const u8,
+    coins_len: usize,
+    out_private: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_private)? };
+        let rng = unsafe { entropy(coins, coins_len)? };
+        let _work = Work::reserve()?;
+        let mut lease = ContractWitnessLease::reserve(witness)?;
+        prove_contract_witness(&mut lease, rng)?;
+        let bytes = lease
+            .witness()?
+            .proved_call
+            .as_ref()
+            .ok_or(INVALID_STATE)?
+            .private_call_result()
+            .map_err(contract_witness_error)?;
+        let token = service_private_bytes(witness, bytes)?;
+        unsafe { out_private.write(token) };
+        Ok(())
+    })
+}
+
 /// # Safety
 /// Descriptor and fresh entropy bytes must remain readable until return. Successful client
 /// startup consumes this witness handle. Proof and client startup errors retain its retry phase.
@@ -3206,37 +3264,14 @@ pub unsafe extern "C" fn noctium_client_contract_witness_start(
         unsafe { output(out_client)? };
         let descriptor =
             unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
-        let mut rng = unsafe { entropy(coins, coins_len)? };
+        let rng = unsafe { entropy(coins, coins_len)? };
         let _work = Work::reserve()?;
         let mut lease = ContractWitnessLease::reserve(witness)?;
+        service_private_revoke(witness);
         let target_token = lease.witness()?.target_token;
         let target = Arc::clone(&lease.witness()?.target);
         let registration = ContractClientRegistration::reserve_replacing_witness(witness)?;
-        if lease.witness()?.proved_call.is_none() {
-            if lease.witness()?.proof.is_none() {
-                let execution = lease.witness()?.execution.as_mut().ok_or(INVALID_STATE)?;
-                let proof = execution
-                    .prepare_contract_proof(&mut rng)
-                    .map_err(contract_witness_error)?;
-                let owner = lease.witness()?;
-                owner.execution = None;
-                owner.proof = Some(proof);
-            }
-            let owner = lease.witness()?;
-            let proof = owner.proof.as_mut().ok_or(INVALID_STATE)?;
-            let parameters = owner.parameters.as_ref().ok_or(INVALID_STATE)?;
-            let proved_call = block_on(proof.prove(
-                &LocalProver::new(rng),
-                parameters,
-                MAX_BYTES,
-                futures::future::pending(),
-            ))
-            .map_err(contract_witness_error)?;
-            let owner = lease.witness()?;
-            owner.proof = None;
-            owner.parameters = None;
-            owner.proved_call = Some(proved_call);
-        }
+        prove_contract_witness(&mut lease, rng)?;
         let driver = lease
             .witness()?
             .proved_call

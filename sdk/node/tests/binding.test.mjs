@@ -9,13 +9,13 @@ import { runInNewContext } from 'node:vm';
 import { openNoctium } from '../index.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
-const addonPath = join(repo, 'build/node-sdk/noctium_node.node');
 const scratch = mkdtempSync(join(repo, 'build/experiments/node-sdk.'));
+const addonPath = join(scratch, 'noctium_node.node');
 const runtimePath = join(scratch, process.platform === 'darwin' ? 'fixture.dylib' : 'fixture.so');
 
 test('Node binding keeps native handles and pending replies bound', () => {
   try {
-    execFileSync('bash', [join(repo, 'sdk/node/build.sh')]);
+    execFileSync('bash', [join(repo, 'sdk/node/build.sh'), addonPath]);
     execFileSync('c++', [
       '-std=c++17', '-Wall', '-Wextra', '-Werror',
       process.platform === 'darwin' ? '-dynamiclib' : '-shared',
@@ -144,9 +144,22 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(JSON.parse(witness.advance().toString()).status, 'need_host');
     assert.equal(witness.privateRequest().toString(), 'private-test');
     assert.equal(JSON.parse(witness.resume(Buffer.from('{}')).toString()).status, 'complete');
+    assert.throws(() => witness.proveResult('bad'), TypeError);
+    assert.throws(() => witness.proveResult(Buffer.alloc(32)), (error) => error.status === 1);
+    const proved = witness.proveResult(Buffer.alloc(32, 7));
+    assert.equal(proved.toString(), '{"amount":"14"}');
+    assert.equal(witness.proveResult(Buffer.alloc(32, 7)).toString(), '{"amount":"14"}');
     const recoveredState = witness.cancel();
     assert.throws(() => witness.advance(), /closed or consumed/);
     recoveredState.close();
+
+    const nextState = client.takeState();
+    const nextWitness = Witness.begin(target, nextState, Buffer.from('{}'), Buffer.from('{}'),
+      Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));
+    assert.equal(nextWitness.proveResult(Buffer.alloc(32, 7)).toString(), '{"amount":"14"}');
+    const provedClient = nextWitness.startClient(Buffer.from('{}'), Buffer.alloc(32));
+    assert.throws(() => nextWitness.advance(), /closed or consumed/);
+    provedClient.close();
 
     assert.throws(() => client.close(), (error) => error.status === 3);
     assert.equal(client.advance().equals(pending), true);

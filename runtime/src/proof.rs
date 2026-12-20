@@ -1079,7 +1079,7 @@ impl WitnessContractTarget {
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
         });
-        let (call, _) = crate::assembly::prepare_call_for_ready_state(
+        let (call, _, _) = crate::assembly::prepare_call_for_ready_state(
             &plan,
             &self.inner.bundles.contract_name(),
             &material.entrypoint,
@@ -1998,6 +1998,22 @@ impl Material {
     }
 }
 
+/// Local application data. Never attach clear return values to the public intent.
+pub(crate) struct PrivateCallResult(SecretInputs);
+
+impl PrivateCallResult {
+    pub(crate) fn encode(&self) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+        let SecretInputs(values) = &self.0;
+        let mut wire = zeroize::Zeroizing::new(Vec::new());
+        if values.is_empty() {
+            wire.extend_from_slice(b"null");
+        } else {
+            serde_json::to_writer(&mut *wire, values).map_err(|_| Error::InvalidPrivateInput)?;
+        }
+        Ok(wire)
+    }
+}
+
 /// Frozen intent and exact native statement. No private preimage accessor or Debug implementation.
 pub struct PreparedProof {
     intent: NativeIntent,
@@ -2006,6 +2022,8 @@ pub struct PreparedProof {
     statement: Vec<Fr>,
     activity: Vec<Option<usize>>,
     required_parameters_sha256: Option<String>,
+    // Only the retained contract path has the checked execution that built this call.
+    call_result: Option<PrivateCallResult>,
     contract_binding: Option<ContractStateBinding>,
 }
 
@@ -2023,6 +2041,10 @@ impl PreparedProof {
     }
 }
 impl PreparedProof {
+    pub(crate) fn take_call_result(&mut self) -> Option<PrivateCallResult> {
+        self.call_result.take()
+    }
+
     /// Construct the source-selected call in memory using host-owned cryptographic entropy.
     /// Authentication and public material validation precede private input parsing.
     pub fn from_config(
@@ -2215,7 +2237,7 @@ impl PreparedProof {
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
         });
-        let (call, predicted) = crate::assembly::prepare_call_for_ready_state(
+        let (call, predicted, execution) = crate::assembly::prepare_call_for_ready_state(
             &plan,
             &target.inner.bundles.contract_name(),
             &target.operation,
@@ -2240,6 +2262,9 @@ impl PreparedProof {
         if address != target.contract_address() || entrypoint != target.operation {
             return Err(Error::BindingMismatch);
         }
+        // Use only the explicit return layout from the same execution whose
+        // aligned output was committed in the verified call preimage.
+        prepared.call_result = Some(PrivateCallResult(SecretInputs(execution.returns_json())));
         prepared.contract_binding = Some(ContractStateBinding {
             contract_set_identity: target.contract_set_identity().to_owned(),
             deployment_identity: target.deployment_identity().to_owned(),
@@ -2316,6 +2341,7 @@ impl PreparedProof {
             statement,
             activity,
             required_parameters_sha256: None,
+            call_result: None,
             contract_binding: None,
         };
         result.validate_statement_preimage()?;
@@ -3178,7 +3204,7 @@ mod tests {
         live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
         let prepare_statement = |parameters: &LedgerParameters| {
             let mut rng = StdRng::seed_from_u64(42);
-            let (intent, _) = crate::assembly::prepare_call_for_ready_state(
+            let (intent, _, _) = crate::assembly::prepare_call_for_ready_state(
                 &plan,
                 "BoundedScalars",
                 "apply",

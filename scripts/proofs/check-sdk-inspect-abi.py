@@ -32,7 +32,7 @@ SUPPORT = {
     "scripts/proofs/check-sdk-inspect-runtime.sh": "73a8b263e33e9440cf4a0d671986ba8a5896676b2e71d42011d348b1e60c058a",
     "sdk/typescript/test/generated/constructor-frames.mjs": "79bfb902ad8bcd6b189cc6cdac0a280acb4c6870b3394781a76d9e85b4aa0c4d",
     "runtime/tests/constructor_preflight.rs": "ca3c4a2380a4d7f53ab80ee93ffbc301ef1c9cb6fb1a49dc535672842e028525",
-    "sdk/typescript/src/binding.ts": "ecfe059d6fe78bd739c5bcff0b685819a4881ece0112c2ccb8d0932bd8a09302",
+    "sdk/typescript/src/binding.ts": "1090323ff7450c939b42cd9e0ab9504fe53d064e46ae90e0f7825b9650f40b4a",
     "sdk/typescript/src/index.ts": "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9"
 }
 

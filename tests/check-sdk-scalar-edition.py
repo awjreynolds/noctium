@@ -24,7 +24,7 @@ def run(args, code):
     if code:
         assert not result.stdout and result.stderr.startswith(b"ScalarWitness edition refused:")
     else:
-        assert not result.stderr and result.stdout == CHECKER["FINALITY_RECORD"].read_bytes()
+        assert not result.stderr and result.stdout == CHECKER["CURRENT_RECORD"].read_bytes()
     return result.stdout
 
 
@@ -181,7 +181,7 @@ def check_local_pins(scratch, record, args):
         (scratch / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, scratch / name)
     with patch.dict(verify.__globals__, ROOT=scratch):
-        assert verify(*args) == CHECKER["FINALITY_RECORD"].read_bytes()
+        assert verify(*args) == CHECKER["CURRENT_RECORD"].read_bytes()
         for name in ("Noctium/TypeScriptBinding.lean", "proofs/SDKScalarABI.lean", "runtime/tests/witness_checker.rs",
                      "sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
             path = scratch / name
@@ -196,7 +196,7 @@ def check_local_pins(scratch, record, args):
             path.write_bytes(original)
     promoted = scratch / "promoted.json"
     promoted.write_text(json.dumps({**record, "releaseApproved": True}, sort_keys=True, indent=2) + "\n")
-    with patch.dict(verify.__globals__, FINALITY_RECORD=promoted):
+    with patch.dict(verify.__globals__, CURRENT_RECORD=promoted):
         try:
             verify(*args)
         except ValueError as error:
@@ -227,12 +227,17 @@ if __name__ == "__main__":
     elaboration["assurance"]["deployed-identity"] = "fixture-identity"
     cells = json.loads(CHECKER["checked"](CHECKER["CELL_FINALITY_RECORD"], CHECKER["CELL_FINALITY_RECORD_PIN"]))
     assert elaboration == {key: value for key, value in cells.items() if key != "deployedIdentity"}
+    mapped = json.loads(CHECKER["checked"](CHECKER["FINALITY_RECORD"], CHECKER["FINALITY_RECORD_PIN"]))
     for source in (generator, "sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
-        assert cells["sourceSha256"][source] != reviewed["sourceSha256"][source]
-        cells["sourceSha256"][source] = reviewed["sourceSha256"][source]
-    assert cells["abiWitness"]["readbackSha256"] != reviewed["abiWitness"]["readbackSha256"]
-    cells["abiWitness"]["readbackSha256"] = reviewed["abiWitness"]["readbackSha256"]
-    assert cells == reviewed
+        assert cells["sourceSha256"][source] != mapped["sourceSha256"][source]
+        cells["sourceSha256"][source] = mapped["sourceSha256"][source]
+    assert cells["abiWitness"]["readbackSha256"] != mapped["abiWitness"]["readbackSha256"]
+    cells["abiWitness"]["readbackSha256"] = mapped["abiWitness"]["readbackSha256"]
+    assert cells == mapped
+    for source in ("sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
+        assert mapped["sourceSha256"][source] != reviewed["sourceSha256"][source]
+        mapped["sourceSha256"][source] = reviewed["sourceSha256"][source]
+    assert mapped == reviewed
     check_record(reviewed)
     check_elaboration_identity(inputs)
     check_deployed_identity(inputs)
@@ -240,4 +245,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="scalar-edition-", dir=ROOT / "build/experiments") as tmp:
         check_inputs(Path(tmp), reviewed, *inputs)
         check_local_pins(Path(tmp), reviewed, inputs)
-    print("ScalarWitness development edition verified", CHECKER["FINALITY_RECORD_PIN"])
+    print("ScalarWitness development edition verified", CHECKER["CURRENT_RECORD_PIN"])

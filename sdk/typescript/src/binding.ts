@@ -152,6 +152,8 @@ export interface EncodedCall {
 export type Transport<C extends Capability> = Client<EncodedCall, unknown, unknown, unknown, C> & {
   /** A unit-only transaction host must reject incompatible clients before deployment. */
   readonly unitResultOnly?: true
+  /** Codec identity pinned by an opt-in named-result transaction host. */
+  readonly resultCodec?: Codec<unknown>
 }
 
 function prepare(schema: Schema, input: Invocation<unknown, unknown, unknown>): EncodedCall {
@@ -200,7 +202,9 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
   ): Connected<I, R, State, D, C> {
     const selected = connect<EncodedCall, unknown, unknown, unknown, C>(host, binding, capabilities, transport)
     const result = schema.result
-    if (capabilities.includes("transact") && transport.unitResultOnly && result !== noResult)
+    if (capabilities.includes("transact") &&
+        ((transport.unitResultOnly && result !== noResult) ||
+         (transport.resultCodec && transport.resultCodec !== result)))
       throw new SdkError("artifact_mismatch")
     const raw: Partial<Operations<EncodedCall, unknown, unknown, unknown>> = selected
     const operations: Operations<I, R, State, D> = {

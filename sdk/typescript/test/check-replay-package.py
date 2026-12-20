@@ -27,7 +27,7 @@ def verify_package(work, tarball):
         if pins[member] != hashlib.sha256(source.read_bytes()).hexdigest():
             raise SystemExit(f"installed SDK {member} differs from the current source")
     edition = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar-edition.py"))
-    record = json.loads(edition["checked"](edition["FINALITY_RECORD"], edition["FINALITY_RECORD_PIN"]))
+    record = json.loads(edition["checked"](edition["CURRENT_RECORD"], edition["CURRENT_RECORD_PIN"]))
     sdk = ROOT / "sdk/typescript"
     snapshot = work / "reviewed-sdk"
     shutil.copytree(sdk / "src", snapshot / "src")

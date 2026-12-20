@@ -37,7 +37,7 @@ SUPPORT = {
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/collection_ffi.rs": "a70cd2edf942b23592046b35e37c6e3165354e29c33df658fb7d70554b2750e7",
     "sdk/typescript/src/index.ts": "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9",
-    "sdk/typescript/src/binding.ts": "ecfe059d6fe78bd739c5bcff0b685819a4881ece0112c2ccb8d0932bd8a09302",
+    "sdk/typescript/src/binding.ts": "1090323ff7450c939b42cd9e0ab9504fe53d064e46ae90e0f7825b9650f40b4a",
     "scripts/proofs/build-sdk-caller-client.sh": "43157c2f5eec7154491df6eccdac4b2b812d1d6db13aea09404e256ee353369a",
     "scripts/proofs/sdk-caller-readback.mjs": "f77c9dc9e72f82ad1e7c86ada0e4b01cd95c253294edeba71dd0c823911c8458",
     "scripts/proofs/SDKCallerFrames.lean": "5439d312c968b8ac15ca8e9d9f103fdc620535aa0b4109b4575559695db9ea90",

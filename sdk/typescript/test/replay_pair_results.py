@@ -1,0 +1,148 @@
+"""Exercise the installed named result host on two independent local Ledger 9 chains."""
+import argparse
+from itertools import combinations
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from installed.archive import verify_archive
+from replay_pair_hosts import HERE, ROOT, PAIR, COUNTER, WEB, build, require
+
+AUDIT = PAIR["AUDIT"]
+MANIFEST = "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1"
+BINDING = "TypedWitness.PairCallArguments.claim.ts"
+BINDING_SHA = "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3"
+DRIVERS = {"pair.ts": HERE / "proof/pair-result.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",
+           "pair.mjs": ROOT / "sdk/node/tests/pair-result-replay.mjs",
+           "witness-smoke.js": ROOT / "sdk/web/tests/pair-result-replay.mjs"}
+STATES = {"Deploy": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb",
+          "Call": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52"}
+
+
+def stage(work, prepared, bundle, installed):
+    web = work / "pair-web"
+    pins = json.loads(build.SDK["head_report"](build.PROCESSOR_CRASH_NAME))["buildSha256"]
+    files = {name: pins[WEB[name]] for name in ("srs", "client.json", "browser-localnet.js", "witness-smoke.html")}
+    build.copy_checked(prepared / "web", web, files)
+    manifest = build.checked(bundle / "manifest.json", MANIFEST)
+    bundle_pins = {row["path"]: row["sha256"] for row in json.loads(manifest)["entries"]}
+    bundle_pins["manifest.json"] = MANIFEST
+    build.copy_checked(bundle, web / "bundle", bundle_pins)
+    files.update({"bundle/" + key: value for key, value in bundle_pins.items()})
+    descriptor = json.dumps({"trustedManifestSha256": MANIFEST}).encode()
+    (web / "pair-manifest.json").write_bytes(descriptor)
+    files["pair-manifest.json"] = build.sha(descriptor)
+    source = prepared / "compiled/bindings/typescript" / BINDING
+    (work / BINDING).write_bytes(build.checked(source, BINDING_SHA))
+    (work / "package.json").write_text('{"type":"module","private":true}')
+    package = work / "node_modules/@noctium/sdk"
+    members = verify_archive(installed, installed / "sdk.tgz")
+    build.copy_checked(installed / "node_modules/@noctium/sdk", package, members)
+    wasm = {name: members["web/" + name] for name in ("noctium_witness.js", "noctium_witness_bg.wasm")}
+    build.copy_checked(package / "web", web, wasm)
+    files.update(wasm)
+    drivers = {key: PAIR["file_digest"](path) for key, path in DRIVERS.items()}
+    for name, path in DRIVERS.items():
+        data = build.checked(path, drivers[name])
+        if name != "witness-smoke.js":
+            (work / name).write_bytes(data)
+        if name in ("witness-smoke.js", "pair-config.mjs"):
+            (web / name).write_bytes(data)
+            files[name] = drivers[name]
+    tools = HERE.parent / "node_modules/.bin"
+    subprocess.run([tools / "tsc", "--strict", "--exactOptionalPropertyTypes", "--noUncheckedIndexedAccess",
+                    "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "bundler",
+                    "--noEmit", work / "pair.ts"], check=True)
+    subprocess.run([tools / "esbuild", "pair.ts", "--bundle", "--platform=neutral", "--format=esm",
+                    "--target=es2022", "--outfile=" + str(web / "pair.js")], cwd=work, check=True)
+    files["pair.js"] = PAIR["file_digest"](web / "pair.js")
+    subprocess.run([tools / "esbuild", package / "web/transaction.mjs", "--bundle", "--platform=browser",
+                    "--format=esm", "--target=es2022", "--outfile=" + str(web / "transaction.mjs")], check=True)
+    files["transaction.mjs"] = PAIR["file_digest"](web / "transaction.mjs")
+    build.verify_stage(web, files)
+    return drivers, files
+
+
+def host(work, target, endpoint, browser):
+    web = work / "pair-web"
+    if browser:
+        return build.replay([sys.executable, "-B", ROOT / "sdk/web/tests/run-pair-result.py", web,
+                             target / "examples/browser_localnet_provider", endpoint,
+                             os.environ["NOCTIUM_REPLAY_PARAMETERS"], os.environ["CHROME"]])
+    suffix = "dylib" if sys.platform == "darwin" else "so"
+    return build.replay(["node", work / "pair.mjs"], NOCTIUM_REPLAY_ENDPOINT=endpoint,
+                        NOCTIUM_REPLAY_RUNTIME=str(target / f"libnoctium_runtime.{suffix}"),
+                        NOCTIUM_REPLAY_ADDON=str(work / "node_modules/@noctium/sdk/node/noctium_node.node"),
+                        NOCTIUM_REPLAY_WORK=str(work), NOCTIUM_PAIR_APP=str(web / "pair.js"),
+                        NOCTIUM_PAIR_BUNDLE=str(web / "bundle"), NOCTIUM_PAIR_MANIFEST_SHA256=MANIFEST,
+                        NOCTIUM_PAIR_CLIENT=str(web / "client.json"))
+
+
+def validate(report, browser, start):
+    fields = {"deployment", "call", "broadcasts", "commits", "resultChecked"}
+    if browser:
+        fields.update(("passed", "workerRestarted"))
+    require(type(report) is dict and report.keys() == fields, "wrong result report")
+    if browser:
+        require(report["passed"] is True and report["workerRestarted"] is False, "unexpected restart")
+    for key in ("broadcasts", "commits"):
+        require(type(report[key]) is int and report[key] == 1, "wrong " + key)
+    require(report["resultChecked"] is True, "unchecked named result")
+    pair = {}
+    for key, event in (("deployment", "Deploy"), ("call", "Call")):
+        row = report[key]
+        require(type(row) is dict and row.keys() == AUDIT["FIELDS"] | {"contractStateBytes"}, "receipt fields")
+        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1482, "state length")
+        pair[key] = {field: row[field] for field in AUDIT["FIELDS"]}
+        AUDIT["validate_row"](pair[key], event, STATES[event])
+    AUDIT["after_start"](pair, start)
+    deployment, call = pair["deployment"], pair["call"]
+    AUDIT["distinct_receipts"](deployment, call)
+    require(deployment["contractAddress"] == call["contractAddress"] and
+            AUDIT["number"](deployment["finalizedHeight"]) < AUDIT["number"](call["height"]), "call order")
+    return pair
+
+
+def run(prepared, bundle, installed, work, preflight):
+    target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
+    drivers, files = stage(work, prepared, bundle, installed)
+    result = {"schemaVersion": 1, "releaseCredit": False, "drivers": drivers, "manifestSha256": MANIFEST,
+              "bindingSha256": BINDING_SHA, "clientSha256": files["pair.js"],
+              "archiveSha256": PAIR["file_digest"](installed / "sdk.tgz")}
+    if preflight:
+        return
+    rows = []
+    for name in ("node", "browser"):
+        print("Running " + name, file=sys.stderr, flush=True)
+        with COUNTER["CHAIN"]["disposable_node"]("noctium-pair-result-", separate_relay_bridge=True) as endpoint:
+            require(endpoint == AUDIT["ENDPOINT"], "unexpected development endpoint")
+            start = AUDIT["capture_start"](endpoint)
+            report = host(work, target, endpoint, name == "browser")
+            pair = validate(report, name == "browser", start)
+            COUNTER["check_chain"]([report["deployment"], report["call"]], start)
+            rows.extend(pair.values())
+            result[name] = {"start": start, "report": report}
+        build.verify_stage(work / "pair-web", files)
+        build.verify_stage(work / "node_modules/@noctium/sdk", verify_archive(installed, installed / "sdk.tgz"))
+    require(rows[0]["contractAddress"] != rows[2]["contractAddress"], "reused deployment")
+    for left, right in combinations(rows, 2):
+        AUDIT["distinct_receipts"](left, right)
+    return result
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, COUNTER["GUARDED"]["terminate"])
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for key in ("prepared", "bundle", "installed"):
+        parser.add_argument(key, type=Path)
+    parser.add_argument("--preflight", action="store_true")
+    args = parser.parse_args()
+    with TemporaryDirectory(dir=ROOT / "build/experiments", prefix="pair-result.") as tmp:
+        record = run(args.prepared.resolve(strict=True), args.bundle.resolve(strict=True),
+                     args.installed.resolve(strict=True), Path(tmp), args.preflight)
+    if record:
+        print(json.dumps(record, sort_keys=True, indent=2, allow_nan=False))

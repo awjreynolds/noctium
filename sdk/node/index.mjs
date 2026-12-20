@@ -108,6 +108,9 @@ export function openNoctium({ addonPath, runtimePath }) {
     advance() { return native.witnessAdvance(this.active()); }
     privateRequest() { return native.witnessPrivateRequest(this.active()); }
     resume(reply) { return native.witnessResume(this.active(), buffer(reply, 'reply')); }
+    proveResult(entropy) {
+      return native.witnessProveResult(this.active(), buffer(entropy, 'entropy'));
+    }
     cancel() {
       const state = native.witnessCancel(this.active());
       this.consume();

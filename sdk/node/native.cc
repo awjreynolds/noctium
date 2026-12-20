@@ -295,6 +295,15 @@ static napi_value witness_resume(napi_env env, napi_callback_info info) {
   if (code != 0) return status_error(env, code);
   return take_result(env, token, false);
 }
+static napi_value witness_prove_result(napi_env env, napi_callback_info info) {
+  napi_value values[2]; uint64_t witness, token = 0; Bytes coins;
+  if (!args(env, info, 2, values) || !handle(env, values[0], &witness) ||
+      !bytes(env, values[1], &coins)) return nullptr;
+  auto fn = SYM(noctium_native_contract_witness_prove_result); if (!fn) return nullptr;
+  int32_t code = fn(witness, coins.data, coins.length, &token);
+  if (code != 0) return status_error(env, code);
+  return take_result(env, token, true);
+}
 static napi_value witness_cancel(napi_env env, napi_callback_info info) {
   napi_value values[1]; uint64_t witness, state = 0;
   if (!args(env, info, 1, values) || !handle(env, values[0], &witness)) return nullptr;
@@ -474,7 +483,8 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("stateTake", state_take), EXPORT("stateFree", state_free),
     EXPORT("witnessBegin", witness_begin), EXPORT("witnessAdvance", witness_advance),
     EXPORT("witnessPrivateRequest", witness_private_request),
-    EXPORT("witnessResume", witness_resume), EXPORT("witnessCancel", witness_cancel),
+    EXPORT("witnessResume", witness_resume), EXPORT("witnessProveResult", witness_prove_result),
+    EXPORT("witnessCancel", witness_cancel),
     EXPORT("witnessFree", witness_free),
     EXPORT("clientStartWitness", client_start_witness), EXPORT("clientRecover", client_recover),
     EXPORT("clientCommand", client_command), EXPORT("clientAdvance", client_advance),

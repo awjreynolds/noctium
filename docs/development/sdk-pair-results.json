@@ -1,0 +1,90 @@
+{
+  "archiveSha256": "13dec02e4a8d2db594d51184e1d692c0aed828787a98f86d476852daa0f0c20f",
+  "bindingSha256": "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3",
+  "browser": {
+    "report": {
+      "broadcasts": 1,
+      "call": {
+        "blockHash": "5936804455e9e4588cd9e97ff46406b278bc293c6797ef441130bd6001c36756",
+        "contractAddress": "2f29a2b0b684555f3977e68e558d1de7a4b02b1869d8afc3f890f4b2aa4e322a",
+        "contractStateBytes": 1482,
+        "contractStateSha256": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52",
+        "event": "Call",
+        "extrinsicHash": "242e1095697d300af59b54b8d6aa4f223861dbee523669e5e4ff4716eba108b5",
+        "extrinsicIndex": 4,
+        "finalizedHash": "5936804455e9e4588cd9e97ff46406b278bc293c6797ef441130bd6001c36756",
+        "finalizedHeight": "8",
+        "height": "8",
+        "transactionId": "fa223747e91df304a3fc1119712e16d6863d545b7879e4c68709ad47436657bb"
+      },
+      "commits": 1,
+      "deployment": {
+        "blockHash": "a80927c9eb970da887e09740d6a89e16341a4aaea568ffdb1f7ed5e526398a4d",
+        "contractAddress": "2f29a2b0b684555f3977e68e558d1de7a4b02b1869d8afc3f890f4b2aa4e322a",
+        "contractStateBytes": 1482,
+        "contractStateSha256": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb",
+        "event": "Deploy",
+        "extrinsicHash": "06beeabc9048d4a315abbc445cbd1b4b901c48bcfd2ec32dcc7689497b303cf5",
+        "extrinsicIndex": 4,
+        "finalizedHash": "a80927c9eb970da887e09740d6a89e16341a4aaea568ffdb1f7ed5e526398a4d",
+        "finalizedHeight": "5",
+        "height": "5",
+        "transactionId": "f93f2aa3a6d4e946dcda79c98a81b38aefae8e1c54b076bbbdf717c7cc413459"
+      },
+      "passed": true,
+      "resultChecked": true,
+      "workerRestarted": false
+    },
+    "start": {
+      "blockHash": "8710525fd445cfb2cd4bb3021825ad3dd7b0b294aeeb6ee8ab1142cd4f202fa8",
+      "height": "2"
+    }
+  },
+  "clientSha256": "dca88ac833df87de73f2b266b46e8adc8dc44b34749791ada2a882cfc0978931",
+  "drivers": {
+    "pair-config.mjs": "6aa487e7d70b05f298ce6449378a32df7cde60cb1007dc4dad9e7eedc16ff219",
+    "pair.mjs": "d87c3b6211963604dd3111b7e2b329848295661edc4053955156603f5e7d2d89",
+    "pair.ts": "27eb0c254de7555c720a23aa58af0c023a87116ebec418c343bf95bf1dae8c03",
+    "witness-smoke.js": "0b83d5f2e5410aff6c29d09af5bd13d9fa058b540419ecd9baf66f5ed1e2ef4f"
+  },
+  "manifestSha256": "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1",
+  "node": {
+    "report": {
+      "broadcasts": 1,
+      "call": {
+        "blockHash": "e7a41dde4cc9597a2ad1a0a1fb629b6fe1933498d56a0d2370c20bc5b66f9b39",
+        "contractAddress": "8a6c45ce41ec0ea4715a58209b0bd2d293564849ea796eab4f96cb3ce4454535",
+        "contractStateBytes": 1482,
+        "contractStateSha256": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52",
+        "event": "Call",
+        "extrinsicHash": "16ce187378d140a0f303880e98ea533b9adce158fad79e1e0212494d3cb6ad59",
+        "extrinsicIndex": 4,
+        "finalizedHash": "e7a41dde4cc9597a2ad1a0a1fb629b6fe1933498d56a0d2370c20bc5b66f9b39",
+        "finalizedHeight": "7",
+        "height": "7",
+        "transactionId": "dc7fd15eb5823dd16265061f2f5db053b5e07a28f99b9b1bb5b6cd23e7c8a27b"
+      },
+      "commits": 1,
+      "deployment": {
+        "blockHash": "595b7f77f57935b07bf0fb16d484f0dd8fe6fc221dc7e4a8ca13fe9771468829",
+        "contractAddress": "8a6c45ce41ec0ea4715a58209b0bd2d293564849ea796eab4f96cb3ce4454535",
+        "contractStateBytes": 1482,
+        "contractStateSha256": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb",
+        "event": "Deploy",
+        "extrinsicHash": "b3a92bc2617fa19a8be0e82749061cda21e7bc9f90dbcb961a86c2e16d748f88",
+        "extrinsicIndex": 4,
+        "finalizedHash": "595b7f77f57935b07bf0fb16d484f0dd8fe6fc221dc7e4a8ca13fe9771468829",
+        "finalizedHeight": "4",
+        "height": "4",
+        "transactionId": "320762c73ec16f84c9c71ffb0f0aadc7ad7f6e8bfd7b5dc3dea75261d9920674"
+      },
+      "resultChecked": true
+    },
+    "start": {
+      "blockHash": "6223f695632add2418b757faf8b21bf8382efdb14d7901cdf70f7c4c67be7b58",
+      "height": "1"
+    }
+  },
+  "releaseCredit": false,
+  "schemaVersion": 1
+}

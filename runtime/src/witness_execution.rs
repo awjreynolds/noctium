@@ -985,8 +985,9 @@ impl WitnessProof {
         match result {
             Ok(proved) => {
                 attempt.completed = true;
-                attempt.owner.prepared = None;
+                let call_result = attempt.owner.prepared.take().and_then(|mut p| p.take_call_result());
                 Ok(WitnessProvedCall {
+                    call_result,
                     proved,
                     deployment: attempt.owner.deployment.take(),
                     runtime: attempt.owner.runtime.take(),
@@ -1028,6 +1029,7 @@ impl Drop for ProofAttempt<'_> {
 
 /// A proved CALL that keeps the source Runtime private until the native call client consumes it.
 pub struct WitnessProvedCall {
+    call_result: Option<proof::PrivateCallResult>,
     proved: ProvedIntent,
     deployment: Option<ProvedNativeIntent>,
     runtime: Option<host::Runtime>,
@@ -1037,6 +1039,14 @@ pub struct WitnessProvedCall {
 }
 
 impl WitnessProvedCall {
+    /// Return the locally proved contract's declared outputs as private application JSON.
+    /// Unit encodes as null. A source witness reply is never a substitute for a return.
+    /// Available only for a retained contract before the call client takes ownership.
+    /// This is not evidence of submission or settlement.
+    pub fn private_call_result(&self) -> Result<Zeroizing<Vec<u8>>> {
+        self.call_result.as_ref().ok_or(Error::State)?.encode().map_err(Error::Proof)
+    }
+
     /// Public proof projection. The unsealed binding randomness and source Runtime stay here.
     pub fn public_serialized(&self) -> Result<Vec<u8>> {
         self.proved.public_serialized().map_err(Error::Proof)
@@ -1088,6 +1098,7 @@ impl WitnessProvedCall {
             Driver::start_with_runtime(descriptor, &mut self.runtime, contract)
         }
         .map_err(Error::Client)?;
+        self.call_result = None;
         self.runtime = None;
         Ok(WitnessClient { driver })
     }
@@ -2094,3 +2105,6 @@ mod iteration_ledger_tests;
 
 #[cfg(all(test, feature = "zkir-321"))]
 mod wallet_key_tests;
+
+#[cfg(all(test, feature = "zkir-321"))]
+mod named_result_tests;

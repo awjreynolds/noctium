@@ -74,7 +74,7 @@ for new receipt evidence.
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
 compares nine Node and browser files against the checkout, including both
-proof declarations. It checks the [edition](sdk-scalar-edition-map.json)
+proof declarations. It checks the [edition](sdk-scalar-edition-named-result.json)
 pins for the binding and transaction host sources, then compiles a private
 copy. The JavaScript and declarations for all four TypeScript modules must
 match the installed package. Retained reports pin the native binaries
@@ -173,8 +173,12 @@ own wire format separately.
 Use the [worker examples](../../sdk/typescript/README.md#use-the-transaction-host-inside-a-worker)
 to connect the generated client. The runtime authenticates the artifacts.
 The factory checks the versions, address format and generated binding
-before dispatch. A fresh client requires the generated unit result codec.
-A non-unit client fails to connect before any deployment.
+before dispatch. The original openTransactionHost and openCallHost require
+the generated unit result codec. They reject a named result before dispatch.
+For a declared result, pass the generated binding and schema.result to
+openResultTransactionHost or openResultCallHost. The client checks codec
+identity. The host snapshots and decodes the wire value before submission.
+The application receives the decoded value only after a checked receipt.
 
 The [generated inspection replay](sdk-operation-coverage.md#generated-inspection-client)
 uses the public transport interface in a separate Node test. Rust submits
@@ -1699,3 +1703,33 @@ bundle="$w/pair-deploy-bundles/pair-witness"
 python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle" --preflight
 python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle"
 ```
+
+## Named results on Node and Chrome
+
+The PairCallArguments generated client declares one amount. The private
+provider returns a pair. The proof owner exposes only the declared output
+from the checked execution. Ordinary witness completion stays redacted.
+The native worker reads the result buffer before starting the call client
+and wipes the bytes after decoding. The browser adapter follows the same
+order. A local proof alone gives no settlement guarantee.
+
+The [replay](../../sdk/typescript/test/replay_pair_results.py) uses the
+prepared compiler directory, the pair-arguments bundle and a fresh install
+of the named result SDK. The install directory needs sdk.tgz, node_modules
+and the four matching noctium_witness files under web. Run the package
+checker first. Use the local replay environment with the development
+provider, Chrome and the K7 parameters.
+
+```sh
+python3 -B sdk/typescript/test/check-replay-package.py "$installed" "$installed/sdk.tgz"
+python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundles/pair-arguments" "$installed"
+python3 -B -m unittest tests/test_sdk_pair_results.py
+```
+
+Each host gets a fresh ledger. The replay checks the callback, the result
+value, one call broadcast and one private write. The Python reader checks
+canonical blocks, inclusion and finalized state against the live ledger.
+The [public record](sdk-pair-results.json) excludes the result and journal.
+The original [map edition](sdk-scalar-edition-map.json) still identifies
+the earlier recovery runs. The new edition changes only the binding and
+transaction host source hashes. This run covers uninterrupted calls.

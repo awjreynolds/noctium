@@ -1032,7 +1032,7 @@ pub(crate) fn prepare_call_for_current_state(
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<(NativeIntent, ContractState<Db>)> {
     let ready = target.ready_state()?;
-    prepare_call_for_ready_state(
+    let (intent, predicted, _) = prepare_call_for_ready_state(
         plan,
         contract,
         selected_operation,
@@ -1048,7 +1048,8 @@ pub(crate) fn prepare_call_for_current_state(
         None,
         None,
         rng,
-    )
+    )?;
+    Ok((intent, predicted))
 }
 
 /// Prepare a call against the authenticated ready state while retaining the
@@ -1069,7 +1070,7 @@ pub(crate) fn prepare_call_for_ready_state(
     block: Option<&BlockContext>,
     caller: Option<PublicAddress>,
     rng: &mut (impl Rng + CryptoRng),
-) -> Result<(NativeIntent, ContractState<Db>)> {
+) -> Result<(NativeIntent, ContractState<Db>, Execution)> {
     let built = build_ready_state_call(
         plan,
         contract,
@@ -1088,7 +1089,7 @@ pub(crate) fn prepare_call_for_ready_state(
         None,
         rng,
     )?;
-    Ok((built.call, built.predicted))
+    Ok((built.call, built.predicted, built.execution))
 }
 
 pub(crate) fn prepare_checked_call_for_ready_state(

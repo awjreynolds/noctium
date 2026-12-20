@@ -2,7 +2,7 @@ import {
   negotiate, recoveryTransport, SdkError
 } from "./index.js"
 import type {
-  Binding, EncodedCall, ErrorCode, HostInfo, Options, Receipt, RecordCodec, RecoverySource, Transport
+  Binding, Codec, EncodedCall, ErrorCode, HostInfo, Options, Receipt, RecordCodec, RecoverySource, Transport
 } from "./index.js"
 
 // Construct these resources only inside the trusted Node or browser worker.
@@ -33,6 +33,7 @@ type RestoreWorker = Owned & {
   openRecovery(attemptId: string, options?: Options): Promise<RestoreAttempt>
 }
 type Generated = {readonly binding: Binding, readonly state: RecordCodec<unknown>}
+type ResultGenerated = {readonly binding: Binding, readonly result: Codec<unknown>}
 type Host<C extends "transact" | "recover" | "read"> = {
   readonly host: HostInfo
   readonly transport: Transport<C>
@@ -121,6 +122,45 @@ function checkedReceipt(raw: Receipt, attemptId: string, contractAddress: string
     finalizedHeight: height, finalizedHash: finalizedHash.value, contractStateSha256: contractStateSha256.value})
 }
 
+// Copy the worker's complete wire tree without invoking caller supplied accessors.
+// The codec sees only this owned snapshot, before any native submission starts.
+function snapshotResult(raw: unknown): unknown {
+  const visited = new WeakSet<object>()
+  let count = 0
+  function copy(value: unknown, depth: number): unknown {
+    if (value === null || typeof value === "string" || typeof value === "boolean") return value
+    if (typeof value === "number" && Number.isFinite(value)) return value
+    if (!value || typeof value !== "object" || depth > 64 || ++count > 10000 || visited.has(value))
+      throw new SdkError("invalid_reply")
+    visited.add(value)
+    const array = Array.isArray(value)
+    if (!array && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+      throw new SdkError("invalid_reply")
+    const descriptors = Object.getOwnPropertyDescriptors(value)
+    const keys = Reflect.ownKeys(descriptors)
+    if (array) {
+      const length = descriptors.length?.value
+      if (!Number.isSafeInteger(length) || length < 0 || keys.length !== length + 1)
+        throw new SdkError("invalid_reply")
+      return Array.from({length}, (_, index) => {
+        const field = descriptors[String(index)]
+        if (!field || !field.enumerable || !Object.hasOwn(field, "value")) throw new SdkError("invalid_reply")
+        return copy(field.value, depth + 1)
+      })
+    }
+    const result: Record<string, unknown> = Object.create(null)
+    for (const key of keys) {
+      const field = typeof key === "string" ? descriptors[key] : undefined
+      if (typeof key !== "string" || !field || !field.enumerable || !Object.hasOwn(field, "value"))
+        throw new SdkError("invalid_reply")
+      result[key] = copy(field.value, depth + 1)
+    }
+    return result
+  }
+  try { return copy(raw, 0) }
+  catch { throw new SdkError("invalid_reply") }
+}
+
 const transacting = Object.freeze(["transact"] as const)
 const restored = Object.freeze(["recover", "read"] as const)
 
@@ -135,8 +175,24 @@ export function openCallHost(expected: Binding, worker: CallWorker, attemptId: s
   return transactionHost(expected, worker, undefined, attemptId)
 }
 
+/** Opt in to checked named wire results from the authenticated generated schema. */
+export function openResultTransactionHost(generated: ResultGenerated, worker: FreshWorker): Host<"transact"> {
+  if (!generated?.result || typeof generated.result.decode !== "function" ||
+      typeof worker?.openDeployment !== "function") throw new SdkError("invalid_value")
+  return transactionHost(generated.binding, worker, worker.openDeployment, undefined, generated.result)
+}
+
+/** Submit one identified call with a checked named wire result. */
+export function openResultCallHost(generated: ResultGenerated, worker: CallWorker,
+    attemptId: string): Host<"transact"> {
+  if (!generated?.result || typeof generated.result.decode !== "function" || !digest(attemptId))
+    throw new SdkError("invalid_value")
+  return transactionHost(generated.binding, worker, undefined, attemptId, generated.result)
+}
+
 function transactionHost(expected: Binding, worker: CallWorker,
-    openDeployment: FreshWorker["openDeployment"] | undefined, expectedAttemptId?: string): Host<"transact"> {
+    openDeployment: FreshWorker["openDeployment"] | undefined, expectedAttemptId?: string,
+    resultCodec?: Codec<unknown>): Host<"transact"> {
   if (typeof worker?.openCall !== "function" || typeof worker.close !== "function")
     throw new SdkError("invalid_value")
   const {host, contractAddress} = bindTarget(expected, worker.metadata, transacting)
@@ -184,17 +240,23 @@ function transactionHost(expected: Binding, worker: CallWorker,
     })
   }
   const transport: Transport<"transact"> = {
-    unitResultOnly: true,
+    ...(resultCodec ? {resultCodec} : {unitResultOnly: true as const}),
     async deploy(args, options) {
       // The generated transaction client negotiates deploy and submit together.
       if (!openDeploy) throw new SdkError("unavailable_capability")
       return (await submit(scoped => openDeploy(args, scoped), () => undefined, options)).receipt
     },
     submit: (call, options) => submit(scoped => openCall(call, scoped), attempt => {
-      // Qualified transaction hosts currently support only the unit wire result.
-      const result: unknown = Object.getOwnPropertyDescriptor(attempt, "result")?.value
-      if (result !== null) throw new SdkError("invalid_reply")
-      return result
+      const descriptor = Object.getOwnPropertyDescriptor(attempt, "result")
+      if (!descriptor || !Object.hasOwn(descriptor, "value")) throw new SdkError("invalid_reply")
+      if (!resultCodec) {
+        if (descriptor.value !== null) throw new SdkError("invalid_reply")
+        return null
+      }
+      const wire = snapshotResult(descriptor.value)
+      try { resultCodec.decode(wire) }
+      catch { throw new SdkError("invalid_reply") }
+      return wire
     }, options)
   }
   return Object.freeze({host, transport: Object.freeze(transport), close: life.close})

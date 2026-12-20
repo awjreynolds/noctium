@@ -1684,3 +1684,35 @@ passed offline review with distinct deployments and receipts.
   identity checks. The fresh-ledger test caught skipping the Python chain
   check and skipping the independent Rust auditor in separate trials.
   Both live audits also rejected a changed call extrinsic hash.
+
+## Named application results
+
+Each trial started from a passing implementation. Restore the original
+before the next change and rerun the checks on the restored sources.
+
+- The K7 PairCallArguments proof test caught replacing the declared
+  output with an empty map. The named and unit tests both caught leaving
+  the result readable after the call client took ownership. A rejected
+  descriptor still permits retry. Reading the result preserved the bytes
+  of the public proof.
+- The Node binding fixture caught amount 15 in place of 14 and an ordinary
+  token on the private result channel.
+- The browser adapter tests caught skipping the byte wipe, omitting
+  cleanup on a failed result read, accepting an extra result field and
+  letting a named result through the unit path.
+- The generated TypeScript client caught an alias changing 14 to 15
+  during submission. The mismatch and legacy tests caught removing the
+  codec identity check and the unit requirement separately.
+- The public report tests caught accepting integer 1 as a result flag,
+  accepting true as a count and accepting any positive state length.
+- Inverting the Chrome restart requirement failed the launcher test.
+  The first live drivers queried a client during a pending request.
+  The Node test now checks the durable journal. The browser test checks
+  acceptance through the progress callback and requires a subsequent
+  private write. The recovery launcher still requires a worker restart.
+
+All 15 changes failed the intended checks. No mutation survived. After
+restoration, 222 TypeScript, 92 focused JavaScript, 328 repository Python
+and 57 SDK Python tests passed. The Rust library passed 206 tests with
+108 ignored by default. Both K7 result tests passed separately. The
+combined live replay passed on Node and Chrome.

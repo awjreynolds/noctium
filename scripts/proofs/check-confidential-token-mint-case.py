@@ -67,7 +67,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "563ee85d78e12b5aae081dd389a777d6f57c726e40f89799563ce6b0cbea33f1",
     "runtime/src/assembly.rs":
-        "9fbfd7651a5c2a9b1986a515244c949c58cd1acbaf9b57a1abab6300c104b9b8",
+        "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
     "runtime/src/assembly/mint_parent_replay.rs":
         "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
     "runtime/src/composition_wire.rs":

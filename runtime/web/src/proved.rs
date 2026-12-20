@@ -315,6 +315,16 @@ impl BrowserProvedCall {
             .map_err(execution_failure)
     }
 
+    /// Explicit private source result for a proved named call. The witness completion stays redacted.
+    #[wasm_bindgen(js_name = privateCallResult)]
+    pub fn private_call_result(&self) -> Result<Uint8Array, JsValue> {
+        let bytes = self.0.private_call_result().map_err(execution_failure)?;
+        if bytes.len() > MAX_BYTES {
+            return Err(JsValue::from(ffi::LIMIT));
+        }
+        Ok(Uint8Array::from(bytes.as_slice()))
+    }
+
     /// Public projection of an unsealed call. The source Runtime and opening stay in WASM.
     #[wasm_bindgen(js_name = publicIntent)]
     pub fn public_intent(&self) -> Result<Uint8Array, JsValue> {
