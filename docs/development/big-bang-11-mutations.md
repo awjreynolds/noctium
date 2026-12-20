@@ -360,3 +360,21 @@ last reply. The checker rejected each of six altered artifact files and
 accepted the restored copies. Fresh kernel replay checked six statements
 and their transitive axioms. Independent review confirmed the scope of
 the field projection and the distinction between decoding and success.
+
+## Independent callback replies, 20 December
+
+| Change tried separately | Detection |
+| --- | --- |
+| Reuse the first lookup or the first cache read in the model | `failed_iff` failed in both cases. |
+| Let both mismatch classes overlap or mark a failed handoff as applied | `disjoint` and `registered` failed respectively. |
+| Omit the wrong second reply, shorten the third pending prefix, or require two wrong lookups for failure | The driver rejected the case count, pending trace and completion result respectively. |
+| Feed the first lookup to both Rust calls or the second to both | The single wrong reply cases unexpectedly completed and failed their status checks. |
+| Send one as the supposedly wrong cache reply | The Rust pending retry check caught the accepted value. |
+| Run the first lookup case twice in the installed consumer | This initially passed despite skipping the second position. Added an independent expected sequence for every returned byte. The same mutation then failed at `lookup-2`. |
+| Report proving during refusal or repeat the first lookup label | The consumer rejected the progress and the Node result assertion rejected the label list. |
+| Admit missing, reordered or trailing refusal labels, or an extra Chrome verdict field | The installed archive verdict suite caught all four changes. |
+
+After restoration, all 11 archive tests and five selected Rust tests passed.
+Both installed clients rejected six sequences each and verified a valid
+claim. The broken WASM and unavailable native dependency cases passed.
+Fresh kernel replay checked three statements after the 32-case driver.

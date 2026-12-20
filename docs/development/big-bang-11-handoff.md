@@ -65,6 +65,12 @@ statements connect the recorded callbacks to the projected SDK fields and
 the checked claim. The new replay block ran separately. No package or
 worker inputs changed.
 
+Both [installed proof clients](typescript-sdk-replay.md#independent-callback-replies)
+refused six independent reply sequences and then verified a valid claim.
+The Rust test retried each refused cache read on the same session. Three
+more kernel statements cover independent replies. The new Rust and Lean
+checks passed separately from the full replay at `b3bbbc23`.
+
 ## Local checkpoints
 
 | Revision | Scope |
@@ -83,6 +89,7 @@ worker inputs changed.
 | `7d13dd69` | Operation-specific coverage links for 17 supporting propositions |
 | `8f54526b` | Second Call interrupted after durable acceptance on Node and Chrome |
 | `205d4e19` | Registration gate and translation checks on 24 variants |
+| `b3bbbc23` | Projected recorder events and the checked SDK callback frame |
 
 ## Outstanding work
 

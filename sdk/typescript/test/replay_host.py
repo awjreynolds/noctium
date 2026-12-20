@@ -40,7 +40,9 @@ def proof_passed(result, mode):
     expected = {"passed": True, "publicBytes": size,
                 "calls": ["cache", "cache", "lookup", "cache", "lookup"]}
     if mode == "--installed-normal":
-        return result == expected
+        return result == dict(expected, refusedCallbacks=[
+            "cache-1", "cache-2", "cache-3", "lookup-1", "lookup-2", "lookup-both",
+        ])
     if mode != "--proof":
         return False
     return (result.get("staleReplyRejected") is True and result.get("pendingCancellation") is True

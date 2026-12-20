@@ -181,6 +181,32 @@ Two local builds with file creation masks 022 and 077 produced identical
 archive bytes. The packer assigns permissions to private staging copies
 before creating the archive. The installed checker rejects changed modes.
 
+## Independent callback replies
+
+The [installed consumer](../../sdk/typescript/test/installed/consumer.ts)
+runs six asynchronous refusal cases in both Node and Chrome. Each changes
+a valid byte. The three cache reads return zero in turn. The lookup cases
+change only the first reply, only the second or both. The client checks
+every callback name and returned value. Cache refusal stops after one,
+two or four callbacks. Lookup refusal consumes all five. Each run reports
+`invalid_reply` with only witness progress. A fresh worker on the same
+adapter then verifies the correct claim.
+
+The [Rust session test](../../runtime/tests/witness_control.rs) uses
+freshly emitted control. At each cache read a wrong reply preserves the
+pending request, its identifier, private arguments and staged write. Rust
+accepts a corrected reply on the same session. The installed proof workers
+end the attempt on rejection. With either lookup wrong, Rust refuses
+private completion. With both correct, the final private write contains 14.
+
+On 20 December the installed tests used the archive from the
+[interruption replay](#interrupting-the-second-call-before-private-commit).
+Both successful proofs returned 4,126 public bytes. The negative cases
+use local proof workers and require no ledger. They establish no signing,
+submission or settlement guarantees. See the
+[Lean checks](sdk-operation-coverage.md#independent-callback-replies)
+for the difference between supplied replies and a pure provider.
+
 ## Staged witness refusal
 
 The shared [application](../../sdk/typescript/test/proof/app.ts) exercises

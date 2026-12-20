@@ -175,8 +175,9 @@ class InstalledArchive(unittest.TestCase):
     def test_chrome_verdict_must_match_the_selected_proof_mode(self):
         normal = {"passed": True, "publicBytes": 128,
                   "calls": ["cache", "cache", "lookup", "cache", "lookup"]}
+        refused = ["cache-1", "cache-2", "cache-3", "lookup-1", "lookup-2", "lookup-both"]
         modes = {
-            "--installed-normal": normal,
+            "--installed-normal": dict(normal, refusedCallbacks=refused),
             "--installed-broken": {"passed": True, "rejected": "unavailable_capability"},
             "--proof": dict(normal, staleReplyRejected=True, pendingCancellation=True),
         }
@@ -184,6 +185,7 @@ class InstalledArchive(unittest.TestCase):
             with self.subTest(mode=mode):
                 for name, value in modes.items():
                     self.assertEqual(proof_passed(value, mode), name == mode)
+                self.assertFalse(proof_passed(expected, "--unknown"))
                 for key in expected:
                     self.assertFalse(proof_passed({k: v for k, v in expected.items() if k != key}, mode))
                 for bad in [None, [], {"passed": True}, dict(expected, passed=1),
@@ -195,7 +197,10 @@ class InstalledArchive(unittest.TestCase):
                         self.assertFalse(proof_passed(dict(expected, publicBytes=size), mode))
         for key in ("staleReplyRejected", "pendingCancellation"):
             self.assertFalse(proof_passed({**modes["--proof"], key: 1}, "--proof"))
-        self.assertFalse(proof_passed(normal, "--unknown"))
+        for callbacks in (refused[:-1], refused[::-1], refused + [MARKER],
+                          refused + [refused[-1]], ",".join(refused), True):
+            with self.subTest(callbacks=callbacks):
+                self.assertFalse(proof_passed(dict(normal, refusedCallbacks=callbacks), "--installed-normal"))
 
     def test_each_install_and_served_copy_must_match(self):
         for root, names in [(self.package, FILES), (self.work, WASM)]:

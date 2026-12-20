@@ -403,6 +403,25 @@ decoded request. The [six kernel statements](sdk-scalar-tape.json) concern
 the Lean projections. They exclude arbitrary tape authentication, host
 execution, stateful providers and durable storage.
 
+## Independent callback replies
+
+The [bound control proof](../../proofs/SDKScalarIndependentReplies.lean)
+allows both lookups to answer independently for the same seed. For any
+conforming host frame, completion with the expected frozen batch requires
+three reads of one and two replies equal to the expected byte. If the
+reads match but either lookup differs, control fails with no invocation
+writes and preserves every supplied store. Two wrong replies count as a
+first mismatch. This classification concerns supplied values, without
+requiring a single pure provider to produce them.
+
+The [driver](../../scripts/proofs/SDKScalarIndependentReplies.lean)
+exercises all 32 combinations of correct and incorrect replies for input
+14 and seed 7. The first wrong read determines the pending site in 28
+cases. Three cases reach a failed assertion and one freezes the expected
+batch. The [three kernel statements](sdk-scalar-independent-replies.json)
+cover the general conditions. The [installed checks](typescript-sdk-replay.md#independent-callback-replies)
+exercise the host implementations separately.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the

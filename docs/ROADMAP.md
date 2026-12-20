@@ -79,6 +79,11 @@ The [callback proofs](development/sdk-operation-coverage.md#recorded-callbacks-a
 connect Lean's recorded replies to the SDK fields. A complete callback
 record still needs successful lookup assertions before the claim succeeds.
 
+The [independent reply checks](development/typescript-sdk-replay.md#independent-callback-replies)
+cover six refused sequences in each installed client and retries on the
+native session. The model checks all 32 combinations of correct and
+incorrect replies for the selected input.
+
 Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
 after losing an acknowledgement. Each host recovered one private commit.
 Both also [interrupted pending progress callbacks](development/typescript-sdk-replay.md#pending-transaction-progress)
