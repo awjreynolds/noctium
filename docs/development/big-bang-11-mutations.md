@@ -1887,3 +1887,22 @@ with the original code restored and checked after each case.
 No mutation survived. Two writer assertions gained case names for clearer
 diagnostics. All 67 SDK replay tests passed after restoration. The offline
 review matched the retained run and all three earlier interruption records.
+
+## PairWitness SDK edition
+
+Each change ran separately in memory. The original function passed before
+and after each mutation.
+
+| Change | Detecting test |
+| --- | --- |
+| Compare live inputs with the processor edition | PairHosts.test_live_build_selection |
+| Accept the earlier native auditor | PairHosts.test_preflight_rejects_prior_binaries |
+| Accept the earlier generated client | PairHosts.test_preflight_rejects_prior_binaries |
+| Skip the previous host receipts when checking reuse | PairHosts.test_named_edition, both host substitutions |
+| Validate the current record against the earlier archive | PairHosts.test_named_edition, current record |
+
+The first preflight mocks lacked installed files and driver hashes. Those
+incidental exceptions obscured the cause of failure. Adding both fields
+and isolating file reads made both binary mutations fail on the missing
+rejection. All five mutations failed for the intended reason. All 70 SDK
+tests passed with the restored runner.

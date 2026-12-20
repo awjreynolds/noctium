@@ -20,6 +20,12 @@ The [mutation checks](big-bang-11-mutations.md#named-result-ledger-retention)
 exercise build and evidence selection. The run adds development
 evidence only. All 24 strict findings remain open.
 
+The [PairWitness rerun](sdk-pair-hosts-named.json) passed on Node and Chrome
+with the same current package. The native receipt auditor checked both
+proofs. The separate PairWitness inventory covers six deployments and
+twelve receipts including the earlier SDK and native records. See the
+[mutation checks](big-bang-11-mutations.md#pairwitness-sdk-edition).
+
 A separate local package rebuild reproduced archive
 `3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`,
 all 32 build fields and all 26 installed files. The offline K7 comparison

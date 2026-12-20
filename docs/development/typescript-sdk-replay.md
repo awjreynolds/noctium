@@ -1755,19 +1755,28 @@ checks cover development finality and grant no release credit.
 
 For a live run, follow the [bundle instructions](sdk-pair-deployment-replay.md#generate-the-bundles-offline)
 and build the PairWitness receipt auditor. Use the same environment as
-the scalar processor replay, including the K7 fixture, parameters, Chrome
+the named-result scalar replay, including the K7 fixture, parameters, Chrome
 and local native runtime. Set `prepared` to the absolute directory from
-`prepare-localnet.sh` with the current SDK coverage report. The first
-command checks the retained report offline. The preflight rechecks the
+`prepare-localnet.sh` with the current SDK coverage report. The first two
+commands check the processor and named-result records offline. The preflight rechecks the
 archive, binding and bundle and builds the typed client. The final command
 uses port 39944 for one development ledger at a time.
 
 ```sh
 python3 -B sdk/typescript/test/replay_pair_hosts.py --check
+python3 -B sdk/typescript/test/replay_pair_hosts.py --check-named
 bundle="$w/pair-deploy-bundles/pair-witness"
 python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle" --preflight
 python3 -B sdk/typescript/test/replay_pair_hosts.py "$prepared" "$bundle"
 ```
+
+The [current PairWitness run](sdk-pair-hosts-named.json) used the SDK
+archive beginning `3574cc3d`. Node finalized at heights 5 and 8. Chrome
+finalized at 4 and 7 on a separate ledger. Both passed the native
+receipt and proof audit. The binding stayed unchanged. The client and
+local macOS auditor hashes changed. Live preflight requires the reviewed
+client and auditor from this run. The offline review checks six distinct
+deployments and twelve receipts across both editions and two native runs.
 
 ## Named results on Node and Chrome
 

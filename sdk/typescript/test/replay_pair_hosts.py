@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 import replay_browser_interruption as build
+from replay_corpus import NAMED_CRASH_NAME
 
 HERE = Path(__file__).resolve().parent
 ROOT = build.ROOT
@@ -32,7 +33,7 @@ def inputs(prepared, bundle, target):
     operation = build.verify_qualification(prepared)
     pins = build.build_identity(prepared, target)
     build.compare_build(pins, json.loads((prepared / "protocols.json").read_bytes()), build.capture_versions(),
-                        operation, name=build.PROCESSOR_CRASH_NAME)
+                        operation, name=NAMED_CRASH_NAME)
     REPLAY["bundle_inputs"](bundle, prepared / "sdk-registry.json")
     return pins
 
@@ -106,11 +107,12 @@ def run(prepared, bundle, work, preflight=False):
     drivers, files = stage(work, prepared, bundle, pins)
     auditor = target / "examples/sdk_pair_witness_receipt_audit"
     audit_pin = PAIR["file_digest"](auditor)
+    require(audit_pin == NAMED_AUDITOR, "changed named SDK PairWitness auditor")
     result = {"schemaVersion": 1, "releaseCredit": False, "entrypoint": REPLAY["OPERATION"],
               "archiveSha256": pins["archive"], "bindingSha256": BINDING_SHA,
               "manifestSha256": REPLAY["MANIFEST"], "clientSha256": files["pair.js"],
               "drivers": drivers, "auditorSha256": audit_pin}
-    require(files["pair.js"] == CLIENT, "changed PairWitness generated client")
+    require(files["pair.js"] == NAMED_CLIENT, "changed PairWitness generated client")
     if not preflight:
         pairs = []
         for name in ("node", "browser"):
@@ -118,7 +120,7 @@ def run(prepared, bundle, work, preflight=False):
             result[name], pair = live(work, target, name == "browser")
             pairs.append(pair)
             build.verify_stage(work / "pair-web", files)
-        EVIDENCE["validate_distinct"](pairs)
+        EVIDENCE["validate_distinct"]([*review(RECORD.read_bytes(), PIN), *pairs])
     require(inputs(prepared, bundle, target) == pins and PAIR["file_digest"](auditor) == audit_pin,
             "changed PairWitness SDK inputs")
     build.verify_stage(work / "node_modules/@noctium/sdk", pins["installedFiles"])
@@ -136,13 +138,23 @@ CLIENT = "05200194345bcf210b37e4e729c99637c8d72c6a18d3b8c641bbb4871644d0b0"
 AUDITOR = "b10f123fd97610a4cb6807383140968c81a3a0fcb315518276bb96ea67e9f9b4"
 
 
-def review(raw, pin):
+NAMED_RECORD = ROOT / "docs/development/sdk-pair-hosts-named.json"
+NAMED_PIN = "12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8"
+NAMED_CLIENT = "849887b0784a974f3e5d2ab03b6625f6b9a8108e1b4fb499a5e674409a87761b"
+NAMED_AUDITOR = "31cd0ea8990b1de508ebcc4723af216b1b268a095ee315eff48fb68e16b42e10"
+
+
+def review(raw, pin, *, named=False):
     require(build.sha(raw) == pin, "unreviewed PairWitness host report")
     record = REPLAY["SDK"]["ART"]["strict_json"](raw, "PairWitness hosts")
-    archive = json.loads(build.SDK["head_report"](build.PROCESSOR_CRASH_NAME))["buildSha256"]["archive"]
+    edition = NAMED_CRASH_NAME if named else build.PROCESSOR_CRASH_NAME
+    source = build.SDK["head_report"](edition)
+    require(build.sha(source) == build.SDK["HEAD_REPORTS"][edition], "changed PairWitness SDK report")
+    archive = json.loads(source)["buildSha256"]["archive"]
     expected = {"schemaVersion": 1, "releaseCredit": False, "entrypoint": REPLAY["OPERATION"],
                 "archiveSha256": archive, "bindingSha256": BINDING_SHA, "manifestSha256": REPLAY["MANIFEST"],
-                "clientSha256": CLIENT, "auditorSha256": AUDITOR,
+                "clientSha256": NAMED_CLIENT if named else CLIENT,
+                "auditorSha256": NAMED_AUDITOR if named else AUDITOR,
                 "drivers": {key: PAIR["file_digest"](path) for key, path in DRIVERS.items()}}
     pairs = []
     for name in ("node", "browser"):
@@ -150,7 +162,8 @@ def review(raw, pin):
         require(type(row) is dict and row.keys() == {"start", "report"}, "wrong PairWitness host fields")
         pairs.append(EVIDENCE["validate_host"](row["report"], name == "browser", row["start"]))
         expected[name] = row
-    EVIDENCE["validate_distinct"](pairs)
+    history = review(RECORD.read_bytes(), PIN) if named else []
+    EVIDENCE["validate_distinct"]([*history, *pairs])
     require(raw == (json.dumps(expected, sort_keys=True, indent=2) + "\n").encode(),
             "wrong PairWitness host identity")
     return pairs
@@ -164,10 +177,16 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--preflight", action="store_true")
     modes.add_argument("--check", action="store_true")
+    modes.add_argument("--check-named", action="store_true")
     args = parser.parse_args()
-    if args.check:
+    if args.check or args.check_named:
         if args.prepared or args.bundle:
             parser.error("--check reads only the retained record")
+        if args.check_named:
+            review(NAMED_RECORD.read_bytes(), NAMED_PIN, named=True)
+            print(json.dumps({"scope": "retained-pair-hosts-named", "liveLedgerRun": False, "releaseCredit": False,
+                              "recordSha256": NAMED_PIN, "distinctIncludingNative": {"deployments": 6, "receipts": 12}}))
+            return
         review(RECORD.read_bytes(), PIN)
         print(json.dumps({"scope": "retained-pair-hosts", "liveLedgerRun": False, "releaseCredit": False,
                           "recordSha256": PIN, "distinctIncludingNative": {"deployments": 4, "receipts": 8}}))

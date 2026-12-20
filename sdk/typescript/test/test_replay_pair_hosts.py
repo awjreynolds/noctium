@@ -68,3 +68,43 @@ class PairHosts(unittest.TestCase):
                 calls.audit.side_effect = ValueError("proof rejected")
                 with self.assertRaisesRegex(ValueError, "proof rejected"):
                     runner.live(work, target, browser)
+
+    def test_named_edition(self):
+        raw = runner.NAMED_RECORD.read_bytes()
+        current = json.loads(raw)
+        pairs = runner.review(raw, runner.NAMED_PIN, named=True)
+        self.assertEqual(len(pairs), 2)
+        for field in ("archiveSha256", "clientSha256", "auditorSha256", "node", "browser"):
+            with self.subTest(field=field):
+                old = {**current, field: self.report[field]}
+                changed = (json.dumps(old, sort_keys=True, indent=2) + "\n").encode()
+                with self.assertRaises(ValueError):
+                    runner.review(changed, runner.build.sha(changed), named=True)
+        with self.assertRaises(ValueError):
+            runner.review(raw, runner.NAMED_PIN)
+        with self.assertRaises(ValueError):
+            runner.review(self.raw, runner.PIN, named=True)
+
+    def test_live_build_selection(self):
+        prepared, bundle, target = Path("prepared"), Path("bundle"), Path("target")
+        with patch.object(runner.build, "verify_qualification", return_value="op"), \
+                patch.object(runner.build, "build_identity", return_value={"archive": "current"}), \
+                patch.object(runner.build, "capture_versions", return_value={}), \
+                patch.object(Path, "read_bytes", return_value=b"{}"), \
+                patch.dict(runner.REPLAY, bundle_inputs=Mock()), \
+                patch.object(runner.build, "compare_build") as compare:
+            runner.inputs(prepared, bundle, target)
+            compare.assert_called_once_with({"archive": "current"}, {}, {}, "op", name="named-crash")
+
+    def test_preflight_rejects_prior_binaries(self):
+        with patch.object(runner, "inputs", return_value={"archive": "current", "installedFiles": {}}), \
+                patch.object(runner.build, "verify_stage"), patch.object(runner.build, "checked"), \
+                patch.object(runner, "stage") as stage, patch.dict(runner.PAIR, file_digest=Mock()) as pair, \
+                patch.object(runner, "live") as live, patch.dict(runner.os.environ, CARGO_TARGET_DIR="target"):
+            for auditor, client, message in [(runner.AUDITOR, runner.NAMED_CLIENT, "auditor"),
+                                             (runner.NAMED_AUDITOR, runner.CLIENT, "generated client")]:
+                pair["file_digest"].return_value = auditor
+                stage.return_value = (dict.fromkeys(runner.DRIVERS, "pin"), {"pair.js": client})
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                    runner.run(Path("prepared"), Path("bundle"), Path("work"), preflight=True)
+            live.assert_not_called()
