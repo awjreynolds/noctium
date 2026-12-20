@@ -24,6 +24,7 @@ TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 INSPECT_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-inspect-abi.py"))
 INITIALIZER_ELAB_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-elaboration.py"))
 CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-constructor-conformance.py"))
+INSPECT_CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-inspect-readback.py"))
 INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
@@ -372,6 +373,43 @@ def constructor_conformance(index, root):
     return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
 
 
+def inspection_conformance(index, root):
+    checker = INSPECT_CONFORMANCE
+    row = index[INSPECT_OP]
+    check_subject(INSPECT_OP, row)
+    trace = supporting_trace(root, [INSPECT_OP], checker, "inspect-conformance")
+    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    require(runtime["operation"] == checker["OPERATION"] == INSPECT_OP
+            and runtime["releaseCredit"] is False and runtime["rustTest"] == checker["CASE"]
+            and runtime["proofReportSha256"] == trace["reportSha256"]
+            and runtime["clientSha256"] == CONFORMANCE["CLIENT"]
+            and runtime["constructorReadbackSha256"] == CONFORMANCE["READBACK"]
+            and runtime["count"] == 65536 and runtime["framesSha256"] == checker["INSPECTION_FRAMES"]
+            and row["sourceSha256"] == checker["FRAME_SHA256"]
+            and runtime["artifactSha256"] == row["artifactSha256"] == INSPECT_ABI_TRACE["ARTIFACTS"],
+            "wrong SDK inspection conformance inputs")
+    names = ("successor_readback", "no_private_witnesses", "native_readback", "agreement", "refused")
+    require([entry["declaration"] for entry in trace["evidence"]] ==
+            ["Noctium.SDKInspectConformance." + name for name in names],
+            "wrong SDK inspection ABI theorem inventory")
+    return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
+
+
+def apply_abi_role(index, directory, trace):
+    operation, = trace["operations"]
+    fresh = directory / Path(CONFORMANCE["RUNTIME"] if operation == INIT_OP
+                             else INSPECT_CONFORMANCE["RUNTIME"]).name
+    if fresh.exists() or fresh.is_symlink():
+        VERIFY["checked"](fresh, trace["readbackSha256"])
+    agreement, = (item for item in trace["evidence"] if item["declaration"].endswith(".agreement"))
+    role, = (item for item in index[operation]["roles"] if item["role"] == "abi-witness")
+    require(role["status"] == "missing", "duplicate ABI proof")
+    role.pop("repairAction")
+    role.update(status="development-proof", proofDeclaration=agreement["declaration"],
+                scope=trace["scope"], reportSha256=trace["reportSha256"],
+                readbackSha256=trace["readbackSha256"])
+
+
 def review(directory, inventory=None, *, scalar_registration=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
@@ -416,18 +454,13 @@ def review(directory, inventory=None, *, scalar_registration=False):
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
     identity = constructor_identity(index, target, directory)
     conformance = constructor_conformance(index, SDK["ROOT"])
-    fresh = directory / "sdk-constructor-readback.json"
-    if fresh.exists() or fresh.is_symlink():
-        VERIFY["checked"](fresh, conformance["readbackSha256"])
+    inspection = inspection_conformance(index, SDK["ROOT"])
+    apply_abi_role(index, directory, conformance)
+    apply_abi_role(index, directory, inspection)
     for role in index[INIT_OP]["roles"]:
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
-        elif role["role"] == "abi-witness":
-            role.pop("repairAction")
-            role.update(status="development-proof", proofDeclaration="Noctium.SDKConstructorConformance.agreement",
-                        scope=conformance["scope"], reportSha256=conformance["reportSha256"],
-                        readbackSha256=conformance["readbackSha256"])
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
@@ -446,7 +479,7 @@ def review(directory, inventory=None, *, scalar_registration=False):
                                  scalar_compiler_agreement_trace(index, SDK["ROOT"]),
                                  scalar_source_trace(index, SDK["ROOT"]),
                                  scalar_body_trace(index, SDK["ROOT"]),
-                                 scalar_host_inputs_trace(index, SDK["ROOT"]), conformance],
+                                 scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection],
             "operations": rows}
     if scalar_registration:
         result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
@@ -466,6 +499,7 @@ def gaps(result):
 
 
 TRACE_TITLES = {
+    "inspect-conformance": "Inspection conformance",
     "constructor-conformance": "Constructor conformance",
     "scalar-registration": "Scalar registration",
     "decoded-operations": "Constructor and inspection proof",
@@ -485,6 +519,9 @@ TRACE_TITLES = {
 }
 
 TRACE_SCOPES = {
+    "inspect-conformance": "Parsed inspection input, native observation and successor readback under "
+                           "checked plans. The generated transport replays native successes and simulates "
+                           "refusal routing. Prior state authentication and settlement are separate.",
     "constructor-conformance": "Projected SDK records, exact parsed argument maps and initial state readback "
                                "under the checked plan. The constructor has no witness. Parsing and host "
                                "implementation are trusted and exercised separately.",
@@ -560,8 +597,10 @@ def markdown(result):
             frame.extend(f"`{path}` SHA-256 `{digest}`." for path, digest in trace["supportSha256"].items())
         if "readback" in trace:
             runtime = trace["readback"]
+            label, key = (("initial states", "cellsSha256") if trace["scope"] == "constructor-conformance"
+                          else ("results and successors", "resultsSha256"))
             frame.extend([f"Native readback report SHA-256 `{trace['readbackSha256']}`.",
-                          f"{runtime['count']} initial states, Cell rows SHA-256 `{runtime['cellsSha256']}`."])
+                          f"{runtime['count']} {label}, rows SHA-256 `{runtime[key]}`."])
         lines.extend(["## " + TRACE_TITLES[trace["scope"]], "",
                       " → ".join(trace["operations"]), "",
                       scope + " No release role is discharged.", *frame,

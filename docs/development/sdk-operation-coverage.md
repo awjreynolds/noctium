@@ -203,7 +203,15 @@ The offline review pins the fixture, manifest, binding, Impact plan, ZKIR,
 SDK codec sources, native test and proof export. These execution checks
 exercise the local runtime. The theorem assumes parsed JSON and a decoded
 native model. The host implementation and authentication of prior state
-remain outside the theorem. The strict `abi-witness` role stays open.
+remain outside the theorem. The scoped `abi-witness` proof covers this fixture.
+
+[Five theorem roots](sdk-inspect-conformance.json) connect the parsed
+request to the returned amount, successor cells and read transcript.
+The [native readback](sdk-inspect-readback.json) matches all 65,536
+successful results and successor cell pairs against the generated client.
+Both streams must end after the last seed. The client tests use a local
+transport. Native circuit refusals come from the separate runtime replay.
+Empty caller witness inputs impose no restriction on internal circuit assignments.
 
 ### Constructor deployment
 
@@ -469,7 +477,7 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The reviewer credits 25 scoped proofs and reports 41 strict findings.
+The reviewer credits 26 scoped proofs and reports 40 strict findings.
 The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.
@@ -648,7 +656,7 @@ operation list and its 18 strict findings stay separate.
 | TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
 | TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness | 3 |
 | TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity | 3 |
-| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness | 3 |
+| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement | 2 |
 | ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback | 2 |
 
 The registry checks the constructor initializer theorem. The constructor
@@ -698,8 +706,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 25 development proofs and six fixture identities.
-The 17 missing roles and 24 open gates give 41 strict diagnostics.
+The six operations have 26 development proofs and six fixture identities.
+The 16 missing roles and 24 open gates give 40 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

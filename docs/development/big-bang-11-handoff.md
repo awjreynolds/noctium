@@ -154,10 +154,16 @@ registered roles in each existing proof profile stay unchanged.
 | `f1b5fc62` | Seven constructor argument and host projection theorems |
 | `03d98318` | Funded generated Node inspection and per-seed transcript checks |
 | `8802a8e2` | Exact fixture deployment bytes for every UInt16 constructor argument |
+| `82caed65` | Constructor ABI agreement and both native cells for all 65,536 seeds |
+
+The focused [inspection replay](sdk-operation-coverage.md#inspection-abi)
+verified five kernel roots and all 65,536 native results and successors
+through the generated client. The full scalar run started before this
+addition. The focused checks ran separately. No hosted qualification ran.
 
 ## Outstanding work
 
-The strict policy now reports 17 missing roles and 24 open gates. The
+The strict policy now reports 16 missing roles and 24 open gates. The
 supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set

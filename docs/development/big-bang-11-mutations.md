@@ -753,3 +753,28 @@ native Cell comparison. An independent inventory rejected an omitted
 constructor implementation pin. All six constructor Python checks passed
 after restoration. The offline operation and registration suites passed
 against the existing scalar profile.
+
+## Inspection ABI and successor readback
+
+Each trial changed one behavior. The restored proof and native replay
+passed twice across 65,536 seeds. The kernel checked five roots.
+
+- Lean's successor_readback caught a retained read log and a zero result.
+  native_readback rejected the wrong first transcript entry.
+- Rust caught the pre-call snapshot and swapped spent frame at seed 0.
+  The return comparison caught a constant zero at seed 1.
+- Generated inputs with synthetic Node rows caught shifted results,
+  stale state, malformed calls reaching dispatch, false success on refusal,
+  an undeclared witness, reordered or extra frames, crossed result and
+  state records, and a missing final newline.
+- Real native rows exposed stale results and successors at seed 1 and
+  early exhaustion of either stream. Stopping each iterator at the expected
+  count initially hid extra rows. check-sdk-inspect-readback-eof.py now
+  appends a valid row to each stream separately and checks the exact Node
+  error. Each cap failed its own test. Both restored checks passed.
+- Python rejected skipped EOF validation, length-only result comparisons,
+  a missing Rust pin, reversed client order and a retained count of 65,535.
+
+All 13 constructor and inspection unit tests passed after restoration.
+Operation and registration checks reported 26 scoped proofs, 16 missing
+roles and 24 open gates. The 24 stale replay bindings still failed.
