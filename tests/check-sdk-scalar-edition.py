@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts/proofs/check-sdk-scalar-edition.py"
 CHECKER = runpy.run_path(str(CLI))
 REGISTRATION = runpy.run_path(str(CLI.with_name("check-sdk-scalar-registration.py")))
+DEPLOYED = runpy.run_path(str(CLI.with_name("check-sdk-scalar-deployed-identity.py")))
 if not __debug__:
     raise RuntimeError("Run edition checks with Python assertions enabled")
 
@@ -23,7 +24,7 @@ def run(args, code):
     if code:
         assert not result.stdout and result.stderr.startswith(b"ScalarWitness edition refused:")
     else:
-        assert not result.stderr and result.stdout == CHECKER["SOURCE_REPLAY_RECORD"].read_bytes()
+        assert not result.stderr and result.stdout == CHECKER["FINALITY_RECORD"].read_bytes()
     return result.stdout
 
 
@@ -47,6 +48,21 @@ def check_record(record):
     }
     for filename, key in (("RETAINED", "reportSha256"), ("REPLAY_RECEIPT", "replaySha256")):
         CHECKER["checked"](ROOT / REGISTRATION[filename], record["elaboration"][key])
+    assert record["assurance"]["deployed-identity"] == "fixture-identity"
+    deployed = record["deployedIdentity"]
+    finality = deployed["finality"]
+    assert deployed == {
+        "role": "deployed-identity",
+        "status": "fixture-identity",
+        "scope": "retained-scalar-k7-development-finality",
+        "finality": finality,
+    }
+    assert finality["scope"] == deployed["scope"] and finality["releaseCredit"] is False
+    assert finality["operation"] == record["operation"] and finality["entrypointIndex"] == record["entrypointIndex"]
+    assert finality["artifactSha256"] == record["artifacts"]["sha256"]
+    assert finality["reportSha256"] == DEPLOYED["PINS"][DEPLOYED["AUDIT"]]
+    assert finality["verifierKeySha256"] == DEPLOYED["VERIFIER"]
+    assert finality["genesis"] == DEPLOYED["FINALITY"]["GENESIS"]
     assert record["assurance"]["artifact-bytes"] == "fixture-identity"
     assert record["openGates"] == ["policy-review", "processor", "host", "deployment"]
     assert set(record["proofs"]) == {"functional", "native-soundness", "native-completeness", "privacy"}
@@ -121,6 +137,42 @@ def check_elaboration_identity(args):
                     raise AssertionError(f"accepted a crossed elaboration {key}")
 
 
+def check_deployed_identity(args):
+    verify = CHECKER["verify"]
+    coverage = CHECKER["COVERAGE"]
+    reviewed = coverage["review"](args[0])
+    rows = {item["operation"]: item for item in reviewed["operations"]}
+    role, = (item for item in rows[CHECKER["OP"]]["roles"] if item["role"] == "deployed-identity")
+    finality = role["finality"]
+    assert finality == DEPLOYED["check"](rows, reviewed["target"], reviewed["registrySha256"])
+    with patch.dict(coverage, review=lambda _: reviewed):
+        changes = (
+            (finality, "reportSha256", DEPLOYED["PINS"][DEPLOYED["RUST"]]),
+            (finality, "verifierKeySha256", "0" * 64),
+            (finality, "genesis", "0" * 64),
+            (role, "scope", "other-deployment"),
+            (finality, "scope", "other-deployment"),
+            (finality, "releaseCredit", True),
+        )
+        for mapping, key, value in changes:
+            with patch.dict(mapping, {key: value}):
+                try:
+                    verify(*args)
+                except ValueError as error:
+                    assert "edition changed" in str(error), (key, str(error))
+                else:
+                    raise AssertionError(f"accepted a crossed deployed identity {key}")
+
+
+def check_retained_versions():
+    for name in ("PREVIOUS", "READ_GUARD", "UNIQUE_CONFIG", "CELL_REPLY", "TRANSACTION_HOST",
+                 "CALL_HOST", "PROVIDER", "ABI", "SOURCE_REPLAY"):
+        raw = CHECKER["checked"](CHECKER[f"{name}_RECORD"], CHECKER[f"{name}_RECORD_PIN"])
+        assert json.loads(raw)["releaseApproved"] is False
+    assert CHECKER["RECORD"] == CHECKER["CALL_HOST_RECORD"]
+    assert CHECKER["RECORD_PIN"] == CHECKER["CALL_HOST_RECORD_PIN"]
+
+
 def check_local_pins(scratch, record, args):
     # Substitute an isolated source directory for the extra edition inputs.
     # Keep the reviewed pin and all four live replay arguments unchanged.
@@ -129,7 +181,7 @@ def check_local_pins(scratch, record, args):
         (scratch / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, scratch / name)
     with patch.dict(verify.__globals__, ROOT=scratch):
-        assert verify(*args) == CHECKER["SOURCE_REPLAY_RECORD"].read_bytes()
+        assert verify(*args) == CHECKER["FINALITY_RECORD"].read_bytes()
         for name in ("Noctium/TypeScriptBinding.lean", "proofs/SDKScalarABI.lean", "runtime/tests/witness_checker.rs",
                      "sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
             path = scratch / name
@@ -144,7 +196,7 @@ def check_local_pins(scratch, record, args):
             path.write_bytes(original)
     promoted = scratch / "promoted.json"
     promoted.write_text(json.dumps({**record, "releaseApproved": True}, sort_keys=True, indent=2) + "\n")
-    with patch.dict(verify.__globals__, SOURCE_REPLAY_RECORD=promoted):
+    with patch.dict(verify.__globals__, FINALITY_RECORD=promoted):
         try:
             verify(*args)
         except ValueError as error:
@@ -169,10 +221,16 @@ if __name__ == "__main__":
     assert provider == {key: value for key, value in abi.items() if key != "abiWitness"}
     assert abi["assurance"]["elaboration"] == "missing"
     abi["assurance"]["elaboration"] = "development-proof"
-    assert abi == {key: value for key, value in reviewed.items() if key != "elaboration"}
+    elaboration = json.loads(CHECKER["checked"](CHECKER["SOURCE_REPLAY_RECORD"], CHECKER["SOURCE_REPLAY_RECORD_PIN"]))
+    assert abi == {key: value for key, value in elaboration.items() if key != "elaboration"}
+    assert elaboration["assurance"]["deployed-identity"] == "missing"
+    elaboration["assurance"]["deployed-identity"] = "fixture-identity"
+    assert elaboration == {key: value for key, value in reviewed.items() if key != "deployedIdentity"}
     check_record(reviewed)
     check_elaboration_identity(inputs)
+    check_deployed_identity(inputs)
+    check_retained_versions()
     with tempfile.TemporaryDirectory(prefix="scalar-edition-", dir=ROOT / "build/experiments") as tmp:
         check_inputs(Path(tmp), reviewed, *inputs)
         check_local_pins(Path(tmp), reviewed, inputs)
-    print("ScalarWitness development edition verified", CHECKER["SOURCE_REPLAY_RECORD_PIN"])
+    print("ScalarWitness development edition verified", CHECKER["FINALITY_RECORD_PIN"])

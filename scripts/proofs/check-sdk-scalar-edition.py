@@ -42,6 +42,8 @@ ABI_RECORD = ROOT / "docs/development/sdk-scalar-edition-abi.json"
 ABI_RECORD_PIN = "6f67cfc55e00035a0e209cb18c36d13bfde4e8865266d16d30feb6183f451db2"
 SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-elaboration.json"
 SOURCE_REPLAY_RECORD_PIN = "76819b1224ee3699cae13e570c01061b096ef542f05da3f33c11f8984d5097f5"
+FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-finality.json"
+FINALITY_RECORD_PIN = "94a044072b49404076c94929bdf4556a9cf8ee45a4b4a23bf76ee546bc0d6649"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
@@ -115,6 +117,7 @@ def measure(directory, artifacts, boundaries, fixture):
     roles = profile["evidence"]["roles"]
     abi, = (item for item in row["roles"] if item["role"] == "abi-witness")
     elaboration, = (item for item in row["roles"] if item["role"] == "elaboration")
+    deployed_identity, = (item for item in row["roles"] if item["role"] == "deployed-identity")
     comparison = checked(fixture, COMPARISON_PIN)
     sample = json.loads(comparison)
     require(sample["operation"] == OP and sample["k"] == 7 and
@@ -137,6 +140,7 @@ def measure(directory, artifacts, boundaries, fixture):
         "boundary": boundary_identity(boundaries), "processorComparison": observations,
         "abiWitness": abi,
         "elaboration": elaboration,
+        "deployedIdentity": deployed_identity,
         "assurance": {r["role"]: r["status"] for r in row["roles"]},
         "openGates": [gate["name"] for gate in profile["evidence"]["gates"] if gate["status"] == "missing"],
         "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K7 statements.",
@@ -144,7 +148,7 @@ def measure(directory, artifacts, boundaries, fixture):
 
 
 def verify(directory, artifacts, boundaries, fixture):
-    expected = checked(SOURCE_REPLAY_RECORD, SOURCE_REPLAY_RECORD_PIN)
+    expected = checked(FINALITY_RECORD, FINALITY_RECORD_PIN)
     actual = measure(directory, artifacts, boundaries, fixture)
     encoded = (json.dumps(actual, sort_keys=True, indent=2) + "\n").encode()
     require(encoded == expected, "ScalarWitness edition changed, review the measured inputs")

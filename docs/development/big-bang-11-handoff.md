@@ -10,9 +10,10 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 All six operations have scoped ABI agreement evidence. The current
 [coverage review](sdk-operation-coverage.md#read-the-findings) records
 36 development proofs across six operations. Each operation now has
-fixture-specific elaboration evidence. Finalized identity and four further
-gates per operation account for the 30 open strict findings. The [scalar edition](sdk-scalar-edition-elaboration.json)
-binds the registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
+fixture-specific elaboration evidence. [Retained deployments](sdk-operation-coverage.md#retained-deployment-identity)
+cover ScalarWitness, constructor and inspection on disposable ledgers.
+Three pair identities and 24 open gates give 27 strict findings. The [scalar edition](sdk-scalar-edition-finality.json)
+binds the retained local identity, registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
 alongside the earlier ABI proof and readback hashes.
 
 Fresh kernels checked two [constructor roots](sdk-constructor-agreement.json),

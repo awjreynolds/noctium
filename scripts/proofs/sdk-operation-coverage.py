@@ -541,6 +541,25 @@ def apply_elaboration(index, trace, operation):
         role["replaySha256"] = trace["replaySha256"]
 
 
+FINALIZED = runpy.run_path(str(HERE / "check-sdk-finalized-identity.py"))
+SCALAR_FINALIZED = runpy.run_path(str(HERE / "check-sdk-scalar-deployed-identity.py"))
+
+
+def apply_finality(index, target, operation, record):
+    """Credit a retained disposable-node deployment only on its exact registry row."""
+    row = index[operation]
+    require(record["operation"] == row["operation"] == operation
+            and record["artifactSha256"] == row["artifactSha256"]
+            and record["targetProfile"] == {key: target[key] for key in ("name", "sha256")}
+            and record["registrySha256"] == SDK["registry_pin"]
+            and record["genesis"] == FINALIZED["FINALITY"]["AUDIT"]["GENESIS"]
+            and record["releaseCredit"] is False, "crossed retained deployment identity")
+    role, = (item for item in row["roles"] if item["role"] == "deployed-identity")
+    require(role["status"] == "missing", "duplicate deployment evidence")
+    role.pop("repairAction")
+    role.update(status="fixture-identity", scope=record["scope"], finality=record)
+
+
 def review(directory, inventory=None):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
@@ -599,6 +618,11 @@ def review(directory, inventory=None):
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
+    deployed = FINALIZED["check"](index, target, SDK["registry_pin"])
+    shared = {k: v for k, v in deployed.items() if k not in ("operations", "finalityReportSha256")}
+    for op in (INIT_OP, INSPECT_OP):
+        apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
+    apply_finality(index, target, OP, SCALAR_FINALIZED["check"](index, target, SDK["registry_pin"]))
     sources = {scope: source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS}
     registration = scalar_registration_trace(index, SDK["ROOT"])
     pair_registration = pair_registration_trace(index, SDK["ROOT"])
@@ -754,6 +778,14 @@ def markdown(result):
                 lines.extend([f"[{title}](#{title.lower().replace(' ', '-')})", ""])
         for role in row["roles"]:
             detail = role.get("proofDeclaration") or role.get("repairAction", "")
+            if "finality" in role:
+                record = role["finality"]
+                key = record["verifierKeySha256"] if row["operation"] == OP else record["inspectVerifierSha256"]
+                pins = ([record["reportSha256"]] if row["operation"] == OP
+                        else list(record["finalityReportSha256"].values()))
+                detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "
+                          f"Verifier `{key}`. Finality SHA-256 " + ", ".join(f"`{pin}`" for pin in pins) +
+                          ". The original node supplied finality. No release credit.")
             if "evidence" in role:
                 item = role["evidence"]
                 detail = (f"Fixed test entropy, {item['count']} UInt16 deployments. "

@@ -1,0 +1,258 @@
+{
+  "abiWitness": {
+    "proofDeclaration": "Noctium.SDKScalarConformance.agreement",
+    "readbackSha256": "3e5e44e8c312bb18b78c2fcd65fc2ef4fce6d7dead54d2c179de1beb41074a2a",
+    "reportSha256": "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96",
+    "role": "abi-witness",
+    "scope": "scalar-conformance",
+    "status": "development-proof"
+  },
+  "artifacts": {
+    "nativeCircuitQualified": false,
+    "sha256": {
+      "TypedWitness.ScalarWitness.claim.impact.json": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+      "TypedWitness.ScalarWitness.claim.witness.control.json": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
+      "TypedWitness.ScalarWitness.claim.witness.json": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5",
+      "TypedWitness.ScalarWitness.claim.zkir": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+      "bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+      "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+    },
+    "typescriptAbiVersion": 1
+  },
+  "assurance": {
+    "abi-witness": "development-proof",
+    "artifact-bytes": "fixture-identity",
+    "deployed-identity": "fixture-identity",
+    "elaboration": "development-proof",
+    "native-completeness": "development-proof",
+    "native-soundness": "development-proof",
+    "privacy": "development-proof",
+    "source-policy": "development-proof"
+  },
+  "boundary": {
+    "modelSha256": "3161cada6d59c35be1776a7eabb803f99522c465c37af56ec7972cc6d56821b0",
+    "proofExportSha256": "77762a5cc90cc329c263985928b9917c70be7c4eba4039baa801eac71813f1e9",
+    "reportSha256": "14696003295b9b9a31e9235a46be8d207ccd401b5eed02bf316e9745471e291a",
+    "selectedRoots": {
+      "sdk.scalar-abi": [
+        "Noctium.SDKScalarABI.parse_decimal",
+        "Noctium.SDKScalarABI.parse_iff",
+        "Noctium.SDKScalarABI.parsed",
+        "Noctium.SDKScalarABI.roundtrip",
+        "Noctium.SDKScalarABI.decode_iff",
+        "Noctium.SDKScalarABI.source_layout",
+        "Noctium.SDKScalarABI.decoded_slots",
+        "Noctium.SDKScalarABI.accepted_of_frame",
+        "Noctium.SDKScalarABI.unique_frame"
+      ],
+      "sdk.scalar-statement": [
+        "Noctium.SDKScalarStatement.layout",
+        "Noctium.SDKScalarStatement.fields_eq_iff",
+        "Noctium.SDKScalarStatement.statement",
+        "Noctium.SDKScalarStatement.accepted_transcript",
+        "Noctium.SDKScalarStatement.check_iff"
+      ]
+    },
+    "totalRoots": 46
+  },
+  "circuit": "TypedWitness.scalarRelation",
+  "deployedIdentity": {
+    "finality": {
+      "artifactSha256": {
+        "TypedWitness.ScalarWitness.claim.impact.json": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+        "TypedWitness.ScalarWitness.claim.witness.control.json": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
+        "TypedWitness.ScalarWitness.claim.witness.json": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5",
+        "TypedWitness.ScalarWitness.claim.zkir": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+        "bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
+        "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+      },
+      "bundleManifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+      "compilerManifestSha256": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+      "entrypointIndex": 0,
+      "evidenceSha256": {
+        "docs/development/native-k7-audit-2026-12-18.json": "82543efd477ff67da8665c41b74cf47c0962deb7d8324edc49e601f296d67e97",
+        "docs/development/rust-typed-witness-localnet-receipt.json": "e670e0a27acf373dce769c5a5473be761c0aa61cc755d198d22d59aedd2c7ee5",
+        "docs/development/sdk-module-rebuild-2026-12-18.json": "8c26f4fd3e7a2c2bfd99cfe11b6b28bf001c383d4dae0c894492b764c96e22ff",
+        "docs/development/sdk-scalar-edition-call-host.json": "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c",
+        "docs/development/sdk-scalar-edition-v1.json": "9a23a916626263cc6a7f0921bd38973571ecc6be3544560c6b67fca3cb5b1438",
+        "docs/development/sdk-scalar-recovery-2026-12-17.json": "be3132a2257176d84efafe8ca923814a1c74268f0e87ecdaac1f020b9c29f9ef",
+        "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
+        "runtime/examples/sdk_scalar_receipt_audit.rs": "256f7d74a29fec318766778031d45d19370d7e63f6e79a0a72ab9c8f0e0377ff",
+        "runtime/tests/sdk_scalar_key.rs": "b53fe9425508764eeeb7c020d1cb83a184aae55b3da30732fb2b24a778240213",
+        "scripts/proofs/check-sdk-scalar-finality.py": "f0ae5b12dda2c9a96569e6803d518aebf460886ee077fba7e3c73f0d27d66839",
+        "scripts/proofs/replay-native-k7-audit.py": "8258dc5dcd45fb9af31ee641075bb946b5b15a6de8ad0e760611387aeaf931ab",
+        "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+        "tests/witness62-public/states/321-call.bin": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+        "tests/witness62-public/states/321-deploy.bin": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
+      },
+      "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+      "k": 7,
+      "limits": [
+        "Retained audit of disposable Ledger 9 nodes. Current canonical blocks and transaction bodies require an online audit.",
+        "Bundle identity comes from retained replay records. The original bundle files are outside this check.",
+        "Key regeneration comes from the pinned cold rebuild report."
+      ],
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+      "receipts": {
+        "cpp": {
+          "call": {
+            "blockHash": "5d0030abfcca428d8e14af8305b01774f7445fa5f3636e0b39822edb341c85fa",
+            "contractAddress": "e0d0322ae7b8f83718b3d5825b966df0b8466f276013ecf44d71ab988b06f438",
+            "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+            "event": "Call",
+            "extrinsicHash": "48b94318987011c6ce4b74225e0160a43913594be97c50c9471b4fcecc6f3d8b",
+            "extrinsicIndex": 4,
+            "finalizedHash": "5d0030abfcca428d8e14af8305b01774f7445fa5f3636e0b39822edb341c85fa",
+            "finalizedHeight": "8",
+            "height": "8",
+            "transactionId": "7dc70907809a147bc42a6a9e225112aaec6f91ddf4b7cf77b4933c954bf9b12f"
+          },
+          "deployment": {
+            "blockHash": "53265293a9f1a2b19faf35b325352c87da35f3311e7d9a0b17f1d956f28d8008",
+            "contractAddress": "e0d0322ae7b8f83718b3d5825b966df0b8466f276013ecf44d71ab988b06f438",
+            "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+            "event": "Deploy",
+            "extrinsicHash": "b411dc01fd837d66f7da01e96c1eb55b13d8216265665ce736dbd5f6ec33b4ce",
+            "extrinsicIndex": 4,
+            "finalizedHash": "53265293a9f1a2b19faf35b325352c87da35f3311e7d9a0b17f1d956f28d8008",
+            "finalizedHeight": "5",
+            "height": "5",
+            "transactionId": "e2fc23e0a1eb71c3e7c602a083b4ee40ee7ed7e2f42a697e91bc095b9d83a162"
+          }
+        },
+        "rust": {
+          "call": {
+            "blockHash": "5919774418362661294956a66169dbf259d32c52d59253dfdc4bca0faf142405",
+            "contractAddress": "7f876ec6a4e66d103690f3c6f704d49f6fb2339324b70cec024b4e058c8171ac",
+            "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+            "event": "Call",
+            "extrinsicHash": "dcb5328877c5335afd9242e654bc4ba758fb89d5a5bddb0a99fb9461e42ade8b",
+            "extrinsicIndex": 4,
+            "finalizedHash": "5919774418362661294956a66169dbf259d32c52d59253dfdc4bca0faf142405",
+            "finalizedHeight": "8",
+            "height": "8",
+            "transactionId": "ff0735e271c8c923bb6beceb74f98340ba1fe7041025ce2f21bb27cd774ee5b1"
+          },
+          "deployment": {
+            "blockHash": "954eb4240f991269d03050e5d7de744cc7a2c38bc372a62198d7116d770fb7f5",
+            "contractAddress": "7f876ec6a4e66d103690f3c6f704d49f6fb2339324b70cec024b4e058c8171ac",
+            "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+            "event": "Deploy",
+            "extrinsicHash": "35c341bfe2cc625f94494c460d5f230ff9c1a017760c90822c2312297d0c85a6",
+            "extrinsicIndex": 4,
+            "finalizedHash": "954eb4240f991269d03050e5d7de744cc7a2c38bc372a62198d7116d770fb7f5",
+            "finalizedHeight": "5",
+            "height": "5",
+            "transactionId": "f7ad53d5d2308ec78b248324768ba49462027ab25df698e0d1e354a45e1caae3"
+          }
+        }
+      },
+      "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+      "releaseCredit": false,
+      "reportSha256": "82543efd477ff67da8665c41b74cf47c0962deb7d8324edc49e601f296d67e97",
+      "scope": "retained-scalar-k7-development-finality",
+      "stateSha256": {
+        "call": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+        "deploy": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
+      },
+      "targetProfile": {
+        "name": "midnight-ledger-9-zkir-3.2.1",
+        "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+      },
+      "verifierKeySha256": "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482"
+    },
+    "role": "deployed-identity",
+    "scope": "retained-scalar-k7-development-finality",
+    "status": "fixture-identity"
+  },
+  "elaboration": {
+    "proofDeclaration": "Noctium.SDKScalarRegistration.preservation",
+    "replaySha256": "408a3ad8f53c8fa65f025cc31f6340698b085778a859952bb75dcb734d57cfd0",
+    "reportSha256": "fc185bd289cc35e843c647e9e7d11d7c319cb2219e6b02edb20eae2c050323ec",
+    "role": "elaboration",
+    "scope": "scalar-registration",
+    "status": "development-proof"
+  },
+  "entrypointIndex": 0,
+  "openGates": [
+    "policy-review",
+    "processor",
+    "host",
+    "deployment"
+  ],
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "processorComparison": {
+    "caseCount": 3,
+    "changes": 50,
+    "k": 7,
+    "refusals": 49,
+    "sha256": "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23",
+    "statementWidth": 22
+  },
+  "profileSha256": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
+  "proofs": {
+    "functional": {
+      "modelSha256": "2fcd0ef89c8b5721f7154995dc1eed74bd1b5a78d602c74e4bc5873d2ef6017b",
+      "proofExportSha256": "b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
+      "roleIdentitySha256": "ee21f7963824c9fdc9e02ec4090dba85526e51070796ab916aecdeeb31c97d9f"
+    },
+    "native-completeness": {
+      "modelSha256": "279f3bbf965d6034be3cf57f384454c6edbe3f07ccd940ef363cc49e98c8759d",
+      "proofExportSha256": "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef",
+      "roleIdentitySha256": "e1a1f3e008235364fba2d7d0ca5dc072d36117c304f031c561d112ac358ee5e7"
+    },
+    "native-soundness": {
+      "modelSha256": "279f3bbf965d6034be3cf57f384454c6edbe3f07ccd940ef363cc49e98c8759d",
+      "proofExportSha256": "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef",
+      "roleIdentitySha256": "8e4eb469b8d4aec9e0e8d3fd91a074a03166125e7a2dadb88ad83234e293bd5d"
+    },
+    "privacy": {
+      "modelSha256": "2fcd0ef89c8b5721f7154995dc1eed74bd1b5a78d602c74e4bc5873d2ef6017b",
+      "proofExportSha256": "b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
+      "roleIdentitySha256": "4ce31720204654c3d7dd6791e161830794ad77f176c750c5624236aecad0e0ae"
+    }
+  },
+  "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+  "releaseApproved": false,
+  "schema": "noctium-sdk-scalar-edition",
+  "schemaVersion": 1,
+  "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K7 statements.",
+  "sourceSha256": {
+    "Noctium/TypeScriptBinding.lean": "77224517884e2fbe3acf89b47b1a4eedb60f7193141d0f46c22e147eb5afd1a9",
+    "Noctium/Verification/ImpactCallStatement.lean": "df78a13b99078b22f58f4e151a3229123058758a0f2ff48594748a462b55528d",
+    "Noctium/Verification/ImpactDecimal.lean": "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
+    "Noctium/Verification/ImpactStatementScalar.lean": "ef751a15d261312cd86ff6d705091f7be0da5312f5ad8771b8a6c1dd04746388",
+    "Noctium/Witness/Semantics.lean": "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "proofs/SDKScalarABI.lean": "e51dc9b07b00d1fc076d29d91872f57a8b489ceda4e259929cb8e5cb984e3fe8",
+    "proofs/SDKScalarBridge.lean": "62b5c4ccbabf8a840d4396c1232ececfc118754f957ffae65cfb993a0bb6d771",
+    "proofs/SDKScalarControl.lean": "00276cb195d05619a3f681ba8ce98fa6165ac3c28b645e9728bb0a8a3b90bb3e",
+    "proofs/SDKScalarImpact.lean": "85e82145acaa39fcd0a66668337d2bce9a48485816845d6902dd71c27152e28a",
+    "proofs/SDKScalarObserver.lean": "7b92e6a57b2bf3cb02f177175943d5158b1176d7a1d02bd3e3bc7cfee83b0eba",
+    "proofs/SDKScalarOperation.lean": "7af3d88f2376edc9daab53c94337d5f37c8caa4a39c7ad29bf8213ddff31720b",
+    "proofs/SDKScalarPolicy.lean": "367e2c26dc3869be7449d068a4cba59559094ef09ba77cc9696076e2cc0abfa2",
+    "proofs/SDKScalarReconstruction.lean": "6494e2f68f8c8418ca93831de052117ea64e35eef302fa406b9c1fdef48bede1",
+    "proofs/SDKScalarRelation.lean": "dc7652f8b2b50ed2d13a209ea797ac059e339f3763fbf74c4a7fbb15ba53eb7e",
+    "proofs/SDKScalarSource.lean": "bc886516ff51cb8676d1331222b29dd230e9d63f84f48ee1311f9826e0ad4aca",
+    "proofs/SDKScalarStatement.lean": "8655308902dc0948d747b1be734eaacc55867308b66f716fa33f98760d711f91",
+    "proofs/SDKScalarVerification.lean": "e76ae46b149606c6076e8c07c2bed1bbbf65768fa08f289c7b8c0f6aec7792c9",
+    "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
+    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
+    "runtime/tests/witness_checker.rs": "4968bc8838d4725dc3d6688483523584eca6472371fddf7c1646cdb1154e1b73",
+    "scripts/proofs/AuditObserverExport.lean": "91d97e666b1942e85298925d96426c6136bfc735df5f54d3ac3b3d59061bc8f6",
+    "scripts/proofs/SDKBoundaryEvidence.lean": "e29991be7149da34be42b1419550ee556abdc1032df2998a9fcef5413b4a724b",
+    "scripts/proofs/SDKScalarABI.lean": "2de26526ad054cefd767ea9060f1955177d0b2b2ceb66358b77f92731dc9e62e",
+    "scripts/proofs/SDKScalarStatement.lean": "42a3e17a4827b92539015f40fb062c36b6861d2d4d3059c4d6f607f06e6fbd30",
+    "sdk/typescript/src/binding.ts": "16c3367e70b97dbd07da1d5053096481861644600f299fe15af20518d8b0f091",
+    "sdk/typescript/src/transaction-host.ts": "36569139c9a91996a4a9c7745e772595ede5b6e5ce8d52bc147cdbc2c672853d",
+    "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+  },
+  "target": {
+    "ledger": "9.1.0.1",
+    "name": "midnight-ledger-9-zkir-3.2.1",
+    "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "zkir": "3.2.1"
+  }
+}

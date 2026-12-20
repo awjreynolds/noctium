@@ -740,6 +740,27 @@ batch. The [three kernel statements](sdk-scalar-independent-replies.json)
 cover the general conditions. The [installed checks](typescript-sdk-replay.md#independent-callback-replies)
 exercise the host implementations separately.
 
+## Retained deployment identity
+
+The [constructor verifier](../../scripts/proofs/check-sdk-finalized-identity.py)
+joins the registry, schema, binding, plan, inspection circuit and installed
+verifier digest to the deployment actions for seeds 0, 19 and 65535. The
+deployment, inspection and generated inspection reports come from separate
+disposable chains. Each report has its own digest. A deployment in one run
+does not supply a call receipt for another run.
+
+The [scalar verifier](../../scripts/proofs/check-sdk-scalar-deployed-identity.py)
+checks the six artifacts against the [cold rebuild](sdk-module-rebuild-2026-12-18.json)
+and compares the two regenerated state identities to the independently
+[audited Rust and C++ receipts](native-k7-audit-2026-12-18.json). The
+[operation profile](sdk-scalar-recovery-2026-12-17.json) distinguishes the
+compiler metadata digest from the bundle manifest digest. The historical
+Rust receipt identifies a separate deployment.
+
+Offline checks trust the original nodes for finality and the retained runs
+for key generation. They do not establish current canonical blocks, public
+network identity or the deployment release gate.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the
@@ -748,12 +769,12 @@ operation list and its 18 strict findings stay separate.
 
 | Operations | Recorded evidence | Missing roles |
 | --- | --- | ---: |
-| TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement, fixture elaboration | 1 |
+| TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement, fixture elaboration, retained local deployment | 0 |
 | TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scoped ABI agreement, fixture elaboration | 1 |
 | TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness, scoped ABI agreement, fixture elaboration | 1 |
 | TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity, scoped ABI agreement, fixture elaboration | 1 |
-| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement, fixture elaboration | 1 |
-| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback, fixture elaboration | 1 |
+| ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement, fixture elaboration, retained local deployment | 0 |
+| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback, fixture elaboration, retained local deployment | 0 |
 
 The registry checks the constructor initializer theorem. The constructor
 row lists each Impact plan containing the initializer and each generated
@@ -762,7 +783,7 @@ binding containing the constructor input codec. For example,
 The [initializer proof](../../proofs/SDKInitializerOperation.lean) starts with
 a parsed argument map. The supporting ABI trace covers the fixture's
 projected constructor codec. Broader ABI conformance, general elaboration,
-general deployment byte correspondence and finalized identity stay open. The constructor has no separate call circuit.
+general deployment byte correspondence and public network finality stay open. The constructor has no separate call circuit.
 
 The [caller policy](../../proofs/SDKPairCallerPolicy.lean) exposes the route,
 operation selector and commitment digest. Successful calls with a common
@@ -803,7 +824,7 @@ lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
 The six operations have 36 development proofs and six fixture identities.
-The six missing roles and 24 open gates give 30 strict diagnostics.
+Three missing deployed identities and 24 open gates give 27 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

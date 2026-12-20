@@ -477,6 +477,23 @@ def check_reports():
                     assert evidence["addressCorpusSha256"] in section and "Fixed test entropy" in section
                 else:
                     assert "evidence" not in role
+            elif key == "deployed-identity" and name in (SCALAR, INSPECT, CONSTRUCTOR):
+                record = role["finality"]
+                assert role["status"] == "fixture-identity" and role["scope"] == record["scope"]
+                assert record["operation"] == name and record["artifactSha256"] == artifacts
+                assert record["releaseCredit"] is False and "No release credit." in section
+                assert record["genesis"] in section and record["registrySha256"] == data["registrySha256"]
+                if name == SCALAR:
+                    assert record["reportSha256"] in section and record["verifierKeySha256"] in section
+                    assert set(record["receipts"]) == {"rust", "cpp"}
+                else:
+                    assert record["inspectVerifierSha256"] in section
+                    assert record["seeds"] == ["0", "19", "65535"]
+                    expected_files = ({"sdk-initializer-finality.json"} if name == CONSTRUCTOR else
+                                      {"sdk-inspection-finality.json", "sdk-generated-inspection-finality.json"})
+                    assert set(record["finalityReportSha256"]) == expected_files
+                    for filename, pin in record["finalityReportSha256"].items():
+                        assert pin in section and pin == COVERAGE["SDK"]["digest"]((ROOT / "docs/development" / filename).read_bytes())
             elif key == "elaboration":
                 selected = {SCALAR: registration, CONSTRUCTOR: constructor_agreement, INSPECT: constructor_agreement,
                             PAIR: pair_registration, ARGUMENTS: pair_registration, CALLER: caller_source}[name]
@@ -537,7 +554,7 @@ def check_reports():
     for supporting in (init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
-    assert len(diagnostics) == 6
+    assert len(diagnostics) == 3
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -545,7 +562,7 @@ def check_reports():
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 6 + 24
+    assert len(diagnostics) == 3 + 24
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -1023,5 +1040,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, 36 scoped proofs and 30 strict findings. "
+print(f"SDK coverage checked six operations, 36 scoped proofs and 27 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

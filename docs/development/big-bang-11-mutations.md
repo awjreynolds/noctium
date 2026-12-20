@@ -984,3 +984,24 @@ missing receipt digest and replacing route preservation with inspection.
 The offline coverage test also caught a scalar receipt in the pair slot
 when the reviewer skipped checking the fresh pair receipt. All 27 focused
 tests and both coverage suites passed on restored code.
+
+## Retained deployment identity
+
+The constructor and inspection checks caught disabled report digests,
+network and state validation, artifact matching and verifier identity.
+An independent change to a transaction ID passed structural validation
+alone. The retained report digest rejects the changed transaction. The
+fixture restoration check was repaired and rerun across all three seeds.
+
+Scalar tests caught swapping the bundle manifest with compiler metadata,
+crossing cold rebuild editions, replacing the verifier, ignoring host
+metadata, skipping the initial block check and accepting changed state
+bytes. Edition tests caught substituting the retained identity for measured
+data, masking changed release credit, scope, verifier or genesis, and
+selecting the earlier edition.
+
+The role tests caught disabled checks for operation name, artifact map
+and network genesis, accepting zero as false for release credit and changing
+the recorded scope. All 13 focused deployment tests passed again on restored
+code. The checks use retained local evidence. No new chain or verifier
+generation was required for these comparisons.
