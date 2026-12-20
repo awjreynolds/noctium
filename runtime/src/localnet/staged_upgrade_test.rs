@@ -20,6 +20,7 @@ fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
 
 include!("staged_upgrade_restart.rs");
 include!("staged_upgrade_audit.rs");
+include!("staged_upgrade_node.rs");
 
 #[test]
 #[ignore = "requires pinned K6 bundles and a fresh disposable development node"]
@@ -79,6 +80,18 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             deploy.event == ContractEvent::Deploy && initial.data_for_test() == &expected("0")?,
             "initial state"
         );
+        let node = match &restart {
+            Some((journal, _)) if env::var_os("NOCTIUM_STAGED_UPGRADE_NODE_REPLAY").is_some() => {
+                Some(node_recovery_config(
+                    journal,
+                    ttl,
+                    owner.verifying_key(),
+                    &deploy,
+                    &funded.node.policy,
+                )?)
+            }
+            _ => None,
+        };
         let mut receipts = vec![deploy];
         let mut recoveries = Vec::new();
         let mut current = Some(initial);
@@ -129,7 +142,13 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 let address = target.contract_address().to_owned();
                 drop((op, target));
                 let (recovered, receipt, evidence, restored) = finalize_maintenance_with_restart(
-                    &funded, &update, &address, journal, ttl, rebuild,
+                    &funded,
+                    &update,
+                    &address,
+                    journal,
+                    ttl,
+                    rebuild,
+                    node.as_ref(),
                 )
                 .await?;
                 target = restored;
@@ -187,8 +206,27 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             .write(true)
             .open(env::var("NOCTIUM_STAGED_UPGRADE_REPORT")?)?;
         if let Some((_, start)) = restart {
+            let mut report = json!({"receipts": public, "recoveries": recoveries});
+            if let Some(config) = node {
+                let mut recovered = vec![];
+                for (entry, row) in report["recoveries"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .zip([&receipts[2], &receipts[4]])
+                {
+                    let accepted = entry
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("nodeCommit")
+                        .context("missing Node commit")?;
+                    let terminal = recover_in_node(&config, row, Phase::Committed)?;
+                    recovered.push(json!({"accepted": accepted, "terminal": terminal}));
+                }
+                report["nodeRecoveries"] = json!(recovered);
+            }
             staged_upgrade_audit::audit_staged_upgrade(&endpoint, start, &public)?;
-            serde_json::to_writer(file, &json!({"receipts": public, "recoveries": recoveries}))?;
+            serde_json::to_writer(file, &report)?;
         } else {
             serde_json::to_writer(file, &public)?;
         }

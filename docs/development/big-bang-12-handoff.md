@@ -35,9 +35,9 @@ over the scanned blocks.
 
 The process exit covers the submitting child. Later restarts reopen durable
 state within the parent process. The parent still holds the owner key,
-funding context and original transaction for comparison. Full application reconstruction,
-schema
-migration, TypeScript maintenance and browser qualification remain open.
+funding context and original transaction for comparison. The separate Node
+run below checks recovery in new processes. Schema migration, new maintenance
+submissions from TypeScript and browser qualification remain open.
 
 ## Reproduce the checks
 
@@ -59,8 +59,7 @@ python3 -B scripts/proofs/replay-staged-upgrade.py --live-recovery "$work/bundle
 node scripts/zkir/check-staged-upgrade.mjs "$work/recovery.json"
 ```
 
-
-## Regression checks
+## Rust replay regression checks
 
 The confidential-token example now requests a fresh observation when a
 reloaded `AwaitingCas` or `Committed` status lacks a receipt. The example
@@ -87,3 +86,89 @@ The restored code passed 214 Rust library tests, three selected K6
 maintenance tests, three confidential-token example tests, 15 receipt
 tests and five bundle tests. The library run skipped 112 opt-in tests.
 The funded run and selected K6 tests ran separately.
+
+## Node maintenance recovery
+
+The [Node development ledger](sdk-staged-upgrade-node.json) used four fresh
+Node 24 workers with the TypeScript transaction driver and Rust client.
+Rust broadcast the two signed maintenance updates on a disposable chain.
+The submitter exited before returning the acknowledgement each time.
+Each worker restored the pinned deployment from its journal with the original
+bootstrap public key and authenticated prior and successor bundles.
+
+| Action | Inclusion | Journal at first recovery | First private writes | Writes on replay at head 17 |
+| --- | ---: | --- | ---: | ---: |
+| Replace verifier | 11 | Submitted | 1 | 0 |
+| Lock contract | 17 | AwaitingCas | 1 | 0 |
+
+For replacement, a read-only Rust observer waited for inclusion without
+advancing the submitted journal. For locking, Rust recorded acceptance
+before handing control to Node. Both workers reobserved finality and
+committed private revision `r1`. The successor call at block 14 used the
+recovered replacement state. The two terminal workers ran after locking.
+They returned the original inclusions and left the journal bytes unchanged.
+
+The workers received no wallet seed or funding cache. The probe rejected a
+malformed public key, crossed transaction ID, call recovery, early state
+access, direct resubmission and a second state token. Rust compared the
+intent, inclusion, transaction and state bytes against native observations.
+The public report omits private contexts and attempt IDs. The independent
+ledger reader checked all five contract states. This evidence covers the
+source checkout on macOS. Installed packages and hosted Linux need fresh
+qualification.
+
+### Reproduction
+
+Use the local SDK prerequisites and verifier bundles above. Check the
+retained record without a running ledger with the following commands.
+
+```sh
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-node-recovery
+node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-node.json
+```
+
+For a funded replay, use Node 24 with development headers, the TypeScript
+dependencies and the prepared development funding cache. In the same shell
+as the verifier bundle build, run the following from the repository root.
+
+```sh
+npm test --prefix sdk/typescript
+bash sdk/node/build.sh "$work/noctium_node.node"
+cargo +1.100.0 rustc --locked --offline --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+case "$(uname -s)" in
+  Darwin) suffix=dylib ;;
+  Linux) suffix=so ;;
+esac
+export NOCTIUM_REPLAY_ADDON="$work/noctium_node.node"
+export NOCTIUM_REPLAY_RUNTIME="${CARGO_TARGET_DIR:-$PWD/runtime/target}/debug/libnoctium_runtime.$suffix"
+python3 -B scripts/proofs/replay-staged-upgrade.py --live-node-recovery "$work/bundles" > "$work/node.json"
+node scripts/zkir/check-staged-upgrade.mjs "$work/node.json"
+```
+
+### Node regression checks
+
+The local run passed 226 TypeScript tests, 70 Node tests, 216 Rust library
+tests, two native interface tests, three K6 maintenance sequences, 19 staged
+upgrade tests and five bundle tests. The default library run for this
+profile skipped 112 opt-in tests. One unrelated retained-claim interface
+test also stayed out. The transaction driver matched 67 Lean transaction
+schedules and 14 progress schedules using the local compiled proof imports.
+
+| Deliberate change, one at a time | Check that caught the change |
+| --- | --- |
+| Expose submit or accept a missing checkpoint | TypeScript maintenance recovery-only test |
+| Ignore the restored event | TypeScript crossed restore identity test |
+| Ignore the receipt event | TypeScript crossed observation test |
+| Route maintenance to call recovery in JavaScript or C++ | Node binding fixture, separately for each layer |
+| Accept uppercase bootstrap key hex | `staged_restore_requires_a_canonical_tagged_bootstrap_key` |
+| Permit direct resubmission | `maintenance_recovery_forbids_fresh_commands_before_dispatch` |
+| Accept a boolean count, skip phase matching or ignore repeated CAS | `test_only_accepted_recovery_can_commit` |
+| Skip extrinsic index comparison or omit the recovery count guard | `test_node_recovery_matches_both_inclusions` |
+| Accept a stale terminal head or a different hash at the same height | `test_node_recovery_requires_finality_after_lock` |
+| Drop the public key test from the smoke filter | Smoke workflow rejected nine passes instead of ten |
+
+Removing the recovery count guard initially passed because strict pairing
+still raised a generic length error. The regression test now requires the
+specific count refusal. All 16 mutations were caught after this change.
+The restored workflow commands passed locally.

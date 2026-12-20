@@ -75,7 +75,8 @@ jobs:
             909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
             "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
           npm test --prefix sdk/typescript
-          node --test sdk/node/tests/contract-request.test.mjs
+          mkdir -p build/experiments
+          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs
           python3 -B tests/test_mint_sequence.py
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
             --no-default-features --features localnet,zkir-321 \
@@ -85,9 +86,11 @@ jobs:
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
             --no-default-features --features localnet,zkir-321 -- --color never \
             maintenance_recovery_requires_a_canonical_id_and_maintenance_event \
+            maintenance_recovery_forbids_fresh_commands_before_dispatch \
+            staged_restore_requires_a_canonical_tagged_bootstrap_key \
             insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
             | tee "$scratch/maintenance-recovery.log"
-          grep -Fq 'test result: ok. 8 passed;' "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 10 passed;' "$scratch/maintenance-recovery.log"
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
             --no-default-features --features localnet,zkir-321 --example confidential_token_localnet \
             | tee "$scratch/token-recovery.log"

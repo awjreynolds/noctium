@@ -25,6 +25,8 @@ RECOVERY_CASE = "localnet::tests::staged_upgrade::recovers_replacement_and_lock_
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path", "runtime/Cargo.toml",
          "--no-default-features", "--features", "zkir-321,localnet", "--lib"]
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
+NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
+NODE_PIN = "eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92"
 RECOVERY_RECORD = ROOT / "docs/development/sdk-staged-upgrade-recovery.json"
 RECOVERY_PIN = "62b84c51f1c76675b9976d08761fb8b54be1b4913556a7d21a121666cce625f8"
 RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
@@ -60,19 +62,20 @@ def validate(report):
     return rows
 
 
-def validate_recovery(report):
+def validate_recovery(report, *, node=False):
     require(type(report) is dict and "recoveries" in report, "missing recovery evidence")
     rows = validate({key: value for key, value in report.items() if key != "recoveries"})
     recoveries = report["recoveries"]
     require(type(recoveries) is list and len(recoveries) == 2, "recovery count")
-    for entry, row in zip(recoveries, (rows[2], rows[4]), strict=True):
+    phases = ("Submitted" if node else "AwaitingCas", "AwaitingCas")
+    for entry, row, phase in zip(recoveries, (rows[2], rows[4]), phases, strict=True):
         expected = {
             "transactionId": row["transactionId"],
             "deploymentTransactionId": rows[0]["transactionId"],
             "phaseAfterLostAcknowledgement": "Submitted",
             "terminalPhase": "Committed",
             "terminalReplayMatched": True,
-            "publicClientResumePhase": "AwaitingCas",
+            "publicClientResumePhase": phase,
             "childExitCode": 42,
             "submissions": 1,
             "recoverySubmissions": 0,
@@ -82,7 +85,39 @@ def validate_recovery(report):
     return rows
 
 
-def run(bundles, work, *, restart=False):
+def validate_node_recovery(report):
+    require(type(report) is dict and "nodeRecoveries" in report, "missing Node recovery")
+    rows = validate_recovery({key: value for key, value in report.items() if key != "nodeRecoveries"}, node=True)
+    observed = report["nodeRecoveries"]
+    require(type(observed) is list and len(observed) == 2, "Node recovery count")
+    fields = AUDIT["FIELDS"] | {"contractStateBytes", "resumePhase", "casRequests"}
+    for pair, row, recovery in zip(observed, (rows[2], rows[4]), report["recoveries"], strict=True):
+        require(type(pair) is dict and set(pair) == {"accepted", "terminal"}, "Node phases")
+        for key, phase, count, tip in (("accepted", recovery["publicClientResumePhase"], 1, row),
+                                       ("terminal", "Committed", 0, rows[-1])):
+            entry = pair[key]
+            require(type(entry) is dict and set(entry) == fields and type(entry["contractStateBytes"]) is int,
+                    "Node receipt fields")
+            require(entry["resumePhase"] == phase and type(entry["casRequests"]) is int
+                    and entry["casRequests"] == count, "Node private commit")
+            AUDIT["validate_row"]({k: entry[k] for k in AUDIT["FIELDS"]}, "Maintain", row["contractStateSha256"])
+            require(all(entry[k] == row[k] for k in fields - {"finalizedHeight", "finalizedHash", "resumePhase", "casRequests"}),
+                    "Node inclusion")
+            require(int(entry["finalizedHeight"]) >= int(tip["finalizedHeight"])
+                    and (entry["finalizedHeight"] != tip["finalizedHeight"]
+                         or entry["finalizedHash"] == tip["finalizedHash"]), "Node head")
+    # The first private commit must precede the successor call. Terminal replays follow the lock.
+    observations = [observed[0]["accepted"], observed[1]["accepted"],
+                    observed[0]["terminal"], observed[1]["terminal"]]
+    require(int(observations[0]["finalizedHeight"]) < int(rows[3]["height"]), "Node commit order")
+    for left, right in zip(observations, observations[1:]):
+        require(int(left["finalizedHeight"]) <= int(right["finalizedHeight"])
+                and (left["finalizedHeight"] != right["finalizedHeight"]
+                     or left["finalizedHash"] == right["finalizedHash"]), "Node replay order")
+    return rows
+
+
+def run(bundles, work, *, restart=False, node=False):
     case = RECOVERY_CASE if restart else CASE
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
@@ -93,6 +128,11 @@ def run(bundles, work, *, restart=False):
     env = dict(os.environ, NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES=str(bundles),
                NOCTIUM_VERIFIER_MAINTENANCE_PINS=json.dumps(PINS), NOCTIUM_STAGED_UPGRADE_REPORT=str(output),
                NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"), CARGO_NET_OFFLINE="true")
+    env.pop("NOCTIUM_STAGED_UPGRADE_NODE_REPLAY", None)
+    if node:
+        require(restart and all(env.get(name) and Path(env[name]).is_absolute() and Path(env[name]).is_file()
+                                for name in ("NOCTIUM_REPLAY_ADDON", "NOCTIUM_REPLAY_RUNTIME")), "native libraries")
+        env["NOCTIUM_STAGED_UPGRADE_NODE_REPLAY"] = "1"
     subprocess.run([*CARGO, case, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
     with COUNTER["CHAIN"]["disposable_node"]("noctium-upgrade-", separate_relay_bridge=True) as endpoint:
         start = AUDIT["capture_start"](endpoint)
@@ -107,11 +147,17 @@ def run(bundles, work, *, restart=False):
                 "funded test failed or missing")
         data = json.loads(output.read_bytes(), object_pairs_hook=AUDIT["unique"])
         if restart:
-            require(type(data) is dict and set(data) == {"receipts", "recoveries"}, "restart fields")
+            require(type(data) is dict and set(data) == ({"receipts", "recoveries", "nodeRecoveries"} if node else {"receipts", "recoveries"}), "restart fields")
         else:
             data = {"receipts": data}
         report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False, **data}
-        rows = validate_recovery(report) if restart else validate(report)
+        rows = validate_node_recovery(report) if node else validate_recovery(report) if restart else validate(report)
+        if node:
+            tip, _ = AUDIT["finalized_tip"]()
+            for entry in (item for pair in report["nodeRecoveries"] for item in pair.values()):
+                height = int(entry["finalizedHeight"])
+                require(height <= tip and AUDIT["rpc"]("chain_getBlockHash", [height]) == "0x" + entry["finalizedHash"],
+                        "Node finalized head")
         COUNTER["check_chain"](rows, start)
     return report
 
@@ -128,18 +174,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--live", type=Path, metavar="BUNDLE_PARENT")
+    modes.add_argument("--live-node-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--check", action="store_true")
+    modes.add_argument("--check-node-recovery", action="store_true")
     modes.add_argument("--check-recovery", action="store_true")
     args = parser.parse_args()
-    if args.check_recovery:
+    if args.check_node_recovery:
+        result = check_record(NODE_RECORD.read_bytes(), NODE_PIN, validate_node_recovery)
+    elif args.check_recovery:
         result = check_record(RECOVERY_RECORD.read_bytes(), RECOVERY_PIN, validate_recovery)
     elif args.check:
         result = check_record(RECORD.read_bytes(), PIN, validate)
     else:
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments", prefix="upgrade.") as directory:
-            bundles = args.live_recovery or args.live
-            result = run(bundles.resolve(strict=True), Path(directory), restart=args.live_recovery is not None)
+            bundles = args.live_node_recovery or args.live_recovery or args.live
+            result = run(bundles.resolve(strict=True), Path(directory), restart=args.live is None,
+                         node=args.live_node_recovery is not None)
     print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 
 

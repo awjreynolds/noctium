@@ -247,6 +247,7 @@ async fn finalize_maintenance_with_restart(
     journal_root: &Path,
     ttl: u64,
     rebuild: impl FnOnce() -> anyhow::Result<WitnessContractTarget>,
+    node: Option<&Json>,
 ) -> anyhow::Result<(
     CurrentStateContext,
     FinalizedReceipt,
@@ -357,11 +358,22 @@ async fn finalize_maintenance_with_restart(
         submits: Cell::new(0),
     };
     let deadline = Instant::now() + Duration::from_secs(90);
+    // For the replacement, let Node see the submitted journal directly. A
+    // read-only observer waits for the inclusion without advancing the journal.
+    let state: ContractState<Db> = native_decode(bound.expected_state())?;
+    let submitted = node.is_some() && !state.maintenance_authority.committee.is_empty();
     let receipt = loop {
-        match restored
-            .observe_once(&mut runtime, &observer, &store)
-            .await?
-        {
+        let observed = if submitted {
+            funded
+                .node
+                .finalized_receipt(&bound)?
+                .map(ObservedReceipt::Full)
+        } else {
+            restored
+                .observe_once(&mut runtime, &observer, &store)
+                .await?
+        };
+        match observed {
             Some(ObservedReceipt::Full(receipt)) => break receipt,
             Some(ObservedReceipt::Partial(_)) => anyhow::bail!("partial maintenance receipt"),
             None => {
@@ -370,23 +382,38 @@ async fn finalize_maintenance_with_restart(
             }
         }
     };
+    let resume_phase = restored.phase()?;
     ensure!(
-        restored.phase()? == Phase::AwaitingCas,
-        "maintenance acceptance phase"
+        resume_phase
+            == if submitted {
+                Phase::Submitted
+            } else {
+                Phase::AwaitingCas
+            },
+        "maintenance recovery phase"
     );
     // Lose the process-local observation before CAS. The public client must observe again.
     drop((restored, runtime, store));
+    let node_commit = node
+        .map(|config| recover_in_node(config, &receipt, resume_phase))
+        .transpose()?;
     let store = open_maintenance_journal(journal_root)?;
-    let committed_state = resume_accepted_maintenance(
-        &target,
-        &store,
-        &attempt_id,
-        &context,
-        &bound,
-        &observer,
-        &receipt,
-    )
-    .await?;
+    let committed_state = if node_commit.is_none() {
+        Some(
+            resume_accepted_maintenance(
+                &target,
+                &store,
+                &attempt_id,
+                &context,
+                &bound,
+                &observer,
+                &receipt,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
     let accepted = SubmissionAttempt::recover(&store, &attempt_id).await?;
     let cas = accepted
         .record()
@@ -463,17 +490,29 @@ async fn finalize_maintenance_with_restart(
         "terminal replay changed durable maintenance state"
     );
 
-    let evidence = json!({
+    let committed_state = match committed_state {
+        Some(state) => state,
+        None => target.recovery_binding(&terminal)?.admit_committed_state(
+            &replay.contract_state,
+            bound.expected_state(),
+            &replay.finalized_hash,
+            false,
+        )?,
+    };
+    let mut evidence = json!({
         "transactionId": receipt.transaction_id,
         "deploymentTransactionId": deployment.transaction().transaction_id(),
         "submissions": 1 + observer.submits.get(),
         "phaseAfterLostAcknowledgement": format!("{phase_after_loss:?}"),
         "terminalPhase": format!("{terminal_phase:?}"),
         "terminalReplayMatched": true,
-        "publicClientResumePhase": "AwaitingCas",
+        "publicClientResumePhase": format!("{resume_phase:?}"),
         "childExitCode": child.code(),
         "recoverySubmissions": observer.submits.get(),
     });
+    if let Some(commit) = node_commit {
+        evidence["nodeCommit"] = commit;
+    }
     Ok((committed_state, receipt, evidence, target))
 }
 
@@ -489,16 +528,7 @@ async fn resume_accepted_maintenance(
     use crate::witness_execution::{
         Error, WitnessClientCommand as Command, WitnessClientReply as Reply,
     };
-    let policy = bound.policy();
-    let descriptor = serde_json::to_vec(&json!({
-        "abiVersion": 1,
-        "policy": {
-            "networkId": policy.network_id, "genesis": policy.genesis, "specVersion": policy.spec_version,
-            "transactionVersion": policy.transaction_version, "profile": policy.profile,
-            "maxDust": policy.max_dust.to_string()
-        },
-        "capabilities": {"chain": "chain", "funding": "wallet", "signing": "signer", "journal": "store"}
-    }))?;
+    let descriptor = serde_json::to_vec(&maintenance_descriptor(bound.policy()))?;
     let wrong = artifacts::digest(b"unrelated maintenance transaction");
     ensure!(
         matches!(
@@ -604,7 +634,8 @@ async fn resume_accepted_maintenance(
                     && reported["contractAddress"] == receipt.contract_address
                     && reported["event"] == "Maintain"
                     && reported["contractStateBytes"] == receipt.contract_state.len()
-                    && reported["contractStateSha256"] == artifacts::digest(&receipt.contract_state)
+                    && reported["contractStateSha256"]
+                        == artifacts::digest(&receipt.contract_state)
                     && reported["finalizedHash"] == receipt.finalized_hash
                     && reported["finalizedHeight"] == receipt.finalized_height.to_string()
                     && client.receipt_state()? == receipt.contract_state,
@@ -660,4 +691,16 @@ async fn resume_accepted_maintenance(
         }
     }
     anyhow::bail!("maintenance recovery request limit")
+}
+
+fn maintenance_descriptor(policy: &NetworkPolicy) -> Json {
+    json!({
+        "abiVersion": 1,
+        "policy": {
+            "networkId": policy.network_id, "genesis": policy.genesis, "specVersion": policy.spec_version,
+            "transactionVersion": policy.transaction_version, "profile": policy.profile,
+            "maxDust": policy.max_dust.to_string()
+        },
+        "capabilities": {"chain": "chain", "funding": "wallet", "signing": "signer", "journal": "store"}
+    })
 }

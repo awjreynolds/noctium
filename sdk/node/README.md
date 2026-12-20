@@ -40,6 +40,32 @@ endpoint policy and durable journal. The generic C ABI has no checked-reply
 constructor for a custom JavaScript chain or wallet adapter. This package does
 not qualify a production Node host.
 
+## Recover a staged maintenance transaction
+
+Use `Target.restore` with the checked deployment descriptor. Supply the
+original contract address, deployment transaction ID and original public
+bootstrap key from the trusted deployment checkpoint. The optional
+`stagedVerifier` object holds `prior` (the prior bundle directory and trusted
+manifest SHA-256) and `bootstrapKeyHex` (lowercase hex of the tagged Schnorr
+verifying key). The target operation set contains the successor and its siblings.
+
+On the restored target, call
+`recoverMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext)`
+with four Buffers. The transaction ID is the 64-character lowercase hex ID
+of the maintenance transaction. Keep the private recovery context local.
+Clear the context Buffer after opening the client. The checked client permits
+reload, observation and commit. The TypeScript maintenance driver exposes
+only `recover`. A caller must reobserve a receipt after every reload, including
+when the journal already records a private commit. After acknowledgement,
+take the state token once and close every owned handle.
+
+The [funded Node replay](../../docs/development/big-bang-12-handoff.md#node-maintenance-recovery)
+covers verifier replacement and locking. Rust prepares and signs the original
+updates. Node needs neither the owner signing key nor a development wallet
+for recovery.
+
+## Binding checks
+
 The focused binding test uses a small native fixture. It checks Buffer and handle
 admission, pending request binding, explicit signing entropy, private result
 copying, consumed handles, and retry after a failed detach. A real

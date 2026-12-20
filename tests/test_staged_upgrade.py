@@ -66,6 +66,72 @@ class StagedUpgradeTests(unittest.TestCase):
             for i in (2, 4)
         ]}
 
+    def test_retained_node_recovery(self):
+        raw = REPLAY["NODE_RECORD"].read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["NODE_PIN"])
+        report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
+        rows = REPLAY["validate_node_recovery"](report)
+        self.assertEqual([row["event"] for row in rows], ["Deploy", "Call", "Maintain", "Call", "Maintain"])
+        self.assertEqual([pair["accepted"]["resumePhase"] for pair in report["nodeRecoveries"]],
+                         ["Submitted", "AwaitingCas"])
+
+    def node_report(self):
+        tip = self.receipts[-1]
+        entries = [{key: self.receipts[i][key] for key in REPLAY["AUDIT"]["FIELDS"] | {"contractStateBytes"}}
+                   for i in (2, 4)]
+        base = self.recovery_report()
+        base["recoveries"][0]["publicClientResumePhase"] = "Submitted"
+        return base | {"nodeRecoveries": [
+            {"accepted": dict(entry, resumePhase=recovery["publicClientResumePhase"], casRequests=1),
+             "terminal": dict(entry, resumePhase="Committed", casRequests=0,
+                              finalizedHeight=tip["finalizedHeight"], finalizedHash=tip["finalizedHash"])}
+            for entry, recovery in zip(entries, base["recoveries"], strict=True)
+        ]}
+
+    def test_node_recovery_matches_both_inclusions(self):
+        report = self.node_report()
+        verify = REPLAY["validate_node_recovery"]
+        self.assertEqual(verify(report), self.receipts)
+        entries = report["nodeRecoveries"]
+        for bad in (entries[:1], entries * 2):
+            with self.subTest(entries=bad), self.assertRaisesRegex(ValueError, "Node recovery count"):
+                verify(report | {"nodeRecoveries": bad})
+        for bad in (entries[::-1], [entries[0]] * 2):
+            with self.subTest(entries=bad), self.assertRaises(ValueError):
+                verify(report | {"nodeRecoveries": bad})
+        for i in range(2):
+            for key, value in (("attemptId", "a" * 64), ("contractStateBytes", True),
+                               ("extrinsicIndex", entries[i]["terminal"]["extrinsicIndex"] + 1),
+                               ("transactionId", self.receipts[1]["transactionId"]),
+                               ("event", "Call"), ("contractStateSha256", "a" * 64)):
+                altered = self.node_report()
+                altered["nodeRecoveries"][i]["terminal"][key] = value
+                with self.subTest(i=i, key=key), self.assertRaises(ValueError):
+                    verify(altered)
+
+    def test_only_accepted_recovery_can_commit(self):
+        for phase, invalid in (("accepted", (0, 2, True)), ("terminal", (1, False))):
+            for count in invalid:
+                report = self.node_report()
+                report["nodeRecoveries"][0][phase]["casRequests"] = count
+                with self.subTest(phase=phase, count=count), self.assertRaisesRegex(ValueError, "Node private commit"):
+                    REPLAY["validate_node_recovery"](report)
+        report = self.node_report()
+        report["nodeRecoveries"][1]["accepted"]["resumePhase"] = "Committed"
+        with self.assertRaisesRegex(ValueError, "Node private commit"):
+            REPLAY["validate_node_recovery"](report)
+
+    def test_node_recovery_requires_finality_after_lock(self):
+        report = self.node_report()
+        entry = report["nodeRecoveries"][0]["terminal"]
+        entry.update(finalizedHeight=entry["height"], finalizedHash=entry["blockHash"])
+        with self.assertRaisesRegex(ValueError, "Node head"):
+            REPLAY["validate_node_recovery"](report)
+        tip = self.receipts[-1]
+        entry.update(finalizedHeight=tip["finalizedHeight"], finalizedHash="a" * 64)
+        with self.assertRaisesRegex(ValueError, "Node head"):
+            REPLAY["validate_node_recovery"](report)
+
     def test_maintenance_recovery_requires_both_matching_attempts(self):
         report = self.recovery_report()
         self.assertEqual(REPLAY["validate_recovery"](report), self.receipts)
