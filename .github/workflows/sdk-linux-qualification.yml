@@ -51,6 +51,7 @@ jobs:
           python3 -B sdk/typescript/test/check-scalar-application-pin.py
           python3 -B sdk/typescript/test/test_replay_graph.py
           python3 -B tests/test_sdk_journal_rejection.py
+          python3 -B tests/test_private_counter_finality.py
           python3 -B tests/test_native_k7_retained.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_qualification_stages.py

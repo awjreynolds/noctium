@@ -61,8 +61,9 @@ The [SDK inventory](development/sdk-operation-coverage.md) lists six operations.
 
 The [private counter binding](development/portable-artifacts.md#generate-typescript-from-lean)
 preserves qualified witness names. The generated caller exercised private
-reads and typed replies in memory. Counter finality and durable recovery
-still need a transaction replay.
+reads and typed replies in memory. The [Rust replay](development/typed-witnesses.md#private-counter-recovery-on-ledger-9)
+settled two increments on one Ledger 9 deployment. Both calls recovered
+after lost submission acknowledgements and committed once after finality.
 
 The [inspection ABI replay](development/sdk-operation-coverage.md#inspection-abi)
 matched all 262,144 combinations of UInt16 amount, permission and spent flag

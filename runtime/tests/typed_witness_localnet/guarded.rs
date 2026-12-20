@@ -54,68 +54,8 @@ pub(super) fn audit_call(
     address: &str,
     x: &str,
 ) -> Result<()> {
-    use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
-    use noctium_runtime::funding::{CONTRACT_SEGMENT, SealedTransaction};
-    use transient_crypto::{curve::Fr, proofs::ParamsVerifier};
-
-    let Transaction::Standard(tx) = decode::<SealedTransaction>(bytes)? else {
-        bail!("expected a funded transaction");
-    };
-    let intent = tx
-        .intents
-        .get(&CONTRACT_SEGMENT)
-        .context("missing contract intent")?;
-    let mut actions = intent.actions.iter_deref();
-    let (Some(ContractAction::Call(call)), None) = (actions.next(), actions.next()) else {
-        bail!("expected one guarded call");
-    };
-    ensure!(
-        call.entry_point.0 == b"claim" && hex::encode(call.address.0.0) == address,
-        "wrong guarded target"
-    );
-    let operation = state
-        .operations
-        .get(&call.entry_point)
-        .context("missing installed claim")?;
-    let verifier = operation.v3_vk().context("missing V3 verifier")?;
-    let mut encoded = Vec::new();
-    serialize::tagged_serialize(verifier, &mut encoded)?;
-    ensure!(
-        artifacts::digest(&encoded) == VERIFIER_PIN,
-        "wrong installed claim verifier"
-    );
-    let ProofVersioned::V3(proof) = &call.proof else {
-        bail!("expected V3 claim proof");
-    };
-    let binding = <transient_crypto::commitment::PureGeneratorPedersen as PedersenDowngradeable<
-        Db,
-    >>::downgrade(&intent.binding_commitment);
-    let fields = call.public_inputs(binding)?;
-    let impact = impact::expected(Fr::from(x.parse::<u64>()?));
-    ensure!(
-        fields.len() == 22 && fields[1] == call.communication_commitment && fields[2..] == impact,
-        "unexpected guarded public statement"
-    );
-    let params = std::fs::read(
-        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?).join("bls_midnight_2p7"),
-    )?;
-    ensure!(
-        artifacts::digest(&params) == EXPECTED_PARAMETERS_SHA256,
-        "wrong guarded verifier parameters"
-    );
-    let params = ParamsVerifier::read(params.as_slice())?;
-    verifier.verify(&params, proof, fields.iter().copied())?;
-    for index in 0..fields.len() {
-        let mut changed = fields.clone();
-        changed[index] = Fr::from(u64::from(fields[index] == Fr::from(0u64)));
-        ensure!(
-            verifier
-                .verify(&params, proof, changed.into_iter())
-                .is_err(),
-            "accepted changed public field {index}"
-        );
-    }
-    Ok(())
+    let impact = impact::expected(transient_crypto::curve::Fr::from(x.parse::<u64>()?));
+    audit_proved_call(bytes, state, address, b"claim", VERIFIER_PIN, &impact)
 }
 
 fn context(host: &Host<'_>, attempt: &str) -> Result<host::Context> {
@@ -275,7 +215,7 @@ pub(super) async fn calls(
 #[test]
 #[ignore = "requires a disposable Ledger 9 development node and fresh guarded bundle"]
 fn guarded_claim_finality() -> Result<()> {
-    let report = block_on(run(true))?;
+    let report = block_on(run(Scenario::Guarded))?;
     println!("NOCTIUM_GUARDED_FINALITY={report}");
     Ok(())
 }

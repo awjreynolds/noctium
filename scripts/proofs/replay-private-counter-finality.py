@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Settle two PrivateStateCounter calls after losing both submission acknowledgements."""
+import argparse
+import hashlib
+import json
+from itertools import combinations
+import os
+from pathlib import Path
+import runpy
+import signal
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+GUARDED = runpy.run_path(str(HERE / "replay-guarded-witness-finality.py"))
+CHAIN = GUARDED["BOUNDED"]
+FUNDS = GUARDED["ESCROW"]
+AUDIT = runpy.run_path(str(HERE / "check-sdk-scalar-finality.py"))
+MARKER = "NOCTIUM_COUNTER_FINALITY="
+CASE = "counter::counter_finality"
+CARGO = GUARDED["CARGO"]
+PINS = {
+    "entrypoint": "NoctiumExamples.PrivateStateCounter.advance",
+    "genesis": AUDIT["GENESIS"],
+    "parametersSha256": AUDIT["SRS"],
+    "circuitSha256": "f931af25586d8c7ce2b6fff247a36605c866a43cd84b2258efc89d8e70f1a52d",
+    "impactSha256": "2e5eccb42ad704bcc835fe945f50175c2abd699b1f6ecaa9525107f6cbb4d3b7",
+    "witnessControlSha256": "f81cb7a66bcc22c1208f1df2ca160f73c09be581e8cbe2797b8b130e65176b4e",
+}
+
+
+# Canonical deployed count values zero, one and two, in transaction order.
+STATES = (
+    "aee5f3d42cfd46cf73a9f51f02e9d3fbbb301f2220b3f6d89ace8c08465cf326",
+    "98cb951f43e355d22ddc380aeef3a701650b0c7d3e8b1334fa50375394b11c18",
+    "80ffb010c743bb19c604f8515e94531c1c3d3a44e00fd285aab0e8363179a011",
+)
+
+
+def require(ok, stage):
+    if not ok:
+        raise ValueError("unexpected counter " + stage)
+
+
+def digest(value):
+    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def validate(report, manifest):
+    require(type(report) is dict and report.keys() == PINS.keys() | {"manifestSha256", "deployment", "calls"}
+            and all(report[k] == v for k, v in PINS.items()), "operation")
+    require(digest(manifest) and report["manifestSha256"] == manifest, "bundle")
+    calls = report["calls"]
+    require(type(calls) is list and len(calls) == 2, "call count")
+    rows = [report["deployment"]]
+    for number, call in enumerate(calls, 1):
+        require(type(call) is dict and set(call) == {"receipt", "expected", "privateRevision", "recovery"}
+                and call["expected"] == str(number) and call["privateRevision"] == f"r{number+1}", "effects")
+        rows.append(call["receipt"])
+    for index, row in enumerate(rows):
+        require(type(row) is dict and set(row) == AUDIT["FIELDS"] | {"intentId", "contractStateBytes"}
+                and digest(row["intentId"]) and type(row["contractStateBytes"]) is int
+                and row["contractStateBytes"] == 1484, "receipt")
+        AUDIT["validate_row"]({k: row[k] for k in AUDIT["FIELDS"]}, "Call" if index else "Deploy",
+                              STATES[index])
+        if index:
+            require(row["contractAddress"] == rows[0]["contractAddress"]
+                    and int(rows[index-1]["finalizedHeight"]) < int(row["height"]), "call order")
+            recovery = calls[index-1]["recovery"]
+            require(type(recovery) is dict and recovery == {
+                "boundary": "clientDroppedBeforeSubmitAck", "broadcasts": 1, "journalReloaded": True,
+                "submittedSha256": row["transactionId"], "recoveredSha256": row["transactionId"],
+            } and type(recovery["broadcasts"]) is int and recovery["journalReloaded"] is True, "recovery")
+    for first, second in combinations(rows, 2):
+        AUDIT["distinct_receipts"](first, second)
+        require(first["intentId"] != second["intentId"], "repeated intent")
+    return rows
+
+
+def check_chain(rows, start):
+    rpc = AUDIT["rpc"]
+    tip, _ = AUDIT["finalized_tip"]()
+    require(int(start["height"]) < int(rows[0]["height"]) and
+            rpc("chain_getBlockHash", [int(start["height"])]) == "0x" + start["blockHash"], "starting head")
+    for row in rows:
+        require(int(row["finalizedHeight"]) <= tip, "future receipt")
+        for height, block in (("height", "blockHash"), ("finalizedHeight", "finalizedHash")):
+            block_hash = "0x" + row[block]
+            require(rpc("chain_getBlockHash", [int(row[height])]) == block_hash, "canonical block")
+            state = AUDIT["binary"](rpc("midnight_contractState", [row["contractAddress"], block_hash]))
+            require(len(state) == row["contractStateBytes"]
+                    and hashlib.sha256(state).hexdigest() == row["contractStateSha256"], "ledger state")
+        block = rpc("chain_getBlock", ["0x" + row["blockHash"]])["block"]
+        require(AUDIT["height"](block["header"]) == int(row["height"]), "inclusion height")
+        matches = [i for i, raw in enumerate(block["extrinsics"])
+                   if hashlib.blake2b(AUDIT["binary"](raw), digest_size=32).hexdigest() == row["extrinsicHash"]]
+        require(matches == [row["extrinsicIndex"]], "extrinsic inclusion")
+
+
+def prepare(work, env):
+    cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
+    env.setdefault("CARGO_TARGET_DIR", str(cache / "runtime/target"))
+    FUNDS["prepare_parameters"](work, cache=cache)
+    srs = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+    require(FUNDS["digest"](srs) == AUDIT["SRS"], "K7 parameters")
+    (work / "params" / srs.name).symlink_to(srs.resolve(strict=True))
+    bundle = work / "bundle"
+    subprocess.run(["bash", str(HERE / "build-private-counter-bundle.sh"), str(bundle)],
+                   cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, timeout=1200)
+    journal = work / "journal"
+    journal.mkdir(mode=0o700)
+    env.update(NOCTIUM_TYPED_WITNESS_BUNDLE=str(bundle),
+               NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256=FUNDS["digest"](bundle / "manifest.json"),
+               NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE=str(work / "params"),
+               NOCTIUM_TYPED_WITNESS_JOURNAL=str(journal))
+    subprocess.run([*CARGO, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preflight", action="store_true")
+    args = parser.parse_args()
+    env = dict(os.environ, CARGO_NET_OFFLINE="true")
+    base = ROOT / "build/experiments"
+    base.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=base, prefix="counter-finality.") as directory:
+        prepare(Path(directory), env)
+        if args.preflight:
+            return
+        with CHAIN["disposable_node"]("noctium-counter-") as url:
+            env["NOCTIUM_TYPED_WITNESS_NODE"] = url
+            start = AUDIT["capture_start"](url)
+            run = subprocess.run([*CARGO, CASE, "--", "--ignored", "--exact", "--nocapture"],
+                                 cwd=ROOT, env=env, check=True, text=True, stdout=subprocess.PIPE, timeout=1200)
+            [raw] = [line.removeprefix(MARKER) for line in run.stdout.splitlines() if line.startswith(MARKER)]
+            report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
+            rows = validate(report, env["NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256"])
+            check_chain(rows, start)
+    print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, GUARDED["terminate"])
+    main()

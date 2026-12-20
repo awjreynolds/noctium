@@ -271,7 +271,8 @@ named `previous`. The SDK dispatches by exact name, operation and capability.
 Two namespaces may share a leaf name. A duplicate full name, an empty
 component or a component named `__proto__` fails generation. Record fields
 still require a single identifier. This in-memory test covers callback
-dispatch. The counter needs separate transaction and recovery evidence.
+dispatch. The [Rust replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
+covers two finalized transactions and private journal recovery.
 
 The `typescriptBinding` inventory row records the file, ABI version 1 and
 SHA-256 of the emitted bytes. The bundle verifier checks the inventory row

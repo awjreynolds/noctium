@@ -61,6 +61,10 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   compiler outputs matched the previous files byte for byte. The comparison
   reused the earlier boundary and K7 statement evidence. Historical ledger
   runs and fixed-commit rebuilds retain their original editions.
+- The [private counter replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
+  used one Rust deployment and two calls. Recovered clients verified
+  both K7 proofs and rejected all 62 altered statements. The wallet
+  advanced from r1 to r3. The TypeScript counter still needs a live host replay.
 - The [mutation record](big-bang-11-mutations.md) lists the rejected changes,
   test gaps and restoration checks.
 
@@ -108,6 +112,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `b5129211` | Recovery in a second Node process and distinct ledger build checks |
 | `5d19c022` | Inspection record semantics and exhaustive generated codec comparison |
 | `31dd5ba0` | Native inspection replay for every generated state and permission |
+| `4d494145` | Qualified provider names and generated private counter callbacks |
 
 ## Outstanding work
 

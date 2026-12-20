@@ -548,6 +548,56 @@ Provider helpers such as `reply_NoctiumExamples_dnextValue` take the current req
 
 The module uses Rust booleans, fixed byte arrays, Unit and unsigned integers through 128 bits. Wider integers and fields use decimal strings. Jubjub values use decimal strings or a coordinate pair. Nominal aggregates and foreign values use schema-checked JSON. The host still owns private values and decides how to store them.
 
+## Private counter recovery on Ledger 9
+
+The [retained run](private-counter-finality.json) used the generated Rust
+binding for [PrivateStateCounter](../../examples/PrivateStateCounter.lean).
+The [bundle builder](../../scripts/proofs/build-private-counter-bundle.sh)
+checked the source, profile, K7 parameters and verifier. The native compiler
+measured 109 rows. The bundle contains twelve entries, including the
+witness binding and control plan.
+
+| Event | Finalized height | Ledger count | Wallet revision |
+| --- | ---: | ---: | --- |
+| Deploy | 4 | 0 | r1 |
+| First advance | 7 | 1 | r2 |
+| Second advance | 10 | 2 | r3 |
+
+The [Rust test](../../runtime/tests/typed_witness_localnet/counter.rs)
+starts with an absent saved cell and supplies zero for the first read.
+The second invocation reads the committed value from the same namespace.
+The circuit checks the increment and the public expectation. Both calls
+reveal the counter values. The example makes no confidentiality claim.
+
+After each broadcast the host drops the client before delivering the
+submission acknowledgement. A new client reopens the directory journal,
+recovers the same transaction and observes finality without another
+broadcast. Before authorizing a private exchange, the host checks the
+accepted state and verifies the call against the installed verifier key.
+It reconstructs 29 Impact fields and checks the 31-field statement,
+including binding and communication commitment. The verifier rejects
+each changed field separately. The host checks the exact write, issues
+one exchange and reopens storage to verify the value and revision.
+
+The [replay](../../scripts/proofs/replay-private-counter-finality.py)
+checks the canonical chain from the starting head, the exact extrinsic
+position and the state bytes at inclusion and finality. This is a Rust
+client restart on a disposable development node. The TypeScript callback
+test runs separately. Neither test simulates a machine crash.
+
+Run from the repository root with the pinned ZKIR tool, proof parameters,
+offline Cargo cache and local development images available. The first
+command checks the retained evidence without starting Docker. The preflight
+builds a fresh bundle and test binary. The last command uses loopback port
+39944 for an isolated node and removes its temporary journal on exit.
+
+```sh
+python3 -B tests/test_private_counter_finality.py
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-private-counter-finality.py --preflight
+python3 -B scripts/proofs/replay-private-counter-finality.py
+```
+
 ## Native C/C++ handoff
 
 The additive C entrypoints live in [`noctium_native.h`](../../runtime/include/noctium_native.h) and [`noctium_control.h`](../../runtime/include/noctium_control.h):

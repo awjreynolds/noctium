@@ -502,3 +502,40 @@ unreviewed promotion. The counter Impact, witness, control and ZKIR files
 matched a compile with identical emission flags and no binding. The
 historical package and receipt checks passed across 98 deployments and
 212 receipts.
+
+## Private counter finality, 20 December
+
+Each change ran alone. The first live mutation supplied two as the expected
+private write for the first increment. The independent public statement
+comparison rejected the mismatch before the wallet exchange. For each
+correct call, the installed verifier rejected all 31 individual field
+changes. Both valid statements verified.
+
+| Change | Detecting check |
+| --- | --- |
+| Change the K7 parameter digest | Bundle parameter check |
+| Change the verifier digest | Bundle verifier check |
+| Omit witness control | Bundle assembly required role |
+| Accept a boolean broadcast count | Recovery field type test |
+| Accept integer one for journal reload | Recovery field type test |
+| Ignore the recovered transaction digest | Crossed recovery test |
+| Ignore the private revision | Changed effects test |
+| Drop pairwise receipt checks | Repeated transaction and reused block tests |
+| Accept any state digest | Changed public state test |
+| Permit extra receipt fields | Sensitive field test |
+| Ignore the extrinsic position | Node response test for index and hash |
+| Skip the state digest comparison | Node response test for changed state |
+| Ignore the finalized tip | Node response test for a future receipt |
+| Allow an inclusion at the starting height | Separate starting height test |
+
+The last change initially survived because the test also supplied a
+mismatched block hash. The revised test uses the correct hash at the wrong
+height and checks the wrong hash separately. All eleven validator changes
+then failed as expected. The restored offline suite passed eleven tests.
+
+The restored live run finalized the deployment and two calls at heights
+4, 7 and 10. All three successful runs had different deployment addresses
+and nine distinct transactions, intents and extrinsics. Only the restored
+run supplies the retained report. The journal regression suite passed 46
+tests. The earlier scalar, guarded and block-time targets compiled together
+with the counter. This check did not replay those three other ledgers.
