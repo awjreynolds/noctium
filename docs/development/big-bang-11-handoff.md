@@ -59,6 +59,12 @@ driver also checked the full ledger through the theorem's invocation path.
 The optional coverage view adds one conditional theorem to the fixture
 evidence. The default proof and strict findings counts stay unchanged.
 
+The [callback replay](sdk-operation-coverage.md#recorded-callbacks-and-sdk-fields)
+used the compiled fixture from the interruption run. Six additional kernel
+statements connect the recorded callbacks to the projected SDK fields and
+the checked claim. The new replay block ran separately. No package or
+worker inputs changed.
+
 ## Local checkpoints
 
 | Revision | Scope |
@@ -76,6 +82,7 @@ evidence. The default proof and strict findings counts stay unchanged.
 | `ff87e3d1` | Call-only host and reload of a committed second Call |
 | `7d13dd69` | Operation-specific coverage links for 17 supporting propositions |
 | `8f54526b` | Second Call interrupted after durable acceptance on Node and Chrome |
+| `205d4e19` | Registration gate and translation checks on 24 variants |
 
 ## Outstanding work
 

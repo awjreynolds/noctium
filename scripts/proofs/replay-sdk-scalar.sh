@@ -43,7 +43,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
   for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarBody SDKScalarRecording SDKScalarReplay SDKScalarGeneral \
     SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarRegistrationModel SDKScalarRegistration SDKScalarStatementJoin SDKScalarABI SDKScalarHostInputs \
-    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarContinuation SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
+    SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarContinuation SDKScalarStagedRefusal SDKScalarAssertionRecording SDKScalarTape SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
     SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance SDKScalarSecondRecovery; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
@@ -105,6 +105,9 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarHostInputs.lean \
     > "$scratch/scalar-host-inputs/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-host-inputs.py "$scratch/scalar-host-inputs" "$exporter"
+  mkdir "$scratch/scalar-tape"
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarTape.lean > "$scratch/scalar-tape/report.json"
+  python3 -B scripts/proofs/check-sdk-scalar-tape.py "$scratch/scalar-tape" "$exporter" "$scratch/first"
   export_sdk_roles() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification"
     "$exporter" "proofs.${stem}Policy" -- Noctium.Verification.FunctionalObligation \

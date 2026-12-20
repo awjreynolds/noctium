@@ -379,6 +379,30 @@ invocation must match the whole ledger. A compiler failure cannot count
 as a refused invocation. Private writes, native execution and general
 frontend preservation fall outside this result.
 
+## Recorded callbacks and SDK fields
+
+The [tape proof](../../proofs/SDKScalarTape.lean) projects events from
+Lean's production witness recorder into the SDK frame. It copies the
+site, provider, operation, capability, private key, seed argument and reply.
+The record order determines callback order. The projection omits event
+ordinals, declaration paths and declared result types.
+
+A pure provider gives the same answer to three identical cache requests
+and the same answer to both lookups. Under those assumptions the proof
+connects the recorded frame to the [host fields](../../proofs/SDKScalarHostInputs.lean)
+and selects the control from the actual bound claim. A rejected first
+cache reply leaves no recorded events. The control waits with one local
+write. The [handoff proof](../../proofs/SDKScalarAssertionRecording.lean)
+rules out a frozen batch or a changed store on this path. A wrong lookup
+leaves five recorded events. Decoding succeeds and the assertion fails.
+
+The [driver](../../scripts/proofs/SDKScalarTape.lean) checks 12 invocations.
+For each complete tape, nine changes to routing, replies or ordering must
+prevent decoding. Changing the last reply to another byte must change the
+decoded request. The [six kernel statements](sdk-scalar-tape.json) concern
+the Lean projections. They exclude arbitrary tape authentication, host
+execution, stateful providers and durable storage.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the

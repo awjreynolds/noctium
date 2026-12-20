@@ -344,3 +344,19 @@ digest admitted changed Lean code. Enabling the trace by default changed
 the baseline, and renaming the section broke its Markdown link. Restoring
 the checker preserved both formats, all 24 development proofs and the
 same 43 strict diagnostics.
+
+## Recorded callback projection, 20 December
+
+| Change tried in isolation | Check which failed |
+| --- | --- |
+| Drop the pending write, freeze a batch during the wait, or record five events on a rejected first cache read | Lean rejected the local write, frozen batch and record equalities in `cache_before_handoff`. |
+| Reconstruct a constant cache key instead of copying the recorded key | The normal tape equality still held. The driver's missing-key control detected the substituted key. |
+| Increment the lookup seed or truncate the tape at four events | `tape_frame` failed for each change. |
+| Substitute the seed for the expected final lookup reply in the successful frame | The forward implication of `registered` failed. |
+
+After restoration, 12 recorder invocations passed. The six complete tapes
+each rejected nine malformed variants. All six also distinguished a changed
+last reply. The checker rejected each of six altered artifact files and
+accepted the restored copies. Fresh kernel replay checked six statements
+and their transitive axioms. Independent review confirmed the scope of
+the field projection and the distinction between decoding and success.

@@ -75,6 +75,10 @@ connects both ScalarWitness source decoders to the bound host plan and
 the six emitted files. Five more theorems cover a restricted family of
 programs. The executable checks 24 variants. All 43 strict findings stay open.
 
+The [callback proofs](development/sdk-operation-coverage.md#recorded-callbacks-and-sdk-fields)
+connect Lean's recorded replies to the SDK fields. A complete callback
+record still needs successful lookup assertions before the claim succeeds.
+
 Node and Chrome [rejected delayed journal writes](development/typescript-sdk-replay.md#delayed-acceptance)
 after losing an acknowledgement. Each host recovered one private commit.
 Both also [interrupted pending progress callbacks](development/typescript-sdk-replay.md#pending-transaction-progress)
