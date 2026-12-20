@@ -5,10 +5,10 @@ from replay_evidence import shared_graph
 # These pins are independent of the manifest written alongside the build outputs.
 LIVE_GRAPH_OUTPUTS = {
     "web/TypedWitness.ScalarWitness.claim.js": "3f941ba630d6442a39755432def537ec22edf359a37d12c2bd2d1109cc1da7f7",
-    "web/app.js": "836a7174dfe43014bcbdd308d55b0e0c5bf3ff035cb4fa1dcc79c78ad5bc695e",
-    "web/chunk-CKYIU37L.js": "8728b3f76dad54d87fbe4fc17b3ecfc8985bf6735ba2f39f1e3e254999f2ed18",
+    "web/app.js": "a23360b610357d51453c3fc84c66ffe712ee19cf148610a256c2c45bfcbdaad0",
+    "web/chunk-MGDUQFCZ.js": "ef15c883cb5b9e2fc7b1d6135d7a2dd0fd9de1c1a75d2c429e535edd969ddbe6",
     "web/chunk-Q67BHH4Y.js": "ba410122299c1c19fd07edf300e6d561fc45d47c5d836078b3eadedf27a55060",
-    "web/recover.js": "d5bacebff10ad776750d3ffe85739fba430b153630fc9d669a403365465240aa",
+    "web/recover.js": "161d2f1f5a7c9e3062259f29343918662b6954e0ea2154168dccbf95caf13853",
 }
 LIVE_GRAPH_SOURCES = {
     "application": "1d024b502d28df776c950c71b09b877b082af8b3eeddfbef5f854ca877e889a7",
@@ -19,7 +19,7 @@ LIVE_GRAPH_SDK = {
     "typescript/dist/binding.js": "c9a53bdebb62e41b14781030a825fcd793a3309633ff7abb07bbc28f3c49f0a0",
     "typescript/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
     "typescript/dist/transaction-host.d.ts": "e138e8409322b0b4bf09175a23f0ac9514b62946b12d6cbac8e0133e6d7f0e78",
-    "typescript/dist/transaction-host.js": "5a5bce26580520b8b7b56dacbb4aeb2afba100f4b6eff935622f6a337122ddfd",
+    "typescript/dist/transaction-host.js": "b7bcd1098bb79207ffe45d13a658487d3c2f81b51ff23cce32d709bbad327e1a",
 }
 
 

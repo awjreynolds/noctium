@@ -34,7 +34,7 @@ def main():
     parser.add_argument("frames", type=Path, metavar="INSPECTION_FRAMES")
     parser.add_argument("results", type=Path, metavar="RESULTS")
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="nightlean-inspect-eof-") as directory:
+    with TemporaryDirectory(prefix="noctium-inspect-eof-") as directory:
         extra_frames = Path(directory) / "inspection.ndjson"
         append_first_row(args.frames, extra_frames)
         check_rejected(args.binding, extra_frames, args.results, "Unexpected extra inspection frame")

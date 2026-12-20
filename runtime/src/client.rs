@@ -2152,6 +2152,24 @@ impl SubmissionAttempt {
             Error::InvalidTransaction,
         )?;
         let journal_address = bound.contract_address().to_owned();
+        if bound.event() == ContractEvent::Call {
+            let transaction: SealedTransaction =
+                tagged_deserialize(bound.bytes()).map_err(|_| Error::InvalidTransaction)?;
+            let Transaction::Standard(signed) = transaction else {
+                return Err(Error::InvalidTransaction);
+            };
+            let intent = signed
+                .intents
+                .get(&CONTRACT_SEGMENT)
+                .ok_or(Error::InvalidTransaction)?;
+            require(intent.actions.len() == 1, Error::InvalidTransaction)?;
+            let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
+                return Err(Error::InvalidTransaction);
+            };
+            let entrypoint =
+                std::str::from_utf8(&call.entry_point.0).map_err(|_| Error::InvalidTransaction)?;
+            require(runtime.has_target(&journal_address, entrypoint), Error::Identity)?;
+        }
         Self::bind(
             bound,
             attempt_id,
@@ -2962,9 +2980,19 @@ pub(crate) mod tests {
         runtime_at(attempt, address, value, "r0")
     }
     fn runtime_at(attempt: char, address: &str, value: &str, base: &str) -> host::Runtime {
+        runtime_for_entrypoint(attempt, address, "claim", value, base)
+    }
+    fn runtime_for_entrypoint(
+        attempt: char,
+        address: &str,
+        entrypoint: &str,
+        value: &str,
+        base: &str,
+    ) -> host::Runtime {
         let context = serde_json::from_value(serde_json::json!({"protocolVersion":1,"namespace":"test","baseRevision":base,"attemptId":attempt.to_string().repeat(64),"capabilities":[{"id":"store","namespace":"test","keyPrefix":"claims/","operations":[host::STAGE,host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"})).unwrap();
         let mut runtime =
-            host::Runtime::new(context, &BTreeMap::new(), address.into(), "claim".into()).unwrap();
+            host::Runtime::new(context, &BTreeMap::new(), address.into(), entrypoint.into())
+                .unwrap();
         runtime
             .stage(host::Stage {
                 abi_version: 1,
@@ -3566,6 +3594,31 @@ pub(crate) mod tests {
             );
             assert_eq!(chain.sent.borrow().len(), 1);
             assert_eq!(store.cas_calls.get(), 0);
+        });
+    }
+    #[test]
+    fn single_call_binds_only_the_signed_target() {
+        block_on(async {
+            let transaction = synthetic_public_call_reference().bound_view();
+            let address = transaction.contract_address();
+            let attempt_id = "a".repeat(64);
+            let wrong_address = "f".repeat(64);
+            for (target, entrypoint) in [(address, "inspect"), (wrong_address.as_str(), "claim")] {
+                let mut runtime = runtime_for_entrypoint('a', target, entrypoint, "11", "r0");
+                assert_eq!(
+                    SubmissionAttempt::new(transaction.clone(), &attempt_id, &mut runtime).err(),
+                    Some(Error::Identity)
+                );
+                assert!(runtime.private_journal().is_err());
+            }
+
+            let mut runtime = runtime('a', address, "11");
+            let mut attempt = SubmissionAttempt::new(transaction.clone(), &attempt_id, &mut runtime)
+                .unwrap();
+            let store = MemoryStore::default();
+            attempt.persist(&store).await.unwrap();
+            let recovered = SubmissionAttempt::recover(&store, &attempt_id).await.unwrap();
+            assert_eq!(recovered.transaction().transaction_id(), transaction.transaction_id());
         });
     }
     #[test]

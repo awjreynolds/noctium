@@ -312,7 +312,7 @@ fn counter_value(node: &StateValue<Db>) -> Result<u64, i32> {
     u64::try_from(number).map_err(|_| INVALID_ARGUMENT)
 }
 
-fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Json, i32> {
+pub(crate) fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Json, i32> {
     let StateValue::Cell(value) = node else {
         return Err(INVALID_ARGUMENT);
     };

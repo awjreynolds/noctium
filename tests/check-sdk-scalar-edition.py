@@ -234,10 +234,15 @@ if __name__ == "__main__":
     assert cells["abiWitness"]["readbackSha256"] != mapped["abiWitness"]["readbackSha256"]
     cells["abiWitness"]["readbackSha256"] = mapped["abiWitness"]["readbackSha256"]
     assert cells == mapped
+    named = json.loads(CHECKER["checked"](CHECKER["NAMED_RESULT_RECORD"], CHECKER["NAMED_RESULT_RECORD_PIN"]))
     for source in ("sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
-        assert mapped["sourceSha256"][source] != reviewed["sourceSha256"][source]
-        mapped["sourceSha256"][source] = reviewed["sourceSha256"][source]
-    assert mapped == reviewed
+        assert mapped["sourceSha256"][source] != named["sourceSha256"][source]
+        mapped["sourceSha256"][source] = named["sourceSha256"][source]
+    assert mapped == named
+    host = "sdk/typescript/src/transaction-host.ts"
+    assert named["sourceSha256"][host] != reviewed["sourceSha256"][host]
+    named["sourceSha256"][host] = reviewed["sourceSha256"][host]
+    assert named == reviewed
     check_record(reviewed)
     check_elaboration_identity(inputs)
     check_deployed_identity(inputs)

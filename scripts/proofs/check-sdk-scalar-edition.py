@@ -49,8 +49,8 @@ FINALITY_RECORD_PIN = "ed758c3cad12baf1ad97327f685621c9a5ed01582950ac0cae141d780
 # Keep the named-result replay pinned when the live edition advances.
 NAMED_RESULT_RECORD = ROOT / "docs/development/sdk-scalar-edition-named-result.json"
 NAMED_RESULT_RECORD_PIN = "d6dd03e7abccca92dccaee94fbc97c6628e0705c7c491222abefab4dc9a46b39"
-CURRENT_RECORD = NAMED_RESULT_RECORD
-CURRENT_RECORD_PIN = NAMED_RESULT_RECORD_PIN
+CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-worker-reply.json"
+CURRENT_RECORD_PIN = "979cdbcfac89cda620d0d0fadd678ecbe9b18d5a9a8b61809f84ae14a0d18ac2"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its

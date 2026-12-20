@@ -44,6 +44,7 @@ pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness,
 pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
 mod ir_maintenance;
+mod staged_calls;
 #[cfg(all(test, feature = "localnet"))]
 pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
 pub use composition::{
@@ -243,6 +244,7 @@ pub struct WitnessContractTarget {
 }
 
 struct WitnessContractInner {
+    replacement: Option<(String, String)>,
     bundles: ContractBundleSet,
     deployment: crate::assembly::PreparedOperationMapDeployment,
     deployment_identity: String,
@@ -398,6 +400,13 @@ impl WitnessContractTarget {
 
         let mut target = Self::from_state_config(bundles, state_config, deployment_ttl, rng)?;
         let inner = Arc::get_mut(&mut target.inner).ok_or(Error::BindingMismatch)?;
+        inner.replacement = Some((
+            prior.entrypoint.clone(),
+            prior_bundle
+                .authenticated_manifest_sha256()
+                .ok_or(Error::UnauthenticatedBundle)?
+                .to_owned(),
+        ));
         inner.deployment = inner
             .deployment
             .with_initial_verifier(
@@ -538,6 +547,7 @@ impl WitnessContractTarget {
         let deployment_identity = deployment_identity(deployment.intent())?;
         Ok(Self {
             inner: Arc::new(WitnessContractInner {
+                replacement: None,
                 bundles,
                 deployment,
                 deployment_identity,
@@ -653,12 +663,14 @@ impl WitnessContractTarget {
                 }
             }
             ContractEvent::Call => {
+                let locked = state.operations == self.inner.ready_state.operations
+                    && state.maintenance_authority.committee
+                        == self.inner.ready_state.maintenance_authority.committee
+                    && state.maintenance_authority.threshold
+                        == self.inner.ready_state.maintenance_authority.threshold;
                 if self.inner.bundles.operation(operation).is_none()
-                    || state.operations != self.inner.ready_state.operations
-                    || state.maintenance_authority.committee
-                        != self.inner.ready_state.maintenance_authority.committee
-                    || state.maintenance_authority.threshold
-                        != self.inner.ready_state.maintenance_authority.threshold
+                    || !(locked || self.inner.matches_staged_state(&state, operation, false)
+                        || self.inner.matches_staged_state(&state, operation, true))
                 {
                     return Err(Error::BindingMismatch);
                 }
@@ -812,7 +824,13 @@ impl WitnessContractTarget {
             || current.deployment_identity != self.inner.deployment_identity
             || current.state_schema_sha256 != self.inner.state_schema_sha256
             || current.address != self.contract_address()
-            || current.state.data != self.inner.ready_state.data
+            || (current.state.data != self.inner.ready_state.data
+                && !(lock
+                    && names.is_empty()
+                    && current.state.maintenance_authority.counter > 0
+                    && self.inner.replacement.as_ref().is_some_and(|(name, _)| {
+                        self.inner.matches_staged_storage(&current.state, name)
+                    })))
             || current.state.balance != self.inner.ready_state.balance
             || (names.is_empty() && !lock)
             || names.len() > self.inner.bundles.iter().count()
@@ -979,18 +997,13 @@ impl WitnessContractTarget {
             SingleUpdate,
         };
 
-        let initial = self
-            .inner
-            .deployment
-            .ready_state()
-            .map_err(|_| Error::InvalidIntent)?;
         let authority = &current.state.maintenance_authority;
         if ttl == 0
             || current.contract_set_identity != self.identity()
             || current.deployment_identity != self.inner.deployment_identity
             || current.state_schema_sha256 != self.inner.state_schema_sha256
             || current.address != self.contract_address()
-            || current.state != initial
+            || !self.inner.matches_staged_state(&current.state, operation, false)
             || authority.threshold != 1
             || authority.committee
                 != vec![ContractMaintenanceVerifyingKey::Schnorr(
@@ -2211,7 +2224,7 @@ impl PreparedProof {
         unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
-        let mut inputs = SecretInputs(inputs);
+        let inputs = SecretInputs(inputs);
         if !target.context_matches(current) {
             return Err(Error::BindingMismatch);
         }
@@ -2226,6 +2239,24 @@ impl PreparedProof {
         if bundle.authenticated_manifest_sha256() != Some(target.manifest.as_str()) {
             return Err(Error::BindingMismatch);
         }
+        Self::from_checked_contract_call(
+            target, current, inputs, material, bundle, &target.inner.ready_state,
+            com_indices, block, unshielded_scope, rng,
+        )
+    }
+
+    fn from_checked_contract_call(
+        target: &ContractOperationTarget,
+        current: &CurrentStateContext,
+        mut inputs: SecretInputs,
+        material: Material,
+        bundle: &VerifiedBundle,
+        ready: &ContractState<Db>,
+        com_indices: Map<Commitment, u64, Db>,
+        block: Option<&BlockContext>,
+        unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<Self> {
         let plan: Plan = serde_json::from_slice(
             bundle
                 .file(Role::Plan)
@@ -2247,7 +2278,7 @@ impl PreparedProof {
             &material.circuit,
             target.ttl,
             &target.inner.deployment,
-            &target.inner.ready_state,
+            ready,
             &current.state,
             &com_indices,
             block,

@@ -21,7 +21,7 @@ SUPPORT = {
     "runtime/tests/sdk_pair_readback.rs": "6a7cc939242a71435c14a3dd2573a2871f0f915d52d4f93df5d4e073aef53d73",
     "runtime/tests/sdk_pair_cell.rs": "7ba4489f4357f54272371b1d419a24f3d4aabd7eeb18d000f1f64f93e36381e2",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "a70cd2edf942b23592046b35e37c6e3165354e29c33df658fb7d70554b2750e7",
+    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
     "sdk/typescript/src/index.ts": "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9",
     "scripts/proofs/build-sdk-pair-client.sh": "3b4e406a8af54824ed659ad5036afa63d69b7f0e1bfc2c5f1b9efa7b6f3cef65",
     "scripts/proofs/sdk-pair-readback.mjs": "bd1cc4fb8adb3fc295b4933792efa5d9618bca76047f11b4c5f761865ff2bcc6",

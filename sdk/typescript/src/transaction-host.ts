@@ -58,7 +58,7 @@ const publicCodes: ReadonlySet<ErrorCode> = new Set([
   "unavailable_capability", "invalid_value", "artifact_mismatch", "invalid_reply", "provider_failed",
   "cancelled", "proof_failed", "signing_refused", "rejected", "uncertain", "conflicted"
 ])
-function publicError(error: unknown, attemptId?: string) {
+function publicError(error: unknown, attemptId?: string, submitted = false) {
   try {
     // A private adapter may use a separately loaded copy of the SDK. Check
     // canonical own fields and rebuild the error in this client's module graph.
@@ -70,7 +70,7 @@ function publicError(error: unknown, attemptId?: string) {
           attemptId : undefined)
     }
   } catch { /* A malformed exception has no authority. */ }
-  return new SdkError("provider_failed")
+  return submitted ? new SdkError("uncertain", attemptId) : new SdkError("provider_failed")
 }
 
 // Options may be class instances. Read each declared property once, including
@@ -205,6 +205,7 @@ function transactionHost(expected: Binding, worker: CallWorker,
       let attempt: A | undefined
       let failure: SdkError | undefined
       let attemptId = expectedAttemptId
+      let submitted = false
       try {
         const scoped = snapshotOptions(options)
         if (scoped?.signal?.aborted) throw new SdkError("cancelled")
@@ -219,6 +220,8 @@ function transactionHost(expected: Binding, worker: CallWorker,
         if (scoped?.signal?.aborted) throw new SdkError("cancelled")
         // A pinned worker owns one submission, including a durable rejection or conflict.
         if (expectedAttemptId !== undefined) life.poison()
+        // An unclassified worker exception after dispatch might hide a committed receipt.
+        submitted = true
         const receipt = await transaction.submit(scoped)
         try {
           return {receipt: checkedReceipt(receipt, attemptId, contractAddress), result}
@@ -227,7 +230,7 @@ function transactionHost(expected: Binding, worker: CallWorker,
           throw new SdkError("uncertain", attemptId)
         }
       } catch (error) {
-        failure = publicError(error, attemptId)
+        failure = publicError(error, attemptId, submitted)
         if (failure.code === "uncertain") life.poison()
         throw failure
       } finally {

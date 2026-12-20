@@ -7,6 +7,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The [worker reply edition](sdk-scalar-edition-worker-reply.json) changes
+only the transaction host source digest relative to the named-result
+edition. An unclassified exception after dispatch now preserves the
+attempt ID and requires recovery. A failure opening the worker still
+allows retry. The Rust client checks the signed call target before
+binding a journal. See the [regression results](big-bang-11-mutations.md#worker-reply-loss-and-rust-call-identity).
+The historical named-result receipts and browser bundle retain their
+original pins. They give no funded qualification to the newer build.
+
 The [installed inspection bundle](sdk-operation-coverage.md#installed-inspection-bundle-on-node)
 passed on Node at heights 4/7, 10/13 and 16/19. All six receipts matched
 the prior Node run on contract and state. The [mutation log](big-bang-11-mutations.md#installed-inspection-bundle)
@@ -514,28 +523,27 @@ Earlier SDK archive checks keep their original build identities.
 
 ## Contract maintenance boundary
 
-The [Rust client](../../runtime/src/witness_execution.rs) exposes installation,
-authority rotation, verifier replacement and circuit IR insertion and
-removal. Installation also offers a final lock. The
-[replacement check](../../runtime/src/proof.rs) requires the exact initial
-state, original schema, current single signer and the replacement key
-selected at staging. The [funded replacement](../../tests/native-verifier-key-replacement-localnet-evidence.json)
-changed the accepted value from 14 to 15. The
-[second authority rotation](second-authority-rotation.md) preserved both
-verifiers, contract data and balance across two handoffs.
+The [Rust client](../../runtime/src/witness_execution.rs) supports installation,
+authority rotation, verifier replacement and circuit IR insertion and removal.
+A [funded K6 sequence](staged-verifier-upgrade.md) used the explicit
+[staged call API](../../runtime/src/proof/staged_calls.rs). The predecessor
+wrote 14. Replacement preserved 14 at the same address. The successor
+wrote 15 and the final lock preserved 15. An independent Ledger WASM
+decoder checked all five [states](sdk-staged-upgrade.json).
 
-Six focused Rust checks passed on 20 December, including the K7
-authenticated IR recovery check. The other five selected tests require
-separate bundles or a funded node. The [combined in-memory sequence](../../runtime/src/proof/ir_maintenance/tests/sequence.rs)
-has [prior results](../compatibility/native-observations.json).
-The fresh checks did not rerun the full sequence or the funded fixtures.
+The native in-memory tests recovered the call binding on both revisions.
+A separate branch of the test rotated the signer after the successor
+call. The retired owner failed to lock and the new owner succeeded.
+The [earlier rotation run](second-authority-rotation.md) covers two handoffs.
+See the [mutation results](big-bang-11-mutations.md#staged-verifier-upgrade).
 
 The [capability register](../compatibility/compact-feature-matrix.json)
-classifies `C-SDK-MAINTENANCE` as a subset. A general upgrade claim needs
-a compatible successor after ordinary calls have changed storage, an
-explicit policy for incompatible schemas, and recovery checks across
-an interrupted upgrade. The unified TypeScript SDK has no corresponding
-maintenance entry point.
+classifies `C-SDK-MAINTENANCE` as a subset. The test uses compatible
+schemas, one mutable scalar, a single signer and one staged replacement.
+No migration, interrupted maintenance submission or TypeScript maintenance
+entry point was exercised. The offline Linux workflow regression group
+passed locally (74 Node and 144 Python tests). Full Linux qualification
+and the 24 strict release checks remain open.
 
 ## Named result build comparison
 

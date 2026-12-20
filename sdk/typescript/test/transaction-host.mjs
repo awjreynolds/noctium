@@ -150,6 +150,55 @@ async function replay(adapter) {
   await recovery.close()
   await assert.rejects(reader.recover(callId), {code: "unavailable_capability"})
   assert.deepEqual(effects, ["restore", "observe", "commit", "read cell", "close", "close", "close", "close", "close worker"])
+
+  // Opening a worker failed before dispatch. The host is still reusable.
+  {
+    const effects = []
+    const worker = freshWorker(adapter, effects)
+    const open = worker.openCall.bind(worker)
+    let first = true
+    worker.openCall = async (...args) => {
+      if (first) {
+        first = false
+        throw Error("private startup failure")
+      }
+      return open(...args)
+    }
+    const ready = openTransactionHost(binding, worker)
+    const app = client(ready.host, ["transact"], ready.transport)
+    await assert.rejects(app.submit(input), error => error.code === "provider_failed" &&
+      error.attemptId === undefined && !error.stack.includes("private startup failure"))
+    assert.deepEqual(effects, [])
+    assert.equal((await app.submit(input)).receipt.attemptId, callId)
+    await ready.close()
+    assert.deepEqual(effects, [...freshSteps, "close worker"])
+  }
+
+  // A worker channel might fail after the ledger commit, before returning a receipt.
+  for (const method of ["openDeployment", "openCall"]) {
+    const effects = []
+    const worker = freshWorker(adapter, effects)
+    const open = worker[method].bind(worker)
+    worker[method] = async (...args) => {
+      const attempt = await open(...args)
+      const submit = attempt.transaction.submit.bind(attempt.transaction)
+      attempt.transaction.submit = async (...options) => {
+        await submit(...options)
+        throw Error("private worker reply lost")
+      }
+      return attempt
+    }
+    const ready = openTransactionHost(binding, worker)
+    const app = client(ready.host, ["transact"], ready.transport)
+    const deploy = method === "openDeployment"
+    const run = () => deploy ? app.deploy({}) : app.submit(input)
+    await assert.rejects(run(), error => error.code === "uncertain" &&
+      error.attemptId === (deploy ? deployId : callId) && error.cause === undefined &&
+      !error.stack.includes("private worker reply lost"))
+    await assert.rejects(run(), {code: "unavailable_capability"})
+    await ready.close()
+    assert.deepEqual(effects, ["prepare", "checkpoint", "submit", "observe", "commit", "close", "close worker"])
+  }
 }
 
 if (isMainThread) {

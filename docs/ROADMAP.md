@@ -199,10 +199,11 @@ Strict mode still lists nine unmet requirements for each operation.
 ## Outstanding evidence
 
 - [Contract maintenance](development/big-bang-11-handoff.md#contract-maintenance-boundary)
-  supports a staged verifier replacement, single-key rotation, authenticated
-  circuit insertion and removal, and locking. Upgrading a contract after
-  application state changes, migrating its schema and exercising the
-  maintenance lifecycle from TypeScript need separate evidence.
+  supports single-key rotation, authenticated circuit insertion and removal,
+  and locking. A [funded upgrade](development/staged-verifier-upgrade.md)
+  preserved a changed scalar at the same address across verifier replacement.
+  Schema migration, interrupted maintenance and TypeScript maintenance
+  still need separate evidence.
 
 - The [four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduced the finalized states. The original receipt in [#791](https://github.com/awjreynolds/noctium/issues/791) cannot be replayed because its signed transaction, bound prediction and matching node archive are unavailable; #791 is closed for that historical observation. The [replacement replay](development/native-client.md#fresh-funded-receipt-replay-for-2665) for [#2665](https://github.com/awjreynolds/noctium/issues/2665) restored the block database and Midnight ledger storage to a second node. All four sealed transactions, charged states, ordered Zswap outputs and the final root matched. The original node supplies historical proof and signature checks.
 - The [Android SDK](development/android-1598-qualification.md) passed authenticated [List](development/android-list-pages-1378.md), [Map](development/android-map-pages-1379.md) and [Set](development/android-set-pages-1380.md) paging on synthetic snapshots. The [Android/Rust proof replay](development/android-rust-k7-replay-1663.md) used the same AAR and matched all 20 compared transcript fields. Coverage is limited to an API 35 ARM64 AOSP emulator. Physical devices and a finalized one-time claim still need separate evidence.

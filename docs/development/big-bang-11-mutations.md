@@ -1945,3 +1945,71 @@ frames fixed cleanup and preserved normal completion.
 All twelve changes failed their checks. The restored SDK suite passed
 81 tests. The four bridge tests use a disposable stand-in and never start
 Chrome. The funded evidence covers Node only.
+
+## Staged verifier upgrade
+
+The [K6 sequence](staged-verifier-upgrade.md) passed all three Rust tests.
+Each change below ran alone. The post-call replacement test caught every
+Rust change. The restored suite passed 3/3. Independent funded runs settled
+at 5/8/11/14/17 and 4/7/10/13/16 on different disposable deployments.
+Ledger WASM checked all ten states. Only the first report is retained.
+
+| Fault | Check which failed |
+| --- | --- |
+| Reset data in the predicted replacement | Predicted and applied state bytes differed |
+| Ignore counter drift | Prior state with advanced counter passed admission |
+| Skip scalar decoding | Out-of-range value 256 passed admission |
+| Reject prior call recovery | Reconstructing the first call binding failed |
+| Reject locking changed storage | Lock after the successor call failed |
+| Require counter 1 for retirement | New owner failed to lock after rotation |
+
+Review exposed the last failure on the original implementation. The test
+now forks the committed successor, rejects the retired signer and checks
+the new signer locks at counter 3 with value 15. A deliberate return to
+counter 1 failed this regression.
+
+The [WASM reader](../../scripts/zkir/check-staged-upgrade.mjs) rejected
+five separate wrong expectations. Resetting 14 to zero failed the saved
+cell check at receipt index 2. Delaying replacement failed the verifier
+check at 2. Omitting the final increment and expecting an active owner
+failed the counter and owner checks at 4. Substituting the prior key for
+the sibling failed at 0. All five states passed again after restoration.
+
+The [receipt tests](../../tests/test_staged_upgrade.py) passed 11/11.
+The scope test caught a loose false comparison, skipped genesis check
+and skipped manifest checks separately. The stage test caught trusting
+the receipt event. The length, encoding and digest tests each caught
+removing the corresponding validation. The address test caught allowing
+a second contract. The order test caught using inclusion instead of
+finalization. The hash test caught allowing the starting block or genesis.
+The nonadjacent duplicate test caught checking adjacent receipts only.
+
+The [bundle builder tests](../../tests/test_verifier_maintenance_bundles.py)
+passed 5/5 with fixture tool responses. The K6, verifier, manifest,
+assembler failure and publication tests respectively caught skipping the
+parameter check, skipping the replacement verifier check, ignoring the
+manifest pin, skipping assembler verification and publishing early.
+The real builder produced all three pinned bundles for the funded runs.
+
+The only observer source difference in `collection_ffi.rs` exposes
+`root_cell_value` inside the crate. Reverting each reviewed digest
+separately failed `test_reviewed_support_and_reports` for constructor,
+`test_caller_evidence` for caller and `test_common_support` for pair.
+All 52 readback tests passed after restoration.
+
+## Worker reply loss and Rust call identity
+
+Both Node and browser adapter cases in `transaction-host.mjs` failed
+when a post-commit exception lost its uncertainty status, dropped the
+attempt ID or permitted another submission. Marking the attempt submitted
+before opening the worker initially escaped. A new startup failure check
+requires a redacted provider error, zero dispatches and one successful
+retry. Both adapters caught all four faults on repeat. The restored
+generated host suite passed 19/19. The SDK suite passed 222 tests.
+These adapter tests run in Node and do not exercise a Chrome process.
+
+In Rust, `single_call_binds_only_the_signed_target` caught validating
+only checkpointed calls and binding a journal before rejecting the wrong
+entrypoint. The first allowed a mismatched target. The second left a journal
+after refusal. The restored client suite passed 59 tests with two
+fixture-dependent tests ignored.
