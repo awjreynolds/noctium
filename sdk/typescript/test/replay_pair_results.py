@@ -120,10 +120,24 @@ def validate(report, browser, start, *, recovery=False):
     return pair
 
 
+def live(work, target, browser, recovery):
+    with COUNTER["CHAIN"]["disposable_node"]("noctium-pair-result-", separate_relay_bridge=True) as endpoint:
+        require(endpoint == AUDIT["ENDPOINT"], "unexpected development endpoint")
+        start = AUDIT["capture_start"](endpoint)
+        report = host(work, target, endpoint, browser, recovery=recovery)
+        pair = validate(report, browser, start, recovery=recovery)
+        COUNTER["check_chain"]([report["deployment"], report["call"]], start)
+        PAIR["audit_pair"](target / "examples/sdk_pair_result_receipt_audit", endpoint,
+                           work / "pair-web/srs", pair)
+    return {"start": start, "report": report}, pair
+
+
 def run(prepared, bundle, installed, work, preflight, *, recovery=False):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
     drivers, files = stage(work, prepared, bundle, installed, recovery=recovery)
-    result = {"schemaVersion": 1, "releaseCredit": False, "drivers": drivers, "manifestSha256": MANIFEST,
+    auditor = target / "examples/sdk_pair_result_receipt_audit"
+    result = {"auditorSha256": PAIR["file_digest"](auditor),
+              "schemaVersion": 1, "releaseCredit": False, "drivers": drivers, "manifestSha256": MANIFEST,
               "bindingSha256": BINDING_SHA, "clientSha256": files["pair.js"],
               "archiveSha256": PAIR["file_digest"](installed / "sdk.tgz")}
     if recovery:
@@ -133,14 +147,9 @@ def run(prepared, bundle, installed, work, preflight, *, recovery=False):
     rows = []
     for name in ("node", "browser"):
         print("Running " + name, file=sys.stderr, flush=True)
-        with COUNTER["CHAIN"]["disposable_node"]("noctium-pair-result-", separate_relay_bridge=True) as endpoint:
-            require(endpoint == AUDIT["ENDPOINT"], "unexpected development endpoint")
-            start = AUDIT["capture_start"](endpoint)
-            report = host(work, target, endpoint, name == "browser", recovery=recovery)
-            pair = validate(report, name == "browser", start, recovery=recovery)
-            COUNTER["check_chain"]([report["deployment"], report["call"]], start)
-            rows.extend(pair.values())
-            result[name] = {"start": start, "report": report}
+        result[name], pair = live(work, target, name == "browser", recovery)
+        rows.extend(pair.values())
+        build.checked(auditor, result["auditorSha256"])
         build.verify_stage(work / "pair-web", files)
         build.verify_stage(work / "node_modules/@noctium/sdk", verify_archive(installed, installed / "sdk.tgz"))
     require(rows[0]["contractAddress"] != rows[2]["contractAddress"], "reused deployment")

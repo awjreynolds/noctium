@@ -67,7 +67,7 @@ A [read-only PairWitness audit](development/sdk-pair-deployment-replay.md#indepe
 
 The [installed PairWitness client](development/typescript-sdk-replay.md#funded-pairwitness-recovery-on-node-and-chrome) recovered the same claim after a lost submission acknowledgement on Node and Chrome. Both hosts committed one private write and verified the public total of 14.
 
-The [named result replay](development/typescript-sdk-replay.md#recovering-a-named-call) checked PairCallArguments on Node and Chrome. Uninterrupted calls returned the declared amount. After a lost acknowledgement, both hosts recovered the original receipt and read the finalized total without another broadcast.
+The [named result replay](development/typescript-sdk-replay.md#recovering-a-named-call) checked PairCallArguments on Node and Chrome. Uninterrupted calls returned the declared amount. After a lost acknowledgement, both hosts recovered the original receipt and read the finalized total without another broadcast. A [separate Rust process](development/typescript-sdk-replay.md#independent-named-call-audit) verified the deployed key and proof for each of four fresh calls.
 
 The [two-writer replay](development/sdk-pair-deployment-replay.md#replay-one-funded-call-with-two-private-writers) finalized one funded call with independent caller and callee journals. Three fresh processes checked recovery after a lost caller reply and confirmed zero exchanges on terminal replay. A [separate replay](development/sdk-pair-deployment-replay.md#interrupt-the-caller-before-its-first-reply) recovered both writes after SIGKILL at the same boundary. The caller fixture sits outside the six-operation registry. Joint atomicity and production qualification remain open.
 

@@ -1739,3 +1739,23 @@ Seven isolated changes failed their intended checks.
 After restoration, 222 TypeScript package tests, 95 JavaScript host tests,
 330 repository Python tests and 57 SDK Python tests passed. Both replay
 modes passed on fresh Node and Chrome ledgers.
+
+## Independent named call audit
+
+Ten deliberate implementation changes failed the intended checks.
+Each trial restored the original source or discarded the isolated copy.
+
+- The Rust callee profile test rejected the unit contract verifier key,
+  initial state hash and final state hash in three separate trials.
+- The host wiring tests caught skipping the chain check, skipping the
+  Rust check and selecting the unit auditor. The first in-memory harness
+  copied the module globals and lost the mocked worker. That trial gave
+  no mutation evidence. The corrected harness shared the test mocks.
+- Offline tests caught bypassing the report digest, trusting the supplied
+  auditor digest, accepting a repeated address and skipping the receipt
+  uniqueness check.
+
+Both Rust examples passed four tests each. All 63 SDK Python tests passed.
+Each of four live audits independently rejected a changed extrinsic hash
+and 22 changed proof statements. The rebuilt named auditor matched the
+binary used for the live checks byte for byte.

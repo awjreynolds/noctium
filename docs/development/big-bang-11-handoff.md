@@ -7,6 +7,14 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The [independent named-call audit](typescript-sdk-replay.md#independent-named-call-audit)
+verified four new calls against their deployed keys using the package
+with the revised README. Both hosts deployed at 4 and called at 7
+in the control runs. Both recovered calls at 8 after deployment at 5.
+The offline check counted ten distinct deployments and twenty receipts
+across all three named-call records. Only the four new calls have this
+additional proof audit. See the [mutation results](big-bang-11-mutations.md#independent-named-call-audit).
+
 The [named recovery run](typescript-sdk-replay.md#recovering-a-named-call)
 checked four fresh deployments and eight receipts on archive 473f3e630e5d.
 Both hosts recovered a lost acknowledgement with one broadcast and one

@@ -1717,11 +1717,14 @@ The [replay](../../sdk/typescript/test/replay_pair_results.py) uses the
 prepared compiler directory, the pair-arguments bundle and a fresh install
 of the named result SDK. The install directory needs sdk.tgz, node_modules
 and the four matching noctium_witness files under web. Run the package
-checker first. Use the local replay environment with the development
+checker first. Build the independent auditor before either live run.
+Use the local replay environment with the development
 provider, Chrome and the K7 parameters.
 
 ```sh
 python3 -B sdk/typescript/test/check-replay-package.py "$installed" "$installed/sdk.tgz"
+cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
+  --no-default-features --features localnet,zkir-321 --example sdk_pair_result_receipt_audit
 python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundles/pair-arguments" "$installed"
 python3 -B -m unittest tests/test_sdk_pair_results.py
 ```
@@ -1760,3 +1763,31 @@ test compares all eight receipts and four deployment addresses. Python
 also checked each inclusion, finalized block and state against its live
 node. This check does not independently reverify the call proof.
 The later package rebuild changed only README.md among the 26 files.
+
+## Independent named call audit
+
+The [four fresh ledger runs](sdk-pair-result-audit.json) used the documented
+package 3574cc3dec07. Node and Chrome each deployed at 4 and called at 7
+in the uninterrupted runs. With lost acknowledgements both deployed at
+5 and called at 8. These runs use the commands above, once per mode.
+
+Before teardown, Python checks the canonical blocks, extrinsic inclusion
+and state. A separate read-only Rust process receives only the public
+receipt pair, the loopback endpoint and K7 parameters. It reconstructs
+the transaction identity and checks finality against the development
+node. The pre-call state must match deployment and only the total changes
+from 0 to 14. The program verifies the proof under the deployed key
+with both the K7 and standard ledger verifier parameters. It rejects
+a changed extrinsic hash and each of 22 individually altered statement
+fields. The public proof authenticates the communication commitment.
+The worker checks the clear return and the private journal independently.
+
+The [named](../../runtime/examples/sdk_pair_result_receipt_audit.rs) and
+[unit](../../runtime/examples/sdk_pair_witness_receipt_audit.rs) entry points
+share the receipt implementation. Each fixes its own verifier key and
+state hashes. No CLI argument selects a different contract profile.
+
+Run the offline check with `python3 -B sdk/typescript/test/check_pair_result_audit.py`.
+It checks the reviewed build and public fields and rejects reused addresses
+or receipts across all ten named-call deployments. It does not replay the
+ledger or assign proof verification to the earlier six calls.
