@@ -1,0 +1,41 @@
+--- native.mjs
++++ lost-after-commit.mjs
+@@ -1679,5 +1679,5 @@
+     const statePath = join(localnetConfig.journalDirectory, 'state.json');
+     const targetStatePath = join(targetJournalDirectory, 'state.json');
+-    let deployed, callBaseRevision, loss, acknowledgedHead;
++    let deployed, callBaseRevision, loss, acknowledgedHead, committedReply;
+     let stagedWitnessCancelled = false, stagedWitnessRefused = false, callQualified = false;
+     transactionHost = openTransactionHost({
+@@ -1806,4 +1806,10 @@
+             ...attempt,
+             result: null,
++            transaction: {
++              async submit(options) {
++                committedReply = await attempt.transaction.submit(options);
++                throw Error("lost worker channel after commit");
++              },
++            },
+             async close() {
+               callQualified = await attempt.close();
+@@ -1824,9 +1830,12 @@
+       },
+     });
+-    const scenario = await runFresh(async () => transactionHost, callAttempt, dropAck,
++    const scenario = await runFresh(async () => transactionHost, callAttempt, true,
+       {attemptId: refusedAttempt, cancelledAttemptId: cancelledAttempt});
+     assert.equal(stagedWitnessCancelled, true);
+     assert.equal(stagedWitnessRefused, true);
+     assert.equal(callQualified, true);
++    assert.equal(scenario.receipt, undefined);
++    assert.equal(committedReply.attemptId, callAttempt);
++    await assert.rejects(transactionHost.transport.deploy({}), {code: 'unavailable_capability'});
+     const lostInitialPersistAcknowledgementRecovered = dropAck && callQualified;
+     assert.deepEqual(scenario.calls, providerCalls);
+@@ -1846,5 +1855,5 @@
+       assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
+         'recovery must observe a later finalized head');
+-      assert.ok(receiptIdentity(scenario.receipt) === recovered.recoveredIdentity,
++      assert.ok(receiptIdentity(committedReply) === recovered.recoveredIdentity,
+         'recovery changed acknowledged finality');
+     }

@@ -17,6 +17,31 @@ The [replay checks](typescript-sdk-replay.md#run-the-check) use the new edition.
 The historical named-result receipts and browser bundle retain their
 original pins. They give no funded qualification to the newer build.
 
+The [Node receipt record](sdk-worker-reply-node.json) covers three
+fresh K7 ledgers with archive
+`8d139957b9251843cbf53637bf74e0a432208b3b148bfee142b54ee0f9b92897`.
+The parallel package build used the reviewed six-operation reports
+and regenerated coverage. Its preflight refused 23 altered inputs
+and three invalid readback sets. The native auditor checked the
+deployment and both calls on each chain before teardown.
+
+| Node run | Deploy | Call | Follow-up |
+| --- | ---: | ---: | ---: |
+| Normal | 5 | 8 | 12 |
+| Lost acknowledgement and process termination | 4 | 7 | 10 |
+| Exception after commit | 5 | 8 | 12 |
+
+The first two runs used the packaged build with the standard Node worker.
+For the third run a [test patch](../../sdk/typescript/test/proof/lost-after-commit.patch)
+saved the committed receipt in the test harness and threw before the SDK
+received the reply. The SDK returned uncertainty with the attempt ID and
+refused another submission. Fresh process recovery matched the saved
+transaction identity and kept revision r2. The Node-only diagnostic
+used the same application, SDK and auditor. The offline check
+`python3 -B sdk/typescript/test/test_replay_graph.py` reconstructs the
+test worker and checks the digests, nine receipts and distinct ledgers.
+No browser or Linux qualification accompanies these runs.
+
 The [installed inspection bundle](sdk-operation-coverage.md#installed-inspection-bundle-on-node)
 passed on Node at heights 4/7, 10/13 and 16/19. All six receipts matched
 the prior Node run on contract and state. The [mutation log](big-bang-11-mutations.md#installed-inspection-bundle)

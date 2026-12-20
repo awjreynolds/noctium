@@ -4,13 +4,14 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from replay_build import compare_build
 from replay_corpus import (
-    CRASH_CLAIM, CRASH_NAME, EDITION, MAP_CRASH_NAME, NAMED_CRASH_NAME, PROCESSOR_CRASH_NAME,
+    CRASH_CLAIM, CRASH_NAME, EDITION, FINALITY, MAP_CRASH_NAME, NAMED_CRASH_NAME, PROCESSOR_CRASH_NAME,
     live_fields, retained_receipt_scenario,
 )
 from replay_graph import (
@@ -44,6 +45,42 @@ def digest(data):
 
 
 class ReplayGraph(unittest.TestCase):
+    def test_worker_reply_node_receipts(self):
+        path = Path(__file__).resolve().parents[3] / "docs/development/sdk-worker-reply-node.json"
+        raw = path.read_bytes()
+        self.assertEqual(digest(raw), "4fb7773f429df1d78a23db763cabc14c7fa5aff128b0d118287087c00224ac9c")
+        record = json.loads(raw, object_pairs_hook=FINALITY["unique"])
+        self.assertIs(record["releaseCredit"], False)
+        self.assertEqual(record["host"], "node")
+        build = record["buildSha256"]
+        verify_live_graph(build)
+        self.assertEqual(build["scalarDevelopmentEdition"], EDITION["CURRENT_RECORD_PIN"])
+        self.assertEqual(build["transactionHost"], LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"])
+        self.assertEqual(set(record["scenarios"]), {"normal", "lost"})
+        probe = record["postCommitProbe"]
+        self.assertEqual(probe["driverSha256"], "82cb221d21666f590eec4759689471b3a0cca9daf22042bc92385a555988a2c5")
+        self.assertNotEqual(probe["driverSha256"], build["nodeWorker"])
+        # Recreate the exact instrumented worker in isolation from the installed package.
+        worker = Path(__file__).resolve().parents[2] / "node/tests/localnet-replay.mjs"
+        self.assertEqual(digest(worker.read_bytes()), build["nodeWorker"])
+        changes = Path(__file__).resolve().parent / "proof/lost-after-commit.patch"
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "lost-after-commit.mjs"
+            subprocess.run(["patch", "-s", "-o", str(output), str(worker), str(changes)],
+                           cwd=temp, check=True, stdin=subprocess.DEVNULL)
+            self.assertEqual(digest(output.read_bytes()), probe["driverSha256"])
+        prior = []
+        for name, run in (record["scenarios"] | {"probe": probe}).items():
+            if name != "probe":
+                self.assertIs(run["interrupted"], name == "lost")
+            rows = FINALITY["validate_continuation"](run["receipts"])
+            FINALITY["after_start"](rows, run["start"])
+            for row in rows.values():
+                for other in prior:
+                    self.assertNotEqual(row["contractAddress"], other["contractAddress"])
+                    FINALITY["distinct_receipts"](row, other)
+            prior.extend(rows.values())
+
     def test_crash_records_have_distinct_build_identities(self):
         checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
         names = (CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME)

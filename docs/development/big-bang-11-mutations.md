@@ -2019,3 +2019,12 @@ separate in-memory changes, `test_crash_records_have_distinct_build_identities`
 caught a wrong application output, installed transaction host and recovery
 source digest. The restored graph suite passed 6/6. The previous build
 passes its original graph checks and fails current graph validation.
+
+The Node receipt test caught five isolated changes. Selecting the old
+edition or reversing the interruption expectation failed the identity
+or scenario assertion. Replacing the follow-up with the first call
+failed continuation validation. Using deployment as the starting head
+failed ordering. Comparing a receipt with itself failed distinctness.
+The [instrumented worker](../../sdk/typescript/test/proof/lost-after-commit.patch)
+also exercised reply loss after a real commit on a separate ledger.
+The restored graph suite passed 7/7.
