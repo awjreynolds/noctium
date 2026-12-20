@@ -721,6 +721,18 @@ decoded request. The [six kernel statements](sdk-scalar-tape.json) concern
 the Lean projections. They exclude arbitrary tape authentication, host
 execution, stateful providers and durable storage.
 
+The [successful replay theorem](../../proofs/SDKScalarSuccessfulReplay.lean)
+connects independent host replies to a pure provider. Under the checked
+replay and control gates, a decoded host request freezes the expected
+batch exactly when a pure provider records the same frame and replays
+the expected execution. The provider is a witness to the result. The
+theorem makes no assumption about the host repeating an answer.
+The [driver](../../scripts/proofs/SDKScalarSuccessfulReplay.lean) checks
+three input pairs, each with a successful frame, a change to either
+lookup and a change to the last cache read. The replay script exports
+this theorem for a separate kernel check. Host execution and durable
+storage stay outside the statement.
+
 ## Independent callback replies
 
 The [bound control proof](../../proofs/SDKScalarIndependentReplies.lean)

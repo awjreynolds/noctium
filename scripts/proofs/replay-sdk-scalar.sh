@@ -123,6 +123,13 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   mkdir "$scratch/scalar-independent-replies"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarIndependentReplies.lean > "$scratch/scalar-independent-replies/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-independent-replies.py "$scratch/scalar-independent-replies" "$exporter" "$scratch/first"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKScalarSuccessfulReplay.olean" \
+    proofs/SDKScalarSuccessfulReplay.lean
+  lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarSuccessfulReplay.lean \
+    > "$scratch/scalar-independent-replies/success.json"
+  "$exporter" proofs.SDKScalarSuccessfulReplay -- Noctium.SDKScalarSuccessfulReplay.frozen_replay_iff \
+    propext Classical.choice Quot.sound > "$scratch/scalar-independent-replies/success.ndjson"
+  lake env leanchecker --from-export "$scratch/scalar-independent-replies/success.ndjson"
   export_sdk_roles() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification"
     "$exporter" "proofs.${stem}Policy" -- Noctium.Verification.FunctionalObligation \
