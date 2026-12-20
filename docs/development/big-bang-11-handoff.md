@@ -7,6 +7,22 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+A separate local package rebuild reproduced archive
+`3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`,
+all 32 build fields and all 26 installed files. The offline K7 comparison
+matched eight inputs across the package and the Rust reference. Two
+fresh native ledgers finalized Rust and C++ deployments at height 5
+and calls at height 8. Both recovered after losing the submission
+acknowledgement. The receipt auditor matched the rebuilt SDK auditor.
+The native run and the SDK use different runtime binaries.
+
+The local outputs under `build/experiments/bb11/named-qualified/` are
+`rebuilt-identity.json`, `k7.json` and `native-k7.json`. The six-report
+native inventory below excludes the new companion until the matching
+SDK ledger record passes review. A separate Linux ARM64 preflight after
+native teardown measured 1,206,524 KiB available against the 2,097,152 KiB
+minimum. The four development services stayed up.
+
 The named-result package `3574cc3dec07` passed the 32-field build
 identity check. Installed WASM matched 512 scalar cases and 128 cases
 for each pair entry point. The caller and inspection checks covered
@@ -468,3 +484,29 @@ error after sync. A [second transaction](sdk-private-pair-interruption.json)
 verified SIGKILL after the caller sync and before its reply. Both
 commits recovered and terminal replay issued zero exchanges. The fixture adds no registry entry or release credit.
 Earlier SDK archive checks keep their original build identities.
+
+
+## Contract maintenance boundary
+
+The [Rust client](../../runtime/src/witness_execution.rs) exposes installation,
+authority rotation, verifier replacement and circuit IR insertion and
+removal. Installation also offers a final lock. The
+[replacement check](../../runtime/src/proof.rs) requires the exact initial
+state, original schema, current single signer and the replacement key
+selected at staging. The [funded replacement](../../tests/native-verifier-key-replacement-localnet-evidence.json)
+changed the accepted value from 14 to 15. The
+[second authority rotation](second-authority-rotation.md) preserved both
+verifiers, contract data and balance across two handoffs.
+
+Six focused Rust checks passed on 20 December, including the K7
+authenticated IR recovery check. The other five selected tests require
+separate bundles or a funded node. The [combined in-memory sequence](../../runtime/src/proof/ir_maintenance/tests/sequence.rs)
+has [prior results](../compatibility/native-observations.json).
+The fresh checks did not rerun the full sequence or the funded fixtures.
+
+The [capability register](../compatibility/compact-feature-matrix.json)
+classifies `C-SDK-MAINTENANCE` as a subset. A general upgrade claim needs
+a compatible successor after ordinary calls have changed storage, an
+explicit policy for incompatible schemas, and recovery checks across
+an interrupted upgrade. The unified TypeScript SDK has no corresponding
+maintenance entry point.
