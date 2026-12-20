@@ -40,6 +40,10 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Build the transaction host for replay tests
+        run: |
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          sdk/typescript/node_modules/.bin/tsc -p sdk/typescript/tsconfig.json
       - name: Check K7 replay regressions offline
         shell: bash
         run: |
