@@ -522,6 +522,16 @@ int32_t noctium_native_contract_maintenance_recover_checked(
   const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
 
+/* Open a submit-only client for a prepared maintenance attempt bound to the
+   checkpoint's 64-byte lowercase hex maintenance transaction ID. Use the
+   returned client handle to submit the stored transaction. */
+int32_t noctium_native_contract_maintenance_submit_prepared_checked(
+  uint64_t target,
+  const uint8_t *maintenance_attempt_id,size_t maintenance_attempt_id_len,
+  const uint8_t *transaction_id,size_t transaction_id_len,
+  const uint8_t *client_descriptor,size_t client_descriptor_len,
+  const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
+
 /* Phase B: explicit pull/resume SDK60 client extension. Existing phase-A calls
    above keep their original behavior. Only Rust-owned futures/objects survive
    calls. No foreign callback, stack frame or buffer is retained.

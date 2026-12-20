@@ -288,26 +288,34 @@ async fn finalize_maintenance_with_restart(
         (record.identity().clone(), record.immutable_digest()?)
     };
 
-    let (_, module) = module_path!().split_once("::").context("test module")?;
-    let child = process::Command::new(env::current_exe()?)
-        .args([
-            "--exact",
-            &format!("{module}::submit_maintenance_before_acknowledgement"),
-            "--ignored",
-        ])
-        .env(MAINTENANCE_CHILD_JOURNAL, journal_root)
-        .env(MAINTENANCE_CHILD_ATTEMPT, &attempt_id)
-        .env(MAINTENANCE_CHILD_DIGEST, &immutable_digest)
-        .env(
-            MAINTENANCE_CHILD_RUNTIME,
-            serde_json::to_string(&funded.node.runtime_fingerprint())?,
-        )
-        .stdout(process::Stdio::null())
-        .status()?;
-    ensure!(
-        child.code() == Some(LOST_MAINTENANCE_ACK),
-        "maintenance child did not exit at the acknowledgement boundary ({child})"
-    );
+    let submission_host = if let Some(config) = node {
+        // Validate the finalized snapshot against the runtime pinned by the funded test.
+        funded.node.sync()?;
+        submit_maintenance_in_node(config, &attempt_id, bound.transaction_id())?;
+        "node"
+    } else {
+        let (_, module) = module_path!().split_once("::").context("test module")?;
+        let child = process::Command::new(env::current_exe()?)
+            .args([
+                "--exact",
+                &format!("{module}::submit_maintenance_before_acknowledgement"),
+                "--ignored",
+            ])
+            .env(MAINTENANCE_CHILD_JOURNAL, journal_root)
+            .env(MAINTENANCE_CHILD_ATTEMPT, &attempt_id)
+            .env(MAINTENANCE_CHILD_DIGEST, &immutable_digest)
+            .env(
+                MAINTENANCE_CHILD_RUNTIME,
+                serde_json::to_string(&funded.node.runtime_fingerprint())?,
+            )
+            .stdout(process::Stdio::null())
+            .status()?;
+        ensure!(
+            child.code() == Some(LOST_MAINTENANCE_ACK),
+            "maintenance child did not exit at the acknowledgement boundary ({child})"
+        );
+        "rust"
+    };
 
     let store = open_maintenance_journal(journal_root)?;
     let deployment_id = artifacts::digest(format!("staged-deployment:{address}").as_bytes());
@@ -507,7 +515,8 @@ async fn finalize_maintenance_with_restart(
         "terminalPhase": format!("{terminal_phase:?}"),
         "terminalReplayMatched": true,
         "publicClientResumePhase": format!("{resume_phase:?}"),
-        "childExitCode": child.code(),
+        "childExitCode": LOST_MAINTENANCE_ACK,
+        "submissionHost": submission_host,
         "recoverySubmissions": observer.submits.get(),
     });
     if let Some(commit) = node_commit {

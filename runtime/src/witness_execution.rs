@@ -689,6 +689,21 @@ impl WitnessContractTarget {
             .await
     }
 
+    /// Open a checkpointed maintenance transaction for a single submission.
+    /// Reload the trusted Prepared journal before submitting through this client.
+    pub async fn submit_prepared_maintenance_client(
+        &self,
+        store: &impl client::JournalStore,
+        attempt_id: &str,
+        transaction_id: &str,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+    ) -> Result<WitnessClient> {
+        let scope = RecoveryScope::prepared_maintenance(transaction_id).map_err(Error::Client)?;
+        self.recover_client_from_store(store, attempt_id, descriptor_json, context_json, scope)
+            .await
+    }
+
     #[cfg(feature = "localnet")]
     pub(crate) async fn recover_call_client(
         &self,
@@ -732,8 +747,11 @@ impl WitnessContractTarget {
         if transaction.contract_address() != self.contract_address() {
             return Err(Error::Proof(proof::Error::BindingMismatch));
         }
-        // The native host service must reload the same immutable attempt. Its durable
-        // phase and revision can advance between the trusted read and the service reply.
+        scope.validate_phase(&attempt).map_err(Error::Client)?;
+        if scope.requires_prepared() {
+            self.recovery_binding(&attempt).map_err(Error::Proof)?;
+        }
+        // The native host service independently checks the immutable attempt and its phase.
         let digest = attempt.record().immutable_digest().map_err(Error::Client)?;
         let driver =
             Driver::recover_with_target(descriptor, context_json, self, scope, Some(digest))

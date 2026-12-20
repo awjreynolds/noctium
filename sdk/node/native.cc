@@ -261,15 +261,20 @@ static napi_value deployment_start(napi_env env, napi_callback_info info) {
   if (code != 0) return status_error(env, code);
   return bigint(env, client);
 }
-template<bool Maintenance>
-static napi_value contract_recover(napi_env env, napi_callback_info info) {
+enum class CheckedClientOperation { RecoverCall, RecoverMaintenance, SubmitPreparedMaintenance };
+
+template<CheckedClientOperation Operation>
+static napi_value open_checked_client(napi_env env, napi_callback_info info) {
   napi_value values[5]; uint64_t target, client = 0;
   Bytes attempt, transaction, descriptor, context;
   if (!args(env, info, 5, values) || !handle(env, values[0], &target) ||
       !bytes(env, values[1], &attempt) || !bytes(env, values[2], &transaction) ||
       !bytes(env, values[3], &descriptor) || !bytes(env, values[4], &context)) return nullptr;
-  auto fn = Maintenance ? SYM(noctium_native_contract_maintenance_recover_checked)
-                        : SYM(noctium_native_contract_call_recover_checked);
+  auto fn = Operation == CheckedClientOperation::SubmitPreparedMaintenance
+    ? SYM(noctium_native_contract_maintenance_submit_prepared_checked)
+    : Operation == CheckedClientOperation::RecoverMaintenance
+      ? SYM(noctium_native_contract_maintenance_recover_checked)
+      : SYM(noctium_native_contract_call_recover_checked);
   if (!fn) return nullptr;
   int32_t code = fn(target, attempt.data, attempt.length, transaction.data, transaction.length,
                     descriptor.data, descriptor.length, context.data, context.length, &client);
@@ -482,8 +487,10 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("proofFree", proof_free),
     EXPORT("targetBegin", target_begin), EXPORT("targetRestore", target_restore),
     EXPORT("targetFree", target_free), EXPORT("deploymentStart", deployment_start),
-    EXPORT("callRecover", contract_recover<false>),
-    EXPORT("maintenanceRecover", contract_recover<true>),
+    EXPORT("callRecover", open_checked_client<CheckedClientOperation::RecoverCall>),
+    EXPORT("maintenanceRecover", open_checked_client<CheckedClientOperation::RecoverMaintenance>),
+    EXPORT("maintenanceSubmitPrepared",
+           open_checked_client<CheckedClientOperation::SubmitPreparedMaintenance>),
     EXPORT("stateTake", state_take), EXPORT("stateFree", state_free),
     EXPORT("witnessBegin", witness_begin), EXPORT("witnessAdvance", witness_advance),
     EXPORT("witnessPrivateRequest", witness_private_request),

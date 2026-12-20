@@ -217,3 +217,50 @@ caught omission of the digest check before npm. The test
 identity fields, uppercase digest acceptance, omitted file validation
 and skipped Node receipt validation. The restored implementation passed
 all four retained record checks.
+
+## Prepared maintenance submission
+
+The earlier records used a Rust submitter. The current
+`--live-node-recovery` run starts two separate Node workers to broadcast
+the signed verifier replacement and lock. Rust checks the finalized
+development runtime and passes a pinned transaction ID and deployment
+checkpoint. Each worker inherits PATH and the SDK paths only. The Rust
+host prepares, funds and signs the transaction. The Node driver needs
+neither a wallet nor access to the owner's signing key.
+
+The checked native handle verifies the target, maintenance event, transaction
+ID and Prepared phase at open and reload. One Submit consumes the handle's
+dispatch permission. The trusted journal grants one writer the transition
+to Submitted. A worker discards the network response and exits with code
+42 before the next journal write. The exit alone proves no inclusion.
+The independent receipt audit checks actual inclusion at the original
+address. Fresh recovery handles allow observation and private commit
+without another submission.
+
+The checkout replay finalized at heights 5, 8, 11, 14 and 17.
+Ledger WASM 1.0.2 decoded all five states. The first recovery started
+from Submitted and the second from AwaitingCas. Both reached Committed.
+Neither recovery resubmitted. This covers host-authorized signed bytes
+for a same-schema upgrade on a development ledger. The TypeScript host
+does not yet construct or sign maintenance proposals.
+
+### Prepared submission regression checks
+
+Nine independent mutations failed before restoration.
+
+| Introduced bug | Check which rejected the change |
+| --- | --- |
+| Ignore the transaction ID in the TypeScript status | Prepared maintenance refuses crossed or incomplete native statuses |
+| Accept an unacknowledged journal write | Same status test and the durable rejection test |
+| Accept a submitted record for fresh dispatch | Prepared maintenance accepts only the prebroadcast restore phase |
+| Resolve the prepared Node entry point to recovery | Node binding keeps native handles and pending replies bound |
+| Ignore the reported submission host | `test_submission_requires_both_host_identities` |
+| Skip the native phase check during reload | `prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase` |
+| Restore submit permission after a stale reload | `prepared_maintenance_driver_dispatches_at_most_one_broadcast` |
+| Drop the prepared transaction ID during ABI validation | `maintenance_submit_prepared_checked_clears_output_on_error` |
+| Misspell the single-dispatch test filter | Workflow count guard rejected 12 of 13 tests |
+
+Restored checks passed 219 Rust library tests with 112 opt-in tests
+ignored, 233 TypeScript tests, 70 Node tests and 11 archive tests.
+The workflow selection passed 13 maintenance and three token example
+tests. The workflow passed actionlint.

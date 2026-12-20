@@ -11,6 +11,8 @@ static const char pending[] =
     R"("event":"Deploy"})";
 static const char accepted[] = "{\"status\":\"accepted\"}";
 static const char maintenance_accepted[] = R"({"status":"accepted","event":"Maintain"})";
+static const char maintenance_reload[] =
+    R"({"status":"need_host","event":"Maintain","operation":"journal.load.v1"})";
 static const char witness_pending[] = "{\"status\":\"need_host\"}";
 static const char witness_done[] = "{\"status\":\"complete\"}";
 static const char private_bytes[] = "private-test";
@@ -40,6 +42,7 @@ static const char *ordinary(uint64_t token) {
     case 45: return witness_pending;
     case 46: return witness_done;
     case 47: return maintenance_accepted;
+    case 48: return maintenance_reload;
     case 51: return "final-state";
     case 53: return map_result == token ?
       R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
@@ -114,7 +117,7 @@ int32_t noctium_client_contract_deployment_start(uint64_t target, const uint8_t 
 static bool recovered_client_live = false;
 static bool recovered_observed = false;
 static bool recovered_state_issued = false;
-static bool recovered_maintenance_live = false;
+static uint64_t maintenance_client = 0;
 static const char call_transaction[] =
   "1111111111111111111111111111111111111111111111111111111111111111";
 static const char deploy_transaction[] =
@@ -142,18 +145,28 @@ int32_t noctium_native_contract_call_recover_checked(uint64_t target,
   recovered_state_issued = false;
   *client = 109; return 0;
 }
-int32_t noctium_native_contract_maintenance_recover_checked(uint64_t target,
+static int32_t open_maintenance(uint64_t target,
   const uint8_t *attempt, size_t al, const uint8_t *transaction, size_t tl,
-  const uint8_t *d, size_t dl, const uint8_t *ctx, size_t cl, uint64_t *client) {
-  if (target != 21 || recovered_maintenance_live) return NOCTIUM_NATIVE_INVALID_STATE;
+  const uint8_t *d, size_t dl, const uint8_t *ctx, size_t cl, uint64_t handle, uint64_t *client) {
+  if (target != 21 || maintenance_client) return NOCTIUM_NATIVE_INVALID_STATE;
   if (tl != sizeof(maintenance_transaction) - 1) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   if (al != 8 || memcmp(attempt, "maintain", al) != 0 ||
       memcmp(transaction, maintenance_transaction, tl) != 0 ||
       dl != 2 || memcmp(d, "{}", dl) != 0 ||
       cl != sizeof(maintenance_context) - 1 || memcmp(ctx, maintenance_context, cl) != 0)
     return NOCTIUM_NATIVE_INVALID_RESPONSE;
-  recovered_maintenance_live = true;
-  *client = 111; return 0;
+  maintenance_client = handle;
+  *client = handle; return 0;
+}
+int32_t noctium_native_contract_maintenance_recover_checked(uint64_t target,
+  const uint8_t *attempt, size_t al, const uint8_t *transaction, size_t tl,
+  const uint8_t *d, size_t dl, const uint8_t *ctx, size_t cl, uint64_t *client) {
+  return open_maintenance(target, attempt, al, transaction, tl, d, dl, ctx, cl, 111, client);
+}
+int32_t noctium_native_contract_maintenance_submit_prepared_checked(uint64_t target,
+  const uint8_t *attempt, size_t al, const uint8_t *transaction, size_t tl,
+  const uint8_t *d, size_t dl, const uint8_t *ctx, size_t cl, uint64_t *client) {
+  return open_maintenance(target, attempt, al, transaction, tl, d, dl, ctx, cl, 112, client);
 }
 int32_t noctium_client_detach(uint64_t client) {
   if (client == 110) return 0;
@@ -161,8 +174,8 @@ int32_t noctium_client_detach(uint64_t client) {
     recovered_client_live = false;
     return 0;
   }
-  if (client == 111 && recovered_maintenance_live) {
-    recovered_maintenance_live = false;
+  if (maintenance_client && client == maintenance_client) {
+    maintenance_client = 0;
     return 0;
   }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
@@ -173,8 +186,8 @@ int32_t noctium_client_advance(uint64_t client, uint64_t *result) {
     recovered_observed = true;
     *result = 44; return 0;
   }
-  if (client == 111 && recovered_maintenance_live) {
-    *result = 47; return 0;
+  if (maintenance_client && client == maintenance_client) {
+    *result = client == 111 ? 47 : 48; return 0;
   }
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *result = 43; return 0;

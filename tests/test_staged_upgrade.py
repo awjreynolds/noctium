@@ -124,6 +124,23 @@ class StagedUpgradeTests(unittest.TestCase):
             for entry, recovery in zip(entries, base["recoveries"], strict=True)
         ]}
 
+    def test_submission_requires_both_host_identities(self):
+        verify = REPLAY["validate_submission"]
+        for node, make, host in ((True, self.node_report, "node"), (False, self.recovery_report, "rust")):
+            report = make()
+            for entry in report["recoveries"]:
+                entry["submissionHost"] = host
+            self.assertEqual(verify(report, node=node), self.receipts)
+            for entry in report["recoveries"]:
+                for wrong in ("rust" if node else "node", None, True):
+                    entry["submissionHost"] = wrong
+                    with self.assertRaisesRegex(ValueError, "submission host"):
+                        verify(report, node=node)
+                del entry["submissionHost"]
+                with self.assertRaisesRegex(ValueError, "submission host"):
+                    verify(report, node=node)
+                entry["submissionHost"] = host
+
     def test_node_recovery_matches_both_inclusions(self):
         report = self.node_report()
         verify = REPLAY["validate_node_recovery"]

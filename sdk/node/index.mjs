@@ -98,6 +98,11 @@ export function openNoctium({ addonPath, runtimePath }) {
         buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
         buffer(recoveryContext, 'recoveryContext')));
     }
+    submitPreparedMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext) {
+      return new Client(native.maintenanceSubmitPrepared(this.active(), buffer(attemptId, 'attemptId'),
+        buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(recoveryContext, 'recoveryContext')));
+    }
   }
 
   class Witness extends Owned {

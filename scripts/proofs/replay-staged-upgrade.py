@@ -167,6 +167,22 @@ def validate_installed_recovery(report):
     return validate_node_recovery({key: value for key, value in report.items() if key != "installedSdk"})
 
 
+def validate_submission(report, *, node, installed=False):
+    """Require explicit submission provenance on both actions in new runs."""
+    require(type(report) is dict and type(report.get("recoveries")) is list, "submission evidence")
+    entries = report["recoveries"]
+    host = "node" if node else "rust"
+    require(len(entries) == 2 and all(type(entry) is dict and entry.get("submissionHost") == host
+                                      for entry in entries), "submission host")
+    normalized = report | {"recoveries": [
+        {key: value for key, value in entry.items() if key != "submissionHost"} for entry in entries
+    ]}
+    if installed:
+        require(node, "installed host")
+        return validate_installed_recovery(normalized)
+    return validate_node_recovery(normalized) if node else validate_recovery(normalized)
+
+
 def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=None):
     case = RECOVERY_CASE if restart else CASE
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
@@ -206,7 +222,7 @@ def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=N
         else:
             data = {"receipts": data}
         report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False, **data}
-        rows = validate_node_recovery(report) if node else validate_recovery(report) if restart else validate(report)
+        rows = validate_submission(report, node=node) if restart else validate(report)
         if node:
             tip, _ = AUDIT["finalized_tip"]()
             for entry in (item for pair in report["nodeRecoveries"] for item in pair.values()):
@@ -217,7 +233,7 @@ def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=N
     if archive is not None:
         require(installed_identity(work, env) == identity, "installed SDK changed during replay")
         report["installedSdk"] = identity
-        validate_installed_recovery(report)
+        validate_submission(report, node=True, installed=True)
     return report
 
 

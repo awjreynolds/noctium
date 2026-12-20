@@ -172,6 +172,29 @@ test('Node binding keeps native handles and pending replies bound', () => {
       assert.throws(() => maintained.advance(), /closed or consumed/);
       assert.throws(() => native.clientAdvance(maintainedHandle), (error) => error.status === 2);
       recoverMaintenance().close();
+
+      assert.throws(() => target.submitPreparedMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext),
+        (error) => error.status === 3);
+      assert.throws(() => restored.submitPreparedMaintenance(
+        maintenanceId, transactionId, descriptor, maintenanceContext), invalidResponse);
+      assert.throws(() => restored.submitPreparedMaintenance(
+        maintenanceId, undefined, descriptor, maintenanceContext), /transactionId must be a Buffer/);
+      assert.throws(() => native.maintenanceSubmitPrepared(restored.active(), maintenanceId,
+        maintenanceTransactionId, descriptor, Buffer.from(new SharedArrayBuffer(maintenanceContext.length))),
+        /nonshared ArrayBuffer/);
+
+      const prepared = restored.submitPreparedMaintenance(
+        maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext);
+      const preparedHandle = prepared.active();
+      try {
+        assert.deepEqual(JSON.parse(prepared.advance()), {
+          status: 'need_host', event: 'Maintain', operation: 'journal.load.v1',
+        });
+      } finally {
+        prepared.close();
+      }
+      assert.throws(() => native.clientAdvance(preparedHandle), (error) => error.status === 2);
     } finally {
       recoveryContext.fill(0);
       deployContext.fill(0);
@@ -180,6 +203,8 @@ test('Node binding keeps native handles and pending replies bound', () => {
     }
     assert.throws(() => restored.recoverCall(callId, transactionId, descriptor, recoveryContext), /closed or consumed/);
     assert.throws(() => restored.recoverMaintenance(
+      maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext), /closed or consumed/);
+    assert.throws(() => restored.submitPreparedMaintenance(
       maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext), /closed or consumed/);
 
     const state = client.takeState();

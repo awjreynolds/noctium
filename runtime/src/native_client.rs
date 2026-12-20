@@ -649,6 +649,7 @@ pub(crate) enum RecoveryScope {
     Contract,
     Call(Option<String>),
     Maintenance(String),
+    PreparedMaintenance(String),
 }
 
 impl RecoveryScope {
@@ -665,11 +666,43 @@ impl RecoveryScope {
         Ok(Self::Maintenance(transaction_id.to_owned()))
     }
 
+    pub(crate) fn prepared_maintenance(transaction_id: &str) -> Result<Self, client::Error> {
+        require(
+            client::canonical_hash(transaction_id),
+            client::Error::Identity,
+        )?;
+        Ok(Self::PreparedMaintenance(transaction_id.to_owned()))
+    }
+
+    pub(crate) fn requires_prepared(&self) -> bool {
+        matches!(self, Self::PreparedMaintenance(_))
+    }
+
+    pub(crate) fn validate_phase(&self, attempt: &SubmissionAttempt) -> Result<(), client::Error> {
+        require(
+            !self.requires_prepared() || attempt.phase()? == Phase::Prepared,
+            client::Error::State,
+        )
+    }
+
+    fn allows_command(&self, command: Command) -> bool {
+        match self {
+            Self::Maintenance(_) => {
+                matches!(
+                    command,
+                    Command::Reload | Command::Observe | Command::Commit
+                )
+            }
+            Self::PreparedMaintenance(_) => matches!(command, Command::Reload | Command::Submit),
+            Self::Contract | Self::Call(_) => true,
+        }
+    }
+
     pub(crate) fn validate_transaction(
         &self,
         transaction: &BoundTransaction,
     ) -> Result<(), client::Error> {
-        if let Self::Maintenance(expected) = self {
+        if let Self::Maintenance(expected) | Self::PreparedMaintenance(expected) = self {
             return require(
                 transaction.event() == client::ContractEvent::Maintain
                     && transaction.transaction_id() == expected,
@@ -757,6 +790,7 @@ async fn step(
                 }
                 if let Some(recovery) = &recovery {
                     recovery.scope.validate_transaction(&transaction)?;
+                    recovery.scope.validate_phase(&attempt)?;
                 }
                 let runtime = restored_runtime(&state.context, &attempt)?;
                 let pinned = recovery
@@ -866,6 +900,7 @@ pub(crate) struct Driver {
     mode: Option<Command>,
     last: Json,
     cancel_prepare: bool,
+    prepared_submit_dispatched: bool,
 }
 impl Driver {
     pub(crate) fn validate_descriptor(descriptor: &Descriptor) -> Result<(), client::Error> {
@@ -1039,6 +1074,7 @@ impl Driver {
             mode: None,
             last: json!({"status":"ready"}),
             cancel_prepare: false,
+            prepared_submit_dispatched: false,
         }
     }
     pub fn recover(descriptor: Descriptor, context: &[u8]) -> Result<Self, client::Error> {
@@ -1092,14 +1128,12 @@ impl Driver {
     }
 
     pub fn command(&mut self, command: Command) -> Result<(), client::Error> {
-        // Maintenance recovery follows a pinned transaction. Even a direct native
-        // caller must never retransmit or cancel it after an ambiguous broadcast.
-        if self.recovery.as_ref().is_some_and(|recovery| {
-            matches!(recovery.scope, RecoveryScope::Maintenance(_))
-        }) && !matches!(command, Command::Reload | Command::Observe | Command::Commit)
-        {
+        let scope = self.recovery.as_ref().map(|recovery| &recovery.scope);
+        if scope.is_some_and(|scope| !scope.allows_command(command)) {
             return Err(client::Error::State);
         }
+        let prepared_submit =
+            command == Command::Submit && scope.is_some_and(RecoveryScope::requires_prepared);
         if self.task.is_some() {
             if command == Command::Cancel && self.mode == Some(Command::Prepare) {
                 self.cancel_prepare = true;
@@ -1111,6 +1145,9 @@ impl Driver {
             return Err(client::Error::State);
         }
         let s = self.state.as_mut().ok_or(client::Error::State)?;
+        if prepared_submit && (self.prepared_submit_dispatched || !s.durable) {
+            return Err(client::Error::State);
+        }
         if s.cancelled {
             return Err(client::Error::State);
         }
@@ -1145,7 +1182,9 @@ impl Driver {
             let allowed = match command {
                 Command::Prepare => false,
                 Command::Submit => {
-                    matches!(phase, Phase::Prepared | Phase::Submitted | Phase::Uncertain)
+                    phase == Phase::Prepared
+                        || (!prepared_submit
+                            && matches!(phase, Phase::Submitted | Phase::Uncertain))
                 }
                 Command::Observe => matches!(
                     phase,
@@ -1172,6 +1211,8 @@ impl Driver {
             }
         }
         let state = self.state.take().ok_or(client::Error::State)?;
+        // A loaded Prepared record authorizes one dispatch through this handle.
+        self.prepared_submit_dispatched |= prepared_submit;
         self.mode = Some(command);
         self.task = Some(Box::pin(step(
             state,
@@ -1685,16 +1726,35 @@ mod tests {
     }
     #[test]
     fn maintenance_recovery_requires_a_canonical_id_and_maintenance_event() {
-        for id in [String::new(), "A".repeat(64), "a".repeat(63), "z".repeat(64)] {
-            assert!(matches!(RecoveryScope::maintenance(&id), Err(client::Error::Identity)));
+        for id in [
+            String::new(),
+            "A".repeat(64),
+            "a".repeat(63),
+            "z".repeat(64),
+        ] {
+            assert!(matches!(
+                RecoveryScope::maintenance(&id),
+                Err(client::Error::Identity)
+            ));
+            assert!(matches!(
+                RecoveryScope::prepared_maintenance(&id),
+                Err(client::Error::Identity)
+            ));
         }
         for (attempt, _) in [
             crate::client::tests::prepared_call_driver_fixture(),
             crate::client::tests::prepared_driver_fixture(),
         ] {
             let bound = attempt.transaction();
-            let scope = RecoveryScope::maintenance(bound.transaction_id()).unwrap();
-            assert_eq!(scope.validate_transaction(&bound), Err(client::Error::Identity));
+            for scope in [
+                RecoveryScope::maintenance(bound.transaction_id()).unwrap(),
+                RecoveryScope::prepared_maintenance(bound.transaction_id()).unwrap(),
+            ] {
+                assert_eq!(
+                    scope.validate_transaction(&bound),
+                    Err(client::Error::Identity)
+                );
+            }
         }
     }
 
@@ -1975,6 +2035,210 @@ mod tests {
             assert!(driver.request().is_none());
             assert_eq!(driver.status()["phase"], "Prepared");
         }
+    }
+
+    fn prepared_maintenance_fixture() -> (SubmissionAttempt, host::Runtime) {
+        use ledger::structure::{ContractDeploy, MaintenanceUpdate, Signature, SingleUpdate};
+        use onchain_runtime::state::{
+            ContractMaintenanceAuthority, ContractMaintenanceVerifyingKey, ContractState,
+        };
+
+        let mut rng = StdRng::seed_from_u64(23);
+        let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
+        let successor = base_crypto::schnorr::SigningKey::sample(&mut rng);
+        let mut state = ContractState::<crate::Db>::default();
+        state.maintenance_authority = ContractMaintenanceAuthority {
+            committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
+                signer.verifying_key(),
+            )],
+            threshold: 1,
+            counter: 0,
+        };
+        let address = ContractDeploy::new(&mut rng, state.clone()).address();
+        state.maintenance_authority.committee = vec![ContractMaintenanceVerifyingKey::Schnorr(
+            successor.verifying_key(),
+        )];
+        state.maintenance_authority.counter = 1;
+        let update = MaintenanceUpdate::<crate::Db>::new(
+            address,
+            vec![SingleUpdate::ReplaceAuthority(
+                state.maintenance_authority.clone(),
+            )],
+            0,
+        );
+        let signature = Signature::Schnorr(signer.sign(&mut rng, &update.data_to_sign()));
+        let intent = NativeIntent::empty(&mut rng, Timestamp::from_secs(2_000_000_000))
+            .add_maintenance_update(update.add_signature(0, signature));
+        let proved = prove_maintenance(&intent, &ledger::structure::INITIAL_PARAMETERS).unwrap();
+        let policy = witness_test_descriptor().policy;
+        let sealed = crate::funding::one_intent(
+            &policy.network_id,
+            crate::funding::CONTRACT_SEGMENT,
+            proved,
+        )
+        .seal(rng);
+        let mut transaction = Vec::new();
+        serialize::tagged_serialize(&sealed, &mut transaction).unwrap();
+        let mut expected_state = Vec::new();
+        serialize::tagged_serialize(&state, &mut expected_state).unwrap();
+        let bound = client::PublicTransactionReference::from_bytes(
+            policy,
+            &transaction,
+            20,
+            &expected_state,
+        )
+        .unwrap()
+        .bound_view();
+        let context: host::Context = serde_json::from_slice(include_bytes!(
+            "../tests/fixtures/private-state/context.json"
+        ))
+        .unwrap();
+        let attempt_id = context.attempt_id.clone();
+        let private_inputs = BTreeMap::from([("left".into(), "UIntRange<256>".into())]);
+        let mut runtime = host::Runtime::new(
+            context,
+            &private_inputs,
+            bound.contract_address().into(),
+            "__noctium_maintenance".into(),
+        )
+        .unwrap();
+        runtime.execution_finished(true).unwrap();
+        let attempt = SubmissionAttempt::new(bound, &attempt_id, &mut runtime).unwrap();
+        (attempt, runtime)
+    }
+
+    fn prepared_maintenance_driver(
+        attempt: &SubmissionAttempt,
+        runtime: &host::Runtime,
+        transaction_id: &str,
+    ) -> Driver {
+        Driver::recover_from_journal(
+            witness_test_descriptor(),
+            &serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap(),
+            Some(Arc::new(Recovery {
+                target: None,
+                scope: RecoveryScope::prepared_maintenance(transaction_id).unwrap(),
+                trusted_immutable_digest: Some(attempt.record().immutable_digest().unwrap()),
+            })),
+        )
+        .unwrap()
+    }
+
+    fn load_prepared_maintenance(
+        driver: &mut Driver,
+        private_bytes: Zeroizing<Vec<u8>>,
+        revision: u64,
+    ) {
+        driver.poll().unwrap();
+        let request = driver.request().unwrap();
+        assert!(matches!(&request.data, RequestData::Load(id) if id == &"a".repeat(64)));
+        driver
+            .complete(
+                request.id,
+                ServiceReply::Loaded(StoredRecord {
+                    private_bytes,
+                    revision,
+                }),
+            )
+            .unwrap();
+        driver.poll().unwrap();
+        assert!(driver.request().is_none());
+    }
+
+    #[test]
+    fn prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase() {
+        let (attempt, runtime) = prepared_maintenance_fixture();
+        let bytes = || attempt.record().private_bytes().unwrap();
+        let transaction_id = attempt.transaction().transaction_id().to_owned();
+        let mut crossed = prepared_maintenance_driver(&attempt, &runtime, &"0".repeat(64));
+        load_prepared_maintenance(&mut crossed, bytes(), 1);
+        assert_eq!(
+            crossed.status()["error"],
+            client::Error::Identity.to_string()
+        );
+        assert_eq!(crossed.command(Command::Submit), Err(client::Error::State));
+        assert!(crossed.request().is_none());
+
+        let mut driver = prepared_maintenance_driver(&attempt, &runtime, &transaction_id);
+        load_prepared_maintenance(&mut driver, bytes(), 1);
+        assert_eq!(driver.status()["phase"], "Prepared");
+        assert_eq!(driver.status()["durableAcknowledged"], true);
+
+        for phase in [
+            "Submitted",
+            "Uncertain",
+            "Accepted",
+            "Rejected",
+            "Cancelled",
+        ] {
+            let mut record: Json = serde_json::from_slice(&bytes()).unwrap();
+            record["phase"] = json!(phase);
+            driver.command(Command::Reload).unwrap();
+            load_prepared_maintenance(
+                &mut driver,
+                Zeroizing::new(serde_json::to_vec(&record).unwrap()),
+                2,
+            );
+            assert_eq!(driver.status()["error"], client::Error::State.to_string());
+            assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
+            assert!(driver.request().is_none());
+        }
+    }
+
+    #[test]
+    fn prepared_maintenance_driver_dispatches_at_most_one_broadcast() {
+        let (attempt, runtime) = prepared_maintenance_fixture();
+        let transaction = attempt.transaction();
+        let bytes = || attempt.record().private_bytes().unwrap();
+        let mut driver =
+            prepared_maintenance_driver(&attempt, &runtime, transaction.transaction_id());
+        assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
+        load_prepared_maintenance(&mut driver, bytes(), 1);
+        for command in [
+            Command::Prepare,
+            Command::Observe,
+            Command::Commit,
+            Command::Cancel,
+            Command::Deadline,
+        ] {
+            assert_eq!(driver.command(command), Err(client::Error::State));
+            assert!(driver.request().is_none());
+        }
+
+        let mut driver = begin_submission_for(driver);
+        for (phase, previous, next) in [(Phase::Prepared, 1, 2), (Phase::Submitted, 2, 3)] {
+            let write = driver.request().unwrap();
+            let ack = persist_ack(&write, phase, Some(previous), next);
+            driver
+                .complete(write.id, ServiceReply::Persisted(ack))
+                .unwrap();
+            driver.poll().unwrap();
+        }
+        let submit = driver.request().unwrap();
+        assert!(matches!(&submit.data, RequestData::Submit(bound)
+            if bound.transaction_id() == transaction.transaction_id()
+                && bound.bytes() == transaction.bytes()));
+        driver
+            .complete(submit.id, ServiceReply::Submitted(Submission::Broadcast))
+            .unwrap();
+        driver.poll().unwrap();
+        let write = driver.request().unwrap();
+        let ack = persist_ack(&write, Phase::Submitted, Some(3), 3);
+        driver
+            .complete(write.id, ServiceReply::Persisted(ack))
+            .unwrap();
+        driver.poll().unwrap();
+        assert_eq!(driver.status()["status"], "step_done");
+        assert_eq!(driver.status()["phase"], "Submitted");
+        assert_eq!(driver.status()["durableAcknowledged"], true);
+        assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
+        assert!(driver.request().is_none());
+
+        // Even an obsolete journal response cannot restore this handle's dispatch authority.
+        driver.command(Command::Reload).unwrap();
+        load_prepared_maintenance(&mut driver, bytes(), 1);
+        assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
+        assert!(driver.request().is_none());
     }
 
     fn prepared_driver() -> Driver {

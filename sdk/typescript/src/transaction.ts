@@ -4,6 +4,7 @@ import type { ApprovalRequest, Cancellation, HostProviders, Options, Phase, Rece
 // Internal to trusted adapters. Only a Rust client supplies status and receipt data.
 // A provider response must pass through the native driver before reaching this layer.
 type RecoveryCommand = "restore" | "observe" | "commit"
+type PreparedMaintenanceCommand = "restore" | "submit"
 type Command = "prepare" | "submit" | "cancel" | RecoveryCommand
 type FreshEvent = "Deploy" | "Call"
 type Event = FreshEvent | "Maintain"
@@ -51,6 +52,20 @@ export interface Driver extends RecoveryDriver {
 
 export interface MaintenanceRecoveryDriver extends RecoveryDriver {
   readonly event: "Maintain"
+}
+
+export interface PreparedMaintenanceDriver {
+  readonly profile: string
+  readonly attemptId: string
+  readonly contractAddress: string
+  readonly event: "Maintain"
+  step(command: PreparedMaintenanceCommand): Promise<Status>
+}
+
+export interface SubmittedMaintenance {
+  readonly attemptId: string
+  readonly transactionId: string
+  readonly contractAddress: string
 }
 
 const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
@@ -136,6 +151,36 @@ export function transactions(driver: Driver | MaintenanceRecoveryDriver) {
   }
   if (driver.event === "Maintain") return {recover}
   return {submit: (options?: Options) => transact(driver, undefined, options), recover}
+}
+
+/** Broadcast a signed maintenance attempt through the host-authorized native driver.
+ * Finality requires a separate, observe-only recovery using this checkpoint. */
+export async function submitPreparedMaintenance(driver: PreparedMaintenanceDriver,
+  transactionId: string): Promise<SubmittedMaintenance> {
+  const {profile, attemptId, contractAddress, event} = driver
+  if (typeof profile !== "string" || !profile || !digest(attemptId) || !digest(contractAddress) ||
+      event !== "Maintain" || !digest(transactionId)) invalid()
+
+  const uncertain = () => new SdkError("uncertain", attemptId)
+  async function checkedPhase(command: PreparedMaintenanceCommand) {
+    try {
+      const status = await driver.step(command)
+      if (status.abiVersion === protocolVersions.abiVersion && status.profile === profile &&
+          status.attemptId === attemptId && status.contractAddress === contractAddress &&
+          status.event === event && status.transactionId === transactionId &&
+          status.status === "step_done" && status.busy === false &&
+          status.durableAcknowledged === true && status.receipt === undefined) return status.phase
+    } catch {
+      // Only a correlated durable native status establishes the outcome.
+    }
+    throw uncertain()
+  }
+
+  if (await checkedPhase("restore") !== "Prepared") throw uncertain()
+  const submitted = await checkedPhase("submit")
+  if (submitted === "Rejected") throw new SdkError("rejected", attemptId)
+  if (submitted !== "Submitted") throw uncertain()
+  return Object.freeze({attemptId, transactionId, contractAddress})
 }
 
 /** Reload observes the original transaction. Only a fresh attempt issues submit. */

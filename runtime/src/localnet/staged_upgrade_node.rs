@@ -42,18 +42,31 @@ fn node_recovery_config(
     }))
 }
 
-fn recover_in_node(base: &Json, receipt: &FinalizedReceipt, phase: Phase) -> anyhow::Result<Json> {
+fn node_maintenance_config(base: &Json, attempt_id: &str, transaction_id: &str) -> Json {
+    let mut config = base.clone();
+    config["attemptId"] = json!(attempt_id);
+    config["transactionId"] = json!(transaction_id);
+    config["recoveryContext"] = json!(maintenance_context(attempt_id));
+    config
+}
+
+fn run_node_maintenance(config: &Json, args: &[&str]) -> anyhow::Result<process::Output> {
     use std::io::Write;
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sdk/node/tests/staged-maintenance-recovery.mjs");
-    let id = artifacts::digest(format!("staged-maintenance:{}", receipt.transaction_id).as_bytes());
-    let mut config = base.clone();
-    config["attemptId"] = json!(id);
-    config["transactionId"] = json!(receipt.transaction_id);
-    config["recoveryContext"] = json!(maintenance_context(&id));
-    config["resumePhase"] = json!(format!("{phase:?}"));
-    let mut child = process::Command::new("node")
-        .arg(&script)
+    let mut command = process::Command::new("node");
+    command.arg(script).args(args).env_clear();
+    for name in [
+        "PATH",
+        "NOCTIUM_REPLAY_ADDON",
+        "NOCTIUM_REPLAY_RUNTIME",
+        "NOCTIUM_STAGED_NODE_PACKAGE",
+    ] {
+        if let Some(value) = env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    let mut child = command
         .stdin(process::Stdio::piped())
         .stdout(process::Stdio::piped())
         .spawn()?;
@@ -61,9 +74,42 @@ fn recover_in_node(base: &Json, receipt: &FinalizedReceipt, phase: Phase) -> any
         .stdin
         .take()
         .context("Node stdin")?
-        .write_all(&serde_json::to_vec(&config)?);
+        .write_all(&serde_json::to_vec(config)?);
     let output = child.wait_with_output()?;
     sent?;
+    Ok(output)
+}
+
+fn submit_maintenance_in_node(
+    base: &Json,
+    attempt_id: &str,
+    transaction_id: &str,
+) -> anyhow::Result<()> {
+    let config = node_maintenance_config(base, attempt_id, transaction_id);
+    let output = run_node_maintenance(&config, &["--submit-prepared"])?;
+    ensure!(
+        output.status.code() == Some(LOST_MAINTENANCE_ACK) && output.stdout.len() <= 4096,
+        "Node maintenance child did not exit at the acknowledgement boundary ({})",
+        output.status
+    );
+    let report: Json = serde_json::from_slice(&output.stdout)?;
+    ensure!(
+        report
+            == json!({
+                "attemptId": attempt_id,
+                "transactionId": transaction_id,
+                "submissionStatus": "ReplyDropped",
+            }),
+        "Node maintenance submission evidence differs from prepared attempt"
+    );
+    Ok(())
+}
+
+fn recover_in_node(base: &Json, receipt: &FinalizedReceipt, phase: Phase) -> anyhow::Result<Json> {
+    let id = artifacts::digest(format!("staged-maintenance:{}", receipt.transaction_id).as_bytes());
+    let mut config = node_maintenance_config(base, &id, &receipt.transaction_id);
+    config["resumePhase"] = json!(format!("{phase:?}"));
+    let output = run_node_maintenance(&config, &[])?;
     ensure!(
         output.status.success() && output.stdout.len() <= 4096,
         "Node maintenance recovery failed"

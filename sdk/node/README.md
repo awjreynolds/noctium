@@ -40,7 +40,7 @@ endpoint policy and durable journal. The generic C ABI has no checked-reply
 constructor for a custom JavaScript chain or wallet adapter. This package does
 not qualify a production Node host.
 
-## Recover a staged maintenance transaction
+## Submit and recover a staged maintenance transaction
 
 Use `Target.restore` with the checked deployment descriptor. Supply the
 original contract address, deployment transaction ID and original public
@@ -49,12 +49,25 @@ bootstrap key from the trusted deployment checkpoint. The optional
 manifest SHA-256) and `bootstrapKeyHex` (lowercase hex of the tagged Schnorr
 verifying key). The target operation set contains the successor and its siblings.
 
-On the restored target, call
+Rust must first authorize, sign, fund and persist the exact maintenance
+transaction. Supply the trusted attempt ID and transaction ID separately
+from the journal. A Node worker opens the prepared transaction with
+`target.submitPreparedMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext)`.
+Use four Buffers and clear the context Buffer after opening. Pass the client
+to the worker adapter `submitNativePreparedMaintenance` with the matching
+profile, localnet, attempt ID, contract address and event `Maintain`.
+Pass the transaction ID as the second argument, as a lowercase hex string.
+The adapter verifies the durable Prepared record before one submit.
+It returns the submitted identity, without a finality claim. Close the
+submit handle. Following a lost acknowledgement, use the original IDs
+for recovery. Never build a replacement transaction to retry.
+
+For finality on the restored target, call
 `recoverMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext)`
 with four Buffers. The transaction ID is the 64-character lowercase hex ID
 of the maintenance transaction. Keep the private recovery context local.
 Clear the context Buffer after opening the client. The checked client permits
-reload, observation and commit. The TypeScript maintenance driver exposes
+reload, observation and commit. The TypeScript recovery driver exposes
 only `recover`. A caller must reobserve a receipt after every reload, including
 when the journal already records a private commit. After acknowledgement,
 take the state token once and close every owned handle.

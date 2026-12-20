@@ -1932,6 +1932,35 @@ mod witness_status_tests;
 mod tests {
     use super::*;
 
+    #[test]
+    fn maintenance_submit_prepared_checked_clears_output_on_error() {
+        let attempt = b"test-maintenance-attempt";
+        let transaction = [b'0'; 63];
+        let descriptor = b"{}";
+        let context = b"{}";
+        let mut client = u64::MAX;
+        let result = unsafe {
+            noctium_native_contract_maintenance_submit_prepared_checked(
+                0,
+                attempt.as_ptr(),
+                attempt.len(),
+                transaction.as_ptr(),
+                transaction.len(),
+                descriptor.as_ptr(),
+                descriptor.len(),
+                context.as_ptr(),
+                context.len(),
+                &mut client,
+            )
+        };
+
+        #[cfg(feature = "localnet")]
+        assert_eq!(result, INVALID_ARGUMENT);
+        #[cfg(not(feature = "localnet"))]
+        assert_eq!(result, INVALID_STATE);
+        assert_eq!(client, 0);
+    }
+
     #[cfg(feature = "localnet")]
     #[test]
     fn staged_restore_requires_a_canonical_tagged_bootstrap_key() {
@@ -3485,18 +3514,19 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
 }
 
 #[cfg(feature = "localnet")]
-enum ContractRecovery {
-    Call(Option<(*const u8, usize)>),
-    Maintenance(*const u8, usize),
+enum ContractJournalAction {
+    RecoverCall(Option<(*const u8, usize)>),
+    RecoverMaintenance(*const u8, usize),
+    SubmitPreparedMaintenance(*const u8, usize),
 }
 
 #[cfg(feature = "localnet")]
 #[allow(clippy::too_many_arguments)]
-unsafe fn register_recovered_contract_client(
+unsafe fn register_contract_client_from_journal(
     target: u64,
     attempt_id: *const u8,
     attempt_id_len: usize,
-    recovery: ContractRecovery,
+    action: ContractJournalAction,
     client_descriptor: *const u8,
     client_descriptor_len: usize,
     host_context: *const u8,
@@ -3506,9 +3536,10 @@ unsafe fn register_recovered_contract_client(
     unsafe { output(out_client)? };
     let attempt_id = std::str::from_utf8(unsafe { input(attempt_id, attempt_id_len, 256)? })
         .map_err(|_| INVALID_ARGUMENT)?;
-    let expected_transaction = match recovery {
-        ContractRecovery::Call(expected) => expected,
-        ContractRecovery::Maintenance(bytes, len) => Some((bytes, len)),
+    let expected_transaction = match action {
+        ContractJournalAction::RecoverCall(expected) => expected,
+        ContractJournalAction::RecoverMaintenance(bytes, len)
+        | ContractJournalAction::SubmitPreparedMaintenance(bytes, len) => Some((bytes, len)),
     };
     let expected_transaction = expected_transaction
         .map(|(bytes, len)| {
@@ -3528,16 +3559,25 @@ unsafe fn register_recovered_contract_client(
         Duration::from_secs(2),
     )
     .map_err(|_| INVALID_ARGUMENT)?;
-    let client = match recovery {
-        ContractRecovery::Call(_) => block_on(target_reservation.target.recover_call_client(
+    let client = match action {
+        ContractJournalAction::RecoverCall(_) => block_on(target_reservation.target.recover_call_client(
             &store,
             attempt_id,
             expected_transaction,
             descriptor,
             context,
         )),
-        ContractRecovery::Maintenance(_, _) => {
+        ContractJournalAction::RecoverMaintenance(_, _) => {
             block_on(target_reservation.target.recover_maintenance_client(
+                &store,
+                attempt_id,
+                expected_transaction.ok_or(INTERNAL)?,
+                descriptor,
+                context,
+            ))
+        }
+        ContractJournalAction::SubmitPreparedMaintenance(_, _) => {
+            block_on(target_reservation.target.submit_prepared_maintenance_client(
                 &store,
                 attempt_id,
                 expected_transaction.ok_or(INTERNAL)?,
@@ -3572,11 +3612,11 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover(
     out_client: *mut u64,
 ) -> i32 {
     guard(|| unsafe {
-        register_recovered_contract_client(
+        register_contract_client_from_journal(
             target,
             call_attempt_id,
             call_attempt_id_len,
-            ContractRecovery::Call(None),
+            ContractJournalAction::RecoverCall(None),
             client_descriptor,
             client_descriptor_len,
             host_context,
@@ -3623,11 +3663,11 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
     out_client: *mut u64,
 ) -> i32 {
     guard(|| unsafe {
-        register_recovered_contract_client(
+        register_contract_client_from_journal(
             target,
             call_attempt_id,
             call_attempt_id_len,
-            ContractRecovery::Call(Some((transaction_id, transaction_id_len))),
+            ContractJournalAction::RecoverCall(Some((transaction_id, transaction_id_len))),
             client_descriptor,
             client_descriptor_len,
             host_context,
@@ -3676,11 +3716,11 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
     out_client: *mut u64,
 ) -> i32 {
     guard(|| unsafe {
-        register_recovered_contract_client(
+        register_contract_client_from_journal(
             target,
             maintenance_attempt_id,
             maintenance_attempt_id_len,
-            ContractRecovery::Maintenance(transaction_id, transaction_id_len),
+            ContractJournalAction::RecoverMaintenance(transaction_id, transaction_id_len),
             client_descriptor,
             client_descriptor_len,
             host_context,
@@ -3693,6 +3733,61 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
 #[cfg(not(feature = "localnet"))]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
+    _target: u64,
+    _maintenance_attempt_id: *const u8,
+    _maintenance_attempt_id_len: usize,
+    _transaction_id: *const u8,
+    _transaction_id_len: usize,
+    _client_descriptor: *const u8,
+    _client_descriptor_len: usize,
+    _host_context: *const u8,
+    _host_context_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_client)? };
+        Err(INVALID_STATE)
+    })
+}
+
+/// Open a submit-only client for the prepared maintenance transaction named by a trusted checkpoint.
+///
+/// # Safety
+/// Caller buffers and the output pointer must remain valid until return.
+#[cfg(feature = "localnet")]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_maintenance_submit_prepared_checked(
+    target: u64,
+    maintenance_attempt_id: *const u8,
+    maintenance_attempt_id_len: usize,
+    transaction_id: *const u8,
+    transaction_id_len: usize,
+    client_descriptor: *const u8,
+    client_descriptor_len: usize,
+    host_context: *const u8,
+    host_context_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| unsafe {
+        register_contract_client_from_journal(
+            target,
+            maintenance_attempt_id,
+            maintenance_attempt_id_len,
+            ContractJournalAction::SubmitPreparedMaintenance(transaction_id, transaction_id_len),
+            client_descriptor,
+            client_descriptor_len,
+            host_context,
+            host_context_len,
+            out_client,
+        )
+    })
+}
+
+/// # Safety
+/// The output pointer must remain valid until return.
+#[cfg(not(feature = "localnet"))]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_maintenance_submit_prepared_checked(
     _target: u64,
     _maintenance_attempt_id: *const u8,
     _maintenance_attempt_id_len: usize,
