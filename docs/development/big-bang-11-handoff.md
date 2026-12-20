@@ -548,7 +548,7 @@ and the 24 strict release checks remain open.
 
 ## Named result build comparison
 
-Both PairCallArguments modes [reproduced the current build](typescript-sdk-replay.md#reproduce-the-named-result-clients)
+Both PairCallArguments modes [reproduced the named-result build](typescript-sdk-replay.md#reproduce-the-named-result-clients)
 including the generated browser adapter. The previous working directory
 changed source labels. The runner now rejects mismatches before ledger
 startup. The four previously audited calls used the same SDK archive.

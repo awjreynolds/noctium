@@ -1,5 +1,10 @@
 # SDK operation coverage
 
+The [named-result build instructions](typescript-sdk-replay.md#compare-a-build-without-a-ledger)
+use checkout `bfe8ddf5` and the original tool versions for live runs and
+preflights. This includes PairWitness, PairCallArguments, inspection and
+termination. Offline checks for retained reports run on the current checkout.
+
 The [offline reviewer](../../scripts/proofs/sdk-operation-coverage.py) joins
 the [Lean inventory](../../scripts/proofs/SDKOperationRegistry.lean) to the
 [ScalarWitness](proof-profiles.md#scalarwitnessclaim-development-profile),

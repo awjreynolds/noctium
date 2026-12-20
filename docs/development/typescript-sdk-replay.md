@@ -49,6 +49,12 @@ evidence of deployment, settlement or a browser session.
 
 ## Compare a build without a ledger
 
+Use checkout `bfe8ddf5` for this comparison and for the named-result
+PairWitness, PairCallArguments, inspection and termination preflights
+and live runs. Match the original tool versions. The worker reply change
+in `dac9f8f0` produces a different archive and application graph. Offline
+checks for retained reports still run on the current checkout.
+
 To reproduce the [named-result SDK build](#scalar-recovery-with-the-named-result-sdk),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
