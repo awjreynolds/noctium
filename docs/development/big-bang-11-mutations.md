@@ -474,3 +474,31 @@ The restored parallel run passed all 262,144 native checks and reproduced
 the retained constructor deployment bytes. The serial test took 450.30 s.
 The two four-worker tests took 302.00 s and 297.22 s on the same Mac.
 Runs overlapped, so these timings describe local development conditions.
+
+## Qualified TypeScript providers, 20 December
+
+The original compiler rejected the generated private read name at the
+first dot. The provider validator now checks each name component and
+retains the complete dispatch key.
+
+| Isolated change | Detecting test |
+| --- | --- |
+| Restore single-identifier validation for providers | TypeScriptProviderNames distinct providers |
+| Remove the duplicate provider check | TypeScriptProviderNames duplicate qualified key |
+| Skip an empty name component | TypeScriptProviderNames invalid provider |
+| Admit a prototype component | TypeScriptProviderNames Wallet.__proto__ |
+| Accept qualified argument fields | TypeScriptProviderNames record field refusal |
+| Drop the operation guard | Counter caller incorrect operation |
+| Drop the capability guard | Counter caller incorrect capability |
+| Accept an unqualified nextValue alias | Counter caller alias refusal |
+| Widen the previous argument to include 256 | Counter caller argument bounds |
+| Widen the private read reply to include 256 | Counter caller read reply bounds |
+| Widen the next reply to include 256 | Counter caller next reply bounds |
+
+The restored Lean checks, private authoring suite, 143 SDK tests, strict
+NodeNext and Bundler builds, generated caller and stale caller checks passed.
+The scalar edition suite rejected a changed generator source and an
+unreviewed promotion. The counter Impact, witness, control and ZKIR files
+matched a compile with identical emission flags and no binding. The
+historical package and receipt checks passed across 98 deployments and
+212 receipts.

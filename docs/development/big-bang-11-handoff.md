@@ -53,6 +53,14 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 - The constructor comparison matched all 65,536 Lean and TypeScript frames.
   Both Rust builders produced the same [tagged deployment bytes](sdk-initializer-deployment.json)
   for three seeds. This check ends before broadcast.
+- The [private counter caller](portable-artifacts.md#generate-typescript-from-lean)
+  exercised the qualified read and next-value callbacks. The
+  [compiler replay](sdk-scalar-edition-qualified-providers.json) changed only
+  the generator source digest relative to the
+  [call host edition](sdk-scalar-edition-call-host.json). Fresh WitnessSource
+  compiler outputs matched the previous files byte for byte. The comparison
+  reused the earlier boundary and K7 statement evidence. Historical ledger
+  runs and fixed-commit rebuilds retain their original editions.
 - The [mutation record](big-bang-11-mutations.md) lists the rejected changes,
   test gaps and restoration checks.
 
@@ -99,6 +107,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `a43e7cc9` | Independent cache and lookup replies in Lean, Rust, Node and Chrome |
 | `b5129211` | Recovery in a second Node process and distinct ledger build checks |
 | `5d19c022` | Inspection record semantics and exhaustive generated codec comparison |
+| `31dd5ba0` | Native inspection replay for every generated state and permission |
 
 ## Outstanding work
 

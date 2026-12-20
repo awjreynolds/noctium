@@ -67,6 +67,13 @@ if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "
   exit 1
 fi
 grep -Fq "unsupported or ambiguous name '__proto__'" "$scratch/rejected" || { cat "$scratch/rejected"; exit 1; }
+lake env lean -DwarningAsError=true tests/TypeScriptProviderNames.lean
+compile examples/PrivateStateCounter.lean counter "${claim_roles[@]}" --bindings typescript
+compile examples/PrivateStateCounter.lean counter-base "${claim_roles[@]}"
+for suffix in impact.json witness.json witness.control.json zkir; do
+  file="NoctiumExamples.PrivateStateCounter.advance.$suffix"
+  cmp "$scratch/counter-base/$file" "$scratch/counter/$file"
+done
 compile tests/WitnessSource.lean default
 compile tests/WitnessSource.lean rust --emit ledger --emit witness --bindings rust
 test ! -e "$scratch/default/bindings"
@@ -82,8 +89,8 @@ cp "$sdk/test/proof/app.ts" "$sdk/test/proof/recover.ts" \
 node "$sdk/test/shared-client.mjs" "$scratch"
 node "$sdk/test/shared-client-schedules.mjs" "$scratch"
 node "$sdk/test/generated-read-epoch.mjs" "$scratch"
-cp "$sdk/test/generated/caller.ts" "$scratch/src/"
-for dir in first ctor; do
+cp "$sdk/test/generated/caller.ts" "$sdk/test/generated/private-counter.ts" "$scratch/src/"
+for dir in first ctor counter; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"
 done
 sed 's/allowCall/permitted/g' tests/ConstructorPreflight.lean > "$scratch/Renamed.lean"
@@ -93,7 +100,7 @@ node --input-type=module <<'JS'
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {createHash} from "node:crypto"
-for (const [dir, count] of [["first", 4], ["ctor", 1]]) {
+for (const [dir, count] of [["first", 4], ["ctor", 1], ["counter", 1]]) {
   const rows = JSON.parse(readFileSync(dir + "/noctium.json")).artifacts.filter(r => r.role === "typescriptBinding")
   assert.equal(rows.length, count)
   for (const row of rows) {
@@ -109,6 +116,7 @@ check() {
 check --module NodeNext --lib ES2022 --declaration
 check --module ESNext --moduleResolution Bundler --lib ES2022,DOM --noEmit
 node dist/caller.js
+node dist/private-counter.js
 if "$native"; then
   node "$sdk/test/generated/constructor-frames.mjs" "$scratch/dist/ConstructorPreflight.inspect.js" > constructor.ndjson
   (

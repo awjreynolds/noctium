@@ -32,8 +32,12 @@ TRANSACTION_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-transactio
 TRANSACTION_HOST_RECORD_PIN = "b7ce0517b0415cf90df0e139d95de0c90733b67fec8463dcdc12ae2a43cde4f3"
 CALL_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-call-host.json"
 CALL_HOST_RECORD_PIN = "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c"
+# Runtime receipts and fixed-commit rebuilds retain their original edition.
 RECORD = CALL_HOST_RECORD
 RECORD_PIN = CALL_HOST_RECORD_PIN
+# Current compiler replay measures the generator even if its scalar output is unchanged.
+SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-qualified-providers.json"
+SOURCE_REPLAY_RECORD_PIN = "16b718d52fe98b0b173d6b8af2601dcaafceaaea0d92e3cafdc489303231cb28"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
@@ -132,7 +136,7 @@ def measure(directory, artifacts, boundaries, fixture):
 
 
 def verify(directory, artifacts, boundaries, fixture):
-    expected = checked(RECORD, RECORD_PIN)
+    expected = checked(SOURCE_REPLAY_RECORD, SOURCE_REPLAY_RECORD_PIN)
     actual = measure(directory, artifacts, boundaries, fixture)
     encoded = (json.dumps(actual, sort_keys=True, indent=2) + "\n").encode()
     require(encoded == expected, "ScalarWitness edition changed, review the measured inputs")

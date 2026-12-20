@@ -22,7 +22,7 @@ def run(args, code):
     if code:
         assert not result.stdout and result.stderr.startswith(b"ScalarWitness edition refused:")
     else:
-        assert not result.stderr and result.stdout == CHECKER["RECORD"].read_bytes()
+        assert not result.stderr and result.stdout == CHECKER["SOURCE_REPLAY_RECORD"].read_bytes()
     return result.stdout
 
 
@@ -94,8 +94,8 @@ def check_local_pins(scratch, record, args):
         (scratch / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, scratch / name)
     with patch.dict(verify.__globals__, ROOT=scratch):
-        assert verify(*args) == CHECKER["RECORD"].read_bytes()
-        for name in ("proofs/SDKScalarABI.lean", "runtime/tests/witness_checker.rs",
+        assert verify(*args) == CHECKER["SOURCE_REPLAY_RECORD"].read_bytes()
+        for name in ("Noctium/TypeScriptBinding.lean", "proofs/SDKScalarABI.lean", "runtime/tests/witness_checker.rs",
                      "sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
             path = scratch / name
             original = path.read_bytes()
@@ -109,7 +109,7 @@ def check_local_pins(scratch, record, args):
             path.write_bytes(original)
     promoted = scratch / "promoted.json"
     promoted.write_text(json.dumps({**record, "releaseApproved": True}, sort_keys=True, indent=2) + "\n")
-    with patch.dict(verify.__globals__, RECORD=promoted):
+    with patch.dict(verify.__globals__, SOURCE_REPLAY_RECORD=promoted):
         try:
             verify(*args)
         except ValueError as error:
@@ -121,8 +121,14 @@ def check_local_pins(scratch, record, args):
 if __name__ == "__main__":
     inputs = tuple(map(Path, sys.argv[1:]))
     reviewed = json.loads(run(inputs, 0))
+    # A revised generator must preserve the earlier scalar artifacts and proof identities.
+    earlier = json.loads(CHECKER["checked"](CHECKER["CALL_HOST_RECORD"], CHECKER["CALL_HOST_RECORD_PIN"]))
+    generator = "Noctium/TypeScriptBinding.lean"
+    assert earlier["sourceSha256"][generator] != reviewed["sourceSha256"][generator]
+    earlier["sourceSha256"][generator] = reviewed["sourceSha256"][generator]
+    assert earlier == reviewed
     check_record(reviewed)
     with tempfile.TemporaryDirectory(prefix="scalar-edition-", dir=ROOT / "build/experiments") as tmp:
         check_inputs(Path(tmp), reviewed, *inputs)
         check_local_pins(Path(tmp), reviewed, inputs)
-    print("ScalarWitness development edition verified", CHECKER["RECORD_PIN"])
+    print("ScalarWitness development edition verified", CHECKER["SOURCE_REPLAY_RECORD_PIN"])

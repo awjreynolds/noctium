@@ -238,6 +238,10 @@ npm test --prefix sdk/typescript
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --bindings typescript \
   --output build/experiments/constructor-ts
+.lake/build/bin/noctium compile examples/PrivateStateCounter.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --emit control --bindings typescript \
+  --output build/experiments/private-counter-ts
 tests/typescript-bindings.sh
 ```
 
@@ -258,6 +262,16 @@ and encode canonical decimal strings. ABI 1 supports scalar cells and
 constructor parameters, named scalar returns, and structured witness records
 with Boolean and unsigned integer leaves. Unsupported layouts, including maps
 and constructor witnesses, fail compilation.
+
+The [counter caller](../../sdk/typescript/test/generated/private-counter.ts)
+uses the complete provider names as quoted keys under `input.witnesses`.
+The private read uses `private_state.read.NoctiumExamples.Wallet.saved.v1`.
+The next callback uses `NoctiumExamples.nextValue` and receives a bigint
+named `previous`. The SDK dispatches by exact name, operation and capability.
+Two namespaces may share a leaf name. A duplicate full name, an empty
+component or a component named `__proto__` fails generation. Record fields
+still require a single identifier. This in-memory test covers callback
+dispatch. The counter needs separate transaction and recovery evidence.
 
 The `typescriptBinding` inventory row records the file, ABI version 1 and
 SHA-256 of the emitted bytes. The bundle verifier checks the inventory row
