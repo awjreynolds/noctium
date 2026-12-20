@@ -1,7 +1,27 @@
 # Big Bang 12 staged upgrade recovery
 
-Local work starts from Big Bang 11 at `6a3918eb`. The branch has no
-hosted qualification or production deployment.
+[PR #2689](https://github.com/awjreynolds/noctium/pull/2689) merged into `main` on 20 December 2026
+at [`8ba79a77`](https://github.com/awjreynolds/noctium/commit/8ba79a77b23781b351c85f612b74b52520f55ba7).
+Building on [Big Bang 11](big-bang-11-handoff.md), a Node worker now
+submits a verifier replacement or a contract lock prepared, funded and
+signed by Rust. After a lost acknowledgement, a fresh worker verifies
+the original transaction and commits private state once.
+
+## Hosted checks
+
+- [Linux SDK qualification](https://github.com/awjreynolds/noctium/actions/runs/50648926520) passed
+  on `26ec4aef` in 1 h 29 min 28 s. The [TypeScript replay](typescript-sdk-replay.md)
+  tested normal submission and dropped acknowledgements on four fresh
+  development ledgers, two each for Node and Chrome.
+- [Compiler and contract examples](https://github.com/awjreynolds/noctium/actions/runs/50639210492)
+  and [native proof verification](https://github.com/awjreynolds/noctium/actions/runs/50639189142)
+  passed on `8d24315d`. Only the Linux job timeout changed afterward.
+
+## Contract maintenance on macOS
+
+The funded maintenance tests below used separate local development ledgers.
+The Linux SDK run covered `ScalarWitness.claim`. Browser maintenance, schema
+migration and production deployment remain outside these results.
 
 The [funded development run](sdk-staged-upgrade-recovery.json) records
 deployment, the original call, verifier replacement, the successor call
@@ -37,7 +57,7 @@ The process exit covers the submitting child. Later restarts reopen durable
 state within the parent process. The parent still holds the owner key,
 funding context and original transaction for comparison. The separate Node
 run below checks recovery in new processes. The [prepared submission run](#prepared-maintenance-submission) below
-adds Node broadcasts. Schema migration and browser maintenance remain open.
+adds Node broadcasts.
 
 ## Reproduce the checks
 
@@ -115,7 +135,6 @@ intent, inclusion, transaction and state bytes against native observations.
 The public report omits private contexts and attempt IDs. The independent
 ledger reader checked all five contract states. This evidence covers the
 source checkout on macOS. The installed archive has a separate run below.
-Hosted Linux qualification is pending.
 
 ### Reproduction
 
@@ -190,7 +209,7 @@ The worker loads the installed Node adapter, transaction driver and addon.
 The runner compares all 26 installed files with the archive before and
 after the run and checks the separate runtime library digest for changes.
 The retained report carries the digests. The archive and runtime binaries
-stay local. No browser was launched.
+stay local. This macOS replay used Node.
 
 To inspect the retained receipts and file inventory without a local ledger,
 run `python3 -B scripts/proofs/replay-staged-upgrade.py --check-installed-recovery`.
@@ -271,3 +290,9 @@ Restored checks passed 219 Rust library tests with 112 opt-in tests
 ignored, 233 TypeScript tests, 70 Node tests and 11 archive tests.
 The workflow selection passed 13 maintenance and three token example
 tests. The workflow passed actionlint.
+
+All 24 local staged-upgrade tests passed. A changed installed report digest
+failed the retained submission test. Separate checks rejected stale hashes
+for the Rust ABI source, Node adapter and bundled browser adapter. The
+updated hashes apply to the current build. Historical receipts retain
+their original identities.

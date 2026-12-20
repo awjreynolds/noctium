@@ -1,9 +1,24 @@
-# Big Bang 11 local handoff, 20 December 2026
+# Big Bang 11 SDK lifecycle and recovery
 
-The integration branch is `codex/bigbang-11-sdk-lifecycle`, based on `9fb2919c`.
-The user requested local work only. No Big Bang 11 push, pull request,
-hosted build or publication has taken place. The last hosted Linux
-qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
+## Merged qualification update
+
+[PR #2688](https://github.com/awjreynolds/noctium/pull/2688) merged into `main` on 20 December 2026
+at [`344f30a6`](https://github.com/awjreynolds/noctium/commit/344f30a691b97a361862b08b0e4b29601b08412d).
+The SDK preserves the original attempt ID when a worker loses a reply.
+A replacement worker checks the finalized receipt before committing private
+state. Rust also checks the signed call target before binding the journal.
+
+- [Linux SDK qualification](https://github.com/awjreynolds/noctium/actions/runs/50648863712) passed on
+  `4d48d5bf` in 2 h 1 min 34 s. Node and Chrome each ran normal submission
+  and dropped-acknowledgement recovery on separate development ledgers.
+- [Compiler and contract examples](https://github.com/awjreynolds/noctium/actions/runs/50639207663)
+  passed on `3f8a3b4d`. Only the Linux job timeout changed afterward.
+
+The [clean checkout checks](big-bang-11-mutations.md#clean-checkout-regressions)
+cover the build and loader fixes. The following sections preserve local
+results for specific historical builds. The 24 strict release checks remain
+open. [Big Bang 12](big-bang-12-handoff.md) extends recovery to signed
+verifier replacements and contract locks.
 
 ## Local integration checkpoint
 
@@ -29,15 +44,9 @@ and deployment.
 The offline workflow group passed 74 Node tests and 145 Python tests.
 Rust passed 207 library tests with 110 ignored. The separate K6 sequence
 passed all three selected tests. Both workflow files passed actionlint.
-These results cover local development on macOS. The current package still
-needs browser and hosted Linux qualification. The local ARM64 verifier
-rebuild has a separate 2 GiB memory requirement. The last probe measured
-1,225,684 KiB available. No development service was stopped.
-
-Before merging, refresh the remote base when GitHub work resumes, review
-any intervening changes and run the PR checks, compiler and contract
-examples, and Linux SDK development qualification on the proposed commit.
-Retain the evidence with the commit used for each run.
+These local runs used macOS. The separate ARM64 Linux verifier rebuild
+requires 2 GiB of available memory. The local probe measured 1,225,684 KiB.
+The hosted Ubuntu workflow above ran on a separate runner.
 
 ## Current local evidence
 
@@ -157,7 +166,7 @@ private commit per host. Node deployed at 4 and called at 7. Chrome
 deployed at 5 and called at 8. Python checked both [receipt pairs](sdk-pair-results.json)
 against canonical blocks and state. This run covers uninterrupted calls.
 The earlier recovery evidence below belongs to its original SDK archive.
-The new package still needs Linux qualification.
+This local run did not qualify the package on Linux.
 
 The 20 December local run finished SDK preparation at 07:52 UTC and
 the [four-ledger replay](typescript-sdk-replay.md#scalar-recovery-with-the-processor-replay-build)
@@ -554,8 +563,8 @@ The historical termination record keeps its original edition and archive.
 The [native companion](native-k7-map-crash-2026-12-20.json) added two
 fresh ledgers. Rust and C++ used the same receipt auditor as the SDK.
 At the map checkpoint the inventory covered 110 deployments and 244 receipts.
-The independent comparison rejected 20 altered inputs. Full Linux
-qualification and all 24 strict release checks remain open for this batch.
+The independent comparison rejected 20 altered inputs. The map checkpoint predates
+the hosted run above. All 24 strict release checks remain open.
 
 ## Two private writers
 
@@ -602,8 +611,8 @@ classifies `C-SDK-MAINTENANCE` as a subset. The test uses compatible
 schemas, one mutable scalar, a single signer and one staged replacement.
 No migration, interrupted maintenance submission or TypeScript maintenance
 entry point was exercised. The offline Linux workflow regression group
-passed locally (74 Node and 145 Python tests). Full Linux qualification
-and the 24 strict release checks remain open.
+passed locally (74 Node and 145 Python tests). The [next batch](big-bang-12-handoff.md#prepared-maintenance-submission)
+adds interrupted maintenance submission and Node recovery.
 
 ## Named result build comparison
 

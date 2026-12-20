@@ -86,6 +86,22 @@ copy. The JavaScript and declarations for all four TypeScript modules must
 match the installed package. Retained reports pin the native binaries
 separately for each build.
 
+### Linux qualification results
+
+On 20 December 2026 both revisions passed the development policy and
+the four-ledger replay. Each host ran a normal submission on one fresh
+ledger and recovered after a dropped acknowledgement on another.
+
+| Merge | Tested SDK revision | Ubuntu 24.04 run | Job time |
+| --- | --- | --- | --- |
+| [Big Bang 11](big-bang-11-handoff.md) | `4d48d5bf` | [Node and Chrome](https://github.com/awjreynolds/noctium/actions/runs/50648863712) | 2 h 1 min 34 s |
+| [Big Bang 12](big-bang-12-handoff.md) | `26ec4aef` | [Node and Chrome](https://github.com/awjreynolds/noctium/actions/runs/50648926520) | 1 h 29 min 28 s |
+
+These results cover `ScalarWitness.claim`. See the separate
+[maintenance replay](big-bang-12-handoff.md#prepared-maintenance-submission)
+for the Rust and Node upgrade tests. The strict policy still lists 24
+open checks across six operations.
+
 The manual [Linux SDK development qualification workflow](../../.github/workflows/sdk-linux-qualification.yml)
 rebuilds the fixture from public inputs before running the same command on
 Ubuntu 24.04. The amd64 node variant returned a different genesis on the
