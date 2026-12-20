@@ -5,7 +5,11 @@ import runpy
 import sys
 
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
+MODEL = VERIFIER["MODEL"]
 SCOPE = "scalar-source-reconstruction"
+OPERATION = "TypedWitness.ScalarWitness.claim"
+FRAME = "tests/WitnessSource.lean"
+EDITION = "docs/development/sdk-scalar-edition-call-host.json"
 SOURCE = "proofs/SDKScalarSourceReconstruction.lean"
 SOURCE_SHA256 = "ced00da61bbb00ea0b2cc247d0d84cb1f28af491ad18a7c1e8726e0114c7bb02"
 DRIVER = "scripts/proofs/SDKScalarSourceReconstruction.lean"
@@ -14,8 +18,7 @@ REPORT = "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
 PROOFS = "c54658f8a1b71522a27719b2f0ebd8df52f3d2092f8c19917320f451272997ad"
 SUPPORT = {
     DRIVER: "eb5b755772f06829d464e062b57570aa23ba92e35d48d02bc249c4fd24e8616f",
-    "tests/WitnessSource.lean":
-        "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+    EDITION: "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c",
     "Noctium/Frontend/Core.lean":
         "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
     "Noctium/IR.lean":
@@ -32,9 +35,11 @@ SUPPORT = {
         "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d",
 }
 
+FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+
 
 def check_inputs(root):
-    for path, digest in {SOURCE: SOURCE_SHA256, RETAINED: REPORT, **SUPPORT}.items():
+    for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
 
 

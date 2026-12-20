@@ -16,10 +16,24 @@ INPUTS = {
     "docs/development/sdk-scalar-body.json": REPORT,
 }
 
+MODEL = VERIFIER["MODEL"]
+SCOPE = "scalar-body"
+SOURCE = "proofs/SDKScalarBody.lean"
+SOURCE_SHA256 = INPUTS[SOURCE]
+RETAINED = "docs/development/sdk-scalar-body.json"
+OPERATION = WRAPPER["OPERATION"]
+FRAME, FRAME_SHA256 = WRAPPER["FRAME"], WRAPPER["FRAME_SHA256"]
+EDITION = WRAPPER["EDITION"]
+SUPPORT = {
+    **WRAPPER["SUPPORT"],
+    WRAPPER["SOURCE"]: WRAPPER["SOURCE_SHA256"],
+    WRAPPER["RETAINED"]: WRAPPER["REPORT"],
+    **{path: pin for path, pin in INPUTS.items() if path not in (SOURCE, RETAINED)},
+}
+
 
 def check_inputs(root):
-    WRAPPER["check_inputs"](root)
-    for path, digest in INPUTS.items():
+    for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
 
 

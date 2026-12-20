@@ -11,6 +11,9 @@ PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
 AGREEMENT_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-compiler-agreement.py"))
+BODY_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-body.py"))
+SOURCE_TRACE = BODY_TRACE["WRAPPER"]
+HOST_INPUTS_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-host-inputs.py"))
 STAGED_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-staged-refusal.py"))
 PENDING_LOOKUP_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-pending-lookup.py"))
 PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
@@ -209,6 +212,18 @@ def scalar_compiler_agreement_trace(index, root):
     return scalar_trace(index, root, AGREEMENT_TRACE, "scalar compiler agreement")
 
 
+def scalar_source_trace(index, root):
+    return scalar_trace(index, root, SOURCE_TRACE, "scalar source reconstruction")
+
+
+def scalar_body_trace(index, root):
+    return scalar_trace(index, root, BODY_TRACE, "scalar body")
+
+
+def scalar_host_inputs_trace(index, root):
+    return scalar_trace(index, root, HOST_INPUTS_TRACE, "scalar host inputs")
+
+
 def scalar_trace(index, root, checker, subject):
     row = index[OP]
     check_subject(OP, row)
@@ -290,7 +305,10 @@ def review(directory, inventory=None):
                                  pair_provider_trace(index, SDK["ROOT"]),
                                  scalar_staged_refusal_trace(index, SDK["ROOT"]),
                                  scalar_pending_lookup_trace(index, SDK["ROOT"]),
-                                 scalar_compiler_agreement_trace(index, SDK["ROOT"])],
+                                 scalar_compiler_agreement_trace(index, SDK["ROOT"]),
+                                 scalar_source_trace(index, SDK["ROOT"]),
+                                 scalar_body_trace(index, SDK["ROOT"]),
+                                 scalar_host_inputs_trace(index, SDK["ROOT"])],
             "operations": rows}
 
 
@@ -316,6 +334,9 @@ TRACE_TITLES = {
     "scalar-staged-refusal": "Scalar staged refusal",
     "scalar-pending-lookup": "Scalar pending lookup",
     "scalar-compiler-agreement": "Scalar compiler agreement",
+    "scalar-source-reconstruction": "Scalar source reconstruction",
+    "scalar-body": "Scalar body",
+    "scalar-host-inputs": "Scalar host inputs",
 }
 
 TRACE_SCOPES = {
@@ -332,6 +353,12 @@ TRACE_SCOPES = {
                                  "Lean evaluation uses the quoted ledger effects. "
                                  "Replay equivalence assumes static checks, control agreement and pure typed replies. "
                                  "Artifact execution, host behavior and durable effects require replay.",
+    "scalar-source-reconstruction": "The selected contract and export match the typed fixture. "
+                                    "The source parser and decoder are trusted.",
+    "scalar-body": "The reconstructed helper bodies match the typed program. "
+                   "The result covers this fixed program under the selected field and byte bounds.",
+    "scalar-host-inputs": "Projection assumes stable own fields, supplied replies and authenticated routing. "
+                          "Runtime equivalence requires separate evidence.",
     "pair-provider": "Provider arguments and invocation journal only. Durable commits remain external.",
     "pair-abi": "Projected codec fields only. Provider argument equality is checked separately.",
 }

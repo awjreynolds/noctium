@@ -4,7 +4,8 @@ from pathlib import Path
 import runpy
 import sys
 
-VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
+WRAPPER = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-source-reconstruction.py")))
+VERIFIER = WRAPPER["VERIFIER"]
 REPORT = "6948d38b1ee918d76876bccd714851b236eb03259ddda480e61cd5db8865c9d3"
 PROOFS = "dc9fd4c13a9d5cc7ca4aa84be9a02438eb6e037ba4a7b2743d0acce05417f84c"
 INPUTS = {
@@ -27,9 +28,22 @@ INPUTS = {
         "da54f602527e8f3af1e913791d156aa338505d355602351067b997465e84f7fa",
 }
 
+MODEL = VERIFIER["MODEL"]
+SCOPE = "scalar-host-inputs"
+SOURCE = "proofs/SDKScalarHostInputs.lean"
+SOURCE_SHA256 = INPUTS[SOURCE]
+RETAINED = "docs/development/sdk-scalar-host-inputs.json"
+OPERATION = WRAPPER["OPERATION"]
+FRAME, FRAME_SHA256 = WRAPPER["FRAME"], WRAPPER["FRAME_SHA256"]
+EDITION = WRAPPER["EDITION"]
+SUPPORT = {
+    EDITION: WRAPPER["SUPPORT"][EDITION],
+    **{path: pin for path, pin in INPUTS.items() if path not in (SOURCE, RETAINED)},
+}
+
 
 def check_inputs(root):
-    for path, digest in INPUTS.items():
+    for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
 
 

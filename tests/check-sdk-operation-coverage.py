@@ -106,7 +106,7 @@ def check_reports():
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
     (trace, init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
-     staged_trace, pending_lookup_trace, agreement_trace) = data["supportingTraces"]
+     staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -277,6 +277,26 @@ def check_reports():
             "No release role is discharged.") in agreement_section
     check_framed_trace(agreement_trace, COVERAGE["AGREEMENT_TRACE"],
                        "docs/development/sdk-scalar-compiler-agreement.json", agreement_section)
+    for trace, checker, title, module, names, assumption in (
+        (source_trace, "SOURCE_TRACE", "Scalar source reconstruction", "SDKScalarSourceReconstruction",
+         "exact_declaration execution success_iff refusal_iff crossed_entry", "parser and decoder are trusted"),
+        (body_trace, "BODY_TRACE", "Scalar body", "SDKScalarBody",
+         "exact_program exact_schedule success_iff refusal_iff", "fixed program"),
+        (host_trace, "HOST_INPUTS_TRACE", "Scalar host inputs", "SDKScalarHostInputs",
+         "encode_iff bigint_refused_iff seed_iff reply_iff ordered_iff project_iff decode_iff native_iff",
+         "stable own fields"),
+    ):
+        scope = title.lower().replace(" ", "-")
+        assert trace.keys() == staged_trace.keys() and trace["operations"] == [SCALAR]
+        assert trace["scope"] == scope and trace["frameSource"] == "tests/WitnessSource.lean"
+        assert trace["source"] == f"proofs/{module}.lean"
+        assert [row["declaration"] for row in trace["evidence"]] == [
+            f"Noctium.{module}.{name}" for name in names.split()]
+        heading = f"\n## {title}\n"
+        assert human.stdout.count(heading) == 1
+        section = human.stdout.split(heading)[1].split("\n## ")[0]
+        assert assumption in section and "No release role is discharged." in section
+        check_framed_trace(trace, COVERAGE[checker], f"docs/development/sdk-{scope}.json", section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
     assert len(rows) == len(expected) == 6
@@ -296,6 +316,8 @@ def check_reports():
         assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
         assert ("(#scalar-pending-lookup)" in section) == (name == SCALAR)
         assert ("(#scalar-compiler-agreement)" in section) == (name == SCALAR)
+        for scope in ("scalar-source-reconstruction", "scalar-body", "scalar-host-inputs"):
+            assert (f"(#{scope})" in section) == (name == SCALAR)
         assert row["source"] == f"tests/{source['source']}.lean"
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
@@ -581,7 +603,10 @@ def check_trace_rejections(data):
         reject(verify, changed, ROOT)
 
     scalar = rows[SCALAR]
-    for verify in (staged_refusal, pending_lookup, compiler_agreement):
+    source = COVERAGE["scalar_source_trace"]
+    body = COVERAGE["scalar_body_trace"]
+    host_inputs = COVERAGE["scalar_host_inputs_trace"]
+    for verify in (staged_refusal, pending_lookup, compiler_agreement, source, body, host_inputs):
         for field in ("operation", "declaration", "binding", "plan", "zkir", "circuit", "source", "sourceSha256"):
             reject(verify, {**rows, SCALAR: {**scalar, field: rows[INSPECT][field]}}, ROOT)
         for path in scalar["artifactSha256"]:
@@ -611,6 +636,9 @@ def check_trace_rejections(data):
         (staged_refusal, COVERAGE["STAGED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pending_lookup, COVERAGE["PENDING_LOOKUP_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (compiler_agreement, COVERAGE["AGREEMENT_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (source, COVERAGE["SOURCE_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (body, COVERAGE["BODY_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (host_inputs, COVERAGE["HOST_INPUTS_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:

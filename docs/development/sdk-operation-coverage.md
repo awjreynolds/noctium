@@ -295,6 +295,12 @@ The model assumes stable own properties, callback outputs, sites and keys.
 Getters, proxies, transport authentication and equivalence with JavaScript
 and Rust execution stay outside this proof.
 
+The offline report now links all 17 source, body and host input
+propositions to ScalarWitness alone. Each trace requires the selected
+entrypoint, fixture source, six artifact identities and its own model,
+proof and report digests. Changing any of those inputs invalidates the
+join. The four registered proof roles stay unchanged.
+
 The [continuation theorem](../../proofs/SDKScalarContinuation.lean) starts
 at any private revision with room for two updates. The first authorized
 claim writes 14. The next starts from public total 14 and writes 18.

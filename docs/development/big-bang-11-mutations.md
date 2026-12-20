@@ -288,3 +288,11 @@ tests rejected use of the live edition and omission of the report pin.
 The build comparator caught selection of the prior package. Inventory
 checks caught omitted successor identities and an incomplete expected
 count. All 62 checks passed before and after the eight mutations.
+
+## ScalarWitness coverage links
+
+The coverage tests caught substitution of the body report for the
+source report, a skipped body source digest and acceptance of crossed
+host artifacts. The restored reviewer matched all six operations in JSON
+and Markdown. Both policy outputs still report 24 registered development
+proofs and 43 strict findings.
