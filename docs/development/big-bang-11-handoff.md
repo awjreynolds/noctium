@@ -311,7 +311,13 @@ now covers an orderly Node process exit and a fresh Chrome worker. On the
 interrupted path each issued one private exchange and none on reload.
 The [IndexedDB worker test](typescript-sdk-replay.md#terminating-a-journal-worker)
 also covers abrupt termination after two durable writes using synthetic
-records. Wider operations and power loss still require evidence.
+records. A [funded Chrome replay](typescript-sdk-replay.md#terminating-a-funded-chrome-writer)
+terminated the writer after durable uncertainty and the retry marker.
+A new worker recovered the original transaction. The standalone
+inventory includes 117 deployments and 263 receipts. The restored
+suites passed 18 interruption tests and 27 SDK Python tests.
+See the [mutation results](big-bang-11-mutations.md#funded-chrome-writer-interruption).
+Wider operations and power loss still require evidence.
 
 The [abrupt callee interruption](sdk-pair-deployment-replay.md#interrupting-the-callee-writer)
 also passed on a separate Ledger 9 chain. Rust recovered after SIGKILL

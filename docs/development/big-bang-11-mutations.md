@@ -1522,3 +1522,34 @@ The 12 focused tests passed before and after the isolated changes.
 
 Independent review prompted the last test. The restored aggregate also
 rejected 20 individual changes to the new native evidence.
+
+## Funded Chrome writer interruption
+
+The page and writer suites passed 18 tests. Six additional Python
+tests cover the runner and retained evidence. Each mutation ran alone.
+
+| Change | Detecting check |
+| --- | --- |
+| Terminate before inspecting the lock, start recovery before release, or change the run ID | Page lifecycle and identity |
+| Accept an unrelated lock | Exclusive writer lock check |
+| Accept an ordinary restart or malformed transaction digest | Malformed writer message cases |
+| Accept a different recovered transaction | Crossed recovery result |
+| Drop the original save await, return from the lock callback or leave loaded bytes unwiped | Writer durability and lock barriers |
+| Return from a failed save | Missing checkpoint case |
+| Cross the checkpoint, retry marker, submitted predecessor or serialized transaction | Corresponding writer identity cases |
+| Accept a stale revision, altered digest, early exchange or private state | Writer journal rejection cases |
+| Treat integer 1 as a positive signal | Live projection requires all flags |
+| Remove history or starting head checks | Reused receipts and invalid start tests |
+| Omit the report digest or compare decoded values with Boolean and integer equality | Scope and writer evidence |
+| Permit extra served files or linked inputs | Staging inventory test |
+| Copy current driver bytes after the original digest check | Driver change during preparation |
+
+Review found a timing gap between initial report validation and driver
+staging. The runner now checks each copy against the hashes from the
+retained report and checks the staged files again after execution.
+
+A fresh funded replay after the fix also finalized at heights 5, 8 and
+11. The two runs had distinct deployment addresses, transaction IDs and
+extrinsic hashes. The first report supplies the retained reference.
+The separate local repeat had SHA-256
+`77e4f83fb0530285562d4120cf714dd381788f3a401fd5ea8a4ea9c1f22f59e9`.

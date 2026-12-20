@@ -1546,3 +1546,43 @@ python3 -B scripts/proofs/check-native-k7-audit.py \
   --sdk docs/development/sdk-scalar-processor-crash-2026-12-20.json \
   --sdk-sha256 a77c06f13b9dd1a3489af0614f89889cc3bebeb45d2e564f0436fa22a2d758c3
 ```
+
+### Terminating a funded Chrome writer
+
+The [public report](sdk-browser-worker-interruption.json) covers one
+ScalarWitness deployment at block 5, a call at 8 and a second call at 11.
+The run used the [processor replay build](#scalar-recovery-with-the-processor-replay-build)
+and a separate page and worker entry point. The package, generated
+client and original recovery worker stayed unchanged.
+
+After losing the submission acknowledgement, the writer stored
+`Uncertain` at revision 3. IndexedDB then committed the `initialRetry`
+marker with the revision 2 predecessor. The [writer](../../sdk/typescript/test/interrupt-browser-writer.mjs)
+reread the marker, checkpoint and pending attempt, checked identity
+and digest, and found no private exchange or state for the call.
+It held an exclusive Web Lock and suspended the save before returning
+to the caller.
+
+The [page](../../sdk/typescript/test/interrupt-browser.html) observed
+the held lock, terminated the writer and reacquired the same lock
+before starting recovery. The fresh worker opened the same IndexedDB
+database. The page matched the finalized first call to the writer's
+transaction ID. The Rust auditor verified all three receipts against
+the live development ledger before shutdown.
+
+Run the offline check from the repository root. For another funded run,
+use the environment from [Run the check](#run-the-check) and a directory
+prepared with `prepare-localnet.sh` matching the retained build.
+The live command starts one fresh disposable ledger.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_interruption.py --check
+python3 -B sdk/typescript/test/replay_browser_interruption.py --live "$work"
+```
+
+The offline check verifies the report, both driver hashes, receipt
+structure and distinct identities across 117 deployments and 263 receipts.
+Only the live run observes worker termination and checks inclusion on
+the node. Chrome and the page stay alive. Browser process death,
+device power loss and a crash before the retry marker commits are
+outside this schedule.
