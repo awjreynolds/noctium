@@ -139,13 +139,28 @@ enumeration. With the SDK boundary report or K7 witness parameters set,
 the replay also compiles the generated TypeScript binding and checks its
 encoders and decoders. Both streams contain 262,144 combinations in order
 by amount, permission and spent flag. Each frame exercises the result
-codec even when the modeled call would fail. The comparison counts
-codec inputs, not successful ledger calls.
+codec even when the modeled call would fail.
+
+The [native replay](../../scripts/proofs/check-sdk-inspect-runtime.sh)
+uses the same generated binding to encode every constructor seed.
+For each of 65,536 seeds, the [Rust test](../../runtime/tests/constructor_preflight.rs)
+constructs the initial state, runs the allowed inspection and compares
+the return record and eleven activity groups. The native successor
+supplies both spent-state cases. The fourth case denies permission on
+the initial state. Each preparation must expose the exact permission,
+amount and spent bit in order, with empty private inputs and private
+transcript. All three refusals must reach the native circuit check.
+
+The reader assigns each seed and its four calls to one of up to four
+workers. Each queue holds at most eight deployments. The test checks
+the completed count, both end-of-file conditions and the named Cargo
+test result. The replay covers 65,536 successes and 196,608 refusals.
 
 The offline review pins the fixture, manifest, binding, Impact plan, ZKIR,
-SDK codec sources and proof export. The parser, concrete native host and
-authentication of prior state stay outside the theorem. The strict
-`abi-witness` role stays open.
+SDK codec sources, native test and proof export. These execution checks
+exercise the local runtime. The theorem assumes parsed JSON and a decoded
+native model. The host implementation and authentication of prior state
+remain outside the theorem. The strict `abi-witness` role stays open.
 
 ### Constructor deployment
 

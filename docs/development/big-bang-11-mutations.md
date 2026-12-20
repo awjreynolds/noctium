@@ -445,3 +445,32 @@ streams matched byte for byte across 262,144 rows. The kernel replay checked
 ten declarations. The constructor replay verified five declarations, five
 frame tests, both Rust deployment builders and seven report checks. Coverage
 and registration tests preserved 24 scoped proofs and 43 strict findings.
+
+## Generated inspection inputs in Rust, 20 December
+
+Review identified a gap in the initial rejection check. A different
+invalid call might cause the same error. Before each circuit check the
+test now compares the prepared public transcript with the three SDK
+values and requires empty private inputs and private transcript.
+
+| Isolated change | Detection |
+| --- | --- |
+| Supply the denied public record for a successful call | Public transcript permission mismatch |
+| Reuse the initial ledger for an already spent call | Public transcript spent mismatch |
+| Swap permission on a spent call | Public transcript permission mismatch before rejection |
+| Exchange the two ledger cells | State slot zero mismatch |
+| Stop a worker at amount five | Completed amount count |
+| Return an error in a worker for amount seven | Worker join propagated the error |
+| Send the next constructor with the current state | Initial amount cell mismatch |
+| Select a nonexistent Cargo test | Shell rejected the zero-test result |
+
+The reader rejected four independently changed frames at amount zero.
+The changes flipped permission, flipped spent, changed the result and
+added a private field. The truncated stream stopped at the first missing
+frame for amount 1,024. The live policy checker refused a stale coverage
+report, then accepted the rebuilt report and rejected 22 altered inputs.
+
+The restored parallel run passed all 262,144 native checks and reproduced
+the retained constructor deployment bytes. The serial test took 450.30 s.
+The two four-worker tests took 302.00 s and 297.22 s on the same Mac.
+Runs overlapped, so these timings describe local development conditions.

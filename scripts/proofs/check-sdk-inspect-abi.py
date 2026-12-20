@@ -29,6 +29,9 @@ SUPPORT = {
     "scripts/proofs/build-sdk-inspect-client.sh": "740dadec1e8be7d6da9e0934a8dd515f9323fe382b456695cfb01cb670437aeb",
     "scripts/proofs/sdk-inspect-abi.mjs": "192fd88a59f12307c710282258a5844fc91ee0873e10816668eca583c9e690c9",
     "scripts/proofs/check-sdk-inspect-frames.py": "673817b4b21678ea592a7e7895a3f1d76cc85ec36afaff60acdb7bedbd7eab3e",
+    "scripts/proofs/check-sdk-inspect-runtime.sh": "73a8b263e33e9440cf4a0d671986ba8a5896676b2e71d42011d348b1e60c058a",
+    "sdk/typescript/test/generated/constructor-frames.mjs": "79bfb902ad8bcd6b189cc6cdac0a280acb4c6870b3394781a76d9e85b4aa0c4d",
+    "runtime/tests/constructor_preflight.rs": "ca3c4a2380a4d7f53ab80ee93ffbc301ef1c9cb6fb1a49dc535672842e028525",
     "sdk/typescript/src/binding.ts": "16c3367e70b97dbd07da1d5053096481861644600f299fe15af20518d8b0f091",
     "sdk/typescript/src/index.ts": "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9"
 }

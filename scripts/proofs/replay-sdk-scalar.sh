@@ -206,9 +206,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   python3 -B scripts/proofs/check-sdk-inspect-abi.py "$inspect" "$exporter" "$scratch/ctor"
   python3 -B tests/test_check_sdk_inspect_frames.py
   if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/build-sdk-inspect-client.sh "$scratch/ctor" "$inspect/client"
-    node scripts/proofs/sdk-inspect-abi.mjs "$inspect/client/dist/ConstructorPreflight.inspect.js" > "$inspect/sdk.jsonl"
-    python3 -B scripts/proofs/check-sdk-inspect-frames.py "$inspect/lean.jsonl" "$inspect/sdk.jsonl"
+    bash scripts/proofs/check-sdk-inspect-runtime.sh "$scratch"
   fi
   if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
     bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"

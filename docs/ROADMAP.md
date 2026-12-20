@@ -63,6 +63,7 @@ The [inspection ABI replay](development/sdk-operation-coverage.md#inspection-abi
 matched all 262,144 combinations of UInt16 amount, permission and spent flag
 across Lean and the generated TypeScript binding. Ten checked declarations
 cover the record layout, round trips, accepted updates and refusals.
+Rust accepted 65,536 calls and refused 196,608 across the generated inputs.
 
 The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports all 43 gaps before transaction replay. The [Big Bang 10 Linux run](development/big-bang-10-handoff.md#linux-and-ci) passed the development policy. The [Big Bang 11 handoff](development/big-bang-11-handoff.md) records local macOS evidence. The [constructor check](development/sdk-initializer-deployment.json) compares all 65,536 generated input frames and checks tagged deployment actions for seeds 0, 19 and 65,535.
 

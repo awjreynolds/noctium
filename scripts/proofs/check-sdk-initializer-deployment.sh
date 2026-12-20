@@ -8,13 +8,9 @@ if [[ "$srs" != /* ]]; then srs="$PWD/$srs"; fi
 ctor="$scratch/ctor"
 work="$scratch/initializer-deployment"
 mkdir "$work"
-sdk="$PWD/sdk/typescript"
-client="$scratch/inspect-abi/client"
-node "$sdk/test/generated/constructor-frames.mjs" "$client/dist/ConstructorPreflight.inspect.js" > "$work/constructor.ndjson"
-cmp "$scratch/initializer-abi/lean.jsonl" "$work/constructor.ndjson"
 export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$ctor"
 export NOCTIUM_CONSTRUCTOR_PROOF_SRS="$srs"
-export NOCTIUM_CONSTRUCTOR_SDK_FRAMES="$work/constructor.ndjson"
+export NOCTIUM_CONSTRUCTOR_SDK_FRAMES="$scratch/inspect-abi/constructor.ndjson"
 export NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS="$work/deploy-actions"
 test_name=assembly::tests::constructor_deployment_bytes_match_both_targets
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \

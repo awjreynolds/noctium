@@ -47,6 +47,9 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   matched all 262,144 Lean and generated TypeScript frames. A fresh kernel
   checked ten declarations. The focused replay reused the same compiled
   client for the constructor and reproduced the tagged deployment report.
+  Native execution accepted 65,536 inspections and rejected the other
+  196,608 combinations. Every prepared public transcript matched the
+  permission, initial amount and spent flag from its generated records.
 - The constructor comparison matched all 65,536 Lean and TypeScript frames.
   Both Rust builders produced the same [tagged deployment bytes](sdk-initializer-deployment.json)
   for three seeds. This check ends before broadcast.
@@ -95,6 +98,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `b3bbbc23` | Projected recorder events and the checked SDK callback frame |
 | `a43e7cc9` | Independent cache and lookup replies in Lean, Rust, Node and Chrome |
 | `b5129211` | Recovery in a second Node process and distinct ledger build checks |
+| `5d19c022` | Inspection record semantics and exhaustive generated codec comparison |
 
 ## Outstanding work
 
