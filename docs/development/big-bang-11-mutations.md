@@ -414,3 +414,34 @@ After restoration the offline workflow passed 73 JavaScript tests and
 all Python checks. The separate profile suite passed 19 tests, the journal
 suite passed 46 and the inventory suite passed eight. The host comparison
 verified 98 distinct deployments and 212 distinct receipts.
+
+## Inspection ABI, 20 December
+
+Each mutation ran alone. The generated binding tests initially missed a
+codec which rejected extra properties on nonempty records. The new tests
+exercise extra properties on every record during encoding and decoding.
+The same mutation then failed with `invalid_value`.
+
+| Deliberate change | Detecting check |
+| --- | --- |
+| Read spent instead of permission | Lean public_iff |
+| Encode the result under the wrong key | Lean encode_roundtrip |
+| Invert the spent guard | Lean agreement and refused |
+| Accept a nonobject private input | Lean private_iff |
+| Admit 65536 in state | TypeScript state encoder rejection |
+| Exclude 65535 from results | TypeScript exhaustive result encoding |
+| Coerce nonboolean permission | TypeScript permission rejection |
+| Admit a leading zero | TypeScript decimal decoder rejection |
+| Reject extra properties on nonempty records | Added TypeScript projection assertions |
+| Reverse the order of spent flags in the oracle | Python canonical order test |
+| Ignore trailing frames | Python extra frame test |
+| Reverse permission order in the Lean printer | Frame comparison at line 1 |
+| Omit the maximum UInt16 in the Lean printer | Frame comparison at line 262141 |
+| Skip compiler artifact comparison | Coverage test for altered inspection artifacts |
+| Skip operation identity checks | Coverage test for crossed inspection subjects |
+
+After restoration the seven frame tests passed. The generated SDK and Lean
+streams matched byte for byte across 262,144 rows. The kernel replay checked
+ten declarations. The constructor replay verified five declarations, five
+frame tests, both Rust deployment builders and seven report checks. Coverage
+and registration tests preserved 24 scoped proofs and 43 strict findings.

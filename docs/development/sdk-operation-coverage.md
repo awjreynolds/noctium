@@ -120,6 +120,35 @@ The [native constructor check](proof-profiles.md#caller-and-initializer-obligati
 compares all 65,536 Lean frames byte for byte with generated TypeScript
 frames before passing those TypeScript records unchanged to Rust.
 
+### Inspection ABI
+
+The [inspection report](sdk-inspect-abi.json) records ten kernel-checked
+declarations for `ConstructorPreflight.inspect`. The [Lean model](../../proofs/SDKInspectABI.lean)
+reads the declared fields from parsed JSON. Permission and spent flags
+must be booleans. Amounts must be canonical UInt16 decimal strings.
+The private input must be an object and has no declared fields. The
+generated codecs project away extra application properties.
+
+Under the checked Impact plan, decoded call and field modulus, a permitted
+inspection of an unspent state returns its amount and sets the spent flag.
+The source evaluator and decoded native relation both refuse a denied
+or already spent call. A malformed record fails at the codec boundary.
+
+The scalar replay checks the Lean frames against a separate Python
+enumeration. With the SDK boundary report or K7 witness parameters set,
+the replay also compiles the generated TypeScript binding and checks its
+encoders and decoders. Both streams contain 262,144 combinations in order
+by amount, permission and spent flag. Each frame exercises the result
+codec even when the modeled call would fail. The comparison counts
+codec inputs, not successful ledger calls.
+
+The offline review pins the fixture, manifest, binding, Impact plan, ZKIR,
+SDK codec sources and proof export. The parser, concrete native host and
+authentication of prior state stay outside the theorem. The strict
+`abi-witness` role stays open.
+
+### Constructor deployment
+
 The [K7 deployment report](sdk-initializer-deployment.json) records an
 executable comparison for the same constructor fixture. It joins the
 65,536 generated SDK frames to tagged deploy actions at seeds 0, 19 and

@@ -21,6 +21,7 @@ ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
 LINKED_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-linked.py"))
 PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
 TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
+INSPECT_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-inspect-abi.py"))
 INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
@@ -162,6 +163,15 @@ def initializer_trace(index, root):
             "reportSha256": TRACE["REPORT"], "modelSha256": TRACE["MODEL"],
             "proofExportSha256": TRACE["PROOFS"],
             "evidence": evidence["evidence"]}
+
+
+def inspect_abi_trace(index, root):
+    row = index[INSPECT_OP]
+    check_subject(INSPECT_OP, row)
+    checker = INSPECT_ABI_TRACE
+    require(row["sourceSha256"] == checker["FRAME_SHA256"] and
+            row["artifactSha256"] == checker["ARTIFACTS"], "wrong inspection ABI fixture")
+    return supporting_trace(root, [INSPECT_OP], checker, "inspect-abi")
 
 
 def initializer_abi_trace(index, root):
@@ -337,6 +347,7 @@ def review(directory, inventory=None, *, scalar_registration=False):
                         for op, report in reports.items()},
             "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
                                  initializer_abi_trace(index, SDK["ROOT"]),
+                                 inspect_abi_trace(index, SDK["ROOT"]),
                                  pair_arguments_trace(index, SDK["ROOT"]),
                                  linked_pair_trace(index, SDK["ROOT"]),
                                  pair_abi_trace(index, SDK["ROOT"]),
@@ -369,6 +380,7 @@ TRACE_TITLES = {
     "scalar-registration": "Scalar registration",
     "decoded-operations": "Constructor and inspection proof",
     "initializer-abi": "Constructor ABI",
+    "inspect-abi": "Inspection ABI",
     "elaborated-pair-inputs": "Pair argument elaboration",
     "linked-pair-inputs": "Linked pair inputs",
     "pair-abi": "Pair ABI",
@@ -385,6 +397,8 @@ TRACE_SCOPES = {
     "scalar-registration": "Retained conditional theorem for this fixture only. The source decoders are trusted. "
                            "The separate replay runs the compiler gate and compares the emitted host plan.",
     "decoded-operations": "Retained evidence for decoded operations only.",
+    "inspect-abi": "Parsed JSON records and the checked inspection model. The SDK replay separately "
+                   "compares generated codecs. Authentication of the ledger state remains external.",
     "initializer-abi": "Canonical decimal decoding of the projected seedValue from parsed JSON and initialization of the modeled ConstructorPreflight slots.",
     "elaborated-pair-inputs": "Quoted entries and decoded scalar inputs only. Caller authentication remains external.",
     "linked-pair-inputs": "Decoded caller and callee inputs only. Offer authentication remains external.",

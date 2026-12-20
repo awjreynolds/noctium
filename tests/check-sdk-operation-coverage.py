@@ -105,7 +105,7 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    (trace, init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
+    (trace, init_abi_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
      staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
@@ -156,6 +156,23 @@ def check_reports():
     assert "No release role is discharged." in init_abi_section
     check_framed_trace(init_abi_trace, COVERAGE["INITIALIZER_ABI_TRACE"],
                        "docs/development/sdk-initializer-abi.json", init_abi_section)
+    assert inspect_abi_trace.keys() == pair_trace.keys()
+    assert inspect_abi_trace["operations"] == [INSPECT]
+    assert inspect_abi_trace["scope"] == "inspect-abi"
+    assert inspect_abi_trace["source"] == "proofs/SDKInspectABI.lean"
+    assert inspect_abi_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert [item["declaration"] for item in inspect_abi_trace["evidence"]] == [
+        "Noctium.SDKConstructorInspectVerification.source_layout",
+        *("Noctium.SDKInspectABI." + name for name in (
+            "no_private_inputs", "public_iff", "private_iff", "state_iff", "result_iff",
+            "encode_roundtrip", "malformed_refused", "agreement", "refused")),
+    ]
+    heading = "\n## Inspection ABI\n"
+    assert human.stdout.count(heading) == 1
+    inspect_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "No release role is discharged." in inspect_section
+    check_framed_trace(inspect_abi_trace, COVERAGE["INSPECT_ABI_TRACE"],
+                       "docs/development/sdk-inspect-abi.json", inspect_section)
     assert linked_trace.keys() == pair_trace.keys()
     assert linked_trace["operations"] == [CALLER, ARGUMENTS]
     assert linked_trace["scope"] == "linked-pair-inputs"
@@ -311,6 +328,7 @@ def check_reports():
         assert ("(#pair-argument-elaboration)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
         assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
+        assert ("(#inspection-abi)" in section) == (name == INSPECT)
         assert ("(#constructor-abi)" in section) == (name == CONSTRUCTOR)
         assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
@@ -349,7 +367,7 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    for supporting in (init_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
+    for supporting in (init_abi_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
@@ -583,6 +601,14 @@ def check_trace_rejections(data):
     changed[CONSTRUCTOR]["artifactSha256"][COVERAGE["INITIALIZER_ABI_TRACE"]["PLAN"]] = "0" * 64
     reject(initializer_abi, changed, ROOT)
 
+    inspect_abi = COVERAGE["inspect_abi_trace"]
+    for field in ("sourceSha256", "operation", "binding", "circuit"):
+        reject(inspect_abi, {**rows, INSPECT: {**rows[INSPECT], field: "crossed"}}, ROOT)
+    for path in rows[INSPECT]["artifactSha256"]:
+        changed = copy.deepcopy(rows)
+        changed[INSPECT]["artifactSha256"][path] = "0" * 64
+        reject(inspect_abi, changed, ROOT)
+
     pair_arguments = COVERAGE["pair_arguments_trace"]
     pair_abi = COVERAGE["pair_abi_trace"]
     pair_provider = COVERAGE["pair_provider_trace"]
@@ -629,6 +655,7 @@ def check_trace_rejections(data):
     checks = (
         (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
         (initializer_abi, COVERAGE["INITIALIZER_ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (inspect_abi, COVERAGE["INSPECT_ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_abi, COVERAGE["ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),

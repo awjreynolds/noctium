@@ -198,6 +198,18 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     "$local_initializer_plan" > "$scratch/initializer-abi/lean.jsonl"
   python3 -B scripts/proofs/check-sdk-initializer-abi.py "$scratch/initializer-abi" "$exporter" "$local_initializer_plan"
   python3 -B tests/check-sdk-initializer-abi.py
+  inspect="$scratch/inspect-abi"
+  mkdir "$inspect"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInspectABI.olean" \
+    proofs/SDKInspectABI.lean > "$inspect/report.json"
+  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKInspectABI.lean > "$inspect/lean.jsonl"
+  python3 -B scripts/proofs/check-sdk-inspect-abi.py "$inspect" "$exporter" "$scratch/ctor"
+  python3 -B tests/test_check_sdk_inspect_frames.py
+  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
+    bash scripts/proofs/build-sdk-inspect-client.sh "$scratch/ctor" "$inspect/client"
+    node scripts/proofs/sdk-inspect-abi.mjs "$inspect/client/dist/ConstructorPreflight.inspect.js" > "$inspect/sdk.jsonl"
+    python3 -B scripts/proofs/check-sdk-inspect-frames.py "$inspect/lean.jsonl" "$inspect/sdk.jsonl"
+  fi
   if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
     bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
   fi

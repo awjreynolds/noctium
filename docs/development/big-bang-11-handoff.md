@@ -43,6 +43,10 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   checked circuit, including the reverse implication. The pending lookup
   replay checks five additional propositions on an explicit interrupted
   transcript. Runtime checks establish the separate cancellation behavior.
+- The [inspection ABI replay](sdk-operation-coverage.md#inspection-abi)
+  matched all 262,144 Lean and generated TypeScript frames. A fresh kernel
+  checked ten declarations. The focused replay reused the same compiled
+  client for the constructor and reproduced the tagged deployment report.
 - The constructor comparison matched all 65,536 Lean and TypeScript frames.
   Both Rust builders produced the same [tagged deployment bytes](sdk-initializer-deployment.json)
   for three seeds. This check ends before broadcast.
@@ -90,6 +94,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `205d4e19` | Registration gate and translation checks on 24 variants |
 | `b3bbbc23` | Projected recorder events and the checked SDK callback frame |
 | `a43e7cc9` | Independent cache and lookup replies in Lean, Rust, Node and Chrome |
+| `b5129211` | Recovery in a second Node process and distinct ledger build checks |
 
 ## Outstanding work
 
