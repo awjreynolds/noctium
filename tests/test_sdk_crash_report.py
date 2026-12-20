@@ -1,0 +1,83 @@
+"""Offline tests for the retained Node process termination replay."""
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import runpy
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SDK_TEST = ROOT / "sdk/typescript/test"
+with patch.object(sys, "path", [str(SDK_TEST), *sys.path]):
+    import replay_corpus as corpus
+    from replay_build import compare_build
+    HOSTS = runpy.run_path(str(SDK_TEST / "check-k7-hosts.py"))
+
+SDK = HOSTS["SDK"]
+
+
+class RetainedCrashReport(unittest.TestCase):
+    def setUp(self):
+        self.crash, self.process = (
+            json.loads(SDK["head_report"](name)) for name in (corpus.CRASH_NAME, corpus.PROCESS_NAME)
+        )
+
+    def test_crash_has_its_own_retained_build_and_requires_boolean_termination(self):
+        self.assertEqual(self.crash.keys() - self.process.keys(), {corpus.CRASH_CLAIM})
+        live_workers = dict.fromkeys(corpus.REPLAY_WORKERS, "0" * 64)
+        read_guard = {key: corpus.EDITION["READ_GUARD_" + key] for key in ("RECORD", "RECORD_PIN")}
+        with patch.dict(corpus.REPLAY_WORKERS, live_workers), patch.dict(corpus.EDITION, read_guard):
+            name, fields = corpus.retained_receipt_scenario(self.crash)
+            self.assertEqual(name, corpus.CRASH_NAME)
+            self.assertIs(fields[corpus.CRASH_CLAIM], True)
+        for value in (False, 1, "true", None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                corpus.retained_receipt_fields({**self.crash, corpus.CRASH_CLAIM: value})
+        missing = {k: v for k, v in self.crash.items() if k != corpus.CRASH_CLAIM}
+        with self.assertRaises(ValueError):
+            corpus.retained_receipt_fields(missing)
+        for name, summary in ((corpus.CRASH_NAME, self.process), (corpus.PROCESS_NAME, self.crash)):
+            with self.subTest(expected=name), self.assertRaises(ValueError):
+                corpus.retained_receipt_fields(summary, expected=name)
+
+    def test_native_audit_requires_the_exact_crash_pin(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        _, profile, rows = native["subject"]()
+        auditor = self.crash["buildSha256"]["receiptAuditor"]
+        pin = SDK["HEAD_REPORTS"][corpus.CRASH_NAME]
+        pairs = native["sdk_pairs"](self.crash, auditor, profile, deepcopy(rows), pin=pin)
+        self.assertEqual(len(pairs), 4)
+        self.assertTrue(all(set(chain) == {"deployment", "call", "secondCall"} for chain in pairs))
+        for wrong in (None, SDK["HEAD_REPORTS"][corpus.PROCESS_NAME]):
+            with self.subTest(pin=wrong), self.assertRaises(ValueError):
+                native["sdk_pairs"](self.crash, auditor, profile, deepcopy(rows), pin=wrong)
+        changed = dict(self.crash, unexpectedDiagnostic=True)
+        with self.assertRaises(ValueError):
+            native["sdk_pairs"](changed, auditor, profile, deepcopy(rows), pin=pin)
+
+    def test_second_call_receipts_are_distinct_from_process_replay(self):
+        chains = HOSTS["receipt_chains"]
+        distinct = HOSTS["distinct_receipts"]
+        combined = [*chains(self.crash), *chains(self.process)]
+        self.assertEqual(distinct(combined), {"deployments": 8, "receipts": 24})
+        original = self.process["followupReceipts"]["dropped"]["node"]
+        for field in ("transactionId", "extrinsicHash"):
+            changed = deepcopy(self.crash)
+            changed["followupReceipts"]["dropped"]["node"][field] = original[field]
+            with self.subTest(field=field), self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                distinct([*chains(changed), *chains(self.process)])
+
+    def test_explicit_process_build_comparison_preserves_the_historical_report(self):
+        build, protocols, versions = (
+            self.process[key] for key in ("buildSha256", "protocolVersions", "toolVersions")
+        )
+        rows = json.loads(SDK["RECORD"].read_bytes())
+        operation = json.dumps(rows[0]["operationProfile"], separators=(",", ":")).encode()
+        result = compare_build(build, protocols, versions, operation, name=corpus.PROCESS_NAME)
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.PROCESS_NAME])
+
+
+if __name__ == "__main__":
+    unittest.main()

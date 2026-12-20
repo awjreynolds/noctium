@@ -31,7 +31,7 @@ evidence of deployment, settlement or a browser session.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [interrupted build](#interrupting-the-second-call-before-private-commit),
+To check whether a checkout reproduces the [Node termination build](#terminating-the-node-writer),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
@@ -1389,3 +1389,35 @@ performs no exchange. Both finish at journal revision 5 with one private
 revision and the original receipt. The controller checks the stored bytes,
 private values and counters. The verdict requires `workerRecoveries` equal
 to the integer 2. The browser stays open throughout.
+
+## Terminating the Node writer
+
+Set `NOCTIUM_CRASH_AFTER_ACCEPTANCE=1` when running the local ledger check
+above. The default keeps the orderly restart. The option changes the
+dropped-acknowledgement Node schedule only.
+
+After durable acceptance of the second call, the worker checks the
+journal is awaiting the private exchange and saves the restart record.
+The worker blocks on a private latch so a delayed output flush cannot
+trigger cleanup. The process ends by SIGKILL. The parent requires the
+matching writer PID, the signal and no exit code. A new process verifies
+the journal digest, restores the deployment and finishes the pending
+exchange. The next recovery must issue no further exchange.
+
+The public summary includes `nodeTerminatedAfterAcceptance` only for
+the requested schedule. The test covers loss of one process after a
+completed journal write. The operating system and ledger keep running.
+
+The [retained run](sdk-scalar-crash-2026-12-20.json) used four separate
+development ledgers. A Rust observer checked twelve receipts. The
+[K7 comparison](sdk-k7-crash-2026-12-20.json) used the same native runtime
+and SDK archive. The build comparison matched all 32 inputs, including
+26 installed files. The earlier orderly restart retains its own worker
+and binary digests.
+
+| Schedule | Host | First inclusion | Recovered head | Second inclusion |
+| --- | --- | ---: | ---: | ---: |
+| Normal | Node | 8 | 9 | 12 |
+| Normal | Chrome | 7 | 8 | 11 |
+| Dropped reply and process termination | Node | 7 | 7 | 10 |
+| Dropped reply and worker restart | Chrome | 7 | 7 | 10 |

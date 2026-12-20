@@ -1091,3 +1091,30 @@ observation and requires the entire replay to fail. The same omission
 now fails this test. The comparison test rejected altered report bytes and
 reuse of the second ledger as the original. The restored Python suite
 passed 68 checks.
+
+## Node writer termination
+
+The first live writer run recovered a committed attempt after process
+termination. Two separate changes made the parent reject recovery.
+One exited normally. The other stopped at Submitted, before durable
+acceptance. A restored live run passed. Review then found a timing gap.
+A five-second timeout let the writer unwind before the main thread
+terminated the process if stdout stalled. The revised writer waits
+on a private latch. The Node test caught a finite timeout, an incorrect
+expected latch value and a missing wait. All 70 Node tests passed.
+
+The interruption checks rejected a numeric termination flag, requiring
+a crash for the ordinary dropped-acknowledgement scenario and ignoring
+the private interruption flag. Publication checks rejected accepting an
+unrequested termination claim and treating integer 1 as Boolean true.
+A misplaced conditional briefly broke the historical checker. Removing
+the extra branch restored all 19 profile tests. All 16 evidence tests
+passed, and the prepared policy gate rejected 22 changed inputs.
+
+The retained crash tests caught removal of the termination requirement,
+acceptance of numeric truth, reliance on the live edition and a missing
+native report pin. The journal tests caught a bypassed build digest and
+selection of the earlier process report as the default. The host inventory
+caught omitted follow-up receipts. After restoration, 95 tests passed.
+The scalar checker verified 31 reports. The inventory counted 102
+deployments and 224 receipts.

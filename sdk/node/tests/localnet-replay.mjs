@@ -834,6 +834,20 @@ async function writePrivate(path, bytes) {
   }
 }
 
+// Opt in during the lost-acknowledgement live replay.
+function crashAfterAcceptedFollowup() {
+  return process.env.NOCTIUM_ACK_MODE === 'lost' && process.env.NOCTIUM_CRASH_AFTER_ACCEPTANCE === '1';
+}
+
+// The main thread flushes the checkpoint evidence before ending the process.
+// A timeout here would let finally blocks close the writer before termination.
+function holdAcceptedWriter(result) {
+  const latch = new Int32Array(new SharedArrayBuffer(4));
+  parentPort.postMessage({ok: true, kill: true, result});
+  Atomics.wait(latch, 0, 0);
+  assert.fail('unexpected writer wakeup');
+}
+
 async function recoveryProcess(scratch, mode) {
   const child = spawn(process.execPath, [SCRIPT, mode, scratch], {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -845,10 +859,17 @@ async function recoveryProcess(scratch, mode) {
   child.stderr.setEncoding('utf8');
   child.stdout.on('data', (value) => { stdout += value; });
   child.stderr.on('data', (value) => { stderr += value; });
-  const exitCode = await new Promise((resolveExit, reject) => {
+  const {exitCode, signal} = await new Promise((resolveExit, reject) => {
     child.once('error', reject);
-    child.once('close', resolveExit);
+    child.once('close', (exitCode, signal) => resolveExit({exitCode, signal}));
   });
+  if (mode === '--recover' && crashAfterAcceptedFollowup()) {
+    assert.equal(exitCode, null, 'acceptance writer exited normally');
+    assert.equal(signal, 'SIGKILL', 'acceptance writer was not killed');
+    const checkpoint = readJson(await readFile(join(scratch, 'followup', 'restart.json')));
+    assert.equal(checkpoint.writer, child.pid);
+    return {...JSON.parse(stdout.trim()), followupRecoveryProcessKilled: true};
+  }
   if (exitCode !== 0) {
     if (failures.has(stderr.trim())) failure = stderr.trim();
     throw new Error('recovery process failed');
@@ -891,7 +912,8 @@ function qualifyFollowupJournal(before, after, attemptId, namespace, transaction
 }
 
 async function runRecoveredContinuation({Witness, SdkError, target, client, localnet, publicInfo, ttl, srs,
-  descriptorBytes, plan, scratch, journalPath, journalAfterRetry, firstReceipt, runContinuation, interruptBeforeCas = false}) {
+  descriptorBytes, plan, scratch, journalPath, journalAfterRetry, firstReceipt, runContinuation,
+  interruptBeforeCas = false, crashAfterAcceptance}) {
   const {namespace, contractAddress, metadata, deploymentAttemptId} = publicInfo;
   const probeId = attemptId();
   const id = attemptId();
@@ -906,13 +928,36 @@ async function runRecoveredContinuation({Witness, SdkError, target, client, loca
   const expected = '18';
   const seed = '9';
   let state, followup, followupReceipt;
-  const progress = interruptBeforeCas ? heldProgress('Accepted', id, () => readJson(followup.advance())) : undefined;
+  const progress = interruptBeforeCas && !crashAfterAcceptance ?
+    heldProgress('Accepted', id, () => readJson(followup.advance())) : undefined;
+  const crashOptions = crashAfterAcceptance && {
+    async onProgress(event) {
+      if (event.phase !== 'Accepted') return;
+      assert.deepEqual([event.kind, event.attemptId], ['transaction', id]);
+      await crashAfterAcceptance(checkInterrupted(readJson(followup.advance())));
+      assert.fail('acceptance writer resumed');
+    },
+  };
   function checkInclusion(raw) {
     const finalized = finalityReceipt(raw);
     assert.equal(finalized.event, 'Call');
     assert.equal(finalized.contractAddress, contractAddress);
     assert.notEqual(finalized.transactionId, firstReceipt.transactionId);
     assert.ok(BigInt(finalized.height) > BigInt(firstReceipt.height), 'follow-up did not follow the first call');
+    return finalized;
+  }
+  function checkInterrupted(status) {
+    const finalized = checkInclusion(status.receipt);
+    assert.equal(status.status, 'step_done');
+    assert.equal(status.phase, 'AwaitingCas');
+    assert.equal(status.attemptId, id);
+    assert.equal(status.transactionId, finalized.transactionId);
+    assert.equal(status.durableAcknowledged, true);
+    assert.ok(!('privateAcknowledged' in status) && !('privateCommitted' in status) && !('privateRevision' in status));
+    const value = qualifyFollowupJournal(journalAfterRetry, readJournal(journalPath), id,
+      namespace, finalized.transactionId, 'AwaitingCas');
+    assert.deepEqual(value, {type: 'UIntRange<256>', value: '14'});
+    assert.deepEqual(privateValue(localnet, namespace, KEY), value);
     return finalized;
   }
   function begin(inputs, context) {
@@ -989,22 +1034,12 @@ async function runRecoveredContinuation({Witness, SdkError, target, client, loca
         };
       },
       close() { state?.close(); },
-    }, id, progress?.options);
+    }, id, crashOptions || progress?.options);
     if (progress) {
       const status = await progress.interrupted(submit());
       // The host preserves the interrupted submission error even if detaching fails.
       followup.close();
-      const finalized = checkInclusion(status.receipt);
-      assert.equal(status.status, 'step_done');
-      assert.equal(status.attemptId, id);
-      assert.equal(status.transactionId, finalized.transactionId);
-      assert.equal(status.durableAcknowledged, true);
-      assert.ok(!('privateAcknowledged' in status) && !('privateCommitted' in status) && !('privateRevision' in status));
-      const value = qualifyFollowupJournal(journalAfterRetry, readJournal(journalPath), id,
-        namespace, finalized.transactionId, 'AwaitingCas');
-      assert.deepEqual(value, {type: 'UIntRange<256>', value: '14'});
-      assert.deepEqual(privateValue(localnet, namespace, KEY), value);
-      return finalized;
+      return checkInterrupted(status);
     }
     const submitted = await submit();
     assert.ok(followupReceipt && submitted.receipt.transactionId === followupReceipt.transactionId);
@@ -1467,20 +1502,7 @@ async function runRecovery(scratch) {
     const {SdkError} = await import('@noctium/sdk');
     const journalPath = join(localnetConfig.journalDirectory, 'state.json');
     const interruptBeforeCas = process.env.NOCTIUM_ACK_MODE === 'lost';
-    const finalizedFollowup = await runRecoveredContinuation({
-      Witness, SdkError, target, client, localnet, publicInfo, ttl, srs, descriptorBytes, plan, scratch,
-      journalPath, journalAfterRetry,
-      firstReceipt: committed.receipt, runContinuation, interruptBeforeCas,
-    });
-    client.close();
-    client = undefined;
-    target.close();
-    target = undefined;
-    // The first recovery process must exit before the next host opens this journal.
-    await writePrivate(join(scratch, 'followup', 'restart.json'), jsonBytes({
-      writer: process.pid, ttl, receipt: finalizedFollowup, journalDigest: journalFingerprint(readJournal(journalPath)),
-    }));
-    return {
+    const result = {
       recoveredInFreshProcess: true,
       recoveredTargetReused: true,
       committedProgressInterrupted: true,
@@ -1488,7 +1510,6 @@ async function runRecovery(scratch) {
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
-      followupReceipt: finalizedFollowup,
       followupPrivateCommitInterrupted: interruptBeforeCas,
       recoveredIdentity: receiptIdentity(receipt),
       finalizedStateBytes: finalizedState.length,
@@ -1502,6 +1523,27 @@ async function runRecovery(scratch) {
       },
       chainHeightAtRecovery: chain.height,
     };
+    async function checkpointFollowup(receipt) {
+      await writePrivate(join(scratch, 'followup', 'restart.json'), jsonBytes({
+        writer: process.pid, ttl, receipt, journalDigest: journalFingerprint(readJournal(journalPath)),
+      }));
+    }
+    const followupReceipt = await runRecoveredContinuation({
+      Witness, SdkError, target, client, localnet, publicInfo, ttl, srs, descriptorBytes, plan, scratch,
+      journalPath, journalAfterRetry,
+      firstReceipt: committed.receipt, runContinuation, interruptBeforeCas,
+      crashAfterAcceptance: crashAfterAcceptedFollowup() ? async receipt => {
+        await checkpointFollowup(receipt);
+        holdAcceptedWriter({...result, followupReceipt: receipt});
+      } : undefined,
+    });
+    client.close();
+    client = undefined;
+    target.close();
+    target = undefined;
+    // The first recovery process must exit before the next host opens this journal.
+    await checkpointFollowup(followupReceipt);
+    return {...result, followupReceipt};
   } finally {
     try { await recoveryHost?.close(); } catch {}
     try { client?.close(); } catch {}
@@ -1845,6 +1887,7 @@ async function runQualification() {
       followupReceipt: recovered.followupReceipt,
       followupCommitted: recovered.followupCommitted,
       followupPrivateCommitInterrupted: recovered.followupPrivateCommitInterrupted,
+      ...(recovered.followupRecoveryProcessKilled && {followupRecoveryProcessKilled: true}),
       finality: {
         deployment: finalityReceipt(deployed.committed.receipt),
         call: finalityReceipt(recovered.receipt),
@@ -1886,7 +1929,9 @@ if (isMainThread) {
   worker.stderr.resume();
   worker.once('message', (message) => {
     if (message.ok) {
-      process.stdout.write(`${JSON.stringify(message.result)}\n`);
+      process.stdout.write(`${JSON.stringify(message.result)}\n`, () => {
+        if (message.kill) process.kill(process.pid, 'SIGKILL');
+      });
     } else {
       process.stderr.write((failures.has(message.error) ? message.error : 'node_worker_failed') + '\n');
       process.exitCode = 1;

@@ -67,7 +67,7 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "f211b657d4ddeb64267dceefcd591ba22188bd5e90a2666449ae4985a1ef1e37",
+    "nodeWorker": "c3569bb44e747203ca651bb818c69403cf69561001e4b2e478b89f423d45c13a",
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 
@@ -224,7 +224,7 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "f211b657d4ddeb64267dceefcd591ba22188bd5e90a2666449ae4985a1ef1e37",
+    "nodeWorker": "c3569bb44e747203ca651bb818c69403cf69561001e4b2e478b89f423d45c13a",
     "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
@@ -342,6 +342,18 @@ RETAINED_PROCESS_WORKERS = {
     "nodeWorker": "f211b657d4ddeb64267dceefcd591ba22188bd5e90a2666449ae4985a1ef1e37",
 }
 
+CRASH_NAME = "crash"
+CRASH_CLAIM = "nodeTerminatedAfterAcceptance"
+CRASH_APPLICATION = "1d024b502d28df776c950c71b09b877b082af8b3eeddfbef5f854ca877e889a7"
+CRASH_RECOVERY = "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"
+CRASH_ARCHIVE = "59bec40b20acba50103e498170f81ffef2592ea1bc0c6cb7376749af4544d9a4"
+CRASH_BUILD = "d1750f30f99e9ddf23b8e477f622777b04a1ada7523ccc9ae14b8c8e0b5c3f84"
+CRASH_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+RETAINED_CRASH_WORKERS = {
+    "nodeWorker": "c3569bb44e747203ca651bb818c69403cf69561001e4b2e478b89f423d45c13a",
+    "browserWorker": "392bf5808db3938959014b6eb22a7deb8c597fd8ce05355f391bd53dff183a62",
+}
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
@@ -448,6 +460,18 @@ def retained_process_fields(summary):
         recovery=INTERRUPTED_RECOVERY, workers=RETAINED_PROCESS_WORKERS,
         build_pin=PROCESS_BUILD, supplement=INTERRUPTED_SUPPLEMENT, edition="CALL_HOST_",
     )
+
+
+def retained_crash_fields(summary):
+    """Validate the ledger run with Node termination after accepted submission."""
+    require(summary.get(CRASH_CLAIM) is True)
+    fields = _retained_two_call_fields(
+        summary, archive=CRASH_ARCHIVE, application=CRASH_APPLICATION,
+        recovery=CRASH_RECOVERY, workers=RETAINED_CRASH_WORKERS,
+        build_pin=CRASH_BUILD, supplement=CRASH_SUPPLEMENT, edition="CALL_HOST_",
+    )
+    fields[CRASH_CLAIM] = True
+    return fields
 
 
 def _retained_two_call_fields(summary, **pins):
@@ -567,6 +591,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(CRASH_ARCHIVE, RETAINED_CRASH_WORKERS, True):
+        (CRASH_NAME, retained_crash_fields),
     _retained_build(CALL_HOST_ARCHIVE, RETAINED_PROCESS_WORKERS, True):
         (PROCESS_NAME, retained_process_fields),
     _retained_build(CALL_HOST_ARCHIVE, RETAINED_INTERRUPTED_WORKERS, True):

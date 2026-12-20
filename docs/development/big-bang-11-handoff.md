@@ -54,7 +54,7 @@ fixture. Private recovery across both contracts is still open.
   inclusion after head advancement. Lost acknowledgements required no resubmission.
 - The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The retained corpus now covers 98 deployments and 212 receipts.
+  shared inputs. The [termination replay](sdk-scalar-crash-2026-12-20.json) brings the retained corpus to 102 deployments and 224 receipts.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
 - The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and
@@ -231,6 +231,12 @@ supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set
 with its original archive, application and worker digests.
+
+The [abrupt Node restart](typescript-sdk-replay.md#terminating-the-node-writer)
+passed on four fresh ledgers with the [matched K7 comparison](sdk-k7-crash-2026-12-20.json).
+The Node process stopped after durable acceptance on the interrupted
+schedule. Recovery issued one private exchange. The next reload issued
+none. The comparison matched 32 build inputs and 26 installed files.
 
 The [second-call restart](typescript-sdk-replay.md#second-call-across-node-processes)
 now covers an orderly Node process exit and a fresh Chrome worker. On the

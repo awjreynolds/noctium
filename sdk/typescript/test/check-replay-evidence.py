@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import replay_corpus as corpus
-from replay_evidence import PROFILE, STATE, check_live_host, evidence, shared_graph
+from replay_evidence import PROFILE, STATE, check_live_host, check_node_interruption, evidence, shared_graph
 from replay_host import replay
 
 
@@ -264,6 +264,25 @@ class Projection(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.project()
             host["staleJournalRevisionRejected"] = False
+
+    def test_node_termination_requires_the_requested_interruption(self):
+        key = "followupRecoveryProcessKilled"
+        for drop in (False, True):
+            check_node_interruption(self.node, drop, "0")
+        check_node_interruption(self.node, False, "1")
+        self.dropped()
+        with self.assertRaises(ValueError):
+            check_node_interruption(self.node, True, "1")
+        for bad in (False, 1, "true", None):
+            with self.assertRaises(ValueError):
+                check_node_interruption({**self.node, key: bad}, True, "1")
+        killed = {**self.node, key: True}
+        check_node_interruption(killed, True, "1")
+        for drop, mode in ((False, "0"), (False, "1"), (True, "0"), (True, "yes")):
+            with self.assertRaises(ValueError):
+                check_node_interruption(killed, drop, mode)
+        with self.assertRaises(ValueError):
+            check_node_interruption({**killed, "followupPrivateCommitInterrupted": False}, True, "1")
 
     def test_followup_interruption_is_bound_to_the_dropped_scenario(self):
         key = "followupPrivateCommitInterrupted"

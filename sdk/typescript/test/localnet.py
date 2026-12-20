@@ -8,7 +8,7 @@ import sys
 
 from replay_build import build_identity
 from replay_qualification import verify_qualification
-from replay_evidence import check_live_host
+from replay_evidence import check_live_host, check_node_interruption
 from replay_host import replay
 from replay_versions import capture_versions
 from replay_corpus import PROTOCOLS, live_scenario, verify_terminal_workers
@@ -57,6 +57,9 @@ def audited_calls(endpoint, name, host, start, drop):
     return audited, second
 
 
+crash_mode = os.environ.get("NOCTIUM_CRASH_AFTER_ACCEPTANCE", "0")
+if crash_mode not in ("0", "1"):
+    raise ValueError("invalid Node interruption mode")
 for drop in (False, True):
     (work / "web/mode.json").write_text(json.dumps({"dropAck": drop}))
     with disposable_node("noctium-sdk-native-", separate_relay_bridge=True) as endpoint:
@@ -72,6 +75,7 @@ for drop in (False, True):
             NOCTIUM_REPLAY_APP=str(work / "web/recover.js"),
         )
 
+        check_node_interruption(node, drop, crash_mode)
         node_pair, node_second = audited_calls(endpoint, "node", node, node_start, drop)
 
     with disposable_node("noctium-sdk-web-", separate_relay_bridge=True) as endpoint:
@@ -108,7 +112,9 @@ if (operation != verify_qualification(work) or versions != capture_versions()
     raise ValueError("SDK build changed during replay")
 summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=starts, buildSha256=pins, finalizedHeads=heads, publicReceipts=receipts,
                followupReceipts=followups, sdkSupplementSha256=supplement, **controls)
-checker["check_publication"](work / "scalar-profile", summary, results)
+if crash_mode == "1":
+    summary["nodeTerminatedAfterAcceptance"] = True
+checker["check_publication"](work / "scalar-profile", summary, results, terminated=crash_mode == "1")
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:

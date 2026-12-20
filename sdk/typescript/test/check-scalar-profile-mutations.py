@@ -120,6 +120,15 @@ class Profile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
             verify(directory, stale, rows)
         verify(directory, summary, rows)
+        crash = dict(summary, nodeTerminatedAfterAcceptance=True)
+        verify(directory, crash, rows, terminated=True)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            verify(directory, crash, rows)
+        with self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            verify(directory, summary, rows, terminated=True)
+        for bad in (False, 1, "true", None):
+            with self.subTest(terminated=bad), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+                verify(directory, dict(summary, nodeTerminatedAfterAcceptance=bad), rows, terminated=True)
         for suffix in ("js", "d.ts"):
             member = "typescript/dist/transaction-host." + suffix
             changed = deepcopy(summary)
