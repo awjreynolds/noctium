@@ -794,6 +794,45 @@ comparison. This bounded sample supplies no general proof of processor
 equivalence, network acceptance or durability. The host and processor
 checks run separately. A prepared ledger preview does not commit state.
 
+## Pair processor comparison
+
+The [pair driver](../../scripts/proofs/SDKPairProcessorMatrix.lean)
+executes both source entrypoints with the same 128 rows. Expected and
+request amount each range over 0, 1, 14 and 255. Both request flags
+combine with both reply flags. Reply amount equals expected or its
+successor modulo 256. Prior total equals request amount. The TSV digest
+is `e7c0438c70716107430f2fc44a622d3db777d9df479a950d30039bf105fe7d18`.
+
+For each contract, 32 rows disclose the expected amount and a true flag,
+stage one write and replace total. The other 96 fail the source constraint.
+The [Rust test](../../runtime/tests/sdk_pair_matrix.rs) checks the typed
+session and the prepared transcript independently. Preparation alone
+can produce a preview for an invalid reply. The preimage check and
+[upstream prover](../../runtime/tests/common/pair_matrix_prover.rs)
+must refuse those replies. The test also changes only the private
+reply in an otherwise valid preview.
+
+The successful proofs use separate pinned K7 key pairs. PairWitness
+keeps the request private in the transcript and has an empty call
+header and return. PairCallArguments commits to amount then flag and
+returns the expected amount. The test reconstructs each commitment
+and public statement before verifying the proof. The [installed WASM
+test](../../sdk/typescript/test/pair-processor-matrix.mjs) checks the
+generated callback and control outcome in Node. Its adapter stops
+before proving. These comparisons leave general processor equivalence,
+caller authentication and finality outside their scope.
+
+Use the [pair deployment bundles](sdk-pair-deployment-replay.md#generate-the-bundles-offline)
+and a directory from `prepare-replay-build.sh` with the installed SDK.
+The wrapper checks the archive against the installed files and both
+generated clients against the retained registration receipt before
+and after replay. It builds fresh Lean policy imports in a temporary
+directory. Run from the repository root.
+
+```sh
+bash sdk/typescript/test/check-pair-processors.sh "$work" "$w/pair-deploy-bundles"
+```
+
 ## Retained deployment identity
 
 The [constructor verifier](../../scripts/proofs/check-sdk-finalized-identity.py)

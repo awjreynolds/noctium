@@ -264,6 +264,16 @@ map edition for WASM. The prepared-copy check refused 23 changed inputs.
 The 259 repository SDK checks and 21 TypeScript package Python checks
 passed. No new funded or Linux result accompanies this comparison.
 
+## Pair processor and host comparison
+
+Both [pair operations](sdk-operation-coverage.md#pair-processor-comparison)
+matched the 128 Lean cases on native Rust and the Node-hosted WASM witness.
+Each K7 verifier accepted 32 proofs. The upstream prover rejected 96
+invalid assignments per operation. The wrapper rechecked the installed
+archive and the generated binding identities. The archive SHA-256 was
+`c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c`.
+This comparison used local previews and required no ledger.
+
 ## Outstanding work
 
 The strict policy reports 24 open gates covering policy review, processor
