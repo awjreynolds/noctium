@@ -44,7 +44,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   for module in SDKScalarPolicy SDKScalarSource SDKScalarVerification SDKScalarElaboration SDKScalarSourceReconstruction SDKScalarBody SDKScalarRecording SDKScalarReplay \
     SDKScalarBridge SDKScalarOperation SDKScalarReconstruction SDKScalarStatement SDKScalarObserver SDKScalarControl SDKScalarControlElaboration SDKScalarRefusal SDKScalarElaborationJoin SDKScalarCompilerAgreement SDKScalarStatementJoin SDKScalarABI \
     SDKJournal SDKRecovery SDKRecoveryRead SDKRecoveryCallbacks SDKFinality SDKScalarFinality SDKScalarContinuation SDKScalarStagedRefusal SDKScalarPendingLookup SDKPersistence SDKCommitRecovery SDKCompetingAttempts SDKRetryObserver \
-    SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance; do
+    SDKReceiptIdentity SDKDeploymentReceipt SDKReceiptStart SDKPersistenceDriver SDKPersistenceObserver SDKTransactionSurface SDKPendingProgress SDKDelayedAcceptance SDKScalarSecondRecovery; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
@@ -65,6 +65,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCommitRecovery.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCompetingAttempts.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDelayedAcceptance.lean
+  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarSecondRecovery.lean "$scratch/first"
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptIdentity.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDeploymentReceipt.lean
   lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptStart.lean

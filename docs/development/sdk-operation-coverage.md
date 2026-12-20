@@ -303,6 +303,17 @@ The [worker replay](typescript-sdk-replay.md#restarting-a-worker-with-a-saved-co
 checks actual persistence and finality separately. Both results supplement
 the operation reports without changing the release policy.
 
+The [second-call recovery model](../../proofs/SDKScalarSecondRecovery.lean)
+starts from a durable Submitted entry. Interruption at Accepted leaves
+the first private write intact. A fresh observation and two retained
+acknowledgements precede the exchange for 18. Reloading the committed
+entry uses the cached receipt without another exchange. The
+[driver](../../scripts/proofs/SDKScalarSecondRecovery.lean) checks the
+three theorem statements and four schedules. The host supplies authenticated
+bindings and fresh receipt evidence. The model assumes serialized access,
+retained receipts and final runtime acknowledgement. The model alone
+establishes no interruption behavior in a running worker.
+
 ## Read the findings
 
 The two SDK policies use the eight role names from the
