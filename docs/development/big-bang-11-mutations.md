@@ -1118,3 +1118,14 @@ selection of the earlier process report as the default. The host inventory
 caught omitted follow-up receipts. After restoration, 95 tests passed.
 The scalar checker verified 31 reports. The inventory counted 102
 deployments and 224 receipts.
+
+## Native comparison after Node termination
+
+The pairing test caught bypassing the SDK digest check. The lower-level
+auditor then rejected the mismatched report. Omitting the SDK receipts
+let a reused deployment pass, which tripped the native rejection controls.
+The inventory rejected omission of the two fresh native deployments and
+the earlier expected count in separate runs. After restoration all five
+crash tests and eight inventory tests passed. The fresh comparison refused
+20 changed inputs. The complete inventory counted 104 deployments and
+228 receipts.

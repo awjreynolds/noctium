@@ -57,6 +57,23 @@ class RetainedCrashReport(unittest.TestCase):
         with self.assertRaises(ValueError):
             native["sdk_pairs"](changed, auditor, profile, deepcopy(rows), pin=pin)
 
+    def test_matches_fresh_native_recovery_only_to_the_reviewed_sdk_run(self):
+        verify = HOSTS["native_controls"]
+        raw = SDK["head_report"](corpus.CRASH_NAME)
+        pin = SDK["HEAD_REPORTS"][corpus.CRASH_NAME]
+        result = verify(raw, pin, sdk_name=corpus.CRASH_NAME)
+        self.assertEqual(result["nativeHosts"], ["cpp", "rust"])
+        self.assertEqual((result["comparedDeployments"], result["comparedReceipts"]), (6, 16))
+        self.assertFalse(result["releaseApproved"])
+        self.assertEqual(result["nativeAuditSha256"], HOSTS["NATIVE_RUNS"][corpus.CRASH_NAME][1])
+        self.assertEqual(result["sdkAuditSha256"], pin)
+        for other in (corpus.PROCESS_NAME, "audit"):
+            with self.subTest(other=other), self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                verify(SDK["head_report"](other), SDK["HEAD_REPORTS"][other], sdk_name=corpus.CRASH_NAME)
+        with patch.dict(HOSTS["NATIVE_RUNS"], {corpus.CRASH_NAME: HOSTS["NATIVE_RUNS"]["audit"]}):
+            with self.assertRaises(ValueError):
+                verify(raw, pin, sdk_name=corpus.CRASH_NAME)
+
     def test_second_call_receipts_are_distinct_from_process_replay(self):
         chains = HOSTS["receipt_chains"]
         distinct = HOSTS["distinct_receipts"]

@@ -54,7 +54,10 @@ fixture. Private recovery across both contracts is still open.
   inclusion after head advancement. Lost acknowledgements required no resubmission.
 - The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The [termination replay](sdk-scalar-crash-2026-12-20.json) brings the retained corpus to 102 deployments and 224 receipts.
+  shared inputs. The [termination replay](sdk-scalar-crash-2026-12-20.json) and
+  [fresh Rust and C++ audit](native-k7-crash-2026-12-20.json) bring the
+  retained corpus to 104 deployments and 228 receipts. The two reports
+  use the same receipt auditor. Their native runtime builds differ.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
 - The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and

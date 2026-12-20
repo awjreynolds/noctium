@@ -1421,3 +1421,20 @@ and binary digests.
 | Normal | Chrome | 7 | 8 | 11 |
 | Dropped reply and process termination | Node | 7 | 7 | 10 |
 | Dropped reply and worker restart | Chrome | 7 | 7 | 10 |
+
+The [fresh Rust and C++ recovery audit](native-k7-crash-2026-12-20.json)
+used two further ledgers. Both native clients recovered the original
+transaction after a lost submission acknowledgement. The Rust observer
+executable matched the SDK replay byte for byte. The C++ host loaded a
+separately built runtime. Its digest differs from the Node runtime.
+
+Verify the six deployments and sixteen receipts together from the
+repository root.
+
+```sh
+python3 -B scripts/proofs/check-native-k7-audit.py \
+  docs/development/native-k7-crash-2026-12-20.json --base-only \
+  --sha256 9c2602df0f11f6bd0ae7203a9d774260a6cbf656aa0bbcfd5a01af8afc1c5b1e \
+  --sdk docs/development/sdk-scalar-crash-2026-12-20.json \
+  --sdk-sha256 a60de6ec0f707d1c0e88e4e9a9fd2b52eec3a271a3ff3cb4232116377b8455c0
+```

@@ -65,6 +65,16 @@ ALL_NATIVE_PIN = "b7c54f4a826c391dddfc2c1d164a63205953bc6d4bd8c833977095d01ff743
 LOSS_PIN = "08c00bbd20dd23d3c882d09a4bea9339faf11475f69ac85056a14646b04e3773"
 
 
+# Each SDK report must use the receipt auditor from its paired native run.
+NATIVE_RUNS = {
+    "audit": ("native-k7-audit-2026-12-18.json", NATIVE_PIN, True, False),
+    "delayed": ("native-k7-all-2026-12-18.json", ALL_NATIVE_PIN, False, False),
+    "progress": ("native-k7-loss-2026-12-18.json", LOSS_PIN, False, True),
+    CRASH_NAME: ("native-k7-crash-2026-12-20.json",
+                 "9c2602df0f11f6bd0ae7203a9d774260a6cbf656aa0bbcfd5a01af8afc1c5b1e", True, False),
+}
+
+
 def sdk_receipt_reports(directory):
     reports = {}
     for name in SDK["HEAD_REPORTS"]:
@@ -76,14 +86,11 @@ def sdk_receipt_reports(directory):
     return reports
 
 
-def native_controls(sdk_raw, sdk_pin, *, base_only, drop_package_submit=False):
+def native_controls(sdk_raw, sdk_pin, *, sdk_name):
     review = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))["review"]
-    name, pin, sdk_name = ("audit", NATIVE_PIN, "audit") if base_only else ("all", ALL_NATIVE_PIN, "delayed")
-    if drop_package_submit:
-        REQUIRE(not base_only, "package loss requires four hosts")
-        name, pin, sdk_name = "loss", LOSS_PIN, "progress"
+    filename, pin, base_only, drop_package_submit = NATIVE_RUNS[sdk_name]
     REQUIRE(sdk_pin == SDK["HEAD_REPORTS"][sdk_name], "unreviewed K7 report pairing")
-    raw = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
+    raw = (ROOT / "docs/development" / filename).read_bytes()
     result = review(raw, pin, sdk_raw=sdk_raw, sdk_pin=sdk_pin, base_only=base_only,
                     drop_package_submit=drop_package_submit)
     native, current = json.loads(raw), json.loads(sdk_raw)
@@ -162,19 +169,20 @@ def main(directory):
         REQUIRE(reviewed_operation == operation and join(history, data, reviewed_operation, edition, report) == result,
                 f"different {name} operation, target or public state")
 
-    audit_raw, audit_pin, _ = sdk_reports["audit"]
-    delayed_raw, delayed_pin, _ = sdk_reports["delayed"]
-    progress_raw, progress_pin, _ = sdk_reports["progress"]
-    result.update(native_controls(audit_raw, audit_pin, base_only=True))
-    result["lostSubmit"] = native_controls(progress_raw, progress_pin, base_only=False, drop_package_submit=True)
-    result["allNative"] = native_controls(delayed_raw, delayed_pin, base_only=False)
     pairs = [chain for _, _, record in sdk_reports.values() for chain in receipt_chains(record)]
-    for name, pin in (("audit", NATIVE_PIN), ("all", ALL_NATIVE_PIN), ("loss", LOSS_PIN)):
-        report = (ROOT / f"docs/development/native-k7-{name}-2026-12-18.json").read_bytes()
+    for name, (filename, pin, _, _) in NATIVE_RUNS.items():
+        sdk_raw, sdk_pin, _ = sdk_reports[name]
+        controls = native_controls(sdk_raw, sdk_pin, sdk_name=name)
+        if name == "audit":
+            result.update(controls)
+        else:
+            label = {"progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination"}[name]
+            result[label] = controls
+        report = (ROOT / "docs/development" / filename).read_bytes()
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
-    expected_deployments = 4 * len(sdk_reports) + 10  # Two native audit hosts and two four-host reports.
+    expected_deployments = 4 * len(sdk_reports) + 12  # Two two-host and two four-host native runs.
     second_call_reports = {FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME, CRASH_NAME} & sdk_reports.keys()
     expected_calls = expected_deployments + 4 * len(second_call_reports)
     REQUIRE(result["distinctAcrossRuns"] == {
