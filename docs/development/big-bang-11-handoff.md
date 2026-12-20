@@ -248,6 +248,22 @@ references. Rechecking the combined replay reproduced the previous
 coverage bytes. All 24 strict findings stay visible. The new check
 runs in both the offline CLI and the live qualification reviewer.
 
+## Scalar processor and host comparison
+
+The [512 rows](sdk-operation-coverage.md#scalar-processor-comparison)
+matched the Lean model, native Rust sessions and the installed WASM
+witness under Node. Fresh compiler output passed with and without K7.
+The upstream prover verified 16 successes and rejected 496 invalid
+assignments during preprocessing. SDK preparation now requires the
+WASM comparison. A newly prepared profile includes
+`sdk-scalar-matrix.tsv`. Earlier profiles lack this file and fail the
+new live check. Preserve historical reports with their original editions.
+
+The local run used existing Lean imports and the previously installed
+map edition for WASM. The prepared-copy check refused 23 changed inputs.
+The 259 repository SDK checks and 21 TypeScript package Python checks
+passed. No new funded or Linux result accompanies this comparison.
+
 ## Outstanding work
 
 The strict policy reports 24 open gates covering policy review, processor

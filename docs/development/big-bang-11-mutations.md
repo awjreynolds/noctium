@@ -1407,3 +1407,25 @@ the entire review call failed the coverage entrypoint regression.
 The restored CLI reproduced the prior development coverage bytes.
 The full coverage check rejected 24 stale replay bindings. The live
 qualification checker refused 22 altered inputs in the prepared workspace.
+
+## Scalar processor comparison
+
+The 512-row Lean driver caught a stale completion write at mask 0
+and an early lookup assertion at mask 12 through the exact outcome
+comparison. The batch check caught freezing a pending overlay at mask 1.
+The source result check caught a wrong successor ledger at mask 0.
+Restoration reproduced the same TSV.
+
+In a cloned Rust build, normalizing the second lookup failed the host
+terminal comparison. Replacing a wrong read with one failed the upstream
+rejection check. Swapping the public header fields failed the reconstructed
+statement comparison. Skipping all invalid prover calls failed the final
+coverage count. The restored K7 run verified 16 proofs and rejected 496
+assignments.
+
+The Node-hosted WASM test caught a corrected first read at mask 1,
+an incorrect callback count at mask 2 and a corrected second lookup
+at mask 16. The digest check also refused a trailing newline. The
+qualification stage test caught omission of the entire WASM check.
+The live reviewer regression caught a skipped matrix digest check.
+Restoration passed both stage tests and rejected 23 altered inputs.

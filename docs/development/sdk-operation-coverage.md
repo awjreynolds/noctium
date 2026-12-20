@@ -752,6 +752,48 @@ batch. The [three kernel statements](sdk-scalar-independent-replies.json)
 cover the general conditions. The [installed checks](typescript-sdk-replay.md#independent-callback-replies)
 exercise the host implementations separately.
 
+## Scalar processor comparison
+
+The [Lean driver](../../scripts/proofs/SDKScalarProcessorMatrix.lean)
+executes the registered control, frozen batch and source entrypoint.
+Both expected and seed range over 0, 1, 14 and 255. Each case starts
+with total equal to seed. Five independent bits select a correct reply
+or its successor modulo 256 in callback order. This includes wrapping
+a lookup from 255 to zero. The 512 rows have SHA-256
+`d26499c1c3597c4fc2af77dc6eaf347a94977083edf213abf5b4f831a980c9f5`.
+
+| Host outcome | Callback count | Cases |
+| --- | ---: | ---: |
+| First staged read pending | 1 | 256 |
+| First cache read pending | 2 | 128 |
+| Second cache read pending | 4 | 64 |
+| Lookup assertion failed | 5 | 48 |
+| Completed with one frozen write | 5 | 16 |
+
+The [native comparison](../../runtime/tests/sdk_scalar_matrix.rs)
+checks the typed session trace and private arguments. A refused cache
+reply leaves the same pending request and staged value. A failed
+assertion permits no private completion. Successful sessions return the
+expected helper inputs and final cache write. Separately, preparation
+and the ZKIR preimage check accept only the 16 completed rows. The
+source entrypoint receives the entire reply set and rejects pending
+cases too. Only the host model distinguishes waiting from failure.
+
+Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the pinned K7 parameter file
+before running the [SDK replay](#reproduce-the-review) to include upstream
+proving. The [prover check](../../runtime/tests/common/scalar_matrix_prover.rs)
+reuses one key pair. It submits the complete reply vector against a
+valid preview even when preparation rejects those inputs. All 496
+invalid assignments stopped at the upstream direct assertion during
+preprocessing. For each of the 16 successes the test checked activity,
+rebuilt the public statement from the binding input, commitment and
+program fields, and verified the proof.
+
+The profile retains `sdk-scalar-matrix.tsv` for the installed WASM
+comparison. This bounded sample supplies no general proof of processor
+equivalence, network acceptance or durability. The host and processor
+checks run separately. A prepared ledger preview does not commit state.
+
 ## Retained deployment identity
 
 The [constructor verifier](../../scripts/proofs/check-sdk-finalized-identity.py)

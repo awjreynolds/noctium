@@ -246,6 +246,22 @@ submission or settlement guarantees. See the
 [Lean checks](sdk-operation-coverage.md#independent-callback-replies)
 for the difference between supplied replies and a pure provider.
 
+The [512-case replay](../../sdk/typescript/test/scalar-processor-matrix.mjs)
+uses Node to load the installed WebAssembly witness with the generated
+TypeScript client. It checks the [Lean matrix](sdk-operation-coverage.md#scalar-processor-comparison)
+digest and verifies request identities, argument values, staged writes,
+callback counts and final status. The test adapter stops before proving.
+The native K7 test verifies proofs separately. The live reviewer checks
+the matrix again before submission and before printing results.
+
+To replay the installed comparison in a newly prepared SDK directory,
+run the following from the repository root.
+
+```sh
+NOCTIUM_SCALAR_MATRIX="$work/scalar-profile/sdk-scalar-matrix.tsv" \
+  node sdk/typescript/test/scalar-processor-matrix.mjs "$work"
+```
+
 ## Staged witness refusal
 
 The shared [application](../../sdk/typescript/test/proof/app.ts) exercises

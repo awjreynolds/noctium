@@ -21,6 +21,8 @@ def verify_qualification(work):
         raise ValueError("missing SDK evidence for sdk-strict-v1")
 
     checked = VERIFY["checked"]
+    checked(work / "scalar-profile/sdk-scalar-matrix.tsv",
+            "d26499c1c3597c4fc2af77dc6eaf347a94977083edf213abf5b4f831a980c9f5")
     checked(work / "sdk-policy", hashlib.sha256((policy + "\n").encode()).hexdigest())
     rendered = VERIFY["RENDER"]["render_json"](coverage).encode()
     checked(work / "sdk-coverage.json", hashlib.sha256(rendered).hexdigest())

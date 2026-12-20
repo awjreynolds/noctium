@@ -46,6 +46,11 @@ class QualificationStages(unittest.TestCase):
             script("bin/node", """
 case "$1" in
   -p) echo 24 ;;
+  sdk/typescript/test/scalar-processor-matrix.mjs)
+    [[ "$NOCTIUM_SCALAR_MATRIX" == "$2/scalar-profile/sdk-scalar-matrix.tsv" ]]
+    grep -qx checked "$2/ready"
+    echo matrix >> trace
+    [[ $FAIL != matrix ]] ;;
   sdk/typescript/pack.mjs)
     echo pack >> trace
     if [[ $FAIL != missing ]]; then echo package > "$2/client.tgz"; fi ;;
@@ -98,9 +103,9 @@ test "$2" = sdk/typescript/test/localnet.py
 grep -qx checked "$3/ready"
 grep -qx sdk-development-v1 "$3/sdk-policy"
 echo ledger >> trace''')
-            stages = ["runtime", "bindings", "map", "pack", "installed", "journal", "proofs", "policy", "ledger"]
+            stages = ["runtime", "bindings", "map", "pack", "installed", "journal", "proofs", "policy", "matrix", "ledger"]
             for failure, count in (("bindings", 2), ("map", 3), ("missing", 4), ("installed", 5),
-                                   ("journal", 6), ("proofs", 7), ("strict", 8), ("none", 9)):
+                                   ("journal", 6), ("proofs", 7), ("strict", 8), ("matrix", 9), ("none", 10)):
                 with self.subTest(failure=failure):
                     (root / "trace").write_text("")
                     env = dict(os.environ, PATH=f"{root}/bin:{os.environ['PATH']}", FAIL=failure,

@@ -123,6 +123,7 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   mkdir "$scratch/scalar-independent-replies"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarIndependentReplies.lean > "$scratch/scalar-independent-replies/report.json"
   python3 -B scripts/proofs/check-sdk-scalar-independent-replies.py "$scratch/scalar-independent-replies" "$exporter" "$scratch/first"
+  bash scripts/proofs/check-sdk-scalar-matrix.sh "$scratch/first" "$scratch/callbacks.tsv"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKScalarSuccessfulReplay.olean" \
     proofs/SDKScalarSuccessfulReplay.lean
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarSuccessfulReplay.lean \
@@ -384,6 +385,7 @@ mv "$scratch/initializer-report" "$scratch/scalar-report/initializer"
 mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
 mv "$scratch/arguments-report" "$scratch/scalar-report/pair-arguments"
 mv "$scratch/inspect-report" "$scratch/scalar-report/constructor-inspect"
+cp "$scratch/callbacks.tsv" "$scratch/scalar-report/sdk-scalar-matrix.tsv"
 cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
 cp "$scratch/pair-registration/replay.json" "$scratch/scalar-report/sdk-pair-registration-replay.json"
 cp "$scratch/scalar-registration/replay.json" "$scratch/scalar-report/sdk-scalar-registration-replay.json"

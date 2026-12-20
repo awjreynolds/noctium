@@ -36,7 +36,7 @@ def check(source):
         # Alter only the copy. Never write to the prepared ledger inputs.
         paths = files + ["compiled/TypedWitness.PairWitness.claim.impact.json",
                          "ctor/ConstructorPreflight.inspect.impact.json",
-                         "scalar-profile/sdk-registry.json"]
+                         "scalar-profile/sdk-registry.json", "scalar-profile/sdk-scalar-matrix.tsv"]
         for directory in COVERAGE["REPORT_DIRS"].values():
             paths.extend(str(Path("scalar-profile") / directory / ("proof-profile." + ext))
                          for ext in ("json", "md"))
