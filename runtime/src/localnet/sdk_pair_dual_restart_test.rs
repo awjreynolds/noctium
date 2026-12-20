@@ -154,6 +154,7 @@ mod dual_pair_restart {
     #[derive(Clone, Copy, Eq, PartialEq)]
     enum Stage {
         Lost,
+        Kill,
         Commit,
         Terminal,
     }
@@ -161,6 +162,7 @@ mod dual_pair_restart {
     impl Stage {
         fn parse() -> anyhow::Result<Self> {
             match env::var("NOCTIUM_SDK_PAIR_DUAL_STAGE")?.as_str() {
+                "kill" => Ok(Self::Kill),
                 "lost" => Ok(Self::Lost),
                 "commit" => Ok(Self::Commit),
                 "terminal" => Ok(Self::Terminal),
@@ -173,6 +175,20 @@ mod dual_pair_restart {
         directory: DirectoryJournal,
         stage: Stage,
         replies: RefCell<Vec<CasReceipt>>,
+    }
+
+    fn interrupt_after_caller(
+        directory: &DirectoryJournal,
+        replies: &[CasReceipt],
+        output: impl std::io::Write,
+        timeout: Duration,
+    ) -> anyhow::Result<()> {
+        ensure!(
+            matches!(replies, [receipt] if receipt.committed && receipt.revision == "r1"),
+            "expected one successful caller exchange"
+        );
+        check_private(directory, [true, false])?;
+        pair_cas::wait_after_sync(output, timeout)
     }
 
     impl JournalStore for ExchangeStore {
@@ -195,6 +211,16 @@ mod dual_pair_restart {
             let receipt = self.directory.compare_exchange(record).await?;
             self.replies.borrow_mut().push(receipt.clone());
             // The real store has synced the private writes and the replayable receipt.
+            if self.stage == Stage::Kill {
+                interrupt_after_caller(
+                    &self.directory,
+                    &self.replies.borrow(),
+                    std::io::stdout().lock(),
+                    Duration::from_secs(60),
+                )
+                .expect("dual CAS interruption checkpoint failed");
+                unreachable!();
+            }
             if self.stage == Stage::Lost {
                 return Err(HostFailure);
             }
@@ -390,7 +416,7 @@ mod dual_pair_restart {
             .as_str()
             .context("missing dual transaction")?;
         let (before_phases, before_commits) = match stage {
-            Stage::Lost => ([Phase::Submitted; 2], [false, false]),
+            Stage::Lost | Stage::Kill => ([Phase::Submitted; 2], [false, false]),
             Stage::Commit => ([Phase::AwaitingCas; 2], [true, false]),
             Stage::Terminal => ([Phase::Committed; 2], [true, true]),
         };
@@ -443,6 +469,7 @@ mod dual_pair_restart {
         );
 
         let (after_phases, after_commits, exchanges, marker) = match stage {
+            Stage::Kill => anyhow::bail!("dual writer survived interruption"),
             Stage::Lost => (
                 [Phase::AwaitingCas; 2],
                 [true, false],
@@ -541,6 +568,44 @@ mod dual_pair_restart {
                 revision: "r1".into(),
                 committed: true,
             })
+        }
+
+        #[test]
+        fn dual_recovery_signals_only_after_first_commit() -> anyhow::Result<()> {
+            let journal = TestJournal::new()?;
+            let mut output = Vec::new();
+            let receipts = sample_receipts();
+            let mut probe = |replies: &[CasReceipt]| {
+                output.clear();
+                let error =
+                    interrupt_after_caller(&journal.store, replies, &mut output, Duration::ZERO)
+                        .unwrap_err();
+                (output.clone(), error.to_string())
+            };
+            assert!(probe(&receipts[..1]).0.is_empty());
+            let mut state = json!({"version": 1, "attempts": {}, "receipts": {}, "namespaces": {
+                "caller-private": {"revision": 1, "values": {
+                    "noctium/TypedWitness.CallerWallet/lastRequest": {"type":"UIntRange<256>", "value":"7"}
+                }}
+            }});
+            journal.write(&state)?;
+            assert!(probe(&[]).0.is_empty());
+            assert!(probe(&receipts).0.is_empty());
+            let mut conflict = receipts[0].clone();
+            conflict.committed = false;
+            assert!(probe(&[conflict]).0.is_empty());
+            let (signal, error) = probe(&receipts[..1]);
+            assert_eq!(error, "pair process survived the CAS kill checkpoint");
+            assert_eq!(
+                signal,
+                format!("\nNOCTIUM_PAIR_CAS_SYNCED {}\n", std::process::id()).as_bytes()
+            );
+            state["namespaces"]["noctium"] = json!({"revision": 1, "values": {
+                "cache/last":{"type":"UIntRange<256>", "value":"14"}
+            }});
+            journal.write(&state)?;
+            assert!(probe(&receipts[..1]).0.is_empty());
+            Ok(())
         }
 
         #[test]

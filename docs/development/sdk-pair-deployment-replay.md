@@ -393,3 +393,23 @@ deployed the callee at height 5 and the caller at height 8. Their shared
 call finalized at height 11. The three recovery processes issued 1, 2
 and 0 store exchanges. The second process retrieved the first receipt
 without advancing the caller revision again. Both revisions ended at r1.
+
+## Interrupt the caller before its first reply
+
+With the same configs and registry, run a second disposable ledger.
+
+```bash
+python3 -B scripts/proofs/replay-private-pair-finality.py \
+  "$pair_config" "$pair_registry" "$private_config" --interrupt-writer \
+  > "$private_run/private-pair-interruption.json"
+python3 -B tests/test_private_pair_finality.py
+```
+
+The [interruption record](sdk-private-pair-interruption.json) covers a
+different transaction at the same development heights 5, 8 and 11.
+After one successful exchange, the writer checked the caller at r1
+and the callee at r0. The parent matched the sync marker to its child
+PID and required a SIGKILL exit. The next process checked both pending
+journal records and the caller receipt before recovering both writes.
+Terminal replay issued zero exchanges. The test covers process death.
+The host and development node kept running.

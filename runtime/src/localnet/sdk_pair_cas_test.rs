@@ -65,25 +65,25 @@ mod pair_cas {
             Ok(())
         }
 
-        fn signal_and_wait_for_kill(
-            &self,
-            mut output: impl Write,
-            timeout: Duration,
-        ) -> Result<()> {
+        fn signal_and_wait_for_kill(&self, output: impl Write, timeout: Duration) -> Result<()> {
             self.check_private(true)?;
-            // Start a fresh line even if libtest has already printed the test name.
-            writeln!(output, "\nNOCTIUM_PAIR_CAS_SYNCED {}", std::process::id())?;
-            output.flush()?;
-            drop(output);
+            wait_after_sync(output, timeout)
+        }
+    }
 
-            let deadline = Instant::now() + timeout;
-            loop {
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
-                    bail!("pair process survived the CAS kill checkpoint");
-                }
-                std::thread::park_timeout(remaining);
+    pub(super) fn wait_after_sync(mut output: impl Write, timeout: Duration) -> Result<()> {
+        // Start a fresh line even if libtest has already printed the test name.
+        writeln!(output, "\nNOCTIUM_PAIR_CAS_SYNCED {}", std::process::id())?;
+        output.flush()?;
+        drop(output);
+
+        let deadline = Instant::now() + timeout;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                bail!("pair process survived the CAS kill checkpoint");
             }
+            std::thread::park_timeout(remaining);
         }
     }
 

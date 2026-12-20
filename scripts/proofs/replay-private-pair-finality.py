@@ -12,6 +12,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PAIR = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
+INTERRUPTER = runpy.run_path(str(HERE / "pair-cas-interruption.py"))
 SDK, COUNTER, AUDIT, HEADER = (PAIR[key] for key in ("SDK", "COUNTER", "AUDIT", "HEADER"))
 ART = SDK["ART"]
 require, digest = PAIR["require"], PAIR["digest"]
@@ -38,6 +39,9 @@ RECOVERY = {
     "lostExchanges": 1,
     "commitExchanges": 2,
     "terminalExchanges": 0,
+}
+INTERRUPTED = {
+    **RECOVERY, "writerExit": "SIGKILL", "checkpoint": "afterCallerCasSyncBeforeReply",
 }
 COMPOSE_FIELDS = set(HEADER) | {"deployments", "call", "callee", "result"}
 
@@ -138,7 +142,7 @@ def check_files(snapshots):
                 f"changed replay input or evidence {path.name}")
 
 
-def run(work, config, registry, private_config, env, preflight=False):
+def run(work, config, registry, private_config, env, preflight=False, *, interrupt_writer=False):
     stale = {NODE_ENV, CACHE_ENV, JOURNAL_ENV, EVIDENCE_ENV, STAGE_ENV, PAIR["RESTART_ENV"]}
     env = {key: value for key, value in env.items() if key not in stale}
     snapshots = {path: path.read_bytes() for path in (config, registry, private_config)}
@@ -167,6 +171,7 @@ def run(work, config, registry, private_config, env, preflight=False):
     run_case(PREFLIGHT, env)
     check_files(snapshots)
     require(deployment_evidence(staged, private_staged, source) == deployments, "changed pair bundles")
+    binary = PAIR["restart_binary"](env) if interrupt_writer else None
     if preflight:
         return None
 
@@ -190,13 +195,19 @@ def run(work, config, registry, private_config, env, preflight=False):
                                            if key != JOURNAL_ENV}, report)
         snapshots[audited] = audited_data
         recovery_env = {**env, EVIDENCE_ENV: str(audited)}
-        for stage in STAGES:
+        stages = STAGES
+        if binary is not None:
+            check_files(snapshots)
+            INTERRUPTER["interrupt"](binary, RESUME, {**recovery_env, STAGE_ENV: "kill"})
+            stages = STAGES[1:]
+        for stage in stages:
             check_files(snapshots)
             run_case(RESUME, {**recovery_env, STAGE_ENV: stage},
                      marker="NOCTIUM_SDK_PAIR_DUAL_" + stage.upper())
         check_files(snapshots)
         require(deployment_evidence(staged, private_staged, source) == deployments, "changed pair bundles")
-    return {**report, "recovery": RECOVERY.copy()}
+    recovery = INTERRUPTED if interrupt_writer else RECOVERY
+    return {**report, "recovery": recovery.copy()}
 
 
 def main():
@@ -206,13 +217,16 @@ def main():
     parser.add_argument("registry", type=Path)
     parser.add_argument("private_config", type=Path)
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--interrupt-writer", action="store_true",
+                        help="kill the writer after durable caller CAS and before acknowledgement")
     args = parser.parse_args()
     base = ROOT / "build/experiments"
     base.mkdir(parents=True, exist_ok=True)
     try:
         with tempfile.TemporaryDirectory(dir=base, prefix="private-pair-finality.") as directory:
             report = run(Path(directory), args.config, args.registry, args.private_config,
-                         dict(os.environ, CARGO_NET_OFFLINE="true"), args.preflight)
+                         dict(os.environ, CARGO_NET_OFFLINE="true"), args.preflight,
+                         interrupt_writer=args.interrupt_writer)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     if report is not None:

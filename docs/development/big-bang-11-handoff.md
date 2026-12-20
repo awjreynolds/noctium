@@ -336,6 +336,7 @@ links the private K8 caller to the K7 claim. The [public record](sdk-private-pai
 covers deployment heights 5 and 8 and call height 11. Three fresh
 processes verified a lost caller reply, recovery of both commits and
 a terminal read with zero exchanges. This schedule injects a store
-error after sync. Process termination at this boundary still needs a
-separate run. The fixture adds no registry entry or release credit.
+error after sync. A [second transaction](sdk-private-pair-interruption.json)
+verified SIGKILL after the caller sync and before its reply. Both
+commits recovered and terminal replay issued zero exchanges. The fixture adds no registry entry or release credit.
 Earlier SDK archive checks keep their original build identities.

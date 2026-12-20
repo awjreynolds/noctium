@@ -1378,3 +1378,19 @@ receipt test caught unordered exchanges and an unchecked retained value
 in separate runs. A fresh shared build passed all three. The updated
 journal suite passed the Lean kernel, native linked-call test, store
 schedules, composition tests and Chrome recovery checks.
+
+## Caller interruption after sync
+
+Ten offline Rust tests passed. In an isolated build the checkpoint
+test caught a missing private state check, a conflict treated as a
+commit and a checkpoint delayed until both commits. The restored
+test passed.
+
+The Python interruption schedule test caught a repeated lost-reply
+stage and an ordinary report after termination. Separate evidence tests
+caught skipped snapshot checks before and after termination. The failure
+test caught a bypassed interruption helper. The preflight test caught
+skipped binary validation. The retained report test caught skipped exit
+and checkpoint comparisons separately. All 36 private replay tests
+passed after restoration. Seven helper and eleven legacy replay tests
+also passed. The live test confirmed SIGKILL and two recovered commits.
