@@ -29,7 +29,12 @@ def run(args, code):
 def check_record(record):
     assert record["operation"] == "TypedWitness.ScalarWitness.claim"
     assert record["releaseApproved"] is False and record["artifacts"]["nativeCircuitQualified"] is False
-    assert record["assurance"]["abi-witness"] == "missing"
+    assert record["assurance"]["abi-witness"] == "development-proof"
+    abi = record["abiWitness"]
+    assert abi["proofDeclaration"] == "Noctium.SDKScalarConformance.agreement"
+    assert abi["scope"] == "scalar-conformance" and abi["status"] == "development-proof"
+    for filename, key in (("conformance", "reportSha256"), ("readback", "readbackSha256")):
+        CHECKER["checked"](ROOT / f"docs/development/sdk-scalar-{filename}.json", abi[key])
     assert record["assurance"]["artifact-bytes"] == "fixture-identity"
     assert record["openGates"] == ["policy-review", "processor", "host", "deployment"]
     assert set(record["proofs"]) == {"functional", "native-soundness", "native-completeness", "privacy"}
@@ -126,7 +131,11 @@ if __name__ == "__main__":
     generator = "Noctium/TypeScriptBinding.lean"
     assert earlier["sourceSha256"][generator] != reviewed["sourceSha256"][generator]
     earlier["sourceSha256"][generator] = reviewed["sourceSha256"][generator]
-    assert earlier == reviewed
+    provider = json.loads(CHECKER["checked"](CHECKER["PROVIDER_RECORD"], CHECKER["PROVIDER_RECORD_PIN"]))
+    assert earlier == provider
+    assert provider["assurance"]["abi-witness"] == "missing"
+    provider["assurance"]["abi-witness"] = "development-proof"
+    assert provider == {key: value for key, value in reviewed.items() if key != "abiWitness"}
     check_record(reviewed)
     with tempfile.TemporaryDirectory(prefix="scalar-edition-", dir=ROOT / "build/experiments") as tmp:
         check_inputs(Path(tmp), reviewed, *inputs)

@@ -47,7 +47,7 @@ def check_outputs(directory, baseline):
     assert not dev_json.stderr and not dev_markdown.stderr
     assert dev_json.stdout == opt_json.stdout and dev_markdown.stdout == opt_markdown.stdout
     assert default_json.stderr == default_markdown.stderr == opt_json.stderr == opt_markdown.stderr
-    assert len(default_json.stderr.splitlines()) == 39
+    assert len(default_json.stderr.splitlines()) == 36
     assert all(line.startswith(strict + " ") for line in default_json.stderr.splitlines())
 
     assert json.loads(default_json.stdout) == baseline
@@ -155,7 +155,7 @@ def main():
     trace = check_outputs(directory, baseline)
     index = {row["operation"]: row for row in baseline["operations"]}
     check_rejections(index, trace)
-    print("SDK registration coverage checked JSON and Markdown, preserved 39 strict findings, "
+    print("SDK registration coverage checked JSON and Markdown, preserved 36 strict findings, "
           "and rejected crossed or missing fixture inputs.")
 
 

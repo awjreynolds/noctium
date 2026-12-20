@@ -5,6 +5,26 @@ The user requested local work only. No Big Bang 11 push, pull request,
 hosted build or publication has taken place. The last hosted Linux
 qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
+## Current local evidence
+
+All six operations have scoped ABI agreement evidence. The current
+[coverage review](sdk-operation-coverage.md#read-the-findings) records
+30 development proofs across six operations. Each operation still needs
+elaboration and finalized identity. Four gates per operation remain open.
+The [new scalar edition](sdk-scalar-edition-abi.json) records the ABI proof
+and readback hashes. It preserves the earlier compiler inputs, four
+registered proofs and artifact identities.
+
+A local K7 and K8 replay passed with the constructor conformance driver.
+The [inspection](sdk-operation-coverage.md#inspection-abi),
+[scalar](sdk-operation-coverage.md#scalar-conformance) and
+[pair and caller](sdk-operation-coverage.md#pair-and-caller-conformance)
+drivers then passed separately against the pinned inputs. The two pair
+clients and caller each decoded 131,072 native result and state records.
+The caller checks one recorded claim with a fixed opening and route.
+Foreign dispatch, authentication of caller intent and settlement remain
+outside these checks. See the [mutation log](big-bang-11-mutations.md#pair-claims-and-caller-abi).
+
 ## Verified on macOS
 
 - The [transaction host replay](typescript-sdk-replay.md#pending-lookup-cancellation)
@@ -156,6 +176,9 @@ registered roles in each existing proof profile stay unchanged.
 | `8802a8e2` | Exact fixture deployment bytes for every UInt16 constructor argument |
 | `82caed65` | Constructor ABI agreement and both native cells for all 65,536 seeds |
 | `e75bd77a` | Inspection ABI agreement and native results and successors for all seeds |
+| `f1f4591d` | Fixed constructor source reconstruction and 21 syntax controls |
+| `5ca924e1` | Scalar witness callback, native transcript and total agreement |
+| `4c7354d6` | Root Cell reads for validated schema 2 plans |
 
 The [constructor source check](sdk-operation-coverage.md#constructor-source-reconstruction)
 passed 21 rejection controls and six fresh kernel checks separately from
@@ -177,7 +200,7 @@ proof and leaves all 24 release gates open.
 
 ## Outstanding work
 
-The strict policy now reports 15 missing roles and 24 open gates. The
+The strict policy now reports 12 missing roles and 24 open gates. The
 supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set

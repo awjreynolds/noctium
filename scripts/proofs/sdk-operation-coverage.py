@@ -28,6 +28,9 @@ CTOR_SOURCE = runpy.run_path(str(HERE / "check-sdk-constructor-source.py"))
 CTOR_SOURCE["FRAME"] = "tests/ConstructorPreflight.lean"
 CTOR_SOURCE["SUPPORT"] = dict(CTOR_SOURCE["SUPPORT"])
 CTOR_SOURCE["FRAME_SHA256"] = CTOR_SOURCE["SUPPORT"].pop(CTOR_SOURCE["FRAME"])
+CALLER_ABI = runpy.run_path(str(HERE / "check-sdk-caller-readback.py"))
+PAIR_ABI_REPLAY = runpy.run_path(str(HERE / "check-sdk-pair-readback.py"))
+PAIR_PROFILES = PAIR_ABI_REPLAY["PROFILES"]
 SCALAR_CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-scalar-readback.py"))
 INSPECT_CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-inspect-readback.py"))
 INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
@@ -431,9 +434,48 @@ def scalar_conformance(index, root):
     return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
 
 
+def pair_conformance(index, root, tag):
+    checker = PAIR_PROFILES[tag]
+    operation = checker["OPERATION"]
+    row = index[operation]
+    check_subject(operation, row)
+    trace = supporting_trace(root, [operation], checker, f"pair-{tag}-conformance")
+    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    require(runtime["operation"] == operation and runtime["releaseCredit"] is False
+            and runtime["proofReportSha256"] == trace["reportSha256"]
+            and runtime["framesSha256"] == PAIR_ABI_REPLAY["FRAMES"]
+            and runtime["rustTests"] == PAIR_ABI_REPLAY["CASES"]
+            and runtime["clientSha256"] == PAIR_ABI_REPLAY["CLIENT"]
+            and runtime["count"] == 131072 and runtime["artifactSha256"] == row["artifactSha256"],
+            f"wrong {operation} conformance inputs")
+    names = ("agreement",) if tag == "witness" else ("agreement", "refused", "tampered_header")
+    require([entry["declaration"] for entry in trace["evidence"]] ==
+            [f"Noctium.SDKPair{tag.title()}Conformance.{name}" for name in names],
+            f"wrong {operation} theorem inventory")
+    return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
+
+
+def caller_conformance(index, root):
+    row = index[CALLER_OP]
+    check_subject(CALLER_OP, row)
+    trace = supporting_trace(root, [CALLER_OP], CALLER_ABI, "caller-conformance")
+    runtime = json.loads(VERIFY["checked"](root / CALLER_ABI["RUNTIME"], CALLER_ABI["READBACK"]))
+    require(runtime["operation"] == CALLER_ABI["OPERATION"] == CALLER_OP
+            and runtime["releaseCredit"] is False and runtime["proofReportSha256"] == trace["reportSha256"]
+            and runtime["framesSha256"] == CALLER_ABI["FRAMES"] and runtime["count"] == 131072
+            and runtime["rustTest"] == CALLER_ABI["CASE"] and runtime["smokeTest"] == CALLER_ABI["SMOKE"]
+            and runtime["clientSha256"] == CALLER_ABI["CLIENT"]
+            and runtime["artifactSha256"] == row["artifactSha256"], "wrong caller conformance inputs")
+    names = ("decode_iff", "refused", "agreement", "continuation")
+    require([entry["declaration"] for entry in trace["evidence"]] ==
+            ["Noctium.SDKPairCallerConformance." + name for name in names], "wrong caller ABI theorem inventory")
+    return {**trace, "readbackSha256": CALLER_ABI["READBACK"], "readback": runtime}
+
+
 def apply_abi_role(index, directory, trace):
     operation, = trace["operations"]
-    checker = {INIT_OP: CONFORMANCE, INSPECT_OP: INSPECT_CONFORMANCE, OP: SCALAR_CONFORMANCE}[operation]
+    checker = {INIT_OP: CONFORMANCE, INSPECT_OP: INSPECT_CONFORMANCE, OP: SCALAR_CONFORMANCE,
+               CALLER_OP: CALLER_ABI, PAIR_OP: PAIR_PROFILES["witness"], ARGUMENT_OP: PAIR_PROFILES["arguments"]}[operation]
     fresh = directory / Path(checker["RUNTIME"]).name
     if fresh.exists() or fresh.is_symlink():
         VERIFY["checked"](fresh, trace["readbackSha256"])
@@ -495,6 +537,11 @@ def review(directory, inventory=None, *, scalar_registration=False):
     apply_abi_role(index, directory, inspection)
     scalar = scalar_conformance(index, SDK["ROOT"])
     apply_abi_role(index, directory, scalar)
+    caller = caller_conformance(index, SDK["ROOT"])
+    apply_abi_role(index, directory, caller)
+    pairs = [pair_conformance(index, SDK["ROOT"], tag) for tag in PAIR_PROFILES]
+    for trace in pairs:
+        apply_abi_role(index, directory, trace)
     for role in index[INIT_OP]["roles"]:
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
@@ -518,7 +565,7 @@ def review(directory, inventory=None, *, scalar_registration=False):
                                  scalar_source_trace(index, SDK["ROOT"]),
                                  scalar_body_trace(index, SDK["ROOT"]),
                                  scalar_host_inputs_trace(index, SDK["ROOT"]), conformance, inspection,
-                                 constructor_source_trace(index, SDK["ROOT"]), scalar],
+                                 constructor_source_trace(index, SDK["ROOT"]), scalar, *pairs, caller],
             "operations": rows}
     if scalar_registration:
         result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
@@ -538,6 +585,9 @@ def gaps(result):
 
 
 TRACE_TITLES = {
+    "pair-witness-conformance": "Pair witness conformance",
+    "pair-arguments-conformance": "Pair arguments conformance",
+    "caller-conformance": "Caller conformance",
     "scalar-conformance": "Scalar conformance",
     "constructor-source": "Constructor source reconstruction",
     "inspect-conformance": "Inspection conformance",
@@ -560,6 +610,12 @@ TRACE_TITLES = {
 }
 
 TRACE_SCOPES = {
+    "pair-witness-conformance": "Projected records, supplied reply and checked native relation. "
+                                "The provider and persistence are external.",
+    "pair-arguments-conformance": "Projected records, supplied reply and checked native relation. "
+                                  "The caller must authenticate the ordered header.",
+    "caller-conformance": "Source inspection assumes HashAgrees. The continuation requires a checked linked tape. "
+                          "The runtime uses opening 101 and route bytes 0 through 31. No foreign dispatch.",
     "scalar-conformance": "Five supplied replies, checked native relation and one prior UInt8 cell. "
                           "The caller authenticates provider responses and prior state.",
     "constructor-source": "Fixed reviewed tokens and reconstructed declarations only. Syntax parsing is trusted.",

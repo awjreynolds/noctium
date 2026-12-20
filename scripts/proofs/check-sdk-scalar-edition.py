@@ -36,8 +36,10 @@ CALL_HOST_RECORD_PIN = "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed7
 RECORD = CALL_HOST_RECORD
 RECORD_PIN = CALL_HOST_RECORD_PIN
 # Current compiler replay measures the generator even if its scalar output is unchanged.
-SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-qualified-providers.json"
-SOURCE_REPLAY_RECORD_PIN = "16b718d52fe98b0b173d6b8af2601dcaafceaaea0d92e3cafdc489303231cb28"
+PROVIDER_RECORD = ROOT / "docs/development/sdk-scalar-edition-qualified-providers.json"
+PROVIDER_RECORD_PIN = "16b718d52fe98b0b173d6b8af2601dcaafceaaea0d92e3cafdc489303231cb28"
+SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-abi.json"
+SOURCE_REPLAY_RECORD_PIN = "6f67cfc55e00035a0e209cb18c36d13bfde4e8865266d16d30feb6183f451db2"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
@@ -109,6 +111,7 @@ def measure(directory, artifacts, boundaries, fixture):
     row = SDK["inventory"](coverage["operations"], "operation", "SDK operation")[OP]
     profile = coverage["reports"][OP]
     roles = profile["evidence"]["roles"]
+    abi, = (item for item in row["roles"] if item["role"] == "abi-witness")
     comparison = checked(fixture, COMPARISON_PIN)
     sample = json.loads(comparison)
     require(sample["operation"] == OP and sample["k"] == 7 and
@@ -129,6 +132,7 @@ def measure(directory, artifacts, boundaries, fixture):
         "proofs": {r["role"]: {k: r["provenance"][k] for k in
                                ("modelSha256", "proofExportSha256", "roleIdentitySha256")} for r in roles},
         "boundary": boundary_identity(boundaries), "processorComparison": observations,
+        "abiWitness": abi,
         "assurance": {r["role"]: r["status"] for r in row["roles"]},
         "openGates": [gate["name"] for gate in profile["evidence"]["gates"] if gate["status"] == "missing"],
         "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K7 statements.",

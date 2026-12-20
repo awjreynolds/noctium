@@ -364,6 +364,37 @@ python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated --prefl
 python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated
 ```
 
+### Pair and caller conformance
+
+The [witness proof](sdk-pair-witness-conformance.json) and
+[argument proofs](sdk-pair-arguments-conformance.json) start from projected
+pair fields and a supplied callback reply. Each successful call requires
+the reply amount to equal the public expectation and the reply flag to be
+true. The private request need not equal the reply. The source helper
+discloses a pair and stages the final cache write. PairWitness returns
+no SDK value. PairCallArguments returns the expected amount and requires
+the caller to authenticate the ordered request amount and flag.
+
+The [witness](sdk-pair-witness-readback.json) and
+[argument](sdk-pair-arguments-readback.json) replays each cover 256 public
+amounts times 512 requests. Both generated clients produced the same
+131,072 input frames as Lean. Rust verifies the actual callback,
+completion and native transcript. PairWitness keeps both request fields
+private. PairCallArguments puts them in the call header. Each check
+compares the aligned successor cell, reads the tagged snapshot through
+the [native getter](typescript-sdk-replay.md#reading-cells-from-plans-with-shared-bindings)
+and sends the result and state through the corresponding client.
+
+The [caller proofs](sdk-caller-conformance.json) cover a projected wire
+value, canonical decoding, refusal and claim inspection. Source agreement
+requires HashAgrees. A continuation requires a checked linked tape.
+The [runtime sweep](sdk-caller-readback.json) fixes the opening at 101 and
+route bytes at 0 through 31. For all 131,072 combinations of request
+amount, flag and expected return, Rust checks a single claim, its target,
+selector and ledger commitment, the four private fields, no return fields
+and the unchanged route. The reference evaluator rejects foreign dispatch.
+This check provides no evidence of settlement or provider authentication.
+
 ### Pair witness and caller evidence
 
 Another trace links `PairWitness.claim` and `PairCallArguments.claim` to
@@ -492,7 +523,7 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The reviewer credits 27 scoped proofs and reports 39 strict findings.
+The reviewer credits 30 scoped proofs and reports 36 strict findings.
 The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.
@@ -694,9 +725,9 @@ operation list and its 18 strict findings stay separate.
 | Operations | Recorded evidence | Missing roles |
 | --- | --- | ---: |
 | TypedWitness.ScalarWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scalar ABI agreement | 2 |
-| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness | 3 |
-| TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness | 3 |
-| TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity | 3 |
+| TypedWitness.PairWitness.claim | Fixture identity, source functionality, successful source privacy, decoded soundness and completeness, scoped ABI agreement | 2 |
+| TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness, scoped ABI agreement | 2 |
+| TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity, scoped ABI agreement | 2 |
 | ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness, inspection ABI agreement | 2 |
 | ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback | 2 |
 
@@ -747,8 +778,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 27 development proofs and six fixture identities.
-The 15 missing roles and 24 open gates give 39 strict diagnostics.
+The six operations have 30 development proofs and six fixture identities.
+The 12 missing roles and 24 open gates give 36 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

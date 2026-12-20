@@ -860,3 +860,57 @@ pair tests. The 3.3.0 collection suite passed six tests after the fixture
 adopted the linked profile's native relation. The version 1 constructor
 and inspection readbacks reproduced both retained reports across all
 65,536 seeds. The source pin now covers the new reader.
+
+## Pair claims and caller ABI
+
+The pair replays used 131,072 inputs per operation. The first native
+run checked the successor directly. After the schema fix, a second run
+also checked the full aligned cell and the snapshot getter. Each output
+matched the corresponding first stream byte for byte. Both generated
+clients decoded every row and rejected 52 malformed cases in total.
+The fresh kernel checked one witness root and three argument roots twice.
+
+- PairWitness claim_iff caught returning the private amount and bypassing
+  reply validation. successor_readback caught a constant-zero cell.
+  PairCallArguments claim_iff caught missing header, amount and flag
+  checks individually and returning the request amount. tampered_header
+  also detected removal of the header comparison.
+- The Lean frame decoder rejected a crossed provider request. The
+  frame-value comparison rejected a false reply flag. Independent
+  enumeration caught omitted amount 255 at frame 511.
+- Client checks caught the wrong nominal identifier, accepting 256 as a
+  named result, a flipped committed flag and reversed Boolean row order.
+  The order mismatch appeared in the first frame.
+- The native positive control in generated_pair_claims_reject_each_wrong_reply
+  caught a changed private amount, reversed call arguments and reading
+  the initial cell as the successor. The same test rejects stale request
+  IDs and independent wrong reply leaves.
+- Python exact_end_of_file caught ignored trailing bytes.
+  swapped_arguments_and_flags caught length-only comparisons.
+  unexpected_route_or_tag caught an unknown route treated as a witness.
+
+The caller sweep fixed opening 101 and route bytes 0 through 31. Both
+native runs produced identical results for 131,072 rows. Four roots
+passed two fresh kernel audits. The client rejected 24 malformed cases.
+
+- decode_iff caught a flipped flag, skipped address validation and
+  rejection of opening zero. Frame projection rejected a numeric flag.
+  Decoded route equality caught reversed bytes. Independent enumeration
+  caught a missing expected return 255 at row 256.
+- The client controls caught admitting the field modulus, a numeric
+  Boolean, amount 256, a 33-byte route, a non-unit response and an
+  undeclared provider. The client mutations used synthetic transport rows.
+- generated_pair_caller_readback_smoke caught forcing the private flag
+  true, reversing the commitment arguments and supplying a different
+  aligned snapshot to the getter.
+- Python exact_end_of_file caught surplus data. route_kind_values_and_order
+  caught length-only comparisons. The canonical stream rejected reversed
+  route bytes on the first row.
+
+The operation join rejected crossed artifact inventories for both pair
+and caller evidence. Role checks caught omission of the caller role and
+the second pair role. The revised scalar edition rejected a crossed
+readback hash, omitted ABI record and substitution of the previous
+edition. The old record remains unchanged. All 36 focused Python tests
+passed after restoration. Both coverage suites reported 30 scoped proofs,
+12 missing roles and 24 open gates. No release approval follows.
