@@ -78,6 +78,9 @@ The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery
 The [funded constructor replay](development/sdk-operation-coverage.md#constructor-deployment)
 matched each tagged action to a finalized deployment, its initial cells
 and its installed inspect verifier on Ledger 9.
+The [funded inspection replay](development/sdk-operation-coverage.md#funded-inspection-after-deployment)
+then checked the allowed call at each seed and both local refusals against
+finalized state. The verifier rejected all 120 altered statements.
 
 The [SDK theorem reports](development/proof-profiles.md#elaboration-reconstruction-and-caller-outcomes)
 give exact statements for 46 boundary proofs and 110 supplementary proofs.

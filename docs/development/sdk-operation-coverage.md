@@ -190,8 +190,9 @@ and position, and the exact state lengths and digests at inclusion and
 finality. Before funding, decoding the pinned deploy actions gave tagged
 state lengths of 1,520, 1,528 and 1,532 bytes in seed order.
 
-This development check covers three deployments. It does not submit an
-inspect call or establish the general constructor identity required for
+The deployment-only replay stops at these three receipts. The separate
+[inspection run](#funded-inspection-after-deployment) includes a call at
+each address. Neither run establishes general constructor identity for
 release. The strict findings stay open.
 
 Run the offline report check first. Preflight requires the pinned Lean,
@@ -205,6 +206,46 @@ source scripts/noctium-dev-env.sh
 python3 -B scripts/proofs/replay-sdk-initializer-finality.py --preflight
 python3 -B scripts/proofs/replay-sdk-initializer-finality.py
 ```
+
+### Funded inspection after deployment
+
+The [inspection report](sdk-inspection-finality.json) covers three fresh
+deployments and one funded call per deployment. For each seed, the
+[Rust caller](../../runtime/tests/sdk_initializer_finality/call.rs)
+compares the deployment receipt with the current ledger snapshot and
+checks the installed verifier against the key generated from the pinned
+K7 circuit. With permission granted, the native execution must return
+the original UInt16 amount.
+
+Before broadcast, the [statement check](../../runtime/tests/sdk_initializer_finality/verify.rs)
+uses the ledger's binding field from the sealed intent. It independently
+reconstructs the return commitment and 38 Impact fields. The installed
+verifier checks the V3 proof with the pinned K7 parameters and the
+ledger parameters. Under the pinned parameters, changing any one of the
+40 fields must invalidate the proof. The six receipts identify the
+included transactions. Each finalized successor matches a separately
+computed state with only the spent cell changed to true.
+
+The two [refusal checks](../../runtime/tests/sdk_initializer_finality/refusal.rs)
+per seed run locally against finalized state. The first denies permission
+before the call. The second requests another permitted inspection after
+the spent flag changes. In each case the native checker must reject the
+preimage and the state on the node must stay unchanged. A control changes
+only the failing guard's reads on a copy of the preimage and requires all
+eleven groups to pass. Neither refused attempt reaches funding or broadcast.
+
+The generated TypeScript codec supplies the constructor frames. Rust
+prepares and submits the inspections. These development samples leave
+the broader ABI and release requirements open.
+
+```sh
+python3 -B tests/test_sdk_inspection_finality.py
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-sdk-initializer-finality.py --inspect --preflight
+python3 -B scripts/proofs/replay-sdk-initializer-finality.py --inspect
+```
+
+### Pair witness and caller evidence
 
 Another trace links `PairWitness.claim` and `PairCallArguments.claim` to
 [eight checked propositions](sdk-pair-arguments-elaboration.json).

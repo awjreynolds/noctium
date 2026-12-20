@@ -1,6 +1,13 @@
 //! Fund the SDK initializer replay actions on a disposable Ledger 9 node.
 #![cfg(all(feature = "localnet", feature = "zkir-321"))]
 
+#[path = "sdk_initializer_finality/call.rs"]
+mod call;
+#[path = "sdk_initializer_finality/refusal.rs"]
+mod refusal;
+#[path = "sdk_initializer_finality/verify.rs"]
+mod verify;
+
 use anyhow::{Context, Result, ensure};
 use base_crypto::time::Timestamp;
 use futures::executor::block_on;
@@ -21,6 +28,7 @@ use noctium_runtime::{
 use onchain_runtime::state::{ContractState, EntryPointBuf, StateValue};
 use parity_scale_codec::{Compact, Decode};
 use rand::{SeedableRng, rngs::StdRng};
+use refusal::InspectRefusal;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,12 +46,12 @@ const VERIFIER: &str = "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2
 const CODE: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
 const METADATA: &str = "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713";
 
-fn check_state(state: &ContractState<Db>, seed: u64) -> Result<()> {
+fn check_state(state: &ContractState<Db>, seed: u64, spent: bool) -> Result<()> {
     let StateValue::Array(cells) = state.data.get_ref() else {
         anyhow::bail!("constructor state is not an array");
     };
     ensure!(cells.len() == 2, "wrong constructor cell count");
-    for (index, value) in [seed, 0].into_iter().enumerate() {
+    for (index, value) in [seed, u64::from(spent)].into_iter().enumerate() {
         let Some(StateValue::Cell(cell)) = cells.get(index) else {
             anyhow::bail!("missing constructor cell {index}");
         };
@@ -76,7 +84,7 @@ fn load_actions(dir: &Path) -> Result<Vec<(Vec<u8>, ContractDeploy<Db>)>> {
         let tagged = fs::read(dir.join(format!("{seed}.deploy.bin")))?;
         let deploy: ContractDeploy<Db> = decode(&tagged)?;
         ensure!(encode(&deploy)? == tagged, "noncanonical tagged deploy");
-        check_state(&deploy.initial_state, seed)?;
+        check_state(&deploy.initial_state, seed, false)?;
         ensure!(
             hex::encode(deploy.address().0.0) == digest(&tagged),
             "deploy address"
@@ -188,6 +196,23 @@ fn sdk_initializer_action_preflight() -> Result<()> {
 #[test]
 #[ignore = "requires tagged initializer replay actions and a funded disposable Ledger 9 node"]
 fn sdk_initializer_funded_finality() -> Result<()> {
+    funded(false)
+}
+
+#[test]
+#[ignore = "requires the pinned inspect files and K7 SRS"]
+fn sdk_inspection_preflight() -> Result<()> {
+    block_on(call::InspectMaterial::load())?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a funded disposable Ledger 9 node and the inspect fixture"]
+fn sdk_inspection_funded_finality() -> Result<()> {
+    funded(true)
+}
+
+fn funded(inspect: bool) -> Result<()> {
     let actions = load_actions(Path::new(&env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?))?;
     let output = env::var("NOCTIUM_CONSTRUCTOR_FINALITY")?;
     ensure!(
@@ -196,6 +221,11 @@ fn sdk_initializer_funded_finality() -> Result<()> {
     );
 
     block_on(async {
+        let material = if inspect {
+            Some(call::InspectMaterial::load().await?)
+        } else {
+            None
+        };
         let endpoint = env::var("NOCTIUM_CONSTRUCTOR_NODE")?;
         let url = reqwest::Url::parse(&endpoint)?;
         ensure!(
@@ -239,12 +269,32 @@ fn sdk_initializer_funded_finality() -> Result<()> {
             .parameters(dust.k())
             .await
             .context("load DUST parameters")?;
+        let funding = || {
+            DevelopmentFunding::new(
+                &node,
+                &dust,
+                &parameters,
+                FeePolicy {
+                    max_dust: policy.max_dust,
+                    margin_blocks: 3,
+                    max_spends: 8,
+                },
+                StdRng::from_entropy(),
+            )
+        };
+        let signer = || {
+            ExplicitSeal::new(
+                |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == &policy,
+                StdRng::from_entropy(),
+            )
+        };
         let mut rows = Vec::new();
 
         for (seed, (tagged, deploy)) in SEEDS.into_iter().zip(actions) {
             let snapshot = node.sync()?;
             let ttl = Timestamp::from_secs(snapshot.block.tblock.to_secs() + 1800);
-            let address = hex::encode(deploy.address().0.0);
+            let native_address = deploy.address();
+            let address = hex::encode(native_address.0.0);
             let expected = encode(&deploy.initial_state)?;
             let intent = NativeIntent::empty(&mut StdRng::from_entropy(), ttl).add_deploy(deploy);
             let (_, proved) = intent
@@ -258,23 +308,8 @@ fn sdk_initializer_funded_finality() -> Result<()> {
                     &snapshot.state.parameters.cost_model.runtime_cost_model,
                 )
                 .await?;
-            let funding = DevelopmentFunding::new(
-                &node,
-                &dust,
-                &parameters,
-                FeePolicy {
-                    max_dust: policy.max_dust,
-                    margin_blocks: 3,
-                    max_spends: 8,
-                },
-                StdRng::from_entropy(),
-            );
-            let signer = ExplicitSeal::new(
-                |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == &policy,
-                StdRng::from_entropy(),
-            );
             let bound =
-                BoundTransaction::prepare(&proved, policy.clone(), &node, &funding, &signer)
+                BoundTransaction::prepare(&proved, policy.clone(), &node, &funding(), &signer())
                     .await
                     .with_context(|| format!("fund and bind deploy for seed {seed}"))?;
             ensure!(
@@ -284,47 +319,111 @@ fn sdk_initializer_funded_finality() -> Result<()> {
                 "wrong bound deployment for seed {seed}"
             );
             check_deploy_action(bound.bytes(), &tagged)?;
-            ensure!(
-                node.submit(&bound)
-                    .await
-                    .is_ok_and(|answer| answer == Submission::Broadcast),
-                "deployment broadcast failed for seed {seed}"
-            );
-            let deadline = Instant::now() + Duration::from_secs(120);
-            let receipt = loop {
-                if let Some(receipt) = node.finalized_receipt(&bound)? {
-                    break receipt;
-                }
+            let receipt = settle(&node, &rpc, &bound, &expected, seed).await?;
+            check_state(&decode(&receipt.contract_state)?, seed, false)?;
+            let mut row = json!({"seedValue":seed.to_string(),"receipt":project(&receipt)});
+            if let Some(material) = &material {
+                let before = node.sync()?;
+                refusal::check_refusal(
+                    &node,
+                    native_address,
+                    material,
+                    &before.state.parameters,
+                    &receipt.contract_state,
+                    seed,
+                    InspectRefusal::CallNotAllowed,
+                )?;
+                let (proved, predicted, opening) = material
+                    .prove(&before, native_address, &receipt.contract_state, seed)
+                    .await?;
+                let call = BoundTransaction::prepare(
+                    &proved,
+                    policy.clone(),
+                    &node,
+                    &funding(),
+                    &signer(),
+                )
+                .await
+                .with_context(|| format!("fund and bind inspect for seed {seed}"))?;
                 ensure!(
-                    Instant::now() < deadline,
-                    "finality timeout for seed {seed}"
+                    call.event() == ContractEvent::Call
+                        && call.contract_address() == address
+                        && call.expected_state() == predicted,
+                    "wrong bound inspection for seed {seed}"
                 );
-                std::thread::sleep(Duration::from_millis(500));
-            };
-            bound.check_receipt(&receipt)?;
-            check_state(&decode(&receipt.contract_state)?, seed)?;
-            observe(&node, &rpc, &bound, &receipt, &expected)?;
-            rows.push(json!({
-                "seedValue": seed.to_string(),
-                "receipt": {
-                    "event": receipt.event,
-                    "transactionId": receipt.transaction_id,
-                    "contractAddress": receipt.contract_address,
-                    "height": receipt.height.to_string(),
-                    "blockHash": receipt.block_hash,
-                    "finalizedHeight": receipt.finalized_height.to_string(),
-                    "finalizedHash": receipt.finalized_hash,
-                    "extrinsicHash": receipt.extrinsic_hash,
-                    "extrinsicIndex": receipt.extrinsic_index,
-                    "contractStateSha256": digest(&receipt.contract_state),
-                    "contractStateBytes": receipt.contract_state.len(),
-                }
-            }));
+                verify::inspect(
+                    call.bytes(),
+                    &decode(&receipt.contract_state)?,
+                    &address,
+                    seed,
+                    opening,
+                    &material.verifier_params,
+                )?;
+                let accepted = settle(&node, &rpc, &call, &predicted, seed).await?;
+                check_state(&decode(&accepted.contract_state)?, seed, true)?;
+                refusal::check_refusal(
+                    &node,
+                    native_address,
+                    material,
+                    &node.sync()?.state.parameters,
+                    &accepted.contract_state,
+                    seed,
+                    InspectRefusal::AlreadySpent,
+                )?;
+                row["call"] = project(&accepted);
+            }
+            rows.push(row);
         }
 
         let mut file = File::create_new(output)?;
         serde_json::to_writer_pretty(&mut file, &rows)?;
         file.write_all(b"\n")?;
         Ok(())
+    })
+}
+
+async fn settle(
+    node: &Node,
+    rpc: &Rpc,
+    bound: &BoundTransaction,
+    expected: &[u8],
+    seed: u64,
+) -> Result<FinalizedReceipt> {
+    ensure!(
+        node.submit(bound)
+            .await
+            .is_ok_and(|answer| answer == Submission::Broadcast),
+        "broadcast failed for seed {seed}"
+    );
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let receipt = loop {
+        if let Some(receipt) = node.finalized_receipt(bound)? {
+            break receipt;
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "finality timeout for seed {seed}"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    bound.check_receipt(&receipt)?;
+
+    observe(node, rpc, bound, &receipt, expected)?;
+    Ok(receipt)
+}
+
+fn project(receipt: &FinalizedReceipt) -> Value {
+    json!({
+        "event": receipt.event,
+        "transactionId": receipt.transaction_id,
+        "contractAddress": receipt.contract_address,
+        "height": receipt.height.to_string(),
+        "blockHash": receipt.block_hash,
+        "finalizedHeight": receipt.finalized_height.to_string(),
+        "finalizedHash": receipt.finalized_hash,
+        "extrinsicHash": receipt.extrinsic_hash,
+        "extrinsicIndex": receipt.extrinsic_index,
+        "contractStateSha256": digest(&receipt.contract_state),
+        "contractStateBytes": receipt.contract_state.len(),
     })
 }

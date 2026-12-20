@@ -56,6 +56,11 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   settled all three deployments on a fresh ledger. Each included action
   matched its prepared bytes and installed the expected amount, unspent
   flag and inspect verifier.
+- The [inspection replay](sdk-operation-coverage.md#funded-inspection-after-deployment)
+  settled a deployment and an inspect call for each seed. All three
+  calls returned the initial amount and set the spent flag. Six local
+  refusals preserved the finalized state. The installed keys rejected
+  120 altered statements.
 - The [private counter caller](portable-artifacts.md#generate-typescript-from-lean)
   exercised the qualified read and next-value callbacks. The
   [compiler replay](sdk-scalar-edition-qualified-providers.json) changed only
@@ -123,6 +128,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `4d494145` | Qualified provider names and generated private counter callbacks |
 | `a2f47443` | Rust private counter recovery, proof checks and audited receipts |
 | `b7c91713` | Installed SDK counter recovery on Node and Chrome |
+| `70ee64d3` | Funded deployments at three pinned constructor addresses |
 
 ## Outstanding work
 

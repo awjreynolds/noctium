@@ -615,3 +615,35 @@ matched the same pinned addresses and state digests. The six transaction
 IDs and six extrinsic hashes were distinct. Only the restored run supplies
 the retained report. All eight constructor tests and twenty related
 counter tests passed.
+
+## Funded inspection, 20 December
+
+The first and restored ledgers each finalized three deployment and call
+pairs at heights 4, 7, 10, 13, 16 and 19. All twelve transactions had
+distinct IDs and extrinsic hashes. Both runs matched the independently
+derived state digests. The [retained report](sdk-inspection-finality.json)
+comes from the restored run.
+
+Changing the expected return commitment from the seed to the seed with
+its low bit flipped stopped the first inspection at the sealed statement
+check before broadcast. The deployment had already finalized. Restoring
+the verifier allowed all three calls. Each installed key rejected all
+40 single-field changes to its proof statement, including the binding.
+
+Review identified a gap in the local rejection checks. A generic preimage
+error would also cover a malformed amount. The restored test checks all
+three reads against the requested permission, seed and finalized spent
+flag. Each refusal also needs a passing control after changing only the
+guard reads on a copy.
+
+| Validator change | Offline test |
+| --- | --- |
+| Allow a deployment-only operation label or floating-point size | Required inspection mode |
+| Accept extra entry fields or truncate the seed list | Exact inventory |
+| Skip the address, byte length or digest check | State and identity binding |
+| Share a block between successive actions | Call finality before next deployment |
+| Reuse transaction or extrinsic identities | Distinct cross-seed transactions |
+| Check a spent state against the original unspent digest | Valid ordered actions |
+
+All ten validator changes failed individually. The restored inspection,
+initializer and counter suites passed 36 tests.
