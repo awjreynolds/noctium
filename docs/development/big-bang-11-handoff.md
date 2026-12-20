@@ -10,8 +10,12 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 The [named-result SDK run](typescript-sdk-replay.md#scalar-recovery-with-the-named-result-sdk)
 finished at 10:33 UTC on 20 December. Six fresh ledgers produced 16
 receipts across Node, Chrome, Rust and C++. The current K7 inventory
-covers 122 deployments and 276 receipts. Including the three earlier
-Chrome interruption runs gives 125 deployments and 285 receipts.
+covers 122 deployments and 276 receipts. Including all four Chrome interruption
+runs gives 126 deployments and 288 receipts. The [latest run](typescript-sdk-replay.md#chrome-restart-after-the-private-write)
+killed Chrome after the second private write and before acknowledgement.
+Recovery read the saved receipt once, kept revision r2 and submitted
+nothing. All [ten mutations](big-bang-11-mutations.md#unacknowledged-browser-write)
+failed as expected.
 The [mutation checks](big-bang-11-mutations.md#named-result-ledger-retention)
 exercise build and evidence selection. The run adds development
 evidence only. All 24 strict findings remain open.

@@ -1864,3 +1864,26 @@ the selector change. All seven mutations failed their intended checks.
 After restoration, 372 repository tests and 65 replay tests passed.
 A fresh package comparison matched the 32 build fields and 26 installed
 files. The combined K7 check rejected 20 changes to the native companion.
+
+## Unacknowledged browser write
+
+The live test passed on two disposable ledgers. The second run used a
+distinct writer signal. Each mutation below ran separately in memory,
+with the original code restored and checked after each case.
+
+| Injected defect | Detecting test and case |
+| --- | --- |
+| Allow an additional private write | ExchangeTests.test_recovery, duplicate |
+| Permit a missing cache hit | ExchangeTests.test_recovery, uncached |
+| Accept a conflicting receipt | ExchangeTests.test_recovery, conflict |
+| Ignore a different contract in the receipt | ExchangeTests.test_recovery, crossed |
+| Ignore the changed private value | ExchangeTests.test_recovery, changed |
+| Ignore the writer's changed Accepted revision | ExchangeTests.test_recovery, revision |
+| Let the writer use an existing receipt | ExchangeTests.test_recovery, cached |
+| Read the journal reply before the promise resolves | ExchangeTests.test_recovery, valid writer |
+| Accept the earlier worker signal | ExchangeTests.test_recovery, page signal check |
+| Compare only receipts during offline review | ExchangeTests.test_report, seven rejected report changes |
+
+No mutation survived. Two writer assertions gained case names for clearer
+diagnostics. All 67 SDK replay tests passed after restoration. The offline
+review matched the retained run and all three earlier interruption records.

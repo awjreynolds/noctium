@@ -1856,3 +1856,34 @@ Run the offline check with `python3 -B sdk/typescript/test/check_pair_result_aud
 It checks the reviewed build and public fields and rejects reused addresses
 or receipts across all ten named-call deployments. It does not replay the
 ledger or assign proof verification to the earlier six calls.
+
+## Chrome restart after the private write
+
+The [retained run](sdk-browser-exchanged-interruption.json) uses the
+named-result SDK. The disposable ledger finalized deployment at height
+5 and calls at 8 and 11. The second call reached Accepted. The
+[writer](../../sdk/typescript/test/park-exchanged.mjs) waited for the real
+IndexedDB transaction, checked the unchanged Accepted row, the private
+receipt and r2 value 18, then held the reply inside the journal adapter.
+The page required the durableExchanged signal and an exclusive lock
+before notifying the shared process controller.
+
+The controller killed the Chrome main process with SIGKILL. A new
+process reopened the same profile and origin. The first observation
+and terminal reload both saw finalized height 12. Recovery reused one
+cached receipt, created none, preserved the stored values and submitted
+nothing. The native auditor checked the three public receipts. This
+exercise covers browser process death with a surviving provider.
+Power loss and interrupted contract upgrades need separate tests.
+
+Run the retained check or repeat on a disposable ledger with the current
+qualified SDK directory and the usual Chrome and parameter settings.
+
+```sh
+python3 -B sdk/typescript/test/replay_browser_exchanged.py --check
+python3 -B sdk/typescript/test/replay_browser_exchanged.py --live "$work"
+```
+
+The offline check counts 126 deployments and 288 receipts including
+the three earlier interruption records. The initial trial used the shared
+Accepted signal. Only the second run with a distinct signal enters the count.
