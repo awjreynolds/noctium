@@ -2,11 +2,9 @@
 from itertools import combinations
 import json
 
-from replay_pair_results import AUDIT, ROOT, build, require, validate
+from replay_pair_results import AUDIT, AUDIT_PIN as PIN, AUDIT_RECORD as RECORD, ROOT, build, require, validate
 
 DOCS = ROOT / "docs/development"
-RECORD = DOCS / "sdk-pair-result-audit.json"
-PIN = "aac355d32b404fdc79f876f42e5b829c1b505ef46e86abc2d47b18d36fc5de54"
 ARCHIVE = "3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa"
 AUDITOR = "ced8553d933d966ebc39331809c665be49b243f17f29b894e3abaac96dcc88dc"
 

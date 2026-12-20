@@ -1906,3 +1906,15 @@ incidental exceptions obscured the cause of failure. Adding both fields
 and isolating file reads made both binary mutations fail on the missing
 rejection. All five mutations failed for the intended reason. All 70 SDK
 tests passed with the restored runner.
+
+## Named result preflight
+
+Seven isolated mutations failed. NamedResultInputs.test_installed_inputs
+caught selection of the processor build, a skipped archive digest and a
+skipped package file comparison. Restoring the valid file map before the
+archive case isolated the two checks. NamedResultInputs.test_staged_identity
+caught skipping the adapter, reversing recovery mode and comparing only
+the archive. Rebuilding from the parent directory with an absolute
+package path caused live preflight to reject transaction.mjs before any
+ledger started. Restored preflights passed for both modes and all 72 SDK
+tests passed. No retained ledger evidence changed.

@@ -1896,3 +1896,26 @@ python3 -B sdk/typescript/test/replay_browser_exchanged.py --live "$work"
 The offline check counts 126 deployments and 288 receipts including
 the three earlier interruption records. The initial trial used the shared
 Accepted signal. Only the second run with a distinct signal enters the count.
+
+## Reproduce the named result clients
+
+The PairCallArguments preflight checks the qualified SDK build, including
+the native runtime, archive and installed files. The browser adapter
+build runs relative to the staged package. An absolute path from a
+different directory changed the source labels emitted by esbuild.
+Both modes now reproduce all seven reviewed browser assets. Each
+comparison also checks the binding, generated client, drivers, auditor
+and scenario against the [retained audit](sdk-pair-result-audit.json).
+
+Use the prepared named-result directory for both SDK arguments when
+checking a single installation. A separate installation must match
+the same archive and file digests.
+
+```sh
+bundle="$w/pair-deploy-bundles/pair-arguments"
+python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundle" "$prepared" --preflight
+python3 -B sdk/typescript/test/replay_pair_results.py "$prepared" "$bundle" "$prepared" --preflight --recovery
+```
+
+These commands do not start a ledger. The four prior audited calls
+keep their original scope. Their retained reports omit the adapter hash.

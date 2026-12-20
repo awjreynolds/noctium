@@ -107,3 +107,43 @@ class RetainedAudit(unittest.TestCase):
                 report["deployment"][key] = original["call"][key]
             with self.subTest(key=key):
                 self.reject(record)
+
+
+class NamedResultInputs(unittest.TestCase):
+    def test_staged_identity(self):
+        records = json.loads(runner.AUDIT_RECORD.read_bytes())
+        pins = json.loads(runner.build.SDK["head_report"]("named-crash"))["buildSha256"]
+        files = {name: pins[key] for name, key in runner.WEB.items()}
+        for mode, record in records.items():
+            recovery = mode == "recovery"
+            result = {k: v for k, v in record.items() if k not in ("node", "browser")}
+            runner.check_stage(result, files, pins, recovery)
+            with self.assertRaisesRegex(ValueError, "audit inputs"):
+                runner.check_stage(result, files, pins, not recovery)
+            for name in files:
+                with self.subTest(mode=mode, asset=name), self.assertRaisesRegex(ValueError, "web asset"):
+                    runner.check_stage(result, {**files, name: "changed"}, pins, recovery)
+            for key in result:
+                with self.subTest(mode=mode, key=key), self.assertRaisesRegex(ValueError, "audit inputs"):
+                    runner.check_stage({**result, key: None}, files, pins, recovery)
+
+    def test_installed_inputs(self):
+        prepared, installed, target = map(Path, ("prepared", "installed", "target"))
+        pins = {"archive": "current", "installedFiles": {"app": "current"}}
+        with patch.object(runner.build, "verify_qualification", return_value="op"), \
+                patch.object(runner.build, "build_identity", return_value=pins), \
+                patch.object(runner.build, "compare_build") as compare, \
+                patch.object(runner.build, "capture_versions", return_value={}), \
+                patch.object(Path, "read_bytes", return_value=b"{}"), \
+                patch.dict(runner.PAIR, file_digest=Mock(return_value="current")) as pair, \
+                patch.object(runner, "verify_archive", return_value=pins["installedFiles"]) as verify:
+            self.assertEqual(runner.inputs(prepared, installed, target), pins)
+            compare.assert_called_once_with(pins, {}, {}, "op", name="named-crash")
+            verify.assert_called_once_with(installed, installed / "sdk.tgz")
+            verify.return_value = {}
+            with self.assertRaisesRegex(ValueError, "installed result files"):
+                runner.inputs(prepared, installed, target)
+            verify.return_value = pins["installedFiles"]
+            pair["file_digest"].return_value = "other"
+            with self.assertRaisesRegex(ValueError, "installed result archive"):
+                runner.inputs(prepared, installed, target)

@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from installed.archive import verify_archive
+from replay_corpus import NAMED_CRASH_NAME
 from replay_pair_hosts import HERE, ROOT, PAIR, COUNTER, WEB, build, require
 
 AUDIT = PAIR["AUDIT"]
@@ -26,9 +27,33 @@ STATES = {"Deploy": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0
           "Call": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52"}
 
 
-def stage(work, prepared, bundle, installed, *, recovery=False):
+AUDIT_RECORD = ROOT / "docs/development/sdk-pair-result-audit.json"
+AUDIT_PIN = "aac355d32b404fdc79f876f42e5b829c1b505ef46e86abc2d47b18d36fc5de54"
+
+
+def inputs(prepared, installed, target):
+    operation = build.verify_qualification(prepared)
+    pins = build.build_identity(prepared, target)
+    build.compare_build(pins, json.loads((prepared / "protocols.json").read_bytes()),
+                        build.capture_versions(), operation, name=NAMED_CRASH_NAME)
+    archive = installed / "sdk.tgz"
+    require(PAIR["file_digest"](archive) == pins["archive"], "changed installed result archive")
+    require(verify_archive(installed, archive) == pins["installedFiles"], "changed installed result files")
+    return pins
+
+
+def check_stage(result, files, pins, recovery):
+    for name, key in WEB.items():
+        require(files[name] == pins[key], "changed result web asset " + name)
+    mode = "recovery" if recovery else "uninterrupted"
+    record = json.loads(build.checked(AUDIT_RECORD, AUDIT_PIN))[mode]
+    expected = {key: value for key, value in record.items() if key not in ("node", "browser")}
+    require(json.dumps(result, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            "changed result audit inputs")
+
+
+def stage(work, prepared, bundle, installed, pins, *, recovery=False):
     web = work / "pair-web"
-    pins = json.loads(build.SDK["head_report"](build.PROCESSOR_CRASH_NAME))["buildSha256"]
     files = {name: pins[WEB[name]] for name in ("srs", "client.json", "browser-localnet.js", "witness-smoke.html")}
     build.copy_checked(prepared / "web", web, files)
     manifest = build.checked(bundle / "manifest.json", MANIFEST)
@@ -43,7 +68,7 @@ def stage(work, prepared, bundle, installed, *, recovery=False):
     (work / BINDING).write_bytes(build.checked(source, BINDING_SHA))
     (work / "package.json").write_text('{"type":"module","private":true}')
     package = work / "node_modules/@noctium/sdk"
-    members = verify_archive(installed, installed / "sdk.tgz")
+    members = pins["installedFiles"]
     build.copy_checked(installed / "node_modules/@noctium/sdk", package, members)
     wasm = {name: members["web/" + name] for name in ("noctium_witness.js", "noctium_witness_bg.wasm")}
     build.copy_checked(package / "web", web, wasm)
@@ -64,8 +89,8 @@ def stage(work, prepared, bundle, installed, *, recovery=False):
     subprocess.run([tools / "esbuild", "pair.ts", "--bundle", "--platform=neutral", "--format=esm",
                     "--target=es2022", "--outfile=" + str(web / "pair.js")], cwd=work, check=True)
     files["pair.js"] = PAIR["file_digest"](web / "pair.js")
-    subprocess.run([tools / "esbuild", package / "web/transaction.mjs", "--bundle", "--platform=browser",
-                    "--format=esm", "--target=es2022", "--outfile=" + str(web / "transaction.mjs")], check=True)
+    subprocess.run([tools / "esbuild", "node_modules/@noctium/sdk/web/transaction.mjs", "--bundle", "--platform=browser",
+                    "--format=esm", "--target=es2022", "--outfile=" + str(web / "transaction.mjs")], cwd=work, check=True)
     files["transaction.mjs"] = PAIR["file_digest"](web / "transaction.mjs")
     build.verify_stage(web, files)
     return drivers, files
@@ -134,7 +159,8 @@ def live(work, target, browser, recovery):
 
 def run(prepared, bundle, installed, work, preflight, *, recovery=False):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
-    drivers, files = stage(work, prepared, bundle, installed, recovery=recovery)
+    pins = inputs(prepared, installed, target)
+    drivers, files = stage(work, prepared, bundle, installed, pins, recovery=recovery)
     auditor = target / "examples/sdk_pair_result_receipt_audit"
     result = {"auditorSha256": PAIR["file_digest"](auditor),
               "schemaVersion": 1, "releaseCredit": False, "drivers": drivers, "manifestSha256": MANIFEST,
@@ -142,6 +168,7 @@ def run(prepared, bundle, installed, work, preflight, *, recovery=False):
               "archiveSha256": PAIR["file_digest"](installed / "sdk.tgz")}
     if recovery:
         result["scenario"] = "lost-submit-acknowledgement"
+    check_stage(result, files, pins, recovery)
     if preflight:
         return
     rows = []
@@ -151,7 +178,11 @@ def run(prepared, bundle, installed, work, preflight, *, recovery=False):
         rows.extend(pair.values())
         build.checked(auditor, result["auditorSha256"])
         build.verify_stage(work / "pair-web", files)
-        build.verify_stage(work / "node_modules/@noctium/sdk", verify_archive(installed, installed / "sdk.tgz"))
+        build.verify_stage(work / "node_modules/@noctium/sdk", pins["installedFiles"])
+        for name, pin in drivers.items():
+            if name != "witness-smoke.js":
+                build.checked(work / name, pin)
+    require(inputs(prepared, installed, target) == pins, "changed result inputs during replay")
     require(rows[0]["contractAddress"] != rows[2]["contractAddress"], "reused deployment")
     for left, right in combinations(rows, 2):
         AUDIT["distinct_receipts"](left, right)

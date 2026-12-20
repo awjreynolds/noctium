@@ -527,3 +527,11 @@ a compatible successor after ordinary calls have changed storage, an
 explicit policy for incompatible schemas, and recovery checks across
 an interrupted upgrade. The unified TypeScript SDK has no corresponding
 maintenance entry point.
+
+## Named result build comparison
+
+Both PairCallArguments modes [reproduced the current build](typescript-sdk-replay.md#reproduce-the-named-result-clients)
+including the generated browser adapter. The previous working directory
+changed source labels. The runner now rejects mismatches before ledger
+startup. The four previously audited calls used the same SDK archive.
+See the [seven mutation checks](big-bang-11-mutations.md#named-result-preflight).
