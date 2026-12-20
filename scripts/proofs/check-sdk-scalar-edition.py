@@ -30,8 +30,10 @@ CELL_REPLY_RECORD = ROOT / "docs/development/sdk-scalar-edition-cell-reply.json"
 CELL_REPLY_RECORD_PIN = "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed"
 TRANSACTION_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-transaction-host.json"
 TRANSACTION_HOST_RECORD_PIN = "b7ce0517b0415cf90df0e139d95de0c90733b67fec8463dcdc12ae2a43cde4f3"
-RECORD = TRANSACTION_HOST_RECORD
-RECORD_PIN = TRANSACTION_HOST_RECORD_PIN
+CALL_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-call-host.json"
+CALL_HOST_RECORD_PIN = "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c"
+RECORD = CALL_HOST_RECORD
+RECORD_PIN = CALL_HOST_RECORD_PIN
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its

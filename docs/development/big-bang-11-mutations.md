@@ -243,3 +243,48 @@ of the success and refusal propositions with `True` produced valid Lean
 proofs. The report digest and the independent proof export check each
 rejected both substitutions. The fresh kernel verified all four restored
 roots and their transitive axioms.
+
+## Call-only host and checkpoint reload
+
+| Change tried separately | Test result |
+| --- | --- |
+| Dispatch deployment or inspect the deployment method on a call-only worker | The no-I/O deployment test rejected each change. |
+| Allow a malformed expected ID, accept a different opened attempt or permit reuse after success | The bootstrap and pre-submission tests rejected the invalid identities and the extra call. |
+| Reopen after uncertainty or lose the pinned recovery ID | The uncertainty test caught both faults. |
+| Retire only after success, with successful cleanup on a rejection or conflict | The first implementation allowed another submission. New rejection and conflict tests reproduced both failures. The host now retires at the start of submission. Removing retirement failed both tests and the success test. All 19 focused tests passed after restoration. |
+| Accept deployment, a crossed opened ID or receipt ID, allow reuse after success, or hide a rejection behind cleanup failure | The installed consumer rejected all five mutations. A separate test against the built modules also caught retirement only on success, a crossed ID, deployment dispatch and lost rejection. |
+| Supply the first identity or recovery context, submit instead of recovering, or skip the second reopen | The Node checkpoint fixture caught all four changes. |
+| Skip the full receipt comparison, total check or earlier journal comparison | Node rejected the changed inclusion, wrong total and rewritten first journal entry. |
+| Use the first context, change the loaded ID, submit, change committed bytes, or return total 14 | The browser recovery fixtures checked the fresh worker, journal load, observation-only provider, terminal persist and public cell. |
+| Alter an earlier CAS entry, alter stored bytes under the old digest, skip the original checkpoint check, skip inclusion comparison or omit worker launch | The original-record, byte-integrity, checkpoint and parent-worker tests failed. All nine restored recovery fixtures passed. |
+
+## Interruption during second acceptance
+
+In the [Lean recovery model](../../proofs/SDKScalarSecondRecovery.lean),
+`interrupted_second` rejected requesting a private exchange after an abort
+and keeping the Submitted entry instead of Accepted. `refused` caught a
+missing current-record check. `barriers` caught an omitted runtime
+acknowledgement. The driver refused a theorem reduced to True, valid
+evidence in a missing-evidence case, a current entry in a stale case and a
+terminal reload changed to AwaitingCas. All three restored theorem checks
+and four schedules passed.
+
+## Host input projection
+
+`bigint_refused_iff` caught an inclusive upper bound of 256. `seed_iff`
+caught acceptance of 07. `reply_iff` caught an omitted cache key.
+`project_iff` rejected sourcing the seed from the public object and
+removing the cache callback check. The checker rejected a missing native
+theorem. The restored kernel checked eight roots. Three valid and 17
+invalid cases passed, along with a well-typed disagreement between lookup
+results. The installed binding accepted 256 calls with 1,280 responses
+and rejected 19 malformed inputs or dispatches.
+
+## Call-only report retention
+
+Edition checks caught both directions of an edition swap. The worker
+test caught reading current pins for historical evidence. Native audit
+tests rejected use of the live edition and omission of the report pin.
+The build comparator caught selection of the prior package. Inventory
+checks caught omitted successor identities and an incomplete expected
+count. All 62 checks passed before and after the eight mutations.

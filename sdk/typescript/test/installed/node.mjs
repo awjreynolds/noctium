@@ -1,6 +1,9 @@
 import { join } from "node:path"
 import { check } from "./consumer.js"
+import { checkCallHost } from "./call-host.js"
 import { k7 } from "./k7.mjs"
+
+await checkCallHost()
 
 const root = process.env.NOCTIUM_REPLAY_FIXTURE
 const config = {

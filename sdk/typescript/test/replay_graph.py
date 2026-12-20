@@ -5,21 +5,21 @@ from replay_evidence import shared_graph
 # These pins are independent of the manifest written alongside the build outputs.
 LIVE_GRAPH_OUTPUTS = {
     "web/TypedWitness.ScalarWitness.claim.js": "d98194ea631b616484c8db9238fe8eeebd8deac2e507ce9e5eccd0920017a38b",
-    "web/app.js": "190790a41ae413143c9fe3ddb6dc2fdd25de6499a55b25a998c18f50ba035579",
+    "web/app.js": "a623004748557407cb8175e675d9356b9ff0222fc2f0935c4d5093604cea19c9",
     "web/chunk-LUQEOPQ2.js": "cc2ed7f994aad03cd1081dc0e3eec15881dae2c98ae4cb15b0b6ffc22a230d7d",
-    "web/chunk-VBFEMWKP.js": "2df050adfc9de23fa21ad5baeb1cdfe1a961c0b36e2a4f1987eebcf9b4d48080",
-    "web/recover.js": "7c28d87234a698106ec861c7d9bba6504b21ab4b0111f9189a50015c4b21aa00",
+    "web/chunk-YHT4LTMK.js": "61a053900400571a239230ee72f8684ebc1579963537ae55674be429a7290c68",
+    "web/recover.js": "d59d395993dc4ce31bb925ef85a7ebe79b5638c40c8980c1dc93a10ee9f1dafb",
 }
 LIVE_GRAPH_SOURCES = {
-    "application": "2c029fe94f705546c05be4089c7001fec47adc3c6921800b1d367bb76f86fe0a",
+    "application": "2b7c472663d6b1db3ea6e3b9b87990af507bc7101e76e2514d8013e7a6f043cd",
     "binding": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
     "recovery": "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070",
 }
 LIVE_GRAPH_SDK = {
     "typescript/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
     "typescript/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "typescript/dist/transaction-host.d.ts": "b7c9f6272bde4231f554beb929d7d8d901d5a1b9484ed7a47c63a9f0f18af7fb",
-    "typescript/dist/transaction-host.js": "46aae689d6c80216fe7041eb1f78992a133912763217bb8fcce084632dd0a59d",
+    "typescript/dist/transaction-host.d.ts": "eb23f2704083147dc41611d1aa45e6543b3b285cc83d201d0799b2131570fe97",
+    "typescript/dist/transaction-host.js": "a9385650d77053b441e17a3c190dc2885d15672c2026f77562e2951dd93dbfc2",
 }
 
 

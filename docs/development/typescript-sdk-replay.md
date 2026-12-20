@@ -15,7 +15,7 @@ and retains the map in the native plan.
 
 ## Compare a build without a ledger
 
-To check whether a checkout reproduces the [transaction host build](#pending-lookup-cancellation),
+To check whether a checkout reproduces the [call-only host build](#recovering-a-committed-second-call),
 set `NOCTIUM_REPLAY_FIXTURE` and `CHROME` as described below. Use the same
 machine architecture and tool versions as the recorded run. Install the
 SDK dependencies first. Run from the repository root.
@@ -40,7 +40,7 @@ for new receipt evidence.
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
 compares nine Node and browser files against the checkout, including both
-proof declarations. It checks the [edition](sdk-scalar-edition-transaction-host.json)
+proof declarations. It checks the [edition](sdk-scalar-edition-call-host.json)
 pins for the binding and transaction host sources, then compiles a private
 copy. The JavaScript and declarations for all four TypeScript modules must
 match the installed package. Retained reports pin the native binaries
@@ -962,10 +962,10 @@ The Rust auditor checked the eight public receipts. The commit count comes
 from the host journals.
 
 The offline [host checker](../../sdk/typescript/test/check-k7-hosts.py)
-compares nineteen TypeScript reports, including the
-[second call replay](sdk-scalar-followup-2026-12-19.json), and three native
-reports for the same K7 operation. The checker verifies 86 distinct
-deployment addresses, 176 transaction IDs and 176 extrinsic hashes.
+compares twenty TypeScript reports, including the
+[call-only host replay](sdk-scalar-call-host-2026-12-20.json), and three native
+reports for the same K7 operation. The checker verifies 90 distinct
+deployment addresses, 188 transaction IDs and 188 extrinsic hashes.
 Each call uses its deployment address. These checks compare retained public
 evidence. They do not reconstruct private journals or independently establish
 consensus.
@@ -1231,3 +1231,29 @@ proofs and the predecessor and successor state bytes. The second parent
 contains total 14. The finalized second state contains total 18. The logs
 retain twelve public receipts across the four networks. The report
 does not establish recovery from another crash during the second Call.
+
+## Recovering a committed second call
+
+The [call-only host replay](sdk-scalar-call-host-2026-12-20.json) and
+[K7 comparison](sdk-k7-call-host-2026-12-20.json) share eight measured
+inputs. The [new edition](sdk-scalar-edition-call-host.json) changes the
+transaction host source. An independent build matched 32 inputs and 26
+installed files. The installed consumer passed in Node and Chrome.
+
+The application calls `openCallHost` with the expected attempt ID and a
+worker for the existing deployment. A deployment request fails before
+worker I/O. The host checks the attempt before submitting and retires
+when submission starts, including a rejected or conflicted outcome.
+
+Node closed the original target and client, restored the deployment and
+opened two fresh clients from the second checkpoint in the same recovery
+process. Chrome closed the original journal and launched a fresh worker
+with its own IndexedDB connection. Both checked the same inclusion,
+read total 18 and preserved the earlier journal entries. Neither submitted
+again. The four local Ledger 9 networks produced twelve audited receipts.
+On both hosts the first Call entered block 8. Normal recovery observed
+head 9 before the second inclusion at 12. When the first acknowledgement
+was lost, recovery observed head 8 and the second Call entered block 11.
+
+This run reopened a committed second Call. The evidence does not cover
+an interruption before the second private commit.

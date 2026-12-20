@@ -37,12 +37,12 @@ def report(name):
 
 class RetainedBuild(unittest.TestCase):
     def test_build_comparison_is_separate_from_live_evidence(self):
-        current = report(corpus.FOLLOWUP_NAME)
+        current = report(corpus.CALL_HOST_NAME)
         build, protocols, versions = (current[key] for key in ("buildSha256", "protocolVersions", "toolVersions"))
         operation = json.dumps(json.loads(SDK["RECORD"].read_bytes())[0]["operationProfile"],
                                separators=(",", ":")).encode()
         result = compare_build(build, protocols, versions, operation)
-        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.FOLLOWUP_NAME])
+        self.assertEqual(result["recordSha256"], SDK["HEAD_REPORTS"][corpus.CALL_HOST_NAME])
         self.assertEqual((result["buildInputs"], result["installedFiles"]), (32, 26))
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["releaseApproved"], False)
@@ -55,6 +55,7 @@ class RetainedBuild(unittest.TestCase):
                         report(corpus.RETAINED_TARGET_NAME)["buildSha256"],
                         report(corpus.TRANSACTION_HOST_NAME)["buildSha256"],
                         report(corpus.TARGET_REUSE_NAME)["buildSha256"],
+                        report(corpus.FOLLOWUP_NAME)["buildSha256"],
                         dict(build, nodeContractRequest="0" * 64),
                         dict(build, extra="unknown"),
                         dict(build, installedFiles={**build["installedFiles"], "README.md": "0" * 64})):
@@ -597,6 +598,59 @@ class FollowupReport(unittest.TestCase):
             crossed = json.dumps(changed).encode()
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid retained K7 audit"):
                 review(crossed, sha256(crossed).hexdigest(), sdk_raw=raw, sdk_pin=pin, base_only=True)
+
+
+class CallHostReport(unittest.TestCase):
+    def setUp(self):
+        self.current = report(corpus.CALL_HOST_NAME)
+        self.prior = report(corpus.FOLLOWUP_NAME)
+
+    def test_current_and_previous_builds_each_require_their_edition(self):
+        current_fields = corpus.retained_call_host_fields
+        prior_fields = corpus.retained_followup_fields
+        edition = corpus.EDITION
+        self.assertNotEqual(self.current["buildSha256"]["archive"], self.prior["buildSha256"]["archive"])
+        for summary, validate, own, other in (
+            (self.current, current_fields, "CALL_HOST_RECORD", "TRANSACTION_HOST_RECORD"),
+            (self.prior, prior_fields, "TRANSACTION_HOST_RECORD", "CALL_HOST_RECORD"),
+        ):
+            with self.subTest(edition=own):
+                fields = validate(summary)
+                self.assertIs(fields["followupCommittedOnBothHosts"], True)
+                self.assertEqual(fields["followupReceipts"], summary["followupReceipts"])
+                with patch.dict(edition, {other: edition[own]}):
+                    validate(summary)
+                with patch.dict(edition, {own: edition[other]}), self.assertRaises(ValueError):
+                    validate(summary)
+        with self.assertRaises(ValueError):
+            corpus.retained_receipt_fields(self.current, expected=corpus.FOLLOWUP_NAME)
+        with self.assertRaises(ValueError):
+            corpus.retained_receipt_fields(self.prior, expected=corpus.CALL_HOST_NAME)
+
+    def test_call_host_and_followup_survive_live_worker_pin_changes(self):
+        other_workers = dict.fromkeys(WORKERS, "0" * 64)
+        with patch.dict(corpus.REPLAY_WORKERS, other_workers), patch.dict(corpus.TRANSACTION_HOST_WORKERS, other_workers):
+            corpus.retained_receipt_fields(self.current, expected=corpus.CALL_HOST_NAME)
+            corpus.retained_receipt_fields(self.prior, expected=corpus.FOLLOWUP_NAME)
+
+    def test_native_subject_stays_historical_and_sdk_pins_are_exact(self):
+        native = runpy.run_path(str(ROOT / "scripts/proofs/check-native-k7-audit.py"))
+        subject, pairs = native["subject"], native["sdk_pairs"]
+        edition = native["EDITION"]
+        with patch.dict(edition, RECORD=ROOT / "missing-current-edition", RECORD_PIN="0" * 64):
+            _, profile, rows = subject()
+            for summary, name, wrong_name in (
+                (self.current, corpus.CALL_HOST_NAME, corpus.FOLLOWUP_NAME),
+                (self.prior, corpus.FOLLOWUP_NAME, corpus.CALL_HOST_NAME),
+            ):
+                with self.subTest(name=name):
+                    auditor = summary["buildSha256"]["receiptAuditor"]
+                    result = pairs(summary, auditor, profile, deepcopy(rows), pin=SDK["HEAD_REPORTS"][name])
+                    self.assertEqual(len(result), 4)
+                    self.assertTrue(all(set(chain) == {"deployment", "call", "secondCall"} for chain in result))
+                    for pin in (None, SDK["HEAD_REPORTS"][wrong_name]):
+                        with self.assertRaises(ValueError):
+                            pairs(summary, auditor, profile, deepcopy(rows), pin=pin)
 
 
 class CellReplyReport(unittest.TestCase):

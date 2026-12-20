@@ -1,4 +1,5 @@
 import { check } from "./consumer.js"
+import { checkCallHost } from "./call-host.js"
 import { k7 } from "./k7.mjs"
 
 async function asset(url) {
@@ -8,6 +9,7 @@ async function asset(url) {
 }
 async function run() {
   if (typeof process !== "undefined" || typeof Buffer !== "undefined") throw Error("Node globals")
+  await checkCallHost()
   const manifest = await asset("./bundle/manifest.json")
   const {entries} = JSON.parse(new TextDecoder().decode(manifest))
   const payloads = await Promise.all(entries.map(entry => asset("./bundle/" + entry.path)))

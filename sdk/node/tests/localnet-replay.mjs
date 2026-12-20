@@ -979,6 +979,84 @@ async function runRecoveredContinuation({Witness, SdkError, target, client, loca
   } finally { state?.close(); }
 }
 
+async function recoverFinalizedFollowup({restoreTarget, localnet, publicInfo, descriptorBytes, plan, scratch,
+  journalPath, firstIdentity, followupReceipt}) {
+  const checkpoint = join(scratch, 'followup');
+  const {attemptId, transactionId} = readJson(await readFile(join(checkpoint, 'Call-identity.json')));
+  const {namespace, contractAddress, deploymentAttemptId} = publicInfo;
+  const journal = readJournal(journalPath);
+  assert.notEqual(attemptId, firstIdentity.attemptId);
+  assert.notEqual(attemptId, deploymentAttemptId);
+  assert.equal(transactionId, followupReceipt.transactionId);
+  assert.equal(journal.attempts[attemptId]?.phase, 'Committed');
+  assert.equal(journal.receipts[attemptId]?.identity.transactionId, transactionId);
+  const {finalizedHeight, finalizedHash, ...inclusion} = followupReceipt;
+  let head = finalizedHeight;
+  let hash = finalizedHash;
+  const value = {type: 'UIntRange<256>', value: '18'};
+  const restored = restoreTarget();
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      const context = await readFile(join(checkpoint, 'Call-recovery.bin'));
+      let handle;
+      try {
+        handle = restored.recoverCall(Buffer.from(attemptId), Buffer.from(transactionId), descriptorBytes, context);
+      } finally {
+        zero(context);
+      }
+      try {
+        // Restrict native commands to observing and committing the retained call.
+        const recoveryClient = {
+          advance: () => handle.advance(),
+          command(command) {
+            assert.ok(command === 'observe' || command === 'commit', 'unexpected follow-up recovery command');
+            return handle.command(command);
+          },
+          resolve(pending, host, options) {
+            assert.notEqual(readJson(pending).operation, 'chain.submit.v1');
+            return handle.resolve(pending, host, options);
+          },
+        };
+        const attempt = nativeAttempt({
+          client: recoveryClient, localnet, profile: PROFILE, attemptId, contractAddress, event: 'Call',
+          approve: () => assert.fail('follow-up recovery requested approval'),
+          checkpoint: () => assert.fail('follow-up recovery tried to replace the checkpoint'),
+        });
+        const progress = [];
+        const recovered = await attempt.recover(transactionId, {onProgress: event => progress.push(event.phase)});
+        assert.deepEqual(progress, ['Accepted', 'Committed']);
+        assert.deepEqual(recovered, {
+          attemptId, contractAddress, transactionId, finalizedHeight: BigInt(inclusion.height),
+          finalizedHash: inclusion.blockHash, contractStateSha256: inclusion.contractStateSha256,
+        });
+        const status = readJson(handle.advance());
+        assert.equal(status.phase, 'Committed');
+        assert.equal(status.privateCommitted, true);
+        assert.equal(status.privateAcknowledged, true);
+        assert.equal(status.durableAcknowledged, true);
+        assert.equal(status.privateRevision, 'r3');
+        const {finalizedHeight: later, finalizedHash: laterHash, ...retained} = finalityReceipt(status.receipt);
+        assert.deepEqual(retained, inclusion);
+        assert.ok(BigInt(later) >= BigInt(head));
+        assert.equal(later === head, laterHash === hash);
+        head = later;
+        hash = laterHash;
+        const cell = readJson(handle.receiptCell(jsonBytes({
+          abiVersion: status.abiVersion, name: 'total', keys: [], planSha256,
+          stateSha256: inclusion.contractStateSha256,
+        }), plan));
+        assert.deepEqual(cell, {abiVersion: status.abiVersion, kind: 'cell', value: value.value});
+        assert.deepEqual(readJournal(journalPath), journal, 'follow-up recovery changed the journal');
+        assert.deepEqual(privateValue(localnet, namespace, KEY), value);
+      } finally {
+        handle.close();
+      }
+    }
+  } finally {
+    restored.close();
+  }
+}
+
 async function runRecovery(scratch) {
   failure = 'node_recovery_failed';
   const { Target, Witness, Client, Localnet, addonPath } = await openRuntime();
@@ -1259,10 +1337,19 @@ async function runRecovery(scratch) {
     assert.equal(digest(srs), SRS_SHA256);
     const {runContinuation} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
     const {SdkError} = await import('@noctium/sdk');
+    const journalPath = join(localnetConfig.journalDirectory, 'state.json');
     const followupReceipt = await runRecoveredContinuation({
       Witness, SdkError, target, client, localnet, publicInfo, ttl, srs, descriptorBytes, plan, scratch,
-      journalPath: join(localnetConfig.journalDirectory, 'state.json'), journalAfterRetry,
+      journalPath, journalAfterRetry,
       firstReceipt: committed.receipt, runContinuation,
+    });
+    client.close();
+    client = undefined;
+    target.close();
+    target = undefined;
+    await recoverFinalizedFollowup({
+      restoreTarget: () => restoreDeployment({}), localnet, publicInfo, descriptorBytes, plan, scratch,
+      journalPath, firstIdentity: identity, followupReceipt,
     });
     return {
       recoveredInFreshProcess: true,

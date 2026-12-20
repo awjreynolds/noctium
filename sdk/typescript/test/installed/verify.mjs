@@ -18,7 +18,7 @@ for (const name of expected) {
     if (root && root.length > 1) assert.ok(!native.includes(join(root, "/")), "build path in " + name)
   }
 }
-for (const name of ["app.ts", "consumer.ts", "TypedWitness.ScalarWitness.claim.ts"]) {
+for (const name of ["app.ts", "call-host.ts", "consumer.ts", "TypedWitness.ScalarWitness.claim.ts"]) {
   const data = readFileSync(join(scratch, "node", name))
   assert.deepEqual(data, readFileSync(join(scratch, "browser", name)))
   console.log(name, createHash("sha256").update(data).digest("hex"))

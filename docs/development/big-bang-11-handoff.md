@@ -1,4 +1,4 @@
-# Big Bang 11 local handoff, 19 December 2026
+# Big Bang 11 local handoff, 20 December 2026
 
 The integration branch is `codex/bigbang-11-sdk-lifecycle`, based on `9fb2919c`.
 The user requested local work only. No Big Bang 11 push, pull request,
@@ -14,7 +14,7 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   inclusion after head advancement. Lost acknowledgements required no resubmission.
 - The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
   [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The retained corpus now covers 86 deployments and 176 receipts.
+  shared inputs. The retained corpus now covers 90 deployments and 188 receipts.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
 - The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and
@@ -29,6 +29,10 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   second Call on the original address. The independent auditors checked
   total 14 before the second Call and total 18 afterward. All twelve
   receipts and the corresponding build inputs passed verification.
+- The [call-only host replay](typescript-sdk-replay.md#recovering-a-committed-second-call)
+  verified the installed package on Node and Chrome. Both reopened the
+  second committed Call and read total 18 without another submission. A
+  clean rebuild matched 32 inputs and 26 installed files.
 - The [operation replay](sdk-operation-coverage.md) checked six operations
   and 24 development proofs. Seven compiler agreement roots characterize the
   checked circuit, including the reverse implication. The pending lookup
@@ -51,6 +55,9 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 | `0f21bb17` | Checked deployment and Call recovery, one state transfer and four new ledger audits |
 | `be673a22` | ScalarWitness source reconstruction and two successive journal exchanges |
 | `7f63a11d` | Second call on four networks, durable checkpoints and twelve audited receipts |
+| `8b4d0a0b` | Four kernel roots for the witness program body |
+| `1101e4a0` | Second-call interruption before private commit in the Lean model |
+| `772c1b7e` | Host fields and callbacks, eight roots and 256 binding calls |
 
 ## Outstanding work
 
@@ -60,8 +67,7 @@ Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set
 with its original archive, application and worker digests.
 
-The shared replay application currently supplies a rejecting deployment
-method when submitting to an existing target. The next SDK step is a
-typed call-only worker adapter tested through the installed package.
-The second Call has a separate checkpoint. Recovery after a further
-interruption on this Call still needs a dedicated test.
+The next worker check interrupts the second Call after durable acceptance
+and before the private exchange. Recover the retained attempt and verify
+exactly one private write. The [Lean model](sdk-operation-coverage.md#scalarwitness-source-and-successive-calls)
+checks this schedule under explicit host and storage assumptions.

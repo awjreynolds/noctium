@@ -183,10 +183,11 @@ JavaScript object with matching names does not authenticate a provider.
 | Factory | Methods | Resources supplied by the worker |
 | --- | --- | --- |
 | `openTransactionHost` | `deploy`, `submit` | `openDeployment` and `openCall` return a closable attempt with its ID and transaction. A call also supplies the wire result. |
+| `openCallHost` | `submit` | The worker supplies `openCall` for an existing contract. The caller supplies the expected attempt ID. |
 | `openRecoveryHost` | `recover`, `read` | `openRecovery` uses the original attempt ID to restore the durable transaction identity, observation and cell reader. |
 
 ```ts
-import { openTransactionHost, openRecoveryHost } from "@noctium/sdk/transaction-host"
+import { openCallHost, openTransactionHost, openRecoveryHost } from "@noctium/sdk/transaction-host"
 import { binding, client, schema, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
 export async function deployAndCall(
@@ -197,6 +198,17 @@ export async function deployAndCall(
     const app = client(opened.host, ["transact"], opened.transport)
     await app.deploy({})
     return await app.submit(input)
+  } finally {
+    await opened.close()
+  }
+}
+
+export async function callExisting(
+  worker: Parameters<typeof openCallHost>[1], attemptId: string, input: Input
+) {
+  const opened = openCallHost(binding, worker, attemptId)
+  try {
+    return await client(opened.host, ["transact"], opened.transport).submit(input)
   } finally {
     await opened.close()
   }
@@ -213,6 +225,13 @@ export async function recoverAndRead(worker: Parameters<typeof openRecoveryHost>
   }
 }
 ```
+
+Use `openCallHost` with an authenticated deployed target. The generated
+client still exposes `deploy`. The host rejects deployment before reaching
+the worker. A mismatched attempt ID fails before submission and leaves
+the host available for a corrected attempt. Once the host calls the
+transaction's submit method, every outcome retires the host. Save the
+checkpoint before broadcast and recover an uncertain attempt by ID.
 
 The fresh host checks and freezes the receipt before returning. An uncertain
 submission disables fresh operations. Close the host and recover the same

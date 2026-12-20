@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { getEventListeners } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
@@ -39,7 +39,7 @@ async function loadDriver() {
       if (url !== worker.href) return loaded;
       // The worker stub keeps this test offline and allows direct use of the intact driver.
       return {...loaded, source: Buffer.from(loaded.source).toString('utf8') +
-        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
+        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
     },
   });
   try {
@@ -49,7 +49,7 @@ async function loadDriver() {
   }
 }
 
-const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
+const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
 const key = 'cache/last';
 const schema = 'UIntRange<256>';
 
@@ -470,6 +470,103 @@ for (const fault of [null, 'cancelled probe changed the journal', 'original atte
           {attemptId: run.context.attemptId, transactionId});
       }
       for (const name of checkpointNames) assert.equal(await readFile(join(scratch, name), 'utf8'), 'original');
+    } finally {
+      await rm(scratch, {recursive: true, force: true});
+    }
+  });
+}
+
+for (const fault of [null, 'crossed inclusion', 'wrong total', 'journal rewrite']) {
+  test(`Node restarts the finalized follow-up${fault ? ' and rejects ' + fault : ' twice'}`, {timeout: 1000}, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-followup-restart.'));
+    try {
+      const firstIdentity = {attemptId: 'a'.repeat(64), transactionId: 'b'.repeat(64)};
+      const attemptId = 'c'.repeat(64);
+      const transactionId = 'd'.repeat(64);
+      const contractAddress = 'e'.repeat(64);
+      const namespace = 'test';
+      const followupReceipt = {event: 'Call', contractAddress, transactionId, height: '20', blockHash: '1'.repeat(64),
+        finalizedHeight: '21', finalizedHash: '2'.repeat(64), extrinsicHash: '3'.repeat(64),
+        extrinsicIndex: 0, contractStateSha256: '4'.repeat(64)};
+      const checkpoint = join(scratch, 'followup');
+      await mkdir(checkpoint);
+      await writeFile(join(scratch, 'Call-identity.json'), json(firstIdentity));
+      await writeFile(join(scratch, 'Call-recovery.bin'), 'first');
+      await writeFile(join(checkpoint, 'Call-identity.json'), json({attemptId, transactionId}));
+      await writeFile(join(checkpoint, 'Call-recovery.bin'), 'second');
+      const cell = {type: schema, value: '18'};
+      const journalPath = join(scratch, 'state.json');
+      const initial = {
+        attempts: {[firstIdentity.attemptId]: {phase: 'Committed'}, [attemptId]: {phase: 'Committed'}},
+        receipts: {[attemptId]: {identity: {transactionId}}},
+        namespaces: {[namespace]: {revision: 3, values: {[key]: cell}}},
+      };
+      await writeFile(journalPath, json(initial));
+
+      const descriptorBytes = Buffer.from('descriptor');
+      const plan = Buffer.from('plan');
+      const events = [];
+      const localnet = {privateValue: () => json(cell)};
+      const restoreTarget = () => ({
+        recoverCall(id, tx, descriptor, context) {
+          assert.equal(id.toString(), attemptId);
+          assert.equal(tx.toString(), transactionId);
+          assert.equal(descriptor, descriptorBytes);
+          assert.equal(context.toString(), 'second');
+          events.push('open');
+          const pass = events.filter(event => event === 'open').length;
+          const receipt = {...followupReceipt, finalizedHeight: String(21 + pass), finalizedHash: String(4 + pass).repeat(64),
+            ...(fault === 'crossed inclusion' ? {extrinsicIndex: 1} : {})};
+          const profile = 'midnight-ledger-9-zkir-3.2.1';
+          const reply = phase => json({abiVersion: 1, status: 'step_done', profile, phase, attemptId, transactionId,
+            contractAddress, event: 'Call', durableAcknowledged: true, receipt,
+            privateCommitted: true, privateAcknowledged: true, privateRevision: 'r3'});
+          const reload = json({abiVersion: 1, status: 'need_host', profile, operation: 'journal.load.v1'});
+          let loaded = false;
+          return {
+            advance: () => loaded ? reply('Committed') : reload,
+            resolve(pending, host) {
+              assert.equal(pending, reload);
+              assert.equal(host, localnet);
+              events.push('reload');
+              loaded = true;
+              return reply('Committed');
+            },
+            command(command) {
+              events.push(command);
+              if (command === 'observe') return reply('AwaitingCas');
+              assert.equal(command, 'commit');
+              if (fault === 'journal rewrite') {
+                const changed = structuredClone(initial);
+                changed.attempts[firstIdentity.attemptId].phase = 'Rejected';
+                writeFileSync(journalPath, json(changed));
+              }
+              return reply('Committed');
+            },
+            receiptCell(bytes, suppliedPlan) {
+              assert.equal(suppliedPlan, plan);
+              assert.deepEqual(JSON.parse(bytes), {abiVersion: 1, name: 'total', keys: [], planSha256: null,
+                stateSha256: followupReceipt.contractStateSha256});
+              return json({abiVersion: 1, kind: 'cell', value: fault === 'wrong total' ? '14' : cell.value});
+            },
+            close() { events.push('close'); },
+          };
+        },
+        close() { events.push('target closed'); },
+      });
+      const pending = recoverFinalizedFollowup({
+        restoreTarget, localnet, publicInfo: {namespace, contractAddress},
+        descriptorBytes, plan, scratch, journalPath, firstIdentity, followupReceipt,
+      });
+      const pass = ['open', 'reload', 'observe', 'commit', 'close'];
+      if (fault) {
+        await assert.rejects(pending, {code: 'ERR_ASSERTION'});
+        assert.deepEqual(events, [...pass, 'target closed']);
+      } else {
+        await pending;
+        assert.deepEqual(events, [...pass, ...pass, 'target closed']);
+        assert.deepEqual(JSON.parse(await readFile(journalPath)), initial);
+      }
     } finally {
       await rm(scratch, {recursive: true, force: true});
     }

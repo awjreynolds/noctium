@@ -10,7 +10,7 @@ const work = resolve(process.argv[2])
 const binding = "TypedWitness.ScalarWitness.claim.ts"
 const digest = bytes => createHash("sha256").update(bytes).digest("hex")
 const pins = new Map([
-  ["app.ts", "2c029fe94f705546c05be4089c7001fec47adc3c6921800b1d367bb76f86fe0a"],
+  ["app.ts", "2b7c472663d6b1db3ea6e3b9b87990af507bc7101e76e2514d8013e7a6f043cd"],
   ["recover.ts", "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"],
   [binding, "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"]
 ])

@@ -19,10 +19,12 @@ type RestoreAttempt = Owned & {
   readonly transaction: {recover(transactionId: string, options?: Options): Promise<Receipt>}
   readCell: RecoverySource["readCell"]
 }
-type FreshWorker = Owned & {
+type CallWorker = Owned & {
   readonly metadata: Metadata
-  openDeployment(args: unknown, options?: Options): Promise<FreshAttempt>
   openCall(call: EncodedCall, options?: Options): Promise<Call>
+}
+type FreshWorker = CallWorker & {
+  openDeployment(args: unknown, options?: Options): Promise<FreshAttempt>
 }
 type RestoreWorker = Owned & {
   readonly metadata: Metadata
@@ -118,15 +120,26 @@ function checkedReceipt(raw: Receipt, attemptId: string, contractAddress: string
     finalizedHeight: height, finalizedHash: finalizedHash.value, contractStateSha256: contractStateSha256.value})
 }
 
-const fresh = Object.freeze(["transact"] as const)
+const transacting = Object.freeze(["transact"] as const)
 const restored = Object.freeze(["recover", "read"] as const)
 
 export function openTransactionHost(expected: Binding, worker: FreshWorker): Host<"transact"> {
-  if (!worker || typeof worker.openDeployment !== "function" ||
-      typeof worker.openCall !== "function" || typeof worker.close !== "function")
+  if (typeof worker?.openDeployment !== "function") throw new SdkError("invalid_value")
+  return transactionHost(expected, worker, worker.openDeployment)
+}
+
+/** Submit one identified call through a worker for an authenticated deployed target. */
+export function openCallHost(expected: Binding, worker: CallWorker, attemptId: string): Host<"transact"> {
+  if (!digest(attemptId)) throw new SdkError("invalid_value")
+  return transactionHost(expected, worker, undefined, attemptId)
+}
+
+function transactionHost(expected: Binding, worker: CallWorker,
+    openDeployment: FreshWorker["openDeployment"] | undefined, expectedAttemptId?: string): Host<"transact"> {
+  if (typeof worker?.openCall !== "function" || typeof worker.close !== "function")
     throw new SdkError("invalid_value")
-  const {host, contractAddress} = bindTarget(expected, worker.metadata, fresh)
-  const openDeployment = worker.openDeployment.bind(worker)
+  const {host, contractAddress} = bindTarget(expected, worker.metadata, transacting)
+  const openDeploy = openDeployment?.bind(worker)
   const openCall = worker.openCall.bind(worker)
   const life = lifetime(worker.close.bind(worker))
   function submit<A extends FreshAttempt, R>(open: (scoped?: Options) => Promise<A>,
@@ -134,18 +147,21 @@ export function openTransactionHost(expected: Binding, worker: FreshWorker): Hos
     return life.use(async () => {
       let attempt: A | undefined
       let failure: SdkError | undefined
-      let attemptId: string | undefined
+      let attemptId = expectedAttemptId
       try {
         const scoped = snapshotOptions(options)
         if (scoped?.signal?.aborted) throw new SdkError("cancelled")
         attempt = await open(scoped)
         const id: unknown = Object.getOwnPropertyDescriptor(attempt, "attemptId")?.value
-        if (!digest(id)) throw new SdkError("invalid_reply")
+        if (!digest(id) || (expectedAttemptId !== undefined && id !== expectedAttemptId))
+          throw new SdkError("invalid_reply")
         attemptId = id
         const result = project(attempt)
         const transaction = attempt.transaction
         if (typeof transaction?.submit !== "function") throw new SdkError("invalid_reply")
         if (scoped?.signal?.aborted) throw new SdkError("cancelled")
+        // A pinned worker owns one submission, including a durable rejection or conflict.
+        if (expectedAttemptId !== undefined) life.poison()
         const receipt = await transaction.submit(scoped)
         try {
           return {receipt: checkedReceipt(receipt, attemptId, contractAddress), result}
@@ -169,7 +185,9 @@ export function openTransactionHost(expected: Binding, worker: FreshWorker): Hos
   const transport: Transport<"transact"> = {
     unitResultOnly: true,
     async deploy(args, options) {
-      return (await submit(scoped => openDeployment(args, scoped), () => undefined, options)).receipt
+      // The generated transaction client negotiates deploy and submit together.
+      if (!openDeploy) throw new SdkError("unavailable_capability")
+      return (await submit(scoped => openDeploy(args, scoped), () => undefined, options)).receipt
     },
     submit: (call, options) => submit(scoped => openCall(call, scoped), attempt => {
       // Qualified transaction hosts currently support only the unit wire result.

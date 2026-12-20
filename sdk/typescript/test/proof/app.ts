@@ -1,5 +1,5 @@
 import { protocolVersions, SdkError } from "@noctium/sdk"
-import { openTransactionHost as openSdkTransactionHost } from "@noctium/sdk/transaction-host"
+import { openCallHost, openTransactionHost as openSdkTransactionHost } from "@noctium/sdk/transaction-host"
 import type { Cancellation, HostInfo, Options, Transport, Receipt, Request } from "@noctium/sdk"
 import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
@@ -30,7 +30,7 @@ export async function runClaim(host: HostInfo, transport: Transport<"prove">, op
 type Prepare = (transport: Transport<"prove">) => Promise<void>
 type Opened = Pick<ReturnType<typeof openTransactionHost>, "host" | "transport">
 type Open = (prepare: Prepare) => Promise<Opened | Transport<"transact">>
-type CallWorker = Pick<Parameters<typeof openTransactionHost>[0], "metadata" | "openCall" | "close">
+type CallWorker = Parameters<typeof openCallHost>[1]
 
 function hasPublicError(error: unknown, code: "cancelled" | "provider_failed", diagnostic: string) {
   const allowed = Reflect.ownKeys(new SdkError(code))
@@ -155,8 +155,7 @@ export async function runFresh(open: Open, attemptId: string, dropAck: boolean,
 }
 
 export async function runContinuation(worker: CallWorker, attemptId: string) {
-  if (typeof attemptId !== "string" || !/^[a-f0-9]{64}$/.test(attemptId) ||
-      typeof worker?.openCall !== "function" || typeof worker.close !== "function")
+  if (typeof worker?.openCall !== "function" || typeof worker.close !== "function")
     throw new SdkError("invalid_value")
   const calls: string[] = []
   const requests: Request[] = []
@@ -178,20 +177,18 @@ export async function runContinuation(worker: CallWorker, attemptId: string) {
       }
     }
   }
-  const opened = openTransactionHost({
+  const opened = openCallHost(binding, {
     metadata: worker.metadata,
     close: worker.close.bind(worker),
-    async openDeployment() { throw new SdkError("unavailable_capability") },
     async openCall(call, options) {
       const attempt = await worker.openCall(call, options)
-      if (attempt && Object.getOwnPropertyDescriptor(attempt, "attemptId")?.value === attemptId &&
-          hasLookupRequests(requests, attemptId, "private,private,lookup,private,lookup") &&
+      if (hasLookupRequests(requests, attemptId, "private,private,lookup,private,lookup") &&
           seeds.every(value => value === seed)) return attempt
       try { await attempt?.close() }
       catch { /* Preserve the reply validation failure. */ }
       throw new SdkError("invalid_reply")
     }
-  })
+  }, attemptId)
   let receipt: Receipt
   try {
     const app = client(opened.host, ["transact"], opened.transport)

@@ -26,7 +26,7 @@ for host in node browser; do
   npm install --prefix "$dir" --offline --ignore-scripts --no-audit --no-fund --cache "$scratch/cache" "$package"
   cp "$scratch/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
     "$sdk/test/proof/app.ts" "$sdk/test/proof/k7.mjs" "$sdk/test/installed/consumer.ts" \
-    "$sdk/test/installed/$host.mjs" "$dir/"
+    "$sdk/test/installed/call-host.ts" "$sdk/test/installed/$host.mjs" "$dir/"
   opts=(--module NodeNext --lib ES2022)
   if [[ "$host" == browser ]]; then
     opts=(--module ESNext --moduleResolution Bundler --customConditions browser --lib ES2022,DOM)

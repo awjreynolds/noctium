@@ -17,7 +17,7 @@ TESTS = HERE.parents[1] / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
     from replay_corpus import (
-        EDITION, FINALITY, FOLLOWUP_NAME, TARGET_REUSE_NAME, TRANSACTION_HOST_NAME,
+        CALL_HOST_NAME, EDITION, FINALITY, FOLLOWUP_NAME, TARGET_REUSE_NAME, TRANSACTION_HOST_NAME,
         receipt_chains, retained_receipt_scenario,
     )
     from scalar_review import PIN as REVIEW_PIN
@@ -50,7 +50,7 @@ def exact(record, fixed, others=()):
 
 def subject():
     # Read independent development pins, never the live producer's constants.
-    edition = pinned(EDITION["RECORD"].read_bytes(), EDITION["RECORD_PIN"])
+    edition = pinned(EDITION["TRANSACTION_HOST_RECORD"].read_bytes(), EDITION["TRANSACTION_HOST_RECORD_PIN"])
     rows = pinned(SDK["RECORD"].read_bytes(), SDK["REPLAY_PIN"])
     operation = rows[0]["operationProfile"]
     artifacts = edition["artifacts"]["sha256"]
@@ -107,7 +107,7 @@ def native_pairs(record, identity, base_only, drop_package_submit, single_mobile
 def sdk_pairs(record, auditor, profile, rows, *, pin=None):
     require(type(record) is dict)
     name, fields = retained_receipt_scenario(record)
-    if name in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME}:
+    if name in {TRANSACTION_HOST_NAME, TARGET_REUSE_NAME, FOLLOWUP_NAME, CALL_HOST_NAME}:
         require(pin == SDK["HEAD_REPORTS"][name])
     else:
         fields.update(lostInitialPersistAcknowledgementRecoveredOnBothHosts=True,

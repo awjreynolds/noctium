@@ -87,5 +87,19 @@ class SDKReceiptReportInventory(unittest.TestCase):
             join(history, native, operation, record, summary)
 
 
+    def test_call_host_second_call_is_distinct_from_prior_followup_receipts(self):
+        current, previous = [
+            list(HOSTS["receipt_chains"](json.loads(SDK["head_report"](name))))
+            for name in ("call-host", "followup")
+        ]
+        distinct = HOSTS["distinct_receipts"]
+        self.assertEqual(distinct(current + previous), {"deployments": 8, "receipts": 24})
+        for field in ("transactionId", "extrinsicHash"):
+            crossed = [{role: dict(row) for role, row in chain.items()} for chain in current]
+            crossed[0]["secondCall"][field] = previous[1]["secondCall"][field]
+            with self.subTest(field=field), self.assertRaises(HOSTS["HISTORY"]["EvidenceError"]):
+                distinct(crossed + previous)
+
+
 if __name__ == "__main__":
     unittest.main()

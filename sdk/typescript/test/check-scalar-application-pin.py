@@ -22,6 +22,15 @@ class ApplicationPin(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
             checker["check_qualification_inputs"](build, binding)
 
+    def test_prior_followup_requires_original_application(self):
+        build = {"binding": binding, "application": checker["FOLLOWUP_APPLICATION"], "recovery": recover}
+        checker["check_qualification_inputs"](build, binding, historical=True, name=checker["FOLLOWUP_NAME"])
+        with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+            checker["check_qualification_inputs"](build, binding)
+        with self.assertRaisesRegex(ValueError, "changed qualification inputs"):
+            checker["check_qualification_inputs"]({**build, "application": current_app}, binding,
+                                                   historical=True, name=checker["FOLLOWUP_NAME"])
+
     def test_live_edition_requires_current_application_bytes(self):
         build = {"binding": binding, "application": current_app, "recovery": recover}
         checker["check_qualification_inputs"](build, binding)

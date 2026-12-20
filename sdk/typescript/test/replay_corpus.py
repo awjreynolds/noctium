@@ -19,6 +19,7 @@ BINDING_BY_EDITION = {
     EDITION["UNIQUE_CONFIG_RECORD_PIN"]: READ_GUARD_BINDING,
     EDITION["CELL_REPLY_RECORD_PIN"]: "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c",
     EDITION["TRANSACTION_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
+    EDITION["CALL_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
 }
 PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
 PACKED = {
@@ -66,8 +67,8 @@ PROGRESS_WORKERS = {
 
 
 REPLAY_WORKERS = {
-    "nodeWorker": "9ca6e19467e01e230367fe3cc13cd9540d3e60f82ea5441246eace4dcd3bbaf6",
-    "browserWorker": "c58306dde0a184a5fc47747e0590dbcf42660e55692a51a5b1b1e00f86fdc99b",
+    "nodeWorker": "59220d2dd4ec819d5a437e07937946a58988c04dae06d8e54147681653afd5c8",
+    "browserWorker": "add7a9aca42c13809e4d60047d49e57fc7a90a4eeb3b6f525d3eadcb9cf6537b",
 }
 
 
@@ -223,8 +224,8 @@ RETAINED_TARGET_WORKERS = {
     "browserWorker": "95e3d111943b224ee2c816897e3bf4560b236feaacb913271ee2b0970fa80a07",
 }
 TRANSACTION_HOST_WORKERS = {
-    "nodeWorker": "9ca6e19467e01e230367fe3cc13cd9540d3e60f82ea5441246eace4dcd3bbaf6",
-    "browserWorker": "c58306dde0a184a5fc47747e0590dbcf42660e55692a51a5b1b1e00f86fdc99b",
+    "nodeWorker": "59220d2dd4ec819d5a437e07937946a58988c04dae06d8e54147681653afd5c8",
+    "browserWorker": "add7a9aca42c13809e4d60047d49e57fc7a90a4eeb3b6f525d3eadcb9cf6537b",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 
@@ -313,6 +314,17 @@ RETAINED_FOLLOWUP_WORKERS = {
     "browserWorker": "c58306dde0a184a5fc47747e0590dbcf42660e55692a51a5b1b1e00f86fdc99b",
 }
 
+CALL_HOST_NAME = "call-host"
+CALL_HOST_APPLICATION = "2b7c472663d6b1db3ea6e3b9b87990af507bc7101e76e2514d8013e7a6f043cd"
+CALL_HOST_RECOVERY = "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070"
+CALL_HOST_ARCHIVE = "59bec40b20acba50103e498170f81ffef2592ea1bc0c6cb7376749af4544d9a4"
+CALL_HOST_BUILD = "d9dbe868c3bcea5d1a9c40fd4c794387795a5785e2559597c2e954dce5eb4351"
+CALL_HOST_SUPPLEMENT = "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398"
+RETAINED_CALL_HOST_WORKERS = {
+    "nodeWorker": "59220d2dd4ec819d5a437e07937946a58988c04dae06d8e54147681653afd5c8",
+    "browserWorker": "add7a9aca42c13809e4d60047d49e57fc7a90a4eeb3b6f525d3eadcb9cf6537b",
+}
+
 UNIQUE_CONFIG_WORKERS = {
     "nodeWorker": "4f89c1b53442ade4d5da909e3bb22e7789a2fb01147ab2a35d20f3904e3ef9ca",
     "browserWorker": "eb3e3fb91be8d7f5028bb635c05da9062c177d3aa742f1a02335eac590c562cf",
@@ -387,11 +399,24 @@ def target_reuse_fields(summary):
 
 def retained_followup_fields(summary):
     """Validate the reviewed build and the second call receipts."""
-    fields = _transaction_host_fields(
+    return _retained_two_call_fields(
         summary, archive=FOLLOWUP_ARCHIVE, application=FOLLOWUP_APPLICATION,
         recovery=FOLLOWUP_RECOVERY, workers=RETAINED_FOLLOWUP_WORKERS,
         build_pin=FOLLOWUP_BUILD, supplement=FOLLOWUP_SUPPLEMENT,
     )
+
+
+def retained_call_host_fields(summary):
+    """Validate the call-host edition and its second call receipts."""
+    return _retained_two_call_fields(
+        summary, archive=CALL_HOST_ARCHIVE, application=CALL_HOST_APPLICATION,
+        recovery=CALL_HOST_RECOVERY, workers=RETAINED_CALL_HOST_WORKERS,
+        build_pin=CALL_HOST_BUILD, supplement=CALL_HOST_SUPPLEMENT, edition="CALL_HOST_",
+    )
+
+
+def _retained_two_call_fields(summary, **pins):
+    fields = _transaction_host_fields(summary, **pins)
     for claim in ("recoveredTargetReusedOnBothHosts", "followupCommittedOnBothHosts"):
         require(summary.get(claim) is True)
         fields[claim] = True
@@ -406,8 +431,9 @@ def receipt_chains(fields):
             yield pair if followups is None else dict(pair, secondCall=followups[mode][host])
 
 
-def _transaction_host_fields(summary, *, archive, application, recovery, workers, build_pin, supplement):
-    fields = _audit_fields(summary, bootstrap=True, edition="TRANSACTION_HOST_", standalone_request=False,
+def _transaction_host_fields(summary, *, archive, application, recovery, workers, build_pin, supplement,
+                             edition="TRANSACTION_HOST_"):
+    fields = _audit_fields(summary, bootstrap=True, edition=edition, standalone_request=False,
                            transaction_host=True)
     build = summary["buildSha256"]
     require(build["archive"] == archive and build["application"] == application and build["recovery"] == recovery
@@ -506,6 +532,8 @@ def _retained_build(archive, workers, bootstrap=False):
 
 
 RETAINED_SCENARIOS = {
+    _retained_build(CALL_HOST_ARCHIVE, RETAINED_CALL_HOST_WORKERS, True):
+        (CALL_HOST_NAME, retained_call_host_fields),
     _retained_build(FOLLOWUP_ARCHIVE, RETAINED_FOLLOWUP_WORKERS, True):
         (FOLLOWUP_NAME, retained_followup_fields),
     _retained_build(TARGET_REUSE_ARCHIVE, RETAINED_TARGET_REUSE_WORKERS, True):

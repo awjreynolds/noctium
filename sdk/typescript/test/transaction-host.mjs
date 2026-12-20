@@ -4,7 +4,7 @@ import {resolve} from "node:path"
 import {fileURLToPath} from "node:url"
 import {build} from "esbuild"
 import {isMainThread, Worker} from "node:worker_threads"
-import {protocolVersions} from "../dist/index.js"
+import {protocolVersions, SdkError} from "../dist/index.js"
 import {nativeAttempt} from "../../node/transaction.mjs"
 import {browserAttempt} from "../../web/transaction.mjs"
 // Use actual Lean-generated source, and keep the SDK and factory in one graph.
@@ -16,12 +16,12 @@ const {outputFiles} = await build({
   stdin: {
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
     contents: "export {entrypoint, integer} from '../dist/index.js'; export {binding, client, schema} from " + generatedModule + "\n" +
-      'export {openRecoveryHost, openTransactionHost} from "../dist/transaction-host.js"'
+      'export {openCallHost, openRecoveryHost, openTransactionHost} from "../dist/transaction-host.js"'
   },
   alias: {"@noctium/sdk": fileURLToPath(new URL("../dist/index.js", import.meta.url))},
   bundle: true, platform: "neutral", format: "esm", target: "es2022", write: false
 })
-const {binding, client, schema, entrypoint, integer, openRecoveryHost, openTransactionHost} = await import(
+const {binding, client, schema, entrypoint, integer, openCallHost, openRecoveryHost, openTransactionHost} = await import(
   "data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"))
 
 const contractAddress = "a".repeat(64)
@@ -159,6 +159,96 @@ if (isMainThread) {
     worker.on("exit", code => code === 0 ? resolve() : reject(Error("Node worker exit " + code)))
     worker.on("error", reject)
   }))
+  test("call-only host rejects deployment before worker I/O", async () => {
+    const effects = []
+    const worker = freshWorker(browserAttempt, effects)
+    Object.defineProperty(worker, "openDeployment", {get() { assert.fail("deployment was inspected") }})
+    const ready = openCallHost(binding, worker, callId)
+    const app = client(ready.host, ["transact"], ready.transport)
+    await assert.rejects(app.deploy({}), {code: "unavailable_capability"})
+    await assert.rejects(app.deploy({}, {signal: AbortSignal.abort()}), {code: "unavailable_capability"})
+    assert.deepEqual(effects, [])
+    await ready.close()
+    assert.deepEqual(effects, ["close worker"])
+  })
+  for (const [phase, code] of [["Rejected", "rejected"], ["Conflicted", "conflicted"]]) {
+    test("call-only host retires after durable " + code + " even when cleanup succeeds", async () => {
+      const effects = []
+      const worker = freshWorker(browserAttempt, effects, {submit: phase})
+      const ready = openCallHost(binding, worker, callId)
+      const app = client(ready.host, ["transact"], ready.transport)
+      await assert.rejects(app.submit(input), {code, attemptId: callId})
+      const completed = [...effects]
+      await assert.rejects(app.submit(input), {code: "unavailable_capability"})
+      assert.deepEqual(effects, completed)
+      await ready.close()
+    })
+  }
+  test("call-only bootstrap requires valid expected identity and negotiated metadata", () => {
+    const effects = []
+    const worker = freshWorker(browserAttempt, effects)
+    for (const [attempt, patch, code] of [
+      ["invalid", {}, "invalid_value"],
+      [callId, {witnessProtocolVersion: 3}, "unsupported_version"],
+      [callId, {binding: {...binding, entrypoint: "inspect"}}, "artifact_mismatch"],
+      [callId, {contractAddress: "invalid"}, "invalid_value"]
+    ]) {
+      worker.metadata = {...metadata(), ...patch}
+      assert.throws(() => openCallHost(binding, worker, attempt), {code})
+    }
+    delete worker.openCall
+    assert.throws(() => openCallHost(binding, worker, callId), {code: "invalid_value"})
+    assert.deepEqual(effects, [])
+  })
+  test("call-only host checks identity before native work and retires after success", async () => {
+    const effects = []
+    const worker = freshWorker(browserAttempt, effects)
+    delete worker.openDeployment
+    const open = worker.openCall.bind(worker)
+    let crossed = true
+    worker.openCall = async (...args) => {
+      const attempt = await open(...args)
+      if (crossed) {
+        attempt.attemptId = deployId
+        Object.defineProperty(attempt, "transaction", {get() { assert.fail("crossed attempt entered native work") }})
+      }
+      return attempt
+    }
+    const ready = openCallHost(binding, worker, callId)
+    const app = client(ready.host, ["transact"], ready.transport)
+    await assert.rejects(app.submit(input), {code: "invalid_reply"})
+    assert.deepEqual(effects, ["close"])
+    crossed = false
+    let busy
+    const {receipt} = await app.submit(input, {onProgress(event) {
+      if (event.phase === "Prepared") busy = Promise.all([
+        assert.rejects(app.submit(input), {code: "unavailable_capability"}),
+        assert.rejects(ready.close(), {code: "unavailable_capability"})
+      ])
+    }})
+    assert.ok(busy)
+    await busy
+    assert.equal(receipt.attemptId, callId)
+    assert.ok(Object.isFrozen(receipt))
+    await assert.rejects(app.submit(input), {code: "unavailable_capability"})
+    await ready.close()
+    await ready.close()
+    assert.deepEqual(effects, ["close", "prepare", "checkpoint", "submit", "observe", "commit", "close", "close worker"])
+  })
+  test("call-only host retains the pinned recovery identity and retires after uncertainty", async () => {
+    for (const interruptedOpen of [true, false]) {
+      const effects = []
+      const worker = freshWorker(browserAttempt, effects, {submit: "Uncertain"})
+      if (interruptedOpen) worker.openCall = async () => { throw new SdkError("uncertain", deployId) }
+      const ready = openCallHost(binding, worker, callId)
+      const app = client(ready.host, ["transact"], ready.transport)
+      await assert.rejects(app.submit(input), {code: "uncertain", attemptId: callId})
+      await assert.rejects(app.submit(input), {code: "unavailable_capability"})
+      await ready.close()
+      assert.deepEqual(effects, interruptedOpen ? ["close worker"] :
+        ["prepare", "checkpoint", "submit", "close", "close worker"])
+    }
+  })
   test("busy recovery revokes reads and prevents a late recovery from publishing read access", async () => {
     const effects = []
     const worker = restoreWorker(browserAttempt, effects)
