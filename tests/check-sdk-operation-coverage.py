@@ -106,7 +106,7 @@ def check_reports():
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
     (trace, init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
-     staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace) = data["supportingTraces"]
+     staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace, conformance) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
     assert trace["source"] == "proofs/SDKInitializerInspection.lean"
@@ -166,6 +166,22 @@ def check_reports():
     assert "No release role is discharged." in init_elab_section
     check_framed_trace(init_elab_trace, COVERAGE["INITIALIZER_ELAB_TRACE"],
                        "docs/development/sdk-initializer-elaboration.json", init_elab_section)
+    assert conformance["operations"] == [CONSTRUCTOR] and conformance["scope"] == "constructor-conformance"
+    assert [r["declaration"] for r in conformance["evidence"]] == [
+        "Noctium.SDKConstructorConformance." + name for name in
+        ("projected_iff", "native_iff", "readback_slots", "agreement", "malformed_refused", "extra_refused")]
+    heading = "\n## Constructor conformance\n"
+    assert human.stdout.count(heading) == 1
+    section = human.stdout.split(heading)[1].split("\n## ")[0]
+    check_framed_trace(conformance, COVERAGE["CONFORMANCE"], "docs/development/sdk-constructor-conformance.json", section)
+    raw = (ROOT / "docs/development/sdk-constructor-readback.json").read_bytes()
+    assert conformance["readbackSha256"] == COVERAGE["SDK"]["digest"](raw)
+    assert conformance["readbackSha256"] in section and "No release role is discharged." in section
+    readback = conformance["readback"]
+    assert readback == json.loads(raw) and readback["operation"] == CONSTRUCTOR
+    assert readback["releaseCredit"] is False and readback["count"] == 65536
+    assert readback["cellsSha256"] in section
+    assert readback["proofReportSha256"] == conformance["reportSha256"]
     assert inspect_abi_trace.keys() == pair_trace.keys()
     assert inspect_abi_trace["operations"] == [INSPECT]
     assert inspect_abi_trace["scope"] == "inspect-abi"
@@ -339,6 +355,7 @@ def check_reports():
         assert ("(#linked-pair-inputs)" in section) == (name in (CALLER, ARGUMENTS))
         assert ("(#pair-abi)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#inspection-abi)" in section) == (name == INSPECT)
+        assert ("(#constructor-conformance)" in section) == (name == CONSTRUCTOR)
         assert ("(#constructor-abi)" in section) == (name == CONSTRUCTOR)
         assert ("(#pair-provider)" in section) == (name in (PAIR, ARGUMENTS))
         assert ("(#scalar-staged-refusal)" in section) == (name == SCALAR)
@@ -377,6 +394,12 @@ def check_reports():
                     assert evidence["addressCorpusSha256"] in section and "Fixed test entropy" in section
                 else:
                     assert "evidence" not in role
+            elif name == CONSTRUCTOR and key == "abi-witness":
+                assert role == {"role": key, "status": "development-proof", "scope": "constructor-conformance",
+                                "proofDeclaration": "Noctium.SDKConstructorConformance.agreement",
+                                "reportSha256": conformance["reportSha256"],
+                                "readbackSha256": conformance["readbackSha256"]}
+                proofs.append(role["proofDeclaration"])
             elif name in reports and key in ("source-policy", "privacy", "native-soundness", "native-completeness"):
                 assert role["status"] == "development-proof"
                 proof = next(item for item in reports[name]["roles"]
@@ -387,11 +410,11 @@ def check_reports():
             else:
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
-    assert len(proofs) == len(set(proofs)) == 24
+    assert len(proofs) == len(set(proofs)) == 25
     for supporting in (init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
-    assert len(diagnostics) == 18
+    assert len(diagnostics) == 17
     for operation, report in reports.items():
         checked = {"source-functional", "source-privacy", "fixture-identity", "decoded-operation"}
         assert {g["name"] for g in report["gates"] if g["status"] == "checked"} == checked
@@ -399,7 +422,7 @@ def check_reports():
         assert [g["name"] for g in missing] == ["policy-review", "processor", "host", "deployment"]
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
-    assert len(diagnostics) == 18 + 24
+    assert len(diagnostics) == 17 + 24
     assert strict.stderr.splitlines() == [
         f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
         for name, key, repair in diagnostics]
@@ -439,7 +462,7 @@ def check_deployment_identity(data, directory):
         except ValueError:
             continue
         raise AssertionError((op, key))
-    for filename in ("sdk-initializer-deployment.json", "sdk-deployment-corpus.json"):
+    for filename in ("sdk-initializer-deployment.json", "sdk-deployment-corpus.json", "sdk-constructor-readback.json"):
         path = directory / filename
         original = (ROOT / "docs/development" / filename).read_bytes()
         path.write_bytes(original)
@@ -642,6 +665,14 @@ def check_trace_rejections(data):
         changed[CONSTRUCTOR]["artifactSha256"][name] = "0" * 64
         reject(initializer, changed, ROOT)
 
+    conformance = COVERAGE["constructor_conformance"]
+    for op in (INSPECT, CONSTRUCTOR):
+        for field in ("operation", "sourceSha256", "declaration"):
+            reject(conformance, {**rows, op: {**rows[op], field: "crossed"}}, ROOT)
+        for path in rows[op]["artifactSha256"]:
+            crossed = copy.deepcopy(rows)
+            crossed[op]["artifactSha256"][path] = "0" * 64
+            reject(conformance, crossed, ROOT)
     initializer_abi = COVERAGE["initializer_abi_trace"]
     initializer_elab = COVERAGE["initializer_elaboration_trace"]
     init = rows[CONSTRUCTOR]
@@ -719,11 +750,14 @@ def check_trace_rejections(data):
         (source, COVERAGE["SOURCE_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (body, COVERAGE["BODY_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (host_inputs, COVERAGE["HOST_INPUTS_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (conformance, COVERAGE["CONFORMANCE"], ("SOURCE", "FRAME", "RETAINED", "RUNTIME")),
     )
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
             root = Path(work)
             inputs = [checker[key] for key in files] + list(checker.get("SUPPORT", {}))
+            if verify is conformance:
+                inputs.append("docs/development/sdk-deployment-corpus.json")
             for path in inputs:
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / path, root / path)
@@ -811,5 +845,5 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, 24 scoped proofs and 42 strict findings. "
+print(f"SDK coverage checked six operations, 25 scoped proofs and 41 strict findings. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

@@ -23,6 +23,7 @@ PAIR_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-elaboration.py"))
 TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-inspection.py"))
 INSPECT_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-inspect-abi.py"))
 INITIALIZER_ELAB_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-elaboration.py"))
+CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-constructor-conformance.py"))
 INITIALIZER_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-abi.py"))
 DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
@@ -344,6 +345,33 @@ def constructor_identity(index, target, directory):
             "addressCorpusSha256": corpus["addressCorpusSha256"]}
 
 
+def constructor_conformance(index, root):
+    checker = CONFORMANCE
+    ctor, inspect = index[INIT_OP], index[INSPECT_OP]
+    check_subject(INIT_OP, ctor)
+    check_subject(INSPECT_OP, inspect)
+    trace = supporting_trace(root, [INIT_OP], checker, "constructor-conformance")
+    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    corpus = json.loads(VERIFY["checked"](root / "docs/development/sdk-deployment-corpus.json",
+                                          DEPLOYMENT_CORPUS))
+    require(runtime["operation"] == checker["OPERATION"] == INIT_OP
+            and runtime["releaseCredit"] is False and runtime["rustTest"] == checker["CASE"]
+            and runtime["proofReportSha256"] == trace["reportSha256"]
+            and runtime["clientSha256"] == checker["CLIENT"]
+            and runtime["count"] == corpus["count"] == 65536
+            and runtime["framesSha256"] == corpus["framesSha256"]
+            and ctor["sourceSha256"] == inspect["sourceSha256"] == checker["FRAME_SHA256"]
+            and runtime["artifactSha256"] == inspect["artifactSha256"] == INSPECT_ABI_TRACE["ARTIFACTS"]
+            and ctor["artifactSha256"] == {k: v for k, v in runtime["artifactSha256"].items()
+                                          if k != inspect["zkir"]},
+            "wrong SDK constructor conformance inputs")
+    names = ("projected_iff", "native_iff", "readback_slots", "agreement", "malformed_refused", "extra_refused")
+    require([entry["declaration"] for entry in trace["evidence"]] ==
+            ["Noctium.SDKConstructorConformance." + name for name in names],
+            "wrong SDK constructor ABI theorem inventory")
+    return {**trace, "readbackSha256": checker["READBACK"], "readback": runtime}
+
+
 def review(directory, inventory=None, *, scalar_registration=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if inventory is not None:
@@ -387,10 +415,19 @@ def review(directory, inventory=None, *, scalar_registration=False):
     index = SDK["inventory"](rows, "operation", "SDK coverage")
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
     identity = constructor_identity(index, target, directory)
+    conformance = constructor_conformance(index, SDK["ROOT"])
+    fresh = directory / "sdk-constructor-readback.json"
+    if fresh.exists() or fresh.is_symlink():
+        VERIFY["checked"](fresh, conformance["readbackSha256"])
     for role in index[INIT_OP]["roles"]:
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
+        elif role["role"] == "abi-witness":
+            role.pop("repairAction")
+            role.update(status="development-proof", proofDeclaration="Noctium.SDKConstructorConformance.agreement",
+                        scope=conformance["scope"], reportSha256=conformance["reportSha256"],
+                        readbackSha256=conformance["readbackSha256"])
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
@@ -409,7 +446,7 @@ def review(directory, inventory=None, *, scalar_registration=False):
                                  scalar_compiler_agreement_trace(index, SDK["ROOT"]),
                                  scalar_source_trace(index, SDK["ROOT"]),
                                  scalar_body_trace(index, SDK["ROOT"]),
-                                 scalar_host_inputs_trace(index, SDK["ROOT"])],
+                                 scalar_host_inputs_trace(index, SDK["ROOT"]), conformance],
             "operations": rows}
     if scalar_registration:
         result["supportingTraces"].append(scalar_registration_trace(index, SDK["ROOT"]))
@@ -429,6 +466,7 @@ def gaps(result):
 
 
 TRACE_TITLES = {
+    "constructor-conformance": "Constructor conformance",
     "scalar-registration": "Scalar registration",
     "decoded-operations": "Constructor and inspection proof",
     "initializer-abi": "Constructor ABI",
@@ -447,6 +485,9 @@ TRACE_TITLES = {
 }
 
 TRACE_SCOPES = {
+    "constructor-conformance": "Projected SDK records, exact parsed argument maps and initial state readback "
+                               "under the checked plan. The constructor has no witness. Parsing and host "
+                               "implementation are trusted and exercised separately.",
     "scalar-registration": "Retained conditional theorem for this fixture only. The source decoders are trusted. "
                            "The separate replay runs the compiler gate and compares the emitted host plan.",
     "decoded-operations": "Retained evidence for decoded operations only.",
@@ -517,6 +558,10 @@ def markdown(result):
         if "frameSource" in trace:
             frame = [f"`{trace['frameSource']}` SHA-256 `{trace['frameSourceSha256']}`."]
             frame.extend(f"`{path}` SHA-256 `{digest}`." for path, digest in trace["supportSha256"].items())
+        if "readback" in trace:
+            runtime = trace["readback"]
+            frame.extend([f"Native readback report SHA-256 `{trace['readbackSha256']}`.",
+                          f"{runtime['count']} initial states, Cell rows SHA-256 `{runtime['cellsSha256']}`."])
         lines.extend(["## " + TRACE_TITLES[trace["scope"]], "",
                       " → ".join(trace["operations"]), "",
                       scope + " No release role is discharged.", *frame,

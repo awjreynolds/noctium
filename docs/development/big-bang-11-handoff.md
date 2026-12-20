@@ -117,6 +117,12 @@ identical framed bytes. The funded evidence still covers three seeds.
 The offline reviewer verified the retained reports against the existing
 scalar replay and rejected crossed schemas, artifacts and stale reports.
 
+The [constructor conformance check](sdk-operation-coverage.md#constructor-conformance)
+adds one scoped ABI proof. Six new theorem roots passed fresh kernel replay.
+Every generated constructor input initialized a Rust snapshot. Node read
+all 65,536 native cell pairs through the generated client. The four
+registered roles in each existing proof profile stay unchanged.
+
 ## Local checkpoints
 
 | Revision | Scope |
@@ -147,10 +153,11 @@ scalar replay and rejected crossed schemas, artifacts and stale reports.
 | `0345ff67` | Funded inspection calls and both local refusal cases |
 | `f1b5fc62` | Seven constructor argument and host projection theorems |
 | `03d98318` | Funded generated Node inspection and per-seed transcript checks |
+| `8802a8e2` | Exact fixture deployment bytes for every UInt16 constructor argument |
 
 ## Outstanding work
 
-The strict policy now reports 18 missing roles and 24 open gates. The
+The strict policy now reports 17 missing roles and 24 open gates. The
 supporting proofs and development receipts give no release approval.
 Run the [full replay](typescript-sdk-replay.md#run-the-check) after changing
 the native driver, generated code or worker inputs. Keep each receipt set

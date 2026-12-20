@@ -727,3 +727,29 @@ all 41 mint checks. Historical pins stayed unchanged.
 
 Both coverage suites passed with 24 scoped proofs, six fixture identities
 and 42 strict findings. The constructor deployment gate stays open.
+
+## Constructor ABI conformance
+
+| Bug introduced separately | Check which rejected the change |
+| --- | --- |
+| Invert the spent bit or narrow the UInt16 readback bound | Lean readback_slots, with an extra type error for the bound |
+| Drop unexpected arguments at the native boundary | Lean extra_refused |
+| Initialize seed 256 as zero | Rust initialAmount Cell comparison at 256 |
+| Substitute the current digest for a crossed digest | Rust rejection assertion at seed 0 with seed 19 |
+| Lower the generated integer bound or shift the decoded seed | Node codec round trip at the upper boundary or seed 20 |
+| Force the encoded spent flag to true | Node initial state encoding |
+| Accept padded decimal or inherited seedValue | Node decimal and own-field controls |
+| Bypass deployment validation | Node invalid-input dispatch check |
+| Reuse an earlier read | Generated client read at seed 1 |
+| Swap states 19 and 20, append a constructor row or omit the last state LF | Ordered row comparison and exact stream inventory |
+
+The isolated Node mutations used generated inputs and synthetic state
+rows. The restored run used both native Cell values for all 65,536
+initial states. The fresh kernel checked six roots. The first scoped
+coverage replay reported 25 development proofs and 41 strict findings.
+
+The stream tests caught removal of the EOF check and omission of the
+native Cell comparison. An independent inventory rejected an omitted
+constructor implementation pin. All six constructor Python checks passed
+after restoration. The offline operation and registration suites passed
+against the existing scalar profile.

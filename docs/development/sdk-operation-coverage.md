@@ -136,6 +136,33 @@ The [native constructor check](proof-profiles.md#caller-and-initializer-obligati
 compares all 65,536 Lean frames byte for byte with generated TypeScript
 frames before passing those TypeScript records unchanged to Rust.
 
+### Constructor conformance
+
+The [six theorem roots](sdk-constructor-conformance.json) link the
+[projected record and complete parsed map](../../proofs/SDKConstructorConformance.lean)
+to the constructor and initial state. For a checked plan and the selected
+field modulus, `agreement` determines the exact argument, source ledger,
+native cells and typed readback. The generated codec projects away
+undeclared properties. Passing extra arguments directly to Rust fails.
+The model starts after parsing. The runtime checks separately reject
+duplicate keys, including duplicates written using Unicode escapes.
+
+The [readback report](sdk-constructor-readback.json) covers all 65,536
+UInt16 values. [Rust](../../runtime/tests/sdk_constructor_abi.rs) initializes
+each state from the emitted SDK frame and reads both cells from its
+tagged snapshot through the native ABI. It rejects a state digest from
+another seed at 0, 19 and 65535. The [Node test](../../scripts/proofs/sdk-constructor-abi.mjs)
+checks both codec directions and calls the generated client's `read`
+method for every state. It also checks deployment dispatch at seed 19
+and invalid input rejection before dispatch. This constructor declares
+no witness.
+
+The reviewer assigns the constructor's `abi-witness` development role
+only after checking the theorem, the readback report, the SDK and runtime
+sources, and the embedded compiler artifacts. The six original proof
+profiles still register four roles each. The extra agreement theorem
+belongs to SDK coverage. The live ledger and release gates are separate.
+
 ### Inspection ABI
 
 The [inspection report](sdk-inspect-abi.json) records ten kernel-checked
@@ -442,7 +469,7 @@ closed compiler check each characterize their result in both directions.
 The execution roots also give both directions for successful results and
 ledger updates under their stated premises.
 
-The reviewer credits 24 operation proofs and reports 42 strict findings.
+The reviewer credits 25 scoped proofs and reports 41 strict findings.
 The checks start from elaborated declarations. Frontend correctness,
 caller intent, deployed verifier identity and processor execution still
 require separate evidence.
@@ -622,7 +649,7 @@ operation list and its 18 strict findings stay separate.
 | TypedWitness.PairCallArguments.claim | Fixture identity, source functionality, successful source privacy, decoded soundness with caller-supplied argument alignment and decoded completeness | 3 |
 | TypedWitness.PairCaller.forward | Claim inspection, successful digest release and both decoded directions under hash agreement, plus fixture identity | 3 |
 | ConstructorPreflight.inspect | Fixture identity, source functionality, all-outcome source privacy, decoded soundness and completeness | 3 |
-| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success and both directions for parsed arguments | 3 |
+| ConstructorPreflight.constructor | Fixture identity, initialization, full seed release on success, both directions for parsed arguments and ABI readback | 2 |
 
 The registry checks the constructor initializer theorem. The constructor
 row lists each Impact plan containing the initializer and each generated
@@ -671,8 +698,8 @@ Lean JSON reader and processor agreement with the decoded model. Each report
 lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
-The six operations have 24 development proofs and six fixture identities.
-The 18 missing roles and 24 open gates give 42 strict diagnostics.
+The six operations have 25 development proofs and six fixture identities.
+The 17 missing roles and 24 open gates give 41 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare
