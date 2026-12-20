@@ -1489,3 +1489,11 @@ time. The restored Lean schedules reproduced the same 72 and 24 rows.
   duplicate proof requests and dispatch of a malformed input even when
   the SDK swallows the transport error. The restored SDK passed 96 rows
   and six decoded result fixtures.
+
+Two additional mutations skipped the verifier call itself. Omitting
+K8 verification for expected value 14 and K7 verification for seed 256
+both survived the original tests. The caller counted inspected rows.
+The inspect loop counted successful cases outside the verifier. Both
+counters now advance inside the verifier after successful verification.
+The same mutations failed the proof coverage assertions at 48 of 72
+and five of six respectively. Each restored native matrix passed.

@@ -30,6 +30,7 @@ struct InspectProver {
     verifier_parameters: ParamsVerifier,
     proving_key: ProverKey<IrSource>,
     verifier_key: VerifierKey,
+    verified: usize,
 }
 
 impl InspectProver {
@@ -45,10 +46,16 @@ impl InspectProver {
             verifier_parameters,
             proving_key,
             verifier_key,
+            verified: 0,
         })
     }
 
-    fn verify(&self, circuit: &IrSource, execution: &Execution, statement: [Fr; 40]) -> Result<()> {
+    fn verify(
+        &mut self,
+        circuit: &IrSource,
+        execution: &Execution,
+        statement: [Fr; 40],
+    ) -> Result<()> {
         let (proof, actual, activity) = block_on(circuit.prove(
             OsRng,
             &self.parameters,
@@ -60,6 +67,7 @@ impl InspectProver {
         self.verifier_key
             .verify(&self.verifier_parameters, &proof, statement.into_iter())
             .context("verify the inspect proof")?;
+        self.verified += 1;
         Ok(())
     }
 }
@@ -214,7 +222,7 @@ fn inspect_processor_matrix() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&impact)?;
     assert_eq!(plan.entrypoint, "inspect");
     let circuit = IrSource::load(zkir.as_slice())?;
-    let prover = env::var_os("NOCTIUM_CONSTRUCTOR_PROOF_SRS")
+    let mut prover = env::var_os("NOCTIUM_CONSTRUCTOR_PROOF_SRS")
         .map(|path| InspectProver::new(&circuit, Path::new(&path)))
         .transpose()?;
     let matrix = fs::read_to_string(
@@ -222,7 +230,6 @@ fn inspect_processor_matrix() -> Result<()> {
             .context("NOCTIUM_INSPECT_MATRIX must point to the generated inspect matrix TSV")?,
     )?;
     let mut lines = matrix.lines();
-    let mut verified = 0;
     for seed in SEEDS {
         let config = parse_private_config(
             json!({"inputs":{},"state":{"seedValue":seed.to_string()}})
@@ -267,11 +274,10 @@ fn inspect_processor_matrix() -> Result<()> {
                         "{}",
                         label()
                     );
-                    if let Some(prover) = &prover {
+                    if let Some(prover) = &mut prover {
                         prover
                             .verify(&circuit, &accepted, statement)
                             .with_context(label)?;
-                        verified += 1;
                     }
                 } else {
                     let state = if spent {
@@ -292,7 +298,8 @@ fn inspect_processor_matrix() -> Result<()> {
         )?;
     }
     ensure!(lines.next().is_none(), "extra inspect matrix row");
-    if prover.is_some() {
+    if let Some(prover) = prover {
+        let verified = prover.verified;
         assert_eq!(verified, 6, "incomplete inspect proof coverage");
         println!("\nConstructorPreflight K7 verified {verified}");
     }

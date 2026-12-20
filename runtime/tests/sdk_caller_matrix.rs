@@ -70,7 +70,7 @@ impl Caller {
         row: Row,
         route: [u8; 32],
         initial: &ChargedState<Db>,
-        prover: Option<&CallerProver>,
+        prover: Option<&mut CallerProver>,
     ) -> Result<()> {
         let execution = prepare(
             &self.plan,
@@ -200,6 +200,7 @@ struct CallerProver {
     verifier_parameters: ParamsVerifier,
     prover_key: ProverKey<IrSource>,
     verifier_key: VerifierKey,
+    verified: usize,
 }
 
 impl CallerProver {
@@ -227,10 +228,16 @@ impl CallerProver {
             verifier_parameters,
             prover_key,
             verifier_key,
+            verified: 0,
         })
     }
 
-    fn verify(&self, circuit: &IrSource, execution: &Execution, statement: [Fr; 36]) -> Result<()> {
+    fn verify(
+        &mut self,
+        circuit: &IrSource,
+        execution: &Execution,
+        statement: [Fr; 36],
+    ) -> Result<()> {
         let (proof, proved, activity) = block_on(circuit.prove(
             OsRng,
             &self.parameters,
@@ -243,6 +250,7 @@ impl CallerProver {
         self.verifier_key
             .verify(&self.verifier_parameters, &proof, statement.into_iter())
             .context("verify the PairCaller proof")?;
+        self.verified += 1;
         Ok(())
     }
 }
@@ -253,7 +261,7 @@ fn caller_processor_matrix() -> Result<()> {
     let artifacts =
         env::var_os("NOCTIUM_PAIR_ARTIFACT_DIR").context("missing caller artifact directory")?;
     let caller = Caller::load(Path::new(&artifacts))?;
-    let prover = env::var_os("NOCTIUM_PAIR_CALLER_PROOF_SRS")
+    let mut prover = env::var_os("NOCTIUM_PAIR_CALLER_PROOF_SRS")
         .map(|path| CallerProver::new(&caller.circuit, Path::new(&path)))
         .transpose()?;
     let matrix = fs::read_to_string(
@@ -289,7 +297,7 @@ fn caller_processor_matrix() -> Result<()> {
                             "unexpected or repeated caller matrix row {row:?}"
                         );
                         caller
-                            .inspect(row, route, &initial, prover.as_ref())
+                            .inspect(row, route, &initial, prover.as_mut())
                             .with_context(label)?;
                         checked += 1;
                     }
@@ -300,8 +308,10 @@ fn caller_processor_matrix() -> Result<()> {
     ensure!(lines.next().is_none(), "extra caller matrix row");
     assert_eq!(checked, 72);
     println!("\nPairCaller inspected {checked} claims");
-    if prover.is_some() {
-        println!("PairCaller K8 verified {checked}");
+    if let Some(prover) = prover {
+        let verified = prover.verified;
+        assert_eq!(verified, 72, "incomplete caller proof coverage");
+        println!("PairCaller K8 verified {verified}");
     }
     Ok(())
 }
