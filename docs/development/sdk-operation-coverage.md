@@ -110,6 +110,22 @@ on the spent state fails. The source history proofs cover denied prefixes,
 the first allowed call, arbitrary retries and the resulting ledger. A
 separate theorem checks the next decoded call from those cells.
 
+The [constructor argument trace](sdk-initializer-elaboration.json) adds
+seven propositions to the constructor row. The [source model](../../proofs/SDKInitializerElaboration.lean)
+folds the generated scalar initializers using `Expr.eval` at the field
+modulus. The first `seedValue` binding must carry the UInt16 tag and a
+value in range. This determines one amount and sets spent to false.
+Unrelated bindings have no effect. A later duplicate cannot repair a
+malformed first value. A missing seed gives the missing-value error.
+
+The host theorem projects the selected value to one canonical argument
+under a checked plan. It does not send the raw source environment to the
+host or assert equal handling of duplicate JSON fields. The
+[checker](../../scripts/proofs/check-sdk-initializer-elaboration.py)
+pins the fixture, proof source, three supporting sources and report.
+Scalar replay checks the exported dependencies and axiom lists in a
+fresh kernel. The general elaboration role stays open.
+
 The constructor row also has a separate [ABI trace](sdk-initializer-abi.json)
 with five retained propositions. The reviewer checks the constructor fixture
 and exact embedded Impact plan. After JSON parsing, the Lean projection takes

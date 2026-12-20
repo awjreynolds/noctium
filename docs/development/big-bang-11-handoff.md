@@ -56,6 +56,10 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
   settled all three deployments on a fresh ledger. Each included action
   matched its prepared bytes and installed the expected amount, unspent
   flag and inspect verifier.
+- The [constructor argument trace](sdk-initializer-elaboration.json)
+  covers source lookup, refused frames, both ledger writes and agreement
+  with the selected canonical host argument. Seven statements passed
+  fresh kernel replay. The trace adds supporting evidence only.
 - The [inspection replay](sdk-operation-coverage.md#funded-inspection-after-deployment)
   settled a deployment and an inspect call for each seed. All three
   calls returned the initial amount and set the spent flag. Six local
@@ -129,6 +133,7 @@ checks passed separately from the full replay at `b3bbbc23`.
 | `a2f47443` | Rust private counter recovery, proof checks and audited receipts |
 | `b7c91713` | Installed SDK counter recovery on Node and Chrome |
 | `70ee64d3` | Funded deployments at three pinned constructor addresses |
+| `0345ff67` | Funded inspection calls and both local refusal cases |
 
 ## Outstanding work
 

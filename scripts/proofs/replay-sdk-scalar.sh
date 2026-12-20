@@ -181,6 +181,10 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   }
   export_dedicated SDKPairCaller caller- Policy Verification Relation Impact Bridge Operation Reconstruction
   export_dedicated SDKInitializer initializer- Policy Verification Relation Bridge Operation
+  mkdir "$scratch/initializer-elaboration"
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerElaboration.olean" \
+    proofs/SDKInitializerElaboration.lean > "$scratch/initializer-elaboration/report.json"
+  python3 -B scripts/proofs/check-sdk-initializer-elaboration.py "$scratch/initializer-elaboration" "$exporter"
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/proofs/SDKCallerObservers.olean" proofs/SDKCallerObservers.lean
   for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers; do

@@ -647,3 +647,21 @@ guard reads on a copy.
 
 All ten validator changes failed individually. The restored inspection,
 initializer and counter suites passed 36 tests.
+
+## Constructor argument proofs, 20 December
+
+Changing the generated parameter name broke the lookup equality in
+`normalized`. Discarding earlier cells on every write lost initialAmount
+and broke the equality with the existing evaluator. After restoring the
+source, all seven exported theorems and their transitive axioms passed
+fresh kernel replay.
+
+Skipping digest checks failed the changed-input tests. Skipping replay
+failed the omitted-theorem test. Removing the three supporting source
+pins initially passed because the test derived its file inventory from
+the checker. An independent six-file expectation now rejects that change.
+
+The restored initializer, inspection and counter suites passed 40 tests.
+The coverage check rejected missing and crossed reports and 24 stale
+bindings. It counted 24 development proofs and 43 strict findings across
+the six operations. Supporting trace declarations receive no release role.

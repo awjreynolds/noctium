@@ -105,7 +105,7 @@ def check_reports():
             for role, anchor in zip(report["roles"], ("Functional", "Privacy", "Soundness", "Completeness"), strict=True):
                 assert role["proposition"] == role["obligationDeclaration"] == role["policyDeclaration"] == prefix + anchor
     rows = data["operations"]
-    (trace, init_abi_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
+    (trace, init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
      staged_trace, pending_lookup_trace, agreement_trace, source_trace, body_trace, host_trace) = data["supportingTraces"]
     assert trace["operations"] == [CONSTRUCTOR, INSPECT]
     assert trace["scope"] == "decoded-operations"
@@ -156,6 +156,16 @@ def check_reports():
     assert "No release role is discharged." in init_abi_section
     check_framed_trace(init_abi_trace, COVERAGE["INITIALIZER_ABI_TRACE"],
                        "docs/development/sdk-initializer-abi.json", init_abi_section)
+    assert init_elab_trace["operations"] == [CONSTRUCTOR]
+    assert init_elab_trace["scope"] == "initializer-elaboration"
+    assert init_elab_trace["source"] == "proofs/SDKInitializerElaboration.lean"
+    assert init_elab_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    heading = "\n## Constructor argument elaboration\n"
+    assert human.stdout.count(heading) == 1
+    init_elab_section = human.stdout.split(heading)[1].split("\n## ")[0]
+    assert "No release role is discharged." in init_elab_section
+    check_framed_trace(init_elab_trace, COVERAGE["INITIALIZER_ELAB_TRACE"],
+                       "docs/development/sdk-initializer-elaboration.json", init_elab_section)
     assert inspect_abi_trace.keys() == pair_trace.keys()
     assert inspect_abi_trace["operations"] == [INSPECT]
     assert inspect_abi_trace["scope"] == "inspect-abi"
@@ -367,7 +377,7 @@ def check_reports():
                 assert role["status"] == "missing" and role["repairAction"] in section
                 diagnostics.append((name, key, role["repairAction"]))
     assert len(proofs) == len(set(proofs)) == 24
-    for supporting in (init_abi_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
+    for supporting in (init_abi_trace, init_elab_trace, inspect_abi_trace, pair_trace, linked_trace, abi_trace, provider_trace,
                        staged_trace, pending_lookup_trace, agreement_trace):
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     assert len(diagnostics) == 19
@@ -594,12 +604,15 @@ def check_trace_rejections(data):
         reject(initializer, changed, ROOT)
 
     initializer_abi = COVERAGE["initializer_abi_trace"]
+    initializer_elab = COVERAGE["initializer_elaboration_trace"]
     init = rows[CONSTRUCTOR]
     for field in ("sourceSha256", "operation", "schemaSha256"):
+        reject(initializer_elab, {**rows, CONSTRUCTOR: {**init, field: "crossed"}}, ROOT)
         reject(initializer_abi, {**rows, CONSTRUCTOR: {**init, field: "crossed"}}, ROOT)
     changed = copy.deepcopy(rows)
     changed[CONSTRUCTOR]["artifactSha256"][COVERAGE["INITIALIZER_ABI_TRACE"]["PLAN"]] = "0" * 64
     reject(initializer_abi, changed, ROOT)
+    reject(initializer_elab, changed, ROOT)
 
     inspect_abi = COVERAGE["inspect_abi_trace"]
     for field in ("sourceSha256", "operation", "binding", "circuit"):
@@ -655,6 +668,7 @@ def check_trace_rejections(data):
     checks = (
         (initializer, COVERAGE["TRACE"], ("SOURCE", "RETAINED")),
         (initializer_abi, COVERAGE["INITIALIZER_ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
+        (initializer_elab, COVERAGE["INITIALIZER_ELAB_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (inspect_abi, COVERAGE["INSPECT_ABI_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (pair_arguments, COVERAGE["PAIR_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
         (linked_pair, COVERAGE["LINKED_TRACE"], ("SOURCE", "FRAME", "RETAINED")),
