@@ -1323,3 +1323,18 @@ deduplication by transaction ID alone. The mixed-outcome test caught a
 skipped base revision check. Each mutation ran separately in a scratch
 copy. Both tests now check the first revision on disk before retrying
 the lost reply. All four filesystem journal tests passed after restoration.
+
+## One dispatch with two private journals
+
+Review found a crash window between the two rejection writes. The
+interrupted rejection test reproduced a state error instead of a
+durable rejection. Recovery now finishes the second write before any
+new observation. The test covers both submission and observation.
+
+All 14 composition tests passed before the isolated mutation run.
+The crossed-peer test caught an omitted peer digest check. The
+one-submission test caught a missing dispatch guard and returning the
+caller receipt for both writers. The incomplete-finality test caught
+a skipped receipt check. The interruption test caught ignored durable
+rejection, and the namespace test caught acceptance of a shared namespace.
+Each change ran separately. All 14 passed after restoration.

@@ -261,3 +261,35 @@ Lean roots, [three examples](../../scripts/proofs/SDKTwoWriterRecovery.lean)
 and both filesystem schedules. The funded composition above still has
 one private writer. A protocol for dispatch and recovery with two
 authorized writers requires separate work.
+
+## One dispatch with two private journals
+
+The Rust [ComposedPair client](../../runtime/src/client/composed_pair.rs)
+accepts an already prepared native transaction with one caller linked
+to one callee. Each host runtime must have finished staging writes for its
+own address and entrypoint. The two attempt IDs and namespaces must differ.
+The host keeps both preparation contexts and the ordered immutable digest
+in trusted storage before dispatch.
+
+The caller and callee records use versions 3 and 4. The previous loaders
+refuse both. Each record binds its peer through the pair digest. The
+client persists both records before submission. If only the first
+preparation reached disk, the host must reconstruct the same inputs.
+After both Submitted writes, recovery only observes. A crash immediately
+before broadcast can therefore leave an unknown outcome until the host
+resolves submission. There is no automatic rebroadcast.
+
+One full observation must match the entire sealed transaction and both
+predicted states. A partial result authorizes neither private exchange.
+After a lost reply, reopening both journals and reobserving finality
+allows either exchange to return its original receipt. A rejection
+recorded for one participant completes the other rejection on recovery.
+The caller and callee have independent outcomes. A stale namespace can
+conflict even when the other write succeeds.
+
+The [dispatch tests](../../runtime/src/client/composed_pair_dispatch.rs)
+interrupt each of the four pre-dispatch acknowledgements. The
+[recovery tests](../../runtime/src/client/composed_pair_tests.rs) and
+[refusal cases](../../runtime/src/client/composed_pair_refusals.rs) use a
+sealed two-action fixture, a simulated chain adapter and real directory
+journals.

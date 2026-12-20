@@ -51,6 +51,24 @@ cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
 for outcome in independent_commits mixed_outcomes; do
   grep -Fxq "test ${pair}${outcome} ... ok" "$scratch/two-writers.log"
 done
+composed=client::tests::composed_callee::
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+  --no-default-features --features localnet,zkir-321 "$composed" -- --color never --format pretty \
+  | tee "$scratch/composed.log"
+for test_name in \
+    paired_cold_recovery_finishes_an_interrupted_rejection_without_chain_or_cas \
+    paired_cold_recovery_replays_each_lost_cas_acknowledgement \
+    paired_dispatch_recovers_preparation_without_repeating_submission \
+    paired_one_submission_commits_both_journals_after_finality \
+    paired_refusals::paired_refusal_rejects_bad_digest_and_single_journal_loaders \
+    paired_refusals::paired_refusal_rejects_either_empty_journal \
+    paired_refusals::paired_refusal_rejects_incomplete_finality_without_private_writes \
+    paired_refusals::paired_refusal_rejects_repeated_id_or_namespace \
+    paired_refusals::paired_refusal_rejects_wrong_roles \
+    paired_rejects_crossed_peers_and_runtime_replacements \
+    paired_stale_namespace_conflicts_independently_and_preserves_the_other_commit; do
+  grep -Fxq "test ${composed}${test_name} ... ok" "$scratch/composed.log"
+done
 race=client::tests::competing_attempts::concurrent_distinct_attempts_recover_after_lost_cas_replies
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --no-default-features --features localnet,zkir-321 "$race" -- --exact --color never \

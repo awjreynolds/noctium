@@ -28,14 +28,24 @@ fn composed_bound() -> BoundTransaction {
 }
 
 fn prepared_runtime(address: &str, entrypoint: &str, value: Option<&str>) -> host::Runtime {
+    pair_runtime(address, entrypoint, 'a', "test", value)
+}
+
+fn pair_runtime(
+    address: &str,
+    entrypoint: &str,
+    attempt: char,
+    space: &str,
+    value: Option<&str>,
+) -> host::Runtime {
     let context = serde_json::from_value(serde_json::json!({
         "protocolVersion": 1,
-        "namespace": "test",
+        "namespace": space,
         "baseRevision": "r0",
-        "attemptId": "a".repeat(64),
+        "attemptId": attempt.to_string().repeat(64),
         "capabilities": [{
             "id": "store",
-            "namespace": "test",
+            "namespace": space,
             "keyPrefix": "claims/",
             "operations": [host::STAGE, host::CAS],
         }],
@@ -331,3 +341,12 @@ fn durable_decode_requires_callee_owner_entrypoint_and_staged_writes() {
         );
     }
 }
+
+#[cfg(all(feature = "localnet", unix))]
+include!("composed_pair_tests.rs");
+
+#[cfg(all(feature = "localnet", unix))]
+include!("composed_pair_refusals.rs");
+
+#[cfg(all(feature = "localnet", unix))]
+include!("composed_pair_dispatch.rs");

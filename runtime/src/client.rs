@@ -1953,6 +1953,8 @@ enum DurablePhase {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecoveryRecord {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pair_digest: Option<String>,
     bound: BoundData,
     identity: JournalIdentity,
     journal: Vec<u8>,
@@ -1996,6 +1998,13 @@ impl RecoveryRecord {
         &self.journal
     }
     pub fn immutable_digest(&self) -> Result<String> {
+        let own = self.subject_digest()?;
+        match &self.pair_digest {
+            Some(pair) => Ok(hash(format!("paired:{pair}:{own}").as_bytes())),
+            None => Ok(own),
+        }
+    }
+    fn subject_digest(&self) -> Result<String> {
         let value = Zeroizing::new(
             serde_json::to_vec(&(&self.version, &self.bound, &self.identity, &self.journal))
                 .map_err(|_| Error::Persistence)?,
@@ -2048,20 +2057,27 @@ struct PersistedVersion {
 enum RecoveryKind {
     Single,
     ComposedCallee,
+    PairCaller,
+    PairCallee,
 }
 impl RecoveryKind {
     fn version(self) -> u32 {
         match self {
             Self::Single => 1,
             Self::ComposedCallee => 2,
+            Self::PairCaller => 3,
+            Self::PairCallee => 4,
         }
     }
 }
 
-fn composed_callee_subject(
+mod composed_pair;
+pub use composed_pair::ComposedPair;
+
+fn composed_subjects(
     bound: &BoundData,
     transaction: &SealedTransaction,
-) -> Result<(String, String)> {
+) -> Result<[(String, String); 2]> {
     let invalid = Error::InvalidTransaction;
     let Transaction::Standard(standard) = transaction else {
         return Err(invalid);
@@ -2107,8 +2123,16 @@ fn composed_callee_subject(
                 .is_some_and(|state| !state.is_empty() && state.len() <= MAX_STATE),
         invalid,
     )?;
-    let entrypoint = String::from_utf8(callee.entry_point.0.clone()).map_err(|_| invalid)?;
-    Ok((callee_address, entrypoint))
+    Ok([
+        (
+            caller_address,
+            String::from_utf8(caller.entry_point.0.clone()).map_err(|_| invalid)?,
+        ),
+        (
+            callee_address,
+            String::from_utf8(callee.entry_point.0.clone()).map_err(|_| invalid)?,
+        ),
+    ])
 }
 
 pub struct SubmissionAttempt {
@@ -2146,7 +2170,7 @@ impl SubmissionAttempt {
     ) -> Result<Self> {
         let transaction =
             tagged_deserialize(bound.bytes()).map_err(|_| Error::InvalidTransaction)?;
-        let (address, entrypoint) = composed_callee_subject(&bound.data, &transaction)?;
+        let [_, (address, entrypoint)] = composed_subjects(&bound.data, &transaction)?;
         require(runtime.has_target(&address, &entrypoint), Error::Identity)?;
         require(runtime.has_staged_writes(), Error::State)?;
         Self::bind(
@@ -2193,6 +2217,7 @@ impl SubmissionAttempt {
         journal_valid(&journal, &identity)?;
         let record = RecoveryRecord {
             version: kind.version(),
+            pair_digest: None,
             bound: bound.data,
             identity,
             journal: serde_json::to_vec(&journal).map_err(|_| Error::Persistence)?,
@@ -2255,7 +2280,9 @@ impl SubmissionAttempt {
             record.version == kind.version()
                 && record.bound.transaction.len() <= MAX_TRANSACTION
                 && record.bound.expected_state.len() <= MAX_STATE
-                && (matches!(kind, RecoveryKind::ComposedCallee)
+                && (matches!(kind, RecoveryKind::PairCaller | RecoveryKind::PairCallee)
+                    == record.pair_digest.is_some())
+                && (!matches!(kind, RecoveryKind::Single)
                     || (record.bound.call_counts.is_empty()
                         && record.bound.secondary_states.is_empty()))
                 && record.journal.len() <= host::MAX_PRIVATE_BYTES,
@@ -2324,9 +2351,14 @@ impl SubmissionAttempt {
                 )?;
                 hex::encode(address.0.0)
             }
-            RecoveryKind::ComposedCallee => {
-                let (address, entrypoint) = composed_callee_subject(&record.bound, &transaction)
-                    .map_err(|_| Error::Identity)?;
+            RecoveryKind::ComposedCallee | RecoveryKind::PairCaller | RecoveryKind::PairCallee => {
+                let [caller, callee] =
+                    composed_subjects(&record.bound, &transaction).map_err(|_| Error::Identity)?;
+                let (address, entrypoint) = if matches!(kind, RecoveryKind::PairCaller) {
+                    caller
+                } else {
+                    callee
+                };
                 require(
                     journal["entrypoint"].as_str() == Some(&entrypoint)
                         && journal["writes"]
