@@ -235,3 +235,29 @@ the stored value. The parent sent SIGKILL before the host received a reply
 and verified the exit status. A new process recovered the cached response.
 The terminal process issued zero exchanges. This test covers process
 loss on a running machine. Power failure needs a separate test.
+
+## Two private writers in the development store
+
+Sharing a transaction ID does not make two private writes atomic.
+The [journal proof](../../proofs/SDKTwoWriterRecovery.lean) starts with
+two accepted attempts in different namespaces. It assumes distinct
+attempt IDs, an atomic exchange for each request and retained receipts.
+The first revision matches. After a lost reply, retrying returns the
+first receipt without another write. The second request commits if its
+own base still matches and there is revision space. A stale base leaves
+the first commit in place and records a conflict for the second.
+Either receipt survives subsequent requests under the model assumptions.
+
+The [filesystem tests](../../runtime/src/localnet_store.rs) bind two host
+journals to one sealed single-action test transaction. The names caller
+and callee identify storage namespaces only. The tests supply the submitted and
+accepted phases directly. Reopening the directory recovers both commits
+in one schedule. In the other, a competing write changes the second
+namespace before the second exchange. The conflict keeps revision 1
+after a later write advances the namespace to revision 2.
+
+Run `bash sdk/typescript/test/journal.sh "$archive"` to check the two
+Lean roots, [three examples](../../scripts/proofs/SDKTwoWriterRecovery.lean)
+and both filesystem schedules. The funded composition above still has
+one private writer. A protocol for dispatch and recovery with two
+authorized writers requires separate work.

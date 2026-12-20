@@ -1310,3 +1310,16 @@ now rejects this directly. Removing the SDK report pin check allowed the
 wrong historical pin, which the new pairing test rejects. Restored
 checks verified 110 deployments and 244 receipts across retained runs.
 The fresh six-ledger comparison rejected 20 altered inputs.
+
+## Two-writer storage boundary
+
+The independent recovery theorem failed when a stale second request
+committed or the first retry counted as another write. The mixed-outcome
+witness failed when the transaction IDs differed. After restoration,
+three examples passed and a fresh kernel accepted both roots.
+
+The independent commit test caught a missing cached reply and receipt
+deduplication by transaction ID alone. The mixed-outcome test caught a
+skipped base revision check. Each mutation ran separately in a scratch
+copy. Both tests now check the first revision on disk before retrying
+the lost reply. All four filesystem journal tests passed after restoration.

@@ -311,3 +311,11 @@ fresh ledgers. Rust and C++ used the same receipt auditor as the SDK.
 The aggregate K7 inventory now covers 110 deployments and 244 receipts.
 The independent comparison rejected 20 altered inputs. Full Linux
 qualification and all 24 strict release checks remain open for this batch.
+
+## Two private writers
+
+The [store checks](sdk-pair-deployment-replay.md#two-private-writers-in-the-development-store)
+show how two journals with the same transaction ID recover independently.
+A stale second writer receives a durable conflict. The first write stays
+committed. The tests supply acceptance on a single-action fixture.
+The funded two-action replay still exercises only the callee writer.
