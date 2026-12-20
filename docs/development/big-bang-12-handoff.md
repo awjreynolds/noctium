@@ -114,8 +114,8 @@ access, direct resubmission and a second state token. Rust compared the
 intent, inclusion, transaction and state bytes against native observations.
 The public report omits private contexts and attempt IDs. The independent
 ledger reader checked all five contract states. This evidence covers the
-source checkout on macOS. Installed packages and hosted Linux need fresh
-qualification.
+source checkout on macOS. The installed archive has a separate run below.
+Hosted Linux qualification is pending.
 
 ### Reproduction
 
@@ -172,3 +172,48 @@ Removing the recovery count guard initially passed because strict pairing
 still raised a generic length error. The regression test now requires the
 specific count refusal. All 16 mutations were caught after this change.
 The restored workflow commands passed locally.
+
+## Installed SDK recovery
+
+The [offline-installed Node replay](sdk-staged-upgrade-installed.json)
+used a fresh development ledger and a different deployment address from
+the source run. All five transaction IDs differ. Node recovered the
+replacement at block 11 from `Submitted` and the lock at block 17 from
+`AwaitingCas`. Each first recovery issued one private compare-and-swap.
+Both terminal replays observed head 17 and issued none.
+
+The local macOS archive SHA-256 is
+`d2d9f292c75ee145abda9f8e719bb05a20dea4a0fc49207e2cd8faf020885dcb`.
+The runner checks the archive digest before installation, disables npm
+scripts, and builds the TypeScript output independently for comparison.
+The worker loads the installed Node adapter, transaction driver and addon.
+The runner compares all 26 installed files with the archive before and
+after the run and checks the separate runtime library digest for changes.
+The retained report carries the digests. The archive and runtime binaries
+stay local. No browser was launched.
+
+To inspect the retained receipts and file inventory without a local ledger,
+run `python3 -B scripts/proofs/replay-staged-upgrade.py --check-installed-recovery`.
+This offline check validates the pinned record. To verify actual package
+bytes, run the funded variant below. Start with the bundles and native
+runtime from the Node reproduction above. Use the locked WebAssembly build
+toolchain for packaging. Supply the reviewed digest of your local archive
+as `SDK_SHA256` before starting the replay.
+
+```sh
+node sdk/typescript/pack.mjs "$work"
+archive="$work/noctium-sdk-0.1.0.tgz"
+shasum -a 256 "$archive"
+python3 -B sdk/typescript/test/test_installed_archive.py --archive "$archive"
+python3 -B scripts/proofs/replay-staged-upgrade.py --live-node-recovery "$work/bundles" \
+  --sdk-archive "$archive" --sdk-sha256 "${SDK_SHA256:?Set the reviewed archive digest}" > "$work/installed.json"
+node scripts/zkir/check-staged-upgrade.mjs "$work/installed.json"
+```
+
+The 11 archive tests and 22 staged upgrade tests passed. Five additional
+mutations failed independently. `test_archive_pin_checked_before_installation`
+caught omission of the digest check before npm. The test
+`test_installed_recovery_checks_all_files_and_receipts` caught extra
+identity fields, uppercase digest acceptance, omitted file validation
+and skipped Node receipt validation. The restored implementation passed
+all four retained record checks.

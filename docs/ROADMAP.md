@@ -207,6 +207,8 @@ Strict mode still lists nine unmet requirements for each operation.
   before the private commit. Neither transaction required another submission.
   [Node recovery](development/big-bang-12-handoff.md#node-maintenance-recovery)
   committed replacement from `Submitted` and locking from `AwaitingCas`.
+  The [installed SDK](development/big-bang-12-handoff.md#installed-sdk-recovery)
+  repeated both recoveries on a fresh ledger with all 26 package files checked.
   Schema migration, initiating maintenance from TypeScript and browser
   recovery still need separate evidence.
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const json = value => Buffer.from(JSON.stringify(value));
@@ -58,8 +59,12 @@ async function replay(input) {
   const before = journalDigest();
 
   stage = 'load_sdk';
-  const {openNoctium} = await import('../index.mjs');
-  const {nativeAttempt} = await import('../transaction.mjs');
+  const installed = process.env.NOCTIUM_STAGED_NODE_PACKAGE;
+  const base = installed ? pathToFileURL(join(requiredPath('NOCTIUM_STAGED_NODE_PACKAGE'), 'node') + '/')
+    : new URL('../', import.meta.url);
+  if (installed) assert.equal(requiredPath('NOCTIUM_REPLAY_ADDON'), join(installed, 'node/noctium_node.node'));
+  const {openNoctium} = await import(new URL('index.mjs', base));
+  const {nativeAttempt} = await import(new URL('transaction.mjs', base));
   const {Target, Localnet} = openNoctium({
     addonPath: requiredPath('NOCTIUM_REPLAY_ADDON'),
     runtimePath: requiredPath('NOCTIUM_REPLAY_RUNTIME'),

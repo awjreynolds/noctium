@@ -3,7 +3,9 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-staged-upgrade.py"))
@@ -65,6 +67,40 @@ class StagedUpgradeTests(unittest.TestCase):
              "terminalPhase": "Committed", "terminalReplayMatched": True, "recoverySubmissions": 0}
             for i in (2, 4)
         ]}
+
+    def test_archive_pin_checked_before_installation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            source = work / "input.tgz"
+            source.write_bytes(b"unexpected archive")
+            with patch("subprocess.run", side_effect=AssertionError("unexpected install")) as command:
+                with self.assertRaisesRegex(ValueError, "SDK archive pin"):
+                    REPLAY["install_node_sdk"](work, source, "0" * 64, {})
+                command.assert_not_called()
+
+    def test_installed_recovery_checks_all_files_and_receipts(self):
+        report = json.loads(REPLAY["NODE_RECORD"].read_bytes())
+        files = dict.fromkeys(REPLAY["ARCHIVE"]["FILES"], "1" * 64)
+        identity = {"archiveSha256": "2" * 64, "nativeRuntimeSha256": "3" * 64, "files": files}
+        verify = REPLAY["validate_installed_recovery"]
+        self.assertEqual(verify(report | {"installedSdk": identity}), report["receipts"])
+        for change in ({"files": {}}, {"files": files | {"unknown": "4" * 64}},
+                       {"archiveSha256": "A" * 64}, {"nativeRuntimeSha256": ""},
+                       {"extra": "5" * 64}):
+            with self.subTest(fields=list(change)), self.assertRaises(ValueError):
+                verify(report | {"installedSdk": identity | change})
+        with self.assertRaises(ValueError):
+            verify(report | {"installedSdk": identity, "nodeRecoveries": []})
+
+    def test_installed_run_is_independent_of_checkout_run(self):
+        raw = REPLAY["INSTALLED_RECORD"].read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["INSTALLED_PIN"])
+        report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
+        actual = REPLAY["validate_installed_recovery"](report)
+        checkout = REPLAY["validate_node_recovery"](json.loads(REPLAY["NODE_RECORD"].read_bytes()))
+        self.assertNotEqual(actual[0]["contractAddress"], checkout[0]["contractAddress"])
+        self.assertTrue({row["transactionId"] for row in actual}.isdisjoint(
+            {row["transactionId"] for row in checkout}))
 
     def test_retained_node_recovery(self):
         raw = REPLAY["NODE_RECORD"].read_bytes()
