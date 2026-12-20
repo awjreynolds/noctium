@@ -14,6 +14,8 @@ static const char witness_pending[] = "{\"status\":\"need_host\"}";
 static const char witness_done[] = "{\"status\":\"complete\"}";
 static const char private_bytes[] = "private-test";
 static const char proved_bytes[] = "{\"amount\":\"14\"}";
+enum class WitnessPhase { Pending, Complete, Proved };
+static WitnessPhase witness_phase = WitnessPhase::Pending;
 static bool proved_live = false;
 static int detach_attempts = 0;
 static int request_live = 0;
@@ -223,6 +225,7 @@ int32_t noctium_native_contract_witness_begin(uint64_t target, uint64_t state,
   const bool bound = (target == 11 && state == 66) || (target == 21 && state == 68);
   if (!bound || !dl || !il || !hl || !sl || cl != 32)
     return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  witness_phase = WitnessPhase::Pending;
   *witness = 12; return 0;
 }
 int32_t noctium_native_contract_witness_advance(uint64_t witness, uint64_t *result) {
@@ -237,13 +240,16 @@ int32_t noctium_native_contract_witness_resume(uint64_t witness, const uint8_t *
   size_t length, uint64_t *result) {
   (void)response;
   if (witness != 12 || !length) return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  witness_phase = WitnessPhase::Complete;
   *result = 46; return 0;
 }
 int32_t noctium_native_contract_witness_prove_result(uint64_t witness,
   const uint8_t *coins, size_t coins_len, uint64_t *out_private) {
   if (witness != 12) return NOCTIUM_NATIVE_INVALID_HANDLE;
-  if (!coins || coins_len != 32 || coins[0] != 7 || !out_private || proved_live)
+  if (!coins || coins_len != 32 || !out_private || proved_live)
     return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (witness_phase == WitnessPhase::Pending) return NOCTIUM_NATIVE_INVALID_STATE;
+  witness_phase = WitnessPhase::Proved;
   proved_live = true;
   *out_private = 56;
   return 0;
@@ -257,6 +263,7 @@ int32_t noctium_client_contract_witness_start(uint64_t witness, const uint8_t *d
 }
 int32_t noctium_native_contract_witness_cancel(uint64_t witness, uint64_t *state) {
   if (witness != 12) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (witness_phase == WitnessPhase::Proved) return NOCTIUM_NATIVE_INVALID_STATE;
   *state = 67; return 0;
 }
 int32_t noctium_native_contract_witness_free(uint64_t witness) {

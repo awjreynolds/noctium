@@ -19,11 +19,14 @@ BINDING_SHA = "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3"
 DRIVERS = {"pair.ts": HERE / "proof/pair-result.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",
            "pair.mjs": ROOT / "sdk/node/tests/pair-result-replay.mjs",
            "witness-smoke.js": ROOT / "sdk/web/tests/pair-result-replay.mjs"}
+RECOVERY_DRIVERS = {**DRIVERS, "pair.ts": HERE / "proof/pair-result-recovery.ts",
+                    "pair.mjs": ROOT / "sdk/node/tests/pair-result-recovery.mjs",
+                    "witness-smoke.js": ROOT / "sdk/web/tests/pair-result-recovery.mjs"}
 STATES = {"Deploy": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb",
           "Call": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52"}
 
 
-def stage(work, prepared, bundle, installed):
+def stage(work, prepared, bundle, installed, *, recovery=False):
     web = work / "pair-web"
     pins = json.loads(build.SDK["head_report"](build.PROCESSOR_CRASH_NAME))["buildSha256"]
     files = {name: pins[WEB[name]] for name in ("srs", "client.json", "browser-localnet.js", "witness-smoke.html")}
@@ -45,8 +48,9 @@ def stage(work, prepared, bundle, installed):
     wasm = {name: members["web/" + name] for name in ("noctium_witness.js", "noctium_witness_bg.wasm")}
     build.copy_checked(package / "web", web, wasm)
     files.update(wasm)
-    drivers = {key: PAIR["file_digest"](path) for key, path in DRIVERS.items()}
-    for name, path in DRIVERS.items():
+    sources = RECOVERY_DRIVERS if recovery else DRIVERS
+    drivers = {key: PAIR["file_digest"](path) for key, path in sources.items()}
+    for name, path in sources.items():
         data = build.checked(path, drivers[name])
         if name != "witness-smoke.js":
             (work / name).write_bytes(data)
@@ -67,8 +71,13 @@ def stage(work, prepared, bundle, installed):
     return drivers, files
 
 
-def host(work, target, endpoint, browser):
+def host(work, target, endpoint, browser, *, recovery=False):
     web = work / "pair-web"
+    if browser and recovery:
+        return build.replay([sys.executable, "-B", ROOT / "sdk/web/tests/run-localnet.py", "--web", web,
+                             "--provider", target / "examples/browser_localnet_provider",
+                             "--parameters", os.environ["NOCTIUM_REPLAY_PARAMETERS"], "--endpoint", endpoint,
+                             "--chrome", os.environ["CHROME"]])
     if browser:
         return build.replay([sys.executable, "-B", ROOT / "sdk/web/tests/run-pair-result.py", web,
                              target / "examples/browser_localnet_provider", endpoint,
@@ -82,15 +91,19 @@ def host(work, target, endpoint, browser):
                         NOCTIUM_PAIR_CLIENT=str(web / "client.json"))
 
 
-def validate(report, browser, start):
-    fields = {"deployment", "call", "broadcasts", "commits", "resultChecked"}
+def validate(report, browser, start, *, recovery=False):
+    require(type(browser) is bool and type(recovery) is bool, "invalid host mode")
+    count = "recoveries" if recovery else "commits"
+    fields = {"deployment", "call", "broadcasts", count, "resultChecked"}
     if browser:
         fields.update(("passed", "workerRestarted"))
     require(type(report) is dict and report.keys() == fields, "wrong result report")
     if browser:
-        require(report["passed"] is True and report["workerRestarted"] is False, "unexpected restart")
-    for key in ("broadcasts", "commits"):
-        require(type(report[key]) is int and report[key] == 1, "wrong " + key)
+        require(report["passed"] is True and report["workerRestarted"] is recovery, "unexpected restart")
+    # Node also reopens the terminal journal. Chrome resumes once in a fresh worker.
+    expected = 2 if recovery and not browser else 1
+    for key, value in (("broadcasts", 1), (count, expected)):
+        require(type(report[key]) is int and report[key] == value, "wrong " + key)
     require(report["resultChecked"] is True, "unchecked named result")
     pair = {}
     for key, event in (("deployment", "Deploy"), ("call", "Call")):
@@ -107,12 +120,14 @@ def validate(report, browser, start):
     return pair
 
 
-def run(prepared, bundle, installed, work, preflight):
+def run(prepared, bundle, installed, work, preflight, *, recovery=False):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
-    drivers, files = stage(work, prepared, bundle, installed)
+    drivers, files = stage(work, prepared, bundle, installed, recovery=recovery)
     result = {"schemaVersion": 1, "releaseCredit": False, "drivers": drivers, "manifestSha256": MANIFEST,
               "bindingSha256": BINDING_SHA, "clientSha256": files["pair.js"],
               "archiveSha256": PAIR["file_digest"](installed / "sdk.tgz")}
+    if recovery:
+        result["scenario"] = "lost-submit-acknowledgement"
     if preflight:
         return
     rows = []
@@ -121,8 +136,8 @@ def run(prepared, bundle, installed, work, preflight):
         with COUNTER["CHAIN"]["disposable_node"]("noctium-pair-result-", separate_relay_bridge=True) as endpoint:
             require(endpoint == AUDIT["ENDPOINT"], "unexpected development endpoint")
             start = AUDIT["capture_start"](endpoint)
-            report = host(work, target, endpoint, name == "browser")
-            pair = validate(report, name == "browser", start)
+            report = host(work, target, endpoint, name == "browser", recovery=recovery)
+            pair = validate(report, name == "browser", start, recovery=recovery)
             COUNTER["check_chain"]([report["deployment"], report["call"]], start)
             rows.extend(pair.values())
             result[name] = {"start": start, "report": report}
@@ -139,10 +154,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for key in ("prepared", "bundle", "installed"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--recovery", action="store_true", help="drop the call submission acknowledgement")
     parser.add_argument("--preflight", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(dir=ROOT / "build/experiments", prefix="pair-result.") as tmp:
         record = run(args.prepared.resolve(strict=True), args.bundle.resolve(strict=True),
-                     args.installed.resolve(strict=True), Path(tmp), args.preflight)
+                     args.installed.resolve(strict=True), Path(tmp), args.preflight, recovery=args.recovery)
     if record:
         print(json.dumps(record, sort_keys=True, indent=2, allow_nan=False))

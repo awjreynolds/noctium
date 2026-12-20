@@ -145,10 +145,7 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(witness.privateRequest().toString(), 'private-test');
     assert.equal(JSON.parse(witness.resume(Buffer.from('{}')).toString()).status, 'complete');
     assert.throws(() => witness.proveResult('bad'), TypeError);
-    assert.throws(() => witness.proveResult(Buffer.alloc(32)), (error) => error.status === 1);
-    const proved = witness.proveResult(Buffer.alloc(32, 7));
-    assert.equal(proved.toString(), '{"amount":"14"}');
-    assert.equal(witness.proveResult(Buffer.alloc(32, 7)).toString(), '{"amount":"14"}');
+    assert.throws(() => witness.proveResult(Buffer.alloc(31)), (error) => error.status === 1);
     const recoveredState = witness.cancel();
     assert.throws(() => witness.advance(), /closed or consumed/);
     recoveredState.close();
@@ -156,7 +153,20 @@ test('Node binding keeps native handles and pending replies bound', () => {
     const nextState = client.takeState();
     const nextWitness = Witness.begin(target, nextState, Buffer.from('{}'), Buffer.from('{}'),
       Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));
-    assert.equal(nextWitness.proveResult(Buffer.alloc(32, 7)).toString(), '{"amount":"14"}');
+    const coins = Buffer.alloc(32, 7);
+    const invalidState = error => error.status === 3;
+    assert.throws(() => nextWitness.proveResult(coins), invalidState);
+    assert.equal(JSON.parse(nextWitness.advance()).status, 'need_host');
+    assert.equal(JSON.parse(nextWitness.resume(Buffer.from('{}'))).status, 'complete');
+    function checkResult() {
+      const result = nextWitness.proveResult(coins);
+      try { assert.equal(result.toString(), '{"amount":"14"}'); }
+      finally { result.fill(0); }
+    }
+    checkResult();
+    assert.throws(() => nextWitness.cancel(), invalidState);
+    assert.throws(() => nextWitness.startClient(Buffer.alloc(0), coins), error => error.status === 1);
+    checkResult();
     const provedClient = nextWitness.startClient(Buffer.from('{}'), Buffer.alloc(32));
     assert.throws(() => nextWitness.advance(), /closed or consumed/);
     provedClient.close();

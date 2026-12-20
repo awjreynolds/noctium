@@ -1733,3 +1733,30 @@ The [public record](sdk-pair-results.json) excludes the result and journal.
 The original [map edition](sdk-scalar-edition-map.json) still identifies
 the earlier recovery runs. The new edition changes only the binding and
 transaction host source hashes. This run covers uninterrupted calls.
+
+## Recovering a named call
+
+Run the same named replay with `--recovery` to lose the submission
+acknowledgement on both hosts. Use a separate run without the flag as
+the control. The [combined record](sdk-pair-result-recovery.json)
+uses archive `473f3e630e5d` for all four fresh ledgers.
+
+| Scenario | Node deployment and call | Chrome deployment and call |
+| --- | --- | --- |
+| Uninterrupted | 5 and 8 | 5 and 8 |
+| Lost acknowledgement | 4 and 7 | 5 and 8 |
+
+The worker verified the local return before broadcast. The generated
+client received an uncertain error with the original attempt ID and
+no return value. Node reopened the journal twice. Its terminal replay
+left the journal unchanged. Chrome restarted the worker once. Both
+recovered the original transaction and read 14 from the finalized total.
+Each host broadcast once and committed one private write. The recovery
+receipt has no application return field. A finalized state read only
+establishes the value of the selected cell.
+
+The public record pins the generated client and driver files. The offline
+test compares all eight receipts and four deployment addresses. Python
+also checked each inclusion, finalized block and state against its live
+node. This check does not independently reverify the call proof.
+The later package rebuild changed only README.md among the 26 files.

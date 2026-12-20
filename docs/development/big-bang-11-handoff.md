@@ -7,6 +7,15 @@ qualification belongs to [Big Bang 10](big-bang-10-handoff.md).
 
 ## Current local evidence
 
+The [named recovery run](typescript-sdk-replay.md#recovering-a-named-call)
+checked four fresh deployments and eight receipts on archive 473f3e630e5d.
+Both hosts recovered a lost acknowledgement with one broadcast and one
+private commit. The [mutation log](big-bang-11-mutations.md#named-result-recovery)
+covers the late cancellation fix and the corrected Node fixture.
+The Linux ARM64 builder reported 1,212,960 KiB of available memory after
+ledger teardown. The guard requires 2,097,152 KiB. All 24 release checks
+remain open.
+
 The [named result replay](typescript-sdk-replay.md#named-results-on-node-and-chrome)
 used a new 26-file package on two disposable Ledger 9 nodes. The generated
 PairCallArguments client returned 14 after one call broadcast and one

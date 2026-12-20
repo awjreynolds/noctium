@@ -159,3 +159,17 @@ test("provider refusal resumes the witness as failed and never prepares a proof"
   assert.equal(counts.prepares ?? 0, 0)
   assert.ok(hidden.every(byte => byte === 0), "private witness arguments were not wiped")
 })
+
+test("abort during proof frees both owners without requesting private results", async () => {
+  const counts = {}
+  const controller = new AbortController()
+  const proved = {
+    privateCallResult() { counts.read = true; return encode({answer: "14"}) },
+    free() { counts.provedFrees = (counts.provedFrees ?? 0) + 1 }
+  }
+  const pending = proveRetainedNamedTransaction(completedWitness(proved, counts), config(), {}, controller.signal)
+  assert.equal(counts.prepares, 1)
+  controller.abort()
+  await rejectsCode(pending, "cancelled")
+  assert.deepEqual(counts, {advances: 1, prepares: 1, proofFrees: 1, provedFrees: 1})
+})

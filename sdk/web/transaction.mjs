@@ -233,6 +233,8 @@ async function proveWitness(witness, config, call, retained, signal, named = fal
     const proved = await proof.proveLocally()
     if (!named) return proved
     try {
+      // Proof preparation consumed the witness. A late abort cannot restore its state.
+      if (signal?.aborted) throw new SdkError("cancelled")
       const bytes = proved.privateCallResult()
       let result
       try { result = decodeWitnessReply(bytes) } finally { bytes.fill(0) }

@@ -179,12 +179,13 @@ enumeration and writes are outside this interface.
 
 ## Use the transaction host inside a worker
 
-The private package exports `@noctium/sdk/transaction-host`. The current
-Ledger 9 replay supports contracts with an empty application result
-(`null` on the wire). Connecting a generated client with any other result
-codec to the fresh host fails with `artifact_mismatch` before deployment.
-Bundle the generated client, shared application and
-both factories in one module graph so recovered reads share the same
+The private package exports `@noctium/sdk/transaction-host`.
+The original fresh hosts require a unit result (`null` on the wire).
+For declared returns use `openResultTransactionHost({binding, result: schema.result}, worker)`
+or `openResultCallHost({binding, result: schema.result}, worker, attemptId)`.
+Use the exact codec exported by the generated binding. A mismatch fails
+before dispatch. Bundle the generated client, shared application and
+factories in one module graph so recovered reads share the same
 authorization checks. Node and Chrome load the same application modules.
 
 Each trusted worker owns its runtime target, credentials and journal.
@@ -197,6 +198,8 @@ JavaScript object with matching names does not authenticate a provider.
 | --- | --- | --- |
 | `openTransactionHost` | `deploy`, `submit` | `openDeployment` and `openCall` return a closable attempt with its ID and transaction. A call also supplies the wire result. |
 | `openCallHost` | `submit` | The worker supplies `openCall` for an existing contract. The caller supplies the expected attempt ID. |
+| `openResultTransactionHost` | `deploy`, `submit` | Supply the generated result codec and a worker returning the proved wire result on each call. |
+| `openResultCallHost` | `submit` | Supply the same codec, a call worker and the expected attempt ID. |
 | `openRecoveryHost` | `recover`, `read` | `openRecovery` uses the original attempt ID to restore the durable transaction identity, observation and cell reader. |
 
 ```ts
@@ -245,6 +248,13 @@ the worker. A mismatched attempt ID fails before submission and leaves
 the host available for a corrected attempt. Once the host calls the
 transaction's submit method, every outcome retires the host. Save the
 checkpoint before broadcast and recover an uncertain attempt by ID.
+
+A named call snapshots and validates the proved result before broadcast.
+Successful submission returns `{receipt, result}`. An uncertain submission
+exposes only the error and attempt identity. Recovery returns a receipt.
+Read the committed state separately when needed. A state read does not
+reconstruct a lost return value. Keep private result bytes out of checkpoints
+and wipe the worker buffer after decoding.
 
 The fresh host checks and freezes the receipt before returning. An uncertain
 submission disables fresh operations. Close the host and recover the same

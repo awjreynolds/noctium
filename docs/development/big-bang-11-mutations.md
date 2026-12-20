@@ -1716,3 +1716,26 @@ restoration, 222 TypeScript, 92 focused JavaScript, 328 repository Python
 and 57 SDK Python tests passed. The Rust library passed 206 tests with
 108 ignored by default. Both K7 result tests passed separately. The
 combined live replay passed on Node and Chrome.
+
+## Named result recovery
+
+Review found two gaps in the prior tests. The browser released a private
+result if cancellation arrived during proving. The Node fixture allowed
+proof before completion and cancellation after proof. New regression
+tests failed before the fixes. The browser now frees both proof owners
+without reading the result on late cancellation. Node tests also cover
+retry after a failed client start.
+
+Seven isolated changes failed their intended checks.
+
+- The abort test caught removing the post-proof signal check.
+- The Node binding test caught permitting proof before completion and
+  permitting cancellation after proof in separate runs.
+- The generated recovery test caught returning a worker exception
+  carrying a private extra field.
+- The host evidence test caught ignoring the worker restart flag,
+  counting only one Node recovery and accepting a second broadcast.
+
+After restoration, 222 TypeScript package tests, 95 JavaScript host tests,
+330 repository Python tests and 57 SDK Python tests passed. Both replay
+modes passed on fresh Node and Chrome ledgers.

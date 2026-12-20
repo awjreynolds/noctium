@@ -93,3 +93,48 @@ class NamedResults(unittest.TestCase):
         self.assertNotEqual(rows[0]["contractAddress"], rows[2]["contractAddress"])
         for left, right in combinations(rows, 2):
             CHECK["AUDIT"]["distinct_receipts"](left, right)
+
+    def test_recovery_requires_host_specific_restart_and_counts(self):
+        for browser in (False, True):
+            report = sample(browser)
+            report.pop("commits")
+            report["recoveries"] = 1 if browser else 2
+            if browser:
+                report["workerRestarted"] = True
+            CHECK["validate"](report, browser, START, recovery=True)
+            with self.assertRaises(ValueError):
+                CHECK["validate"](report, browser, START)
+            for changes in ({"recoveries": True}, {"recoveries": 2 if browser else 1},
+                            {"workerRestarted": False}, {"broadcasts": 2}, {"commits": 1},
+                            {"result": {"amount": "14"}}, {"resultChecked": False}):
+                with self.subTest(browser=browser, changes=changes), self.assertRaises(ValueError):
+                    CHECK["validate"](dict(report, **changes), browser, START, recovery=True)
+
+    def test_retained_recovery_and_control(self):
+        raw = (CHECK["ROOT"] / "docs/development/sdk-pair-result-recovery.json").read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(), "d46c3f3fca04fe5b37edcf22292720b9bde5b4f11a3e4acaec043676d1a3a748")
+        records = json.loads(raw)
+        self.assertEqual(set(records), {"uninterrupted", "recovery"})
+        addresses, rows = set(), []
+        for mode, record in records.items():
+            recovery = mode == "recovery"
+            if recovery:
+                self.assertEqual(record["scenario"], "lost-submit-acknowledgement")
+            else:
+                self.assertNotIn("scenario", record)
+            self.assertIs(record["releaseCredit"], False)
+            self.assertEqual(record["archiveSha256"], "473f3e630e5d819748a069c552403c58a97f9801cb1ee1e77ecbb8ebd3427edb")
+            self.assertEqual(record["manifestSha256"], CHECK["MANIFEST"])
+            self.assertEqual(record["bindingSha256"], CHECK["BINDING_SHA"])
+            sources = CHECK["RECOVERY_DRIVERS" if recovery else "DRIVERS"]
+            self.assertEqual(record["drivers"], {name: sha256(path.read_bytes()).hexdigest()
+                                                 for name, path in sources.items()})
+            for host in ("node", "browser"):
+                row = record[host]
+                self.assertEqual(set(row), {"start", "report"})
+                pair = CHECK["validate"](row["report"], host == "browser", row["start"], recovery=recovery)
+                addresses.add(pair["deployment"]["contractAddress"])
+                rows.extend(pair.values())
+        self.assertEqual(len(addresses), 4)
+        for left, right in combinations(rows, 2):
+            CHECK["AUDIT"]["distinct_receipts"](left, right)
