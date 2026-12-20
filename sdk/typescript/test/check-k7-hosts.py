@@ -8,7 +8,7 @@ import sys
 
 from replay_corpus import (
     CALL_HOST_NAME, CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, EDITION, FINALITY, FOLLOWUP_NAME,
-    INTERRUPTED_NAME, PROCESS_NAME, ROOT, receipt_chains,
+    INTERRUPTED_NAME, PROCESS_NAME, RETAINED_SCENARIO_NAMES, ROOT, receipt_chains,
 )
 
 HISTORY = runpy.run_path(str(ROOT / "scripts/proofs/check-k7-retained-sdk-evidence.py"))
@@ -152,6 +152,30 @@ def distinct_receipts(pairs):
     return {"deployments": len(addresses), "receipts": len(transactions)}
 
 
+NATIVE_LABELS = {
+    "progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination",
+    MAP_CRASH_NAME: "mapNodeTermination", PROCESSOR_CRASH_NAME: "processorNodeTermination",
+}
+SECOND_CALL_REPORTS = {
+    FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME,
+    CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME,
+}
+
+
+def expected_inventory(sdk_reports):
+    # Two independent recovery runs share a build selector. Require both ledger records.
+    required = RETAINED_SCENARIO_NAMES | {"recovery-repeat"}
+    REQUIRE(sdk_reports.keys() == required, "incomplete SDK receipt inventory")
+    REQUIRE(NATIVE_RUNS.keys() == {"audit", *NATIVE_LABELS}, "incomplete native receipt inventory")
+    REQUIRE(SECOND_CALL_REPORTS <= required, "missing second-call report")
+    deployments = 4 * len(required)
+    for name, (_, _, base_only, dropped) in NATIVE_RUNS.items():
+        mobile = name in {"progress", "delayed"}
+        REQUIRE(base_only is (not mobile) and dropped is (name == "progress"), "wrong native replay mode")
+        deployments += 4 if mobile else 2
+    return {"deployments": deployments, "receipts": 2 * deployments + 4 * len(SECOND_CALL_REPORTS)}
+
+
 def main(directory):
     data, history = HISTORY["review"]()
     edition = json.loads(EDITION["checked"](
@@ -162,6 +186,7 @@ def main(directory):
             coverage["reports"][HISTORY["ENTRYPOINT"]]["sha256"] == edition["profileSha256"],
             "SDK registry or profile mismatch")
     sdk_reports = sdk_receipt_reports(directory)
+    expected = expected_inventory(sdk_reports)
 
     _, _, current = sdk_reports["audit"]
     operation = SDK["replay_rows"](current["finalizedHeads"])[0]["operationProfile"]
@@ -181,24 +206,14 @@ def main(directory):
         if name == "audit":
             result.update(controls)
         else:
-            label = {"progress": "lostSubmit", "delayed": "allNative", CRASH_NAME: "nodeTermination",
-                     MAP_CRASH_NAME: "mapNodeTermination",
-                     PROCESSOR_CRASH_NAME: "processorNodeTermination"}[name]
+            label = NATIVE_LABELS[name]
             REQUIRE(label not in result, "duplicate native comparison label")
             result[label] = controls
         report = (ROOT / "docs/development" / filename).read_bytes()
         REQUIRE(hashlib.sha256(report).hexdigest() == pin, "changed native evidence")
         pairs.extend(json.loads(report)["receipts"].values())
     result["distinctAcrossRuns"] = distinct_receipts(pairs)
-    expected_deployments = 4 * len(sdk_reports) + 16  # Four two-host and two four-host native runs.
-    second_call_reports = {
-        FOLLOWUP_NAME, CALL_HOST_NAME, INTERRUPTED_NAME, PROCESS_NAME,
-        CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME,
-    } & sdk_reports.keys()
-    expected_calls = expected_deployments + 4 * len(second_call_reports)
-    REQUIRE(result["distinctAcrossRuns"] == {
-        "deployments": expected_deployments, "receipts": expected_deployments + expected_calls,
-    }, "missing K7 runs")
+    REQUIRE(result["distinctAcrossRuns"] == expected, "missing K7 runs")
     changes = [(0, "hosts", name, *(["sharedBundleRun"] if name == "Chrome" else []), "circuitSha256")
                for name in history["hosts"]]
     changes += [(1, "rust", key) for key in ("impactSha256", "parametersSha256", "witnessControlSha256")]

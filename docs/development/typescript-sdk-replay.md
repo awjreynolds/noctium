@@ -985,6 +985,19 @@ from the older Chrome receipt. Swift and Android used different bundle
 manifests. Their historical results give no current physical-device or
 release assurance.
 
+The full K7 audit also compares the SDK report names with the registered
+build scenarios. Two runs share the recovery-dispatch build, so the
+checker requires the separate recovery-repeat report. The aggregate
+requires each native companion and its original recovery mode. See the
+[omission tests](big-bang-11-mutations.md#k7-receipt-inventory-and-named-readback-summary).
+
+For a current named-result replay, run
+`python3 -B scripts/proofs/check-named-sdk-readbacks.py "$work/scalar-profile"`.
+The checker requires all six runtime reports, compares each with the
+reviewed binding and ABI expectations, then prints the measured SHA-256
+and row count for each file. The existing ABI reports keep their original
+hashes. Matching bytes alone do not establish when a runtime ran.
+
 ## Delayed acceptance
 
 The [delayed replay](sdk-scalar-delayed-2026-12-18.json) used four new

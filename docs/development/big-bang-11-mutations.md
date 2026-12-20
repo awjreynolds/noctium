@@ -1789,3 +1789,28 @@ nine. The restored replay suite passed 64 tests. The first repository
 run skipped the pair deployment class because the fixture paths were
 unset. With the deployment inputs configured, all 339 repository
 tests passed. The scalar profile suite passed 19 negative controls.
+
+## K7 receipt inventory and named readback summary
+
+Removing the recovery-repeat registration initially reduced the accepted
+K7 inventory from 116 deployments and 260 receipts to 112 and 252.
+Removing the followup registration instead produced 112 and 248.
+The aggregate now checks the registered scenarios plus the separate
+recovery-repeat run before counting receipts. Both omissions fail.
+The full retained audit still produces the same bytes.
+
+| Bug introduced | Test that caught the bug |
+| --- | --- |
+| Check only the number of SDK report names | `test_complete_inventory_rejects_missing_reports_even_when_counts_shrink` substitutes another name |
+| Accept a subset of native runs | `test_native_inventory_rejects_omission_and_reassigned_modes` removes each native run |
+| Ignore the lost submission acknowledgement mode | The same native inventory test flips the mode |
+| Count only the first call after deployment | The complete inventory test checks 260 receipts |
+| Allow additional named readback files | `test_rejects_incomplete_and_extra_readback_inventories` |
+| Select archive mode for a current summary | `test_rejects_a_report_changed_after_live_validation` checks the mode |
+| Trust a file reopened after validation | The same test changes a count between reads |
+| Hash normalized JSON instead of the actual bytes | `test_cli_summarizes_verified_files_without_an_archive` |
+| Report the number of files as the total row count | The same CLI test sums the six fixture counts |
+
+The restored suites passed 32 inventory and native comparison tests,
+14 readback tests and 64 replay tests. The readback tests use temporary
+fixtures. Only a fresh runtime replay supplies measured readbacks.

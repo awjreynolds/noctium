@@ -16,6 +16,34 @@ REPORT_DIR = Path("unused-for-inventory-tests")
 
 
 class SDKReceiptReportInventory(unittest.TestCase):
+    def test_complete_inventory_rejects_missing_reports_even_when_counts_shrink(self):
+        reports = {name: None for name in SDK["HEAD_REPORTS"]
+                   if "publicReceipts" in json.loads(SDK["head_report"](name))}
+        expected = HOSTS["expected_inventory"]
+        self.assertEqual(expected(reports), {"deployments": 116, "receipts": 260})
+        for name in reports:
+            with self.subTest(omitted=name), self.assertRaisesRegex(
+                HOSTS["HISTORY"]["EvidenceError"], "incomplete SDK receipt inventory"
+            ):
+                expected({key: None for key in reports if key != name})
+        crossed = dict(reports)
+        crossed["duplicate"] = crossed.pop("recovery-repeat")
+        with self.assertRaisesRegex(HOSTS["HISTORY"]["EvidenceError"], "incomplete SDK receipt inventory"):
+            expected(crossed)
+
+    def test_native_inventory_rejects_omission_and_reassigned_modes(self):
+        reports = dict.fromkeys(HOSTS["RETAINED_SCENARIO_NAMES"] | {"recovery-repeat"})
+        runs = HOSTS["NATIVE_RUNS"]
+        for name, (file, pin, base, dropped) in list(runs.items()):
+            with self.subTest(name=name), patch.dict(runs):
+                del runs[name]
+                with self.assertRaisesRegex(HOSTS["HISTORY"]["EvidenceError"], "incomplete native"):
+                    HOSTS["expected_inventory"](reports)
+                for mode in [(not base, dropped), (base, not dropped)]:
+                    runs[name] = (file, pin, *mode)
+                    with self.assertRaisesRegex(HOSTS["HISTORY"]["EvidenceError"], "wrong native replay mode"):
+                        HOSTS["expected_inventory"](reports)
+
     def test_discovers_newly_pinned_receipt_report_and_skips_validated_projection(self):
         projection = SDK["head_report"]("approval")
         receipts = SDK["head_report"]("audit")
