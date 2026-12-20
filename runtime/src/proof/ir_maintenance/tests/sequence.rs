@@ -518,6 +518,14 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
         )
         .unwrap()
     };
+    let mut wider: Json = serde_json::from_slice(prior.file(Role::Plan).unwrap()).unwrap();
+    wider["state"][0]["kind"]["cell"] = Json::from("UIntRange<65536>");
+    let wider: Plan = serde_json::from_value(wider).unwrap();
+    let out_of_range = crate::create_state(
+        &wider,
+        &BTreeMap::from([("saved".into(), Json::from("256"))]),
+    )
+    .unwrap();
     let mut current = Some(initial);
     for (bundle, wrong, value) in [(&prior, &next, "14"), (&next, &prior, "15")] {
         assert!(
@@ -625,14 +633,7 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                     .is_err()
             );
             let mut invalid = called.state.clone();
-            let mut wider: Json = serde_json::from_slice(prior.file(Role::Plan).unwrap()).unwrap();
-            wider["state"][0]["kind"]["cell"] = Json::from("UIntRange<65536>");
-            let wider: Plan = serde_json::from_value(wider).unwrap();
-            invalid.data = crate::create_state(
-                &wider,
-                &BTreeMap::from([("saved".into(), Json::from("256"))]),
-            )
-            .unwrap();
+            invalid.data = out_of_range.clone();
             assert!(!target.inner.matches_staged_state(&invalid, UPDATE, false));
             let mut drift = called.state.clone();
             drift.maintenance_authority.counter += 1;
@@ -642,6 +643,17 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                 .unwrap();
             let upgraded = applied(&mut ledger, &called, change, &owner);
             assert_eq!(upgraded.state.data, expected("14"));
+            let admits = |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
+            assert!(admits(&upgraded.state));
+            let mut crossed = upgraded.state.clone();
+            crossed.maintenance_authority.counter = 0;
+            assert!(!admits(&crossed));
+            crossed.maintenance_authority.counter = 1;
+            crossed.maintenance_authority.committee.clear();
+            assert!(!admits(&crossed));
+            let mut bad_storage = upgraded.state.clone();
+            bad_storage.data = invalid.data;
+            assert!(!admits(&bad_storage));
             assert_eq!(
                 upgraded.state.operations,
                 target.inner.ready_state.operations
@@ -670,6 +682,15 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                 .expect("new owner must be able to lock after an update");
             let retired = applied(&mut fork, &rotated, retire, &foreign);
             assert_eq!(retired.state.maintenance_authority.counter, 3);
+            let admits = |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
+            assert!(admits(&rotated.state));
+            assert!(admits(&retired.state));
+            let mut incomplete = rotated.state.clone();
+            incomplete.operations = incomplete.operations.remove(&entry(SIBLING));
+            assert!(!admits(&incomplete));
+            let mut drift = retired.state.clone();
+            drift.data = out_of_range.clone();
+            assert!(!admits(&drift));
             assert!(retired.state.maintenance_authority.committee.is_empty());
             assert_eq!(retired.state.data, expected("15"));
             assert!(op.context_matches(&retired));

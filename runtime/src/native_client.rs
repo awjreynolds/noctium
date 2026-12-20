@@ -648,6 +648,7 @@ fn check_maintenance_successor(
 pub(crate) enum RecoveryScope {
     Contract,
     Call(Option<String>),
+    Maintenance(String),
 }
 
 impl RecoveryScope {
@@ -659,10 +660,22 @@ impl RecoveryScope {
         Ok(Self::Call(transaction_id.map(str::to_owned)))
     }
 
+    pub(crate) fn maintenance(transaction_id: &str) -> Result<Self, client::Error> {
+        require(client::canonical_hash(transaction_id), client::Error::Identity)?;
+        Ok(Self::Maintenance(transaction_id.to_owned()))
+    }
+
     pub(crate) fn validate_transaction(
         &self,
         transaction: &BoundTransaction,
     ) -> Result<(), client::Error> {
+        if let Self::Maintenance(expected) = self {
+            return require(
+                transaction.event() == client::ContractEvent::Maintain
+                    && transaction.transaction_id() == expected,
+                client::Error::Identity,
+            );
+        }
         if let Self::Call(transaction_id) = self {
             require(
                 transaction.event() == client::ContractEvent::Call
@@ -1662,6 +1675,21 @@ mod tests {
             assert!(serde_json::from_value::<Descriptor>(bad).is_err());
         }
     }
+    #[test]
+    fn maintenance_recovery_requires_a_canonical_id_and_maintenance_event() {
+        for id in [String::new(), "A".repeat(64), "a".repeat(63), "z".repeat(64)] {
+            assert!(matches!(RecoveryScope::maintenance(&id), Err(client::Error::Identity)));
+        }
+        for (attempt, _) in [
+            crate::client::tests::prepared_call_driver_fixture(),
+            crate::client::tests::prepared_driver_fixture(),
+        ] {
+            let bound = attempt.transaction();
+            let scope = RecoveryScope::maintenance(bound.transaction_id()).unwrap();
+            assert_eq!(scope.validate_transaction(&bound), Err(client::Error::Identity));
+        }
+    }
+
     #[test]
     fn checked_reload_requires_a_signed_call_and_the_expected_transaction() {
         fn reload(

@@ -3,6 +3,25 @@ use super::*;
 use onchain_runtime::state::StateValue;
 
 impl WitnessContractInner {
+    // Bootstrap installations allow a partial operation set. A staged deployment
+    // starts complete and its first update replaces only the selected verifier.
+    pub(super) fn admits_maintenance_successor(&self, state: &ContractState<Db>) -> bool {
+        let Some((name, _)) = &self.replacement else {
+            return true;
+        };
+        match state.maintenance_authority.counter {
+            0 => false,
+            1 => self.matches_staged_state(state, name, true),
+            _ => {
+                state.balance == self.ready_state.balance
+                    && state.operations.size() == self.ready_state.operations.size()
+                    && (!state.maintenance_authority.committee.is_empty()
+                        || state.operations == self.ready_state.operations)
+                    && self.matches_staged_storage(state, name)
+            }
+        }
+    }
+
     pub(super) fn matches_staged_state(
         &self,
         state: &ContractState<Db>,

@@ -674,6 +674,21 @@ impl WitnessContractTarget {
         .await
     }
 
+    /// Recover only the checkpointed maintenance transaction on this deployment.
+    /// Reload and observe finality before committing a recovered journal.
+    pub async fn recover_maintenance_client(
+        &self,
+        store: &impl client::JournalStore,
+        attempt_id: &str,
+        transaction_id: &str,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+    ) -> Result<WitnessClient> {
+        let scope = RecoveryScope::maintenance(transaction_id).map_err(Error::Client)?;
+        self.recover_client_from_store(store, attempt_id, descriptor_json, context_json, scope)
+            .await
+    }
+
     #[cfg(feature = "localnet")]
     pub(crate) async fn recover_call_client(
         &self,
