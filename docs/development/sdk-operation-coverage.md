@@ -57,9 +57,13 @@ rebuilds the registry from both compiled fixture directories and checks the
 ScalarWitness operation, copied binding, development review and boundary
 report. A direct launch with missing evidence or a different policy fails.
 
-The Linux workflow also [tests altered inputs](../../sdk/typescript/test/check-live-qualification.py)
-on private copies before starting the four transaction ledgers. The
-checks use the prepared compiler output and require no new proof builds.
+The local wrapper and Linux workflow both [test altered inputs](../../sdk/typescript/test/check-live-qualification.py)
+on disposable copies before starting the four transaction ledgers.
+They reject an extra readback file, a full set from the earlier SDK,
+and an empty set. The restored profile must still produce the original
+operation. The Linux workflow also prints the [six measured readback
+hashes and counts](../../scripts/proofs/check-named-sdk-readbacks.py).
+These checks use prepared compiler outputs and require no new proof builds.
 
 For the same strict check with the [local SDK setup](typescript-sdk-replay.md#run-the-check), run
 

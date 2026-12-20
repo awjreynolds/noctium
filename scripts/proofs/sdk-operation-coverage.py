@@ -497,6 +497,12 @@ def check_readbacks(directory, *, live=False):
                for c in READBACKS]
     if live or any((path.exists() or path.is_symlink()) and named["read"](path) == named["expected"](retained, pin)
                    for path, retained, pin in reports):
+        expected_names = {path.name for path, _, _ in reports}
+        actual_names = {path.name for path in directory.glob("sdk-*-readback.json")}
+        if actual_names != expected_names:
+            missing = ", ".join(sorted(expected_names - actual_names)) or "none"
+            unexpected = ", ".join(sorted(actual_names - expected_names)) or "none"
+            raise ValueError(f"wrong SDK readback inventory (missing {missing}, unexpected {unexpected})")
         for path, retained, pin in reports:
             named["check"](path, retained, pin)
     else:

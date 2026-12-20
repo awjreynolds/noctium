@@ -1814,3 +1814,21 @@ The full retained audit still produces the same bytes.
 The restored suites passed 32 inventory and native comparison tests,
 14 readback tests and 64 replay tests. The readback tests use temporary
 fixtures. Only a fresh runtime replay supplies measured readbacks.
+
+## Local and Linux qualification preflight
+
+A current set with a seventh readback originally passed the live check
+and failed the offline summary. Both entry points now use the same
+inventory check. A temporary fixture exercised 23 changed inputs and
+three invalid readback sets. No ledger used this fixture.
+
+| Bugs introduced one at a time | Test that caught each change |
+| --- | --- |
+| Allow additional readbacks, then separately treat every JSON file as a readback | `test_unreviewed_report_cannot_join_current_inventory` |
+| Skip local preflight, run the ledger first, ignore a refusal, or check a different directory | `test_only_a_checked_archive_reaches_the_ledger` |
+| Skip Linux preflight, omit the readback summary, run preflight before preparation, or continue after failure | `test_workflow_requires_preflight_in_the_selected_policy_before_ledger` |
+
+All ten changes failed their targeted tests. The restored suites passed
+32 focused tests and 64 SDK replay tests. Shell syntax, actionlint and
+the diff check passed locally. The workflow tests inspect the Linux job
+and use local stand-ins for expensive stages.

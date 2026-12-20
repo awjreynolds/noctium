@@ -38,6 +38,17 @@ class ReadbackSet(unittest.TestCase):
             with self.assertRaises(ValueError):
                 COVERAGE["check_readbacks"](self.directory, live=True)
 
+    def test_unreviewed_report_cannot_join_current_inventory(self):
+        self.populate()
+        unrelated = self.directory / "proof-profile.json"
+        unrelated.write_text("{}")
+        COVERAGE["check_readbacks"](self.directory, live=True)
+        extra = self.directory / "sdk-spare-readback.json"
+        extra.write_bytes((self.directory / "sdk-scalar-readback.json").read_bytes())
+        for live in (False, True):
+            with self.subTest(live=live), self.assertRaisesRegex(ValueError, "unexpected sdk-spare-readback"):
+                COVERAGE["check_readbacks"](self.directory, live=live)
+
     def test_reject_each_omission_or_mixed_edition(self):
         self.populate()
         for live in (False, True):
@@ -55,3 +66,7 @@ class ReadbackSet(unittest.TestCase):
                             COVERAGE["check_readbacks"](self.directory, live=live)
                     finally:
                         path.write_bytes(current)
+
+
+if __name__ == "__main__":
+    unittest.main()

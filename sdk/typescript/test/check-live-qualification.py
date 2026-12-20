@@ -58,6 +58,11 @@ def check(source):
         # A complete archived set still passes offline review. Exercise the live-only gate.
         readbacks = [(work / "scalar-profile" / Path(spec["RUNTIME"]).name,
                       COVERAGE["SDK"]["ROOT"] / spec["RUNTIME"]) for spec in COVERAGE["READBACKS"]]
+        extra = work / "scalar-profile/sdk-spare-readback.json"
+        with extra.open("xb") as stream:
+            stream.write(readbacks[0][0].read_bytes())
+        expect_refusal(work, "unexpected native readback")
+        extra.unlink()
         originals = {path: path.read_bytes() for path, _ in readbacks}
         try:
             for path, retained in readbacks:
@@ -78,7 +83,7 @@ def check(source):
                 expect_refusal(work, "strict policy with missing evidence")
     if verify_qualification(source) != operation:
         raise AssertionError("prepared operation changed during controls")
-    print(f"Checked the prepared SDK policy and refused {len(paths)} altered inputs.")
+    print(f"Checked the prepared SDK policy and refused {len(paths)} altered inputs and three invalid readback sets.")
 
 
 if __name__ == "__main__":

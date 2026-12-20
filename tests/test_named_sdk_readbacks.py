@@ -98,3 +98,7 @@ class NamedSDKReadbacks(unittest.TestCase):
         with patch.dict(coverage, check_readbacks=replace_report):
             with self.assertRaisesRegex(ValueError, "SDK readback changed during verification"):
                 SUMMARIZE(self.directory)
+
+
+if __name__ == "__main__":
+    unittest.main()

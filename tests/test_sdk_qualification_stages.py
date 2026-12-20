@@ -11,15 +11,31 @@ SDK = Path("sdk/typescript/test")
 
 
 class QualificationStages(unittest.TestCase):
-    def test_workflow_passes_the_selected_policy_to_preparation_and_ledger(self):
+    def test_workflow_requires_preflight_in_the_selected_policy_before_ledger(self):
         workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
         steps = workflow.split("\n      - ")
-        for script in ("prepare-localnet.sh", "localnet.py"):
-            with self.subTest(script=script):
-                matching = [step for step in steps if f"{SDK}/{script} " in step]
+        commands = (
+            f'bash {SDK}/prepare-localnet.sh "$SDK_WORK/replay" "$SDK_WORK/package/"*.tgz',
+            'python3 -B scripts/proofs/check-named-sdk-readbacks.py "$SDK_WORK/replay/scalar-profile"',
+            f'python3 -B {SDK}/check-live-qualification.py "$SDK_WORK/replay"',
+            f'python3 -B {SDK}/localnet.py "$SDK_WORK/replay"',
+        )
+        previous = (-1, -1)
+        for command in commands:
+            with self.subTest(command=command):
+                matching = [
+                    (step_index, line_index, step)
+                    for step_index, step in enumerate(steps)
+                    for line_index, line in enumerate(step.splitlines())
+                    if line.strip().removeprefix("run: ") == command
+                ]
                 self.assertEqual(len(matching), 1)
+                step_index, line_index, step = matching[0]
+                self.assertGreater((step_index, line_index), previous)
+                previous = step_index, line_index
+                self.assertNotRegex(step, r"(?m)^        (?:if|continue-on-error):")
                 self.assertRegex(
-                    matching[0],
+                    step,
                     r"(?m)^        env:\n(?:^          .*\n)*"
                     r"^          NOCTIUM_SDK_POLICY: \$\{\{ inputs\.policy \}\}$",
                 )
@@ -99,13 +115,24 @@ if [[ "$2" == scripts/proofs/sdk-operation-coverage.py ]]; then
   echo covered
   exit 0
 fi
-test "$2" = sdk/typescript/test/localnet.py
+[[ "$1" == -B && "$#" == 3 ]]
 grep -qx checked "$3/ready"
 grep -qx sdk-development-v1 "$3/sdk-policy"
-echo ledger >> trace''')
-            stages = ["runtime", "bindings", "map", "pack", "installed", "journal", "proofs", "policy", "matrix", "ledger"]
+case "$2" in
+  sdk/typescript/test/check-live-qualification.py)
+    echo preflight >> trace
+    [[ $FAIL != preflight ]] ;;
+  sdk/typescript/test/localnet.py)
+    echo ledger >> trace ;;
+  *) exit 2 ;;
+esac''')
+            stages = [
+                "runtime", "bindings", "map", "pack", "installed", "journal", "proofs",
+                "policy", "matrix", "preflight", "ledger",
+            ]
             for failure, count in (("bindings", 2), ("map", 3), ("missing", 4), ("installed", 5),
-                                   ("journal", 6), ("proofs", 7), ("strict", 8), ("matrix", 9), ("none", 10)):
+                                   ("journal", 6), ("proofs", 7), ("strict", 8), ("matrix", 9),
+                                   ("preflight", 10), ("none", 11)):
                 with self.subTest(failure=failure):
                     (root / "trace").write_text("")
                     env = dict(os.environ, PATH=f"{root}/bin:{os.environ['PATH']}", FAIL=failure,

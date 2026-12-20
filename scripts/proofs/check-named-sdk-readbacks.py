@@ -15,13 +15,6 @@ def summarize(directory):
     root = COVERAGE["SDK"]["ROOT"]
     reports = {Path(spec["RUNTIME"]).name: (root / spec["RUNTIME"], spec["READBACK"])
                for spec in COVERAGE["READBACKS"]}
-    expected_names = set(reports)
-    actual_names = {path.name for path in directory.glob("sdk-*-readback.json")}
-    if actual_names != expected_names:
-        missing = ", ".join(sorted(expected_names - actual_names)) or "none"
-        unexpected = ", ".join(sorted(actual_names - expected_names)) or "none"
-        raise ValueError(f"wrong SDK readback inventory (missing {missing}, unexpected {unexpected})")
-
     COVERAGE["check_readbacks"](directory, live=True)
     verified = {}
     for name, (retained, pin) in sorted(reports.items()):
