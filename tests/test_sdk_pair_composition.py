@@ -70,7 +70,7 @@ class ComposedReceipt(unittest.TestCase):
             self.assertEqual(env["NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE"], "submitter.json")
 
     @contextmanager
-    def live_run(self, run_case, *, composed=True, **overrides):
+    def live_run(self, run_case, *, composed=True, interrupted=False, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             registry = work / "registry.json"
@@ -98,7 +98,7 @@ class ComposedReceipt(unittest.TestCase):
                 env = {"NOCTIUM_CHECKOUT": str(work), CHECK["JOURNAL_ENV"]: "external-private",
                        CHECK["RESTART_ENV"]: "terminal"}
                 yield lambda preflight=False: CHECK["run"](
-                    work, None, registry, env, preflight, composed=composed), chain, pin, work
+                    work, None, registry, env, preflight, composed=composed, interrupted=interrupted), chain, pin, work
 
     def test_live_run_requires_cold_observer_before_publication(self):
         observer = Mock(side_effect=ValueError("cold observation differs"))
@@ -138,6 +138,62 @@ class ComposedReceipt(unittest.TestCase):
                        "privateCommits": 1, "terminalExchanges": 0}
             self.assertEqual(result, {**verified, "recovery": summary})
             self.assertEqual(CHECK["validate_recovered"](result, self.source), self.validate(verified))
+
+    def test_interruption_requires_real_writer_before_recovery(self):
+        binary = Path("/runtime-test")
+        stages = []
+
+        def collect(case, env):
+            stages.append(env.get(CHECK["RESTART_ENV"], case.rsplit("::", 1)[-1]))
+
+        def stop(executable, env):
+            self.assertEqual(executable, binary)
+            self.assertIn(CHECK["JOURNAL_ENV"], env)
+            self.assertTrue(env[CHECK["EVIDENCE_ENV"]].endswith("public-inclusion.json"))
+            stages.append(env[CHECK["RESTART_ENV"]])
+
+        with self.live_run(collect, interrupted=True, restart_binary=lambda env: binary,
+                           interrupt_writer=stop) as (run, _, _, _):
+            result = run()
+        self.assertEqual(stages[3:], ["sdk_pair_cold_audit", "kill-cas", "commit", "terminal"])
+        self.assertEqual(result["recovery"], {**CHECK["RECOVERY"], "writerExit": "SIGKILL",
+                                              "checkpoint": "afterCasSyncBeforeReply"})
+        with self.assertRaises(ValueError):
+            CHECK["validate_recovered"](result, self.source)
+        with self.assertRaises(ValueError):
+            CHECK["validate_recovered"]({**self.report, "recovery": CHECK["RECOVERY"]},
+                                        self.source, interrupted=True)
+        stages.clear()
+        with self.live_run(collect, interrupted=True, restart_binary=lambda env: binary,
+                           interrupt_writer=Mock(side_effect=ValueError("missing checkpoint"))) as (run, _, _, _):
+            with self.assertRaisesRegex(ValueError, "missing checkpoint"):
+                run()
+        self.assertEqual(stages[-1], "sdk_pair_cold_audit")
+        with self.live_run(collect, composed=False, interrupted=True) as (run, _, _, _):
+            with self.assertRaisesRegex(ValueError, "requires a composed call"):
+                run()
+
+    def test_restart_binary_selects_only_one_runtime_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp).resolve() / "writer"
+            binary.touch(mode=0o700)
+            row = {"reason": "compiler-artifact", "executable": str(binary), "profile": {"test": True},
+                   "target": {"name": "noctium_runtime"}, "manifest_path": str(ROOT / "runtime/Cargo.toml")}
+            def select(*rows):
+                with patch.object(subprocess, "run", return_value=Mock(
+                        stdout="".join(json.dumps(item) + "\n" for item in rows))):
+                    return CHECK["restart_binary"]({})
+            self.assertEqual(select(row), binary)
+            for changed in ({"profile": {"test": False}}, {"target": {"name": "other"}},
+                            {"manifest_path": "other/Cargo.toml"}, {"reason": "other"},
+                            {"executable": str(binary.parent / "missing")}):
+                with self.subTest(changed=changed), self.assertRaises(ValueError):
+                    select({**row, **changed})
+            with self.assertRaises(ValueError):
+                select(row, row)
+            binary.chmod(0o600)
+            with self.assertRaises(ValueError):
+                select(row)
 
     def test_restart_stops_on_failure(self):
         for failed_stage in ("drop-cas", "commit", "terminal"):

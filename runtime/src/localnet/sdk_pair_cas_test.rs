@@ -1,10 +1,11 @@
 mod pair_cas {
-    use anyhow::{Result, anyhow, ensure};
+    use anyhow::{Result, anyhow, bail, ensure};
     use serde_json::json;
     use std::{
+        io::{self, Write},
         path::Path,
         sync::atomic::{AtomicBool, AtomicUsize, Ordering},
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     use crate::{
@@ -15,20 +16,29 @@ mod pair_cas {
         localnet::journal::DirectoryJournal,
     };
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum PairCas {
+        Acknowledge,
+        DropReply,
+        AwaitKill,
+    }
+
     pub(super) struct PairJournal {
         directory: DirectoryJournal,
         exchanges: AtomicUsize,
-        lose_reply: AtomicBool,
+        cas: PairCas,
+        reply_dropped: AtomicBool,
     }
 
     impl PairJournal {
-        pub(super) fn open(root: &Path, lose_reply: bool) -> Result<Self> {
+        pub(super) fn open(root: &Path, cas: PairCas) -> Result<Self> {
             let directory = DirectoryJournal::new(root, Duration::from_secs(1))
                 .map_err(|_| anyhow!("could not open pair test journal"))?;
             Ok(Self {
                 directory,
                 exchanges: AtomicUsize::new(0),
-                lose_reply: AtomicBool::new(lose_reply),
+                cas,
+                reply_dropped: AtomicBool::new(false),
             })
         }
 
@@ -54,6 +64,27 @@ mod pair_cas {
             ensure!(value == expected_value, "wrong pair private-state entry");
             Ok(())
         }
+
+        fn signal_and_wait_for_kill(
+            &self,
+            mut output: impl Write,
+            timeout: Duration,
+        ) -> Result<()> {
+            self.check_private(true)?;
+            // Start a fresh line even if libtest has already printed the test name.
+            writeln!(output, "\nNOCTIUM_PAIR_CAS_SYNCED {}", std::process::id())?;
+            output.flush()?;
+            drop(output);
+
+            let deadline = Instant::now() + timeout;
+            loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    bail!("pair process survived the CAS kill checkpoint");
+                }
+                std::thread::park_timeout(remaining);
+            }
+        }
     }
 
     impl JournalStore for PairJournal {
@@ -75,9 +106,18 @@ mod pair_cas {
         ) -> Result<CasReceipt, HostFailure> {
             self.exchanges.fetch_add(1, Ordering::Relaxed);
             let receipt = self.directory.compare_exchange(record).await?;
-            // Drop the reply after the directory has synced the write and receipt.
-            if receipt.committed && self.lose_reply.swap(false, Ordering::Relaxed) {
-                return Err(HostFailure);
+            // Interrupt only after the directory has synced the write and receipt.
+            if receipt.committed {
+                match self.cas {
+                    PairCas::DropReply if !self.reply_dropped.swap(true, Ordering::Relaxed) => {
+                        return Err(HostFailure);
+                    }
+                    PairCas::AwaitKill => {
+                        self.signal_and_wait_for_kill(io::stdout().lock(), Duration::from_secs(60))
+                            .expect("pair CAS kill checkpoint failed");
+                    }
+                    _ => {}
+                }
             }
             Ok(receipt)
         }
@@ -105,7 +145,33 @@ mod pair_cas {
             .join(format!("noctium-pair-journal-{}", rand::random::<u64>()));
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         let root = JournalRoot(root);
-        let store = PairJournal::open(&root.0, true)?;
+        #[derive(Default)]
+        struct Output {
+            bytes: Vec<u8>,
+            flushed: bool,
+        }
+        impl Write for Output {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.bytes.write(bytes)
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                self.flushed = true;
+                Ok(())
+            }
+        }
+
+        let store = PairJournal::open(&root.0, PairCas::AwaitKill)?;
+        let mut output = Output::default();
+        assert_eq!(
+            store
+                .signal_and_wait_for_kill(&mut output, Duration::ZERO)
+                .unwrap_err()
+                .to_string(),
+            "wrong pair private-state revision"
+        );
+        assert!(output.bytes.is_empty());
+        assert!(!output.flushed);
         store.check_private(false)?;
         assert!(store.check_private(true).is_err());
         assert_eq!(store.exchanges(), 0);
@@ -129,6 +195,18 @@ mod pair_cas {
         state.write_all(&serde_json::to_vec(&raw_state)?)?;
         store.check_private(true)?;
         assert!(store.check_private(false).is_err());
+        assert_eq!(
+            store
+                .signal_and_wait_for_kill(&mut output, Duration::ZERO)
+                .unwrap_err()
+                .to_string(),
+            "pair process survived the CAS kill checkpoint"
+        );
+        assert_eq!(
+            output.bytes,
+            format!("\nNOCTIUM_PAIR_CAS_SYNCED {}\n", std::process::id()).into_bytes()
+        );
+        assert!(output.flushed);
 
         let mut wrong_state = raw_state;
         wrong_state["namespaces"]["noctium"]["values"]["cache/last"]["value"] =
@@ -144,4 +222,4 @@ mod pair_cas {
     }
 }
 
-use pair_cas::PairJournal;
+use pair_cas::{PairCas, PairJournal};

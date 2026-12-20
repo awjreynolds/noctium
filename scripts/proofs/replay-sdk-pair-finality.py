@@ -25,6 +25,7 @@ EVIDENCE_ENV = "NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE"
 RECOVERY = {
     "boundary": "calleeAccepted", "lostCasReply": True, "privateCommits": 1, "terminalExchanges": 0,
 }
+INTERRUPTED = {**RECOVERY, "writerExit": "SIGKILL", "checkpoint": "afterCasSyncBeforeReply"}
 PREFLIGHT = "localnet::tests::sdk_pair_deployment::sdk_pair_deployment_bundle_preflight"
 CARGO = [*INIT["CARGO"][:-2], "--lib"]
 HEADER = {
@@ -107,11 +108,12 @@ def validate(report, source, *, composed=False):
     return rows
 
 
-def validate_recovered(report, source):
+def validate_recovered(report, source, *, interrupted=False):
+    expected = INTERRUPTED if interrupted else RECOVERY
     recovery = report.get("recovery")
-    require(isinstance(recovery, dict) and set(recovery) == set(RECOVERY)
+    require(isinstance(recovery, dict) and set(recovery) == set(expected)
             and all(type(recovery[key]) is type(value) and recovery[key] == value
-                    for key, value in RECOVERY.items()), "wrong pair recovery summary")
+                    for key, value in expected.items()), "wrong pair recovery summary")
     return validate({key: value for key, value in report.items() if key != "recovery"},
                     source, composed=True)
 
@@ -174,16 +176,42 @@ def confirm_snapshot(path, expected):
     require(matches, "changed cold-audited pair evidence")
 
 
-def resume_callee(path, env, report):
+def restart_binary(env):
+    # Launch the writer directly so the parent never signals Cargo.
+    build = subprocess.run([*CARGO, "--no-run", "--message-format=json"], env=env,
+                           cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True)
+    candidates = [Path(row["executable"]) for row in map(json.loads, build.stdout.splitlines())
+                  if row.get("reason") == "compiler-artifact" and row.get("executable")
+                  and row["profile"]["test"] is True and row["target"]["name"] == "noctium_runtime"
+                  and Path(row["manifest_path"]) == ROOT / "runtime/Cargo.toml"]
+    require(len(candidates) == 1, "expected one runtime test binary")
+    binary = candidates[0]
+    require(binary.is_absolute() and binary.is_file() and not binary.is_symlink()
+            and os.access(binary, os.X_OK), "missing runtime test executable")
+    return binary
+
+
+def interrupt_writer(binary, env):
+    driver = runpy.run_path(str(HERE / "pair-cas-interruption.py"))
+    driver["interrupt"](binary, RESUME, env)
+
+
+def resume_callee(path, env, report, binary=None):
     expected = SDK["encoded"](report)
     restart = {**env, EVIDENCE_ENV: str(path)}
-    for stage in ("drop-cas", "commit", "terminal"):
+    stages = ("drop-cas", "commit", "terminal")
+    if binary is not None:
+        confirm_snapshot(path, expected)
+        interrupt_writer(binary, {**restart, RESTART_ENV: "kill-cas"})
+        stages = ("commit", "terminal")
+    for stage in stages:
         confirm_snapshot(path, expected)
         run_case(RESUME, {**restart, RESTART_ENV: stage})
     confirm_snapshot(path, expected)
 
 
-def run(work, config, registry, env, preflight, *, composed=False):
+def run(work, config, registry, env, preflight, *, composed=False, interrupted=False):
+    require(not interrupted or composed, "writer interruption requires a composed call")
     env = {key: value for key, value in env.items() if key not in (JOURNAL_ENV, RESTART_ENV)}
     raw = registry.read_bytes()
     require(digest(raw) == SDK["registry_pin"], "unexpected SDK registry")
@@ -202,6 +230,7 @@ def run(work, config, registry, env, preflight, *, composed=False):
     run_case(PREFLIGHT, env)
     if composed:
         run_case("localnet::tests::sdk_pair_deployment::sdk_pair_funded_witness_preflight", env)
+    binary = restart_binary(env) if interrupted else None
     if preflight:
         return
     evidence = work / "deployments.json"
@@ -223,8 +252,9 @@ def run(work, config, registry, env, preflight, *, composed=False):
         COUNTER["check_chain"](rows, start)
         if composed:
             snapshot = cold_audit(work, env, report)
-            resume_callee(snapshot, {**env, **private_env}, report)
-            report["recovery"] = RECOVERY.copy()
+            resume_callee(snapshot, {**env, **private_env}, report, binary)
+            report["recovery"] = (INTERRUPTED if interrupted else RECOVERY).copy()
+            validate_recovered(report, source, interrupted=interrupted)
         require(check_config(staged) == settings and registry.read_bytes() == raw, "changed replay inputs")
     return report
 
@@ -236,9 +266,11 @@ if __name__ == "__main__":
     parser.add_argument("registry", type=Path)
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--composed", action="store_true")
+    parser.add_argument("--kill-after-cas", action="store_true",
+                        help="interrupt the composed writer after durable CAS and before acknowledgement")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments", prefix="pair-finality.") as directory:
         result = run(Path(directory), args.config, args.registry, dict(os.environ, CARGO_NET_OFFLINE="true"),
-                     args.preflight, composed=args.composed)
+                     args.preflight, composed=args.composed, interrupted=args.kill_after_cas)
     if result is not None:
         print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))

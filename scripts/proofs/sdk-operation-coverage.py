@@ -550,12 +550,14 @@ PAIR_FUNDED = runpy.run_path(str(HERE / "replay-sdk-pair-witness-call.py"))
 COMPOSED_PATH = "docs/development/sdk-pair-composed-call.json"
 RECOVERY_PATH = "docs/development/sdk-pair-callee-recovery.json"
 RECOVERY_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
+INTERRUPT_PATH = "docs/development/sdk-pair-callee-interruption.json"
+INTERRUPT_PIN = "531b42ec2bede80052230f852a4edfef5eccab6574dd40a94cf8b9f85896f60c"
 COMPOSED_PIN = "81b804f83195e325657c54af00fb1ee911795b20cc04b65e63f44a30f904830c"
 PAIR_FINALITY_PIN = "1b8ada96d20c13f0e1c600cc240c3246dfbeef4b6ccc8a9d02ba4cdb9eb86be8"
 
 
 def retained_pair_identities(index, target, registry, root):
-    """Check the original three receipts as one run, including the actual callee address."""
+    """Validate each retained run and bind its evidence to the matching operation."""
     checker = PAIR_FINALITY
     raw = VERIFY["checked"](root / "docs/development/sdk-pair-finality.json", PAIR_FINALITY_PIN)
     report = json.loads(raw)
@@ -564,7 +566,12 @@ def retained_pair_identities(index, target, registry, root):
     composed = json.loads(VERIFY["checked"](root / COMPOSED_PATH, COMPOSED_PIN))
     checker["validate"](composed, source, composed=True)
     recovered = json.loads(VERIFY["checked"](root / RECOVERY_PATH, RECOVERY_PIN))
-    checker["validate_recovered"](recovered, source)
+    recovered_receipts = checker["validate_recovered"](recovered, source)
+    interrupted = json.loads(VERIFY["checked"](root / INTERRUPT_PATH, INTERRUPT_PIN))
+    interrupted_receipts = checker["validate_recovered"](interrupted, source, interrupted=True)
+    identity_fields = ("contractAddress", "intentId", "transactionId", "extrinsicHash", "blockHash", "finalizedHash")
+    require({row[key] for row in recovered_receipts for key in identity_fields}.isdisjoint(
+        row[key] for row in interrupted_receipts for key in identity_fields), "reused pair recovery receipt identity")
     funded = PAIR_FUNDED["check_retained"](source, root=root)
     roles = {}
     for entry in report["deployments"]:
@@ -590,10 +597,12 @@ def retained_pair_identities(index, target, registry, root):
             "reportSha256": COMPOSED_PIN,
             **{key: composed[key] for key in ("deployments", "call", "callee", "result")},
         }
-    roles[ARGUMENT_OP]["calleeRecovery"] = {
-        "reportSha256": RECOVERY_PIN,
-        **{key: recovered[key] for key in ("deployments", "call", "callee", "result", "recovery")},
-    }
+    for name, evidence, pin in (("calleeRecovery", recovered, RECOVERY_PIN),
+                                ("calleeInterruption", interrupted, INTERRUPT_PIN)):
+        roles[ARGUMENT_OP][name] = {
+            "reportSha256": pin,
+            **{key: evidence[key] for key in ("deployments", "call", "callee", "result", "recovery")},
+        }
     roles[PAIR_OP]["fundedCall"] = {
         "reportSha256": PAIR_FUNDED["REPORT_PIN"],
         "deployment": funded["deployment"], "receipt": funded["receipt"],
@@ -843,12 +852,9 @@ def markdown(result):
                 key = record.get("verifierKeySha256") or record["inspectVerifierSha256"]
                 pins = ([record["reportSha256"]] if "reportSha256" in record
                         else list(record["finalityReportSha256"].values()))
-                if "composedCall" in record:
-                    pins.append(record["composedCall"]["reportSha256"])
-                if "calleeRecovery" in record:
-                    pins.append(record["calleeRecovery"]["reportSha256"])
-                if "fundedCall" in record:
-                    pins.append(record["fundedCall"]["reportSha256"])
+                for name in ("composedCall", "calleeRecovery", "calleeInterruption", "fundedCall"):
+                    if name in record:
+                        pins.append(record[name]["reportSha256"])
                 detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "
                           f"Verifier `{key}`. Finality SHA-256 " + ", ".join(f"`{pin}`" for pin in pins) +
                           ". The original node supplied finality. No release credit.")

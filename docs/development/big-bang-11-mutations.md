@@ -1171,3 +1171,27 @@ suites passed with 36 scoped proofs and 24 strict findings. The scalar
 edition check and the Lean, Rust and Chrome journal replay also passed.
 The final funded replay settled at block 16. All three restart stages
 passed with the host acknowledgement checks enabled.
+
+## Abrupt callee interruption
+
+The restart driver tests caught a skipped interruption, skipped commit
+and substitution of the ordinary lost-reply summary. Binary selection
+tests caught accepting a non-test build, wrong manifest, ambiguous
+executable or non-executable file.
+
+The child-process controls refused a foreign PID, a marker inside another
+line and an unterminated marker. The timeout case caught an unbounded
+wait. A child closing stdout caught skipped cleanup. Process stubs caught
+signalling an exited child and accepting a normal exit.
+
+Coverage checks caught unpinned bytes, a substituted summary, a reused
+transaction ID, attribution to the caller and omission of the Markdown
+digest. Both the ordinary and interrupted reports stay pinned separately.
+
+The Rust private state test caught skipping the durable value check,
+omitting the flush and treating a checkpoint timeout as success. The
+restart schedule caught using the ordinary lost reply path for SIGKILL.
+After restoration six focused Rust tests passed with six opt-in ledger
+tests skipped. The live replay observed SIGKILL and one private write.
+All 83 focused Python tests passed. The staged checkout passed operation
+and registration coverage with 24 strict findings.

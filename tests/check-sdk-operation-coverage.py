@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts/proofs/sdk-operation-coverage.py"
@@ -501,14 +502,17 @@ def check_reports():
                         assert composed["call"]["contractAddress"] == caller["receipt"]["contractAddress"]
                         assert composed["callee"]["contractAddress"] == callee["receipt"]["contractAddress"]
                         assert composed["result"] == {"total": "14", "route": composed["callee"]["contractAddress"]}
-                    assert ("calleeRecovery" in record) == (name == ARGUMENTS)
-                    if name == ARGUMENTS:
-                        recovery = record["calleeRecovery"]
-                        assert recovery["reportSha256"] == COVERAGE["RECOVERY_PIN"]
-                        assert recovery["reportSha256"] in section
-                        replay = json.loads((ROOT / COVERAGE["RECOVERY_PATH"]).read_bytes())
-                        for field in ("deployments", "call", "callee", "result", "recovery"):
-                            assert recovery[field] == replay[field]
+                    for field, prefix in (("calleeRecovery", "RECOVERY"), ("calleeInterruption", "INTERRUPT")):
+                        assert (field in record) == (name == ARGUMENTS)
+                        if name == ARGUMENTS:
+                            raw = (ROOT / COVERAGE[prefix + "_PATH"]).read_bytes()
+                            pin = COVERAGE[prefix + "_PIN"]
+                            assert pin == COVERAGE["SDK"]["digest"](raw) and pin in section
+                            replay = json.loads(raw)
+                            assert record[field] == {
+                                "reportSha256": pin,
+                                **{key: replay[key] for key in ("deployments", "call", "callee", "result", "recovery")},
+                            }
                     assert ("fundedCall" in record) == (name == PAIR)
                     if name == PAIR:
                         funded = record["fundedCall"]
@@ -830,10 +834,11 @@ def check_replay_binding(data):
 
 def check_trace_rejections(data):
     rows = {row["operation"]: row for row in data["operations"]}
-    def reject(verify, index, root):
+    def reject(verify, index, root, reason=None):
         try:
             verify(index, root)
-        except ValueError:
+        except ValueError as error:
+            assert reason is None or reason in str(error), error
             return
         raise AssertionError(f"{verify.__name__} accepted mismatched trace")
 
@@ -858,9 +863,33 @@ def check_trace_rejections(data):
         (root / path).parent.mkdir(parents=True)
         composed = Path(COVERAGE["COMPOSED_PATH"])
         recovery = Path(COVERAGE["RECOVERY_PATH"])
-        for evidence in (path, composed, recovery, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
+        interruption = Path(COVERAGE["INTERRUPT_PATH"])
+        for evidence in (path, composed, recovery, interruption, Path(COVERAGE["PAIR_FUNDED"]["RETAINED"])):
             shutil.copyfile(ROOT / evidence, root / evidence)
         assert deployments(rows, root) == retained
+        raw = (root / interruption).read_bytes()
+        (root / interruption).write_bytes(raw + b" ")
+        reject(deployments, rows, root, "differs from reviewed evidence")
+        (root / interruption).unlink()
+        reject(deployments, rows, root, "expected a regular file")
+        baseline = json.loads(raw)
+        previous = json.loads((root / recovery).read_bytes())
+
+        def reject_repinned_interruption(report, reason):
+            encoded = json.dumps(report).encode()
+            (root / interruption).write_bytes(encoded)
+            coverage_globals = COVERAGE["retained_pair_identities"].__globals__
+            with patch.dict(coverage_globals, INTERRUPT_PIN=COVERAGE["SDK"]["digest"](encoded)):
+                reject(deployments, rows, root, reason)
+
+        reject_repinned_interruption({**baseline, "recovery": previous["recovery"]}, "wrong pair recovery summary")
+        mixed = copy.deepcopy(baseline)
+        mixed["call"]["transactionId"] = previous["deployments"][0]["receipt"]["transactionId"]
+        reject_repinned_interruption(mixed, "reused pair recovery receipt identity")
+        mixed = copy.deepcopy(baseline)
+        mixed["deployments"][0]["receipt"]["intentId"] = previous["call"]["intentId"]
+        reject_repinned_interruption(mixed, "reused pair recovery receipt identity")
+        (root / interruption).write_bytes(raw)
         (root / recovery).write_bytes((ROOT / recovery).read_bytes() + b" ")
         reject(deployments, rows, root)
         (root / recovery).unlink()

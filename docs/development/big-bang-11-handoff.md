@@ -255,3 +255,9 @@ interrupted path each issued one private exchange and none on reload.
 The [IndexedDB worker test](typescript-sdk-replay.md#terminating-a-journal-worker)
 also covers abrupt termination after two durable writes using synthetic
 records. Wider operations and power loss still require evidence.
+
+The [abrupt callee interruption](sdk-pair-deployment-replay.md#interrupting-the-callee-writer)
+also passed on a separate Ledger 9 chain. Rust recovered after SIGKILL
+between private journal sync and acknowledgement. The recovery and
+interruption records have disjoint receipt identities. Only the callee
+receives this evidence.

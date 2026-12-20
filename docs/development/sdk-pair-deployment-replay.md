@@ -222,3 +222,16 @@ authentication, route binding, atomic compare-and-exchange and retained
 receipts. Its snapshot comparison concerns one observation. The funded
 test checks actual reobservation. Recovery of two private journals in one
 transaction remains open.
+
+## Interrupting the callee writer
+
+Add `--kill-after-cas` to the composed command to run the
+[process interruption schedule](sdk-pair-callee-interruption.json).
+On a new ledger the deployments finalized at blocks 5 and 8. The call
+settled at block 11. The parent launched the Rust test directly and
+checked the child PID on a flushed checkpoint line. The writer reached
+the checkpoint after syncing the private write and receipt and checking
+the stored value. The parent sent SIGKILL before the host received a reply
+and verified the exit status. A new process recovered the cached response.
+The terminal process issued zero exchanges. This test covers process
+loss on a running machine. Power failure needs a separate test.

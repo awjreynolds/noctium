@@ -37,7 +37,7 @@ async fn finalize_journaled_pair(
         funding::{FeePolicy, UnsealedTransaction},
     };
     let root = journal_root()?;
-    let store = PairJournal::open(&root, false)?;
+    let store = PairJournal::open(&root, PairCas::Acknowledge)?;
     store.check_private(false)?;
     let policy = &funded.node.policy;
     let funding = DevelopmentFunding::new(
@@ -109,11 +109,34 @@ async fn finalize_journaled_pair(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PairRestart {
     DropCas,
+    KillCas,
     Commit,
     Terminal,
 }
 
 impl PairRestart {
+    fn parse(stage: &str) -> anyhow::Result<Self> {
+        match stage {
+            "drop-cas" => Ok(Self::DropCas),
+            "kill-cas" => Ok(Self::KillCas),
+            "commit" => Ok(Self::Commit),
+            "terminal" => Ok(Self::Terminal),
+            _ => anyhow::bail!("unknown restart boundary"),
+        }
+    }
+
+    fn cas(self) -> PairCas {
+        match self {
+            Self::DropCas => PairCas::DropReply,
+            Self::KillCas => PairCas::AwaitKill,
+            Self::Commit | Self::Terminal => PairCas::Acknowledge,
+        }
+    }
+
+    fn private_committed_before(self) -> bool {
+        matches!(self, Self::Commit | Self::Terminal)
+    }
+
     fn check_before(self, phase: Phase) -> anyhow::Result<()> {
         let expected = if self == Self::Terminal {
             Phase::Committed
@@ -125,6 +148,10 @@ impl PairRestart {
     }
 
     fn check_after(self, phase: Phase, exchanges: usize) -> anyhow::Result<()> {
+        ensure!(
+            self != Self::KillCas,
+            "pair process survived the CAS kill stage"
+        );
         let expected = if self == Self::DropCas {
             Phase::AwaitingCas
         } else {
@@ -140,16 +167,39 @@ impl PairRestart {
 
 #[test]
 fn verify_pair_restart_schedule() {
-    for (stage, before, after, count) in [
+    for (name, cas, private_committed, before, after) in [
         (
-            PairRestart::DropCas,
+            "drop-cas",
+            PairCas::DropReply,
+            false,
             Phase::AwaitingCas,
-            Phase::AwaitingCas,
-            1,
+            Some((Phase::AwaitingCas, 1)),
         ),
-        (PairRestart::Commit, Phase::AwaitingCas, Phase::Committed, 1),
-        (PairRestart::Terminal, Phase::Committed, Phase::Committed, 0),
+        (
+            "kill-cas",
+            PairCas::AwaitKill,
+            false,
+            Phase::AwaitingCas,
+            None,
+        ),
+        (
+            "commit",
+            PairCas::Acknowledge,
+            true,
+            Phase::AwaitingCas,
+            Some((Phase::Committed, 1)),
+        ),
+        (
+            "terminal",
+            PairCas::Acknowledge,
+            true,
+            Phase::Committed,
+            Some((Phase::Committed, 0)),
+        ),
     ] {
+        let stage = PairRestart::parse(name).unwrap();
+        assert_eq!(stage.cas(), cas);
+        assert_eq!(stage.private_committed_before(), private_committed);
         for phase in [
             Phase::Submitted,
             Phase::AwaitingCas,
@@ -160,7 +210,7 @@ fn verify_pair_restart_schedule() {
             for n in 0..=2 {
                 assert_eq!(
                     stage.check_after(phase, n).is_ok(),
-                    phase == after && n == count
+                    after == Some((phase, n))
                 );
             }
         }
@@ -172,16 +222,11 @@ fn verify_pair_restart_schedule() {
 fn sdk_pair_resume_callee() -> anyhow::Result<()> {
     use crate::client::Error as ClientError;
     block_on(async {
-        let stage = match env::var("NOCTIUM_SDK_PAIR_RESTART")?.as_str() {
-            "drop-cas" => PairRestart::DropCas,
-            "commit" => PairRestart::Commit,
-            "terminal" => PairRestart::Terminal,
-            _ => anyhow::bail!("unknown restart boundary"),
-        };
+        let stage = PairRestart::parse(&env::var("NOCTIUM_SDK_PAIR_RESTART")?)?;
         let root = journal_root()?;
         let resume: PairResume = serde_json::from_slice(&fs::read(root.join("resume.json"))?)?;
-        let store = PairJournal::open(&root, stage == PairRestart::DropCas)?;
-        store.check_private(stage != PairRestart::DropCas)?;
+        let store = PairJournal::open(&root, stage.cas())?;
+        store.check_private(stage.private_committed_before())?;
         let mut attempt =
             SubmissionAttempt::recover_composed_callee(&store, &resume.attempt, &resume.immutable)
                 .await?;
@@ -237,6 +282,7 @@ fn sdk_pair_resume_callee() -> anyhow::Result<()> {
             "crossed journal recipient or state"
         );
         let outcome = attempt.commit_private(&mut runtime, &store, 2).await;
+        stage.check_after(attempt.phase()?, store.exchanges())?;
         if stage == PairRestart::DropCas {
             ensure!(
                 matches!(outcome, Err(ClientError::Persistence))
@@ -253,7 +299,6 @@ fn sdk_pair_resume_callee() -> anyhow::Result<()> {
                 "wrong callee commit receipt"
             );
         }
-        stage.check_after(attempt.phase()?, store.exchanges())?;
         store.check_private(true)?;
         Ok(())
     })
