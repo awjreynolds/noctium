@@ -3,8 +3,10 @@ import type { ApprovalRequest, Cancellation, HostProviders, Options, Phase, Rece
 
 // Internal to trusted adapters. Only a Rust client supplies status and receipt data.
 // A provider response must pass through the native driver before reaching this layer.
-type Command = "prepare" | "submit" | "observe" | "commit" | "cancel" | "restore"
-type Event = "Deploy" | "Call"
+type RecoveryCommand = "restore" | "observe" | "commit"
+type Command = "prepare" | "submit" | "cancel" | RecoveryCommand
+type FreshEvent = "Deploy" | "Call"
+type Event = FreshEvent | "Maintain"
 
 interface NativeReceipt {
   transactionId: string
@@ -33,14 +35,22 @@ interface Status {
   receipt?: NativeReceipt
 }
 
-export interface Driver {
+interface RecoveryDriver {
   readonly profile: string
   readonly attemptId: string
-  readonly event: Event
   readonly contractAddress: string
+  step(command: RecoveryCommand, signal?: undefined): Promise<Status>
+  wait(): Promise<void>
+}
+
+export interface Driver extends RecoveryDriver {
+  readonly event: FreshEvent
   step(command: Command, signal?: Cancellation): Promise<Status>
   checkpoint(transactionId: string): Promise<void>
-  wait(): Promise<void>
+}
+
+export interface MaintenanceRecoveryDriver extends RecoveryDriver {
+  readonly event: "Maintain"
 }
 
 const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
@@ -69,9 +79,9 @@ export async function interruptible<T>(signal: Cancellation | undefined, invoke:
 /** Check Rust's pending identity before exposing a decision to the wallet.
  * The transaction ID does not exist until signing and sealing finish. */
 export function approvals(profile: string, attemptId: string, approve: HostProviders["approve"],
-  contractAddress: string, event: Event) {
+  contractAddress: string, event: FreshEvent) {
   const seen = new Set<string>()
-  return async (request: ApprovalRequest & {readonly contractAddress: string, readonly event: Event},
+  return async (request: ApprovalRequest & {readonly contractAddress: string, readonly event: FreshEvent},
     signal?: Cancellation) => {
     const {requestId, capability, operation} = request
     if (!profile || request.profile !== profile || !digest(attemptId) || request.attemptId !== attemptId ||
@@ -112,22 +122,33 @@ function receipt(status: Status) {
   return {inclusion, headHeight: data.finalizedHeight, headHash: data.finalizedHash}
 }
 
+interface Recovery {
+  recover(transactionId: string, options?: Options): Promise<Receipt>
+}
+
 /** Only submit may select the fresh-attempt path, including for untyped callers. */
-export function transactions(driver: Driver) {
-  return {
-    submit: (options?: Options) => transact(driver, undefined, options),
-    async recover(transactionId: string, options?: Options) {
-      if (!digest(transactionId)) invalid()
-      return transact(driver, transactionId, options)
-    }
+export function transactions(driver: Driver): Recovery & {submit(options?: Options): Promise<Receipt>}
+export function transactions(driver: MaintenanceRecoveryDriver): Recovery
+export function transactions(driver: Driver | MaintenanceRecoveryDriver) {
+  async function recover(transactionId: string, options?: Options) {
+    if (!digest(transactionId)) invalid()
+    return transact(driver, transactionId, options)
   }
+  if (driver.event === "Maintain") return {recover}
+  return {submit: (options?: Options) => transact(driver, undefined, options), recover}
 }
 
 /** Reload observes the original transaction. Only a fresh attempt issues submit. */
-export async function transact(driver: Driver, recoveredId?: string, options: Options = {}): Promise<Receipt> {
+export function transact(driver: Driver, recoveredId?: string, options?: Options): Promise<Receipt>
+export function transact(driver: Driver | MaintenanceRecoveryDriver, recoveredId: string,
+  options?: Options): Promise<Receipt>
+export async function transact(driver: Driver | MaintenanceRecoveryDriver, recoveredId?: string,
+  options: Options = {}): Promise<Receipt> {
   const {attemptId, profile, event, contractAddress} = driver
+  const freshDriver = recoveredId === undefined && event !== "Maintain" ? driver : undefined
   if (!digest(attemptId) || !contractAddress || !profile ||
-      (recoveredId !== undefined && !digest(recoveredId))) invalid()
+      (event !== "Deploy" && event !== "Call" && event !== "Maintain") ||
+      (recoveredId === undefined ? !freshDriver : !digest(recoveredId))) invalid()
   let transactionId = recoveredId
   let exposed = recoveredId !== undefined
   // Only a correlated native status establishes a terminal chain or CAS decision.
@@ -154,9 +175,9 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
       invalid()
     return status
   }
-  async function cancelPrepared() {
+  async function cancelPrepared(preparedDriver: Driver) {
     try {
-      let status = await driver.step("cancel")
+      let status = await preparedDriver.step("cancel")
       if (status.status === "cancelled") {
         // Rust clears the staged runtime before an attempt is bound. There is no journal to persist.
         if (transactionId !== undefined || status.abiVersion !== protocolVersions.abiVersion ||
@@ -169,22 +190,14 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
       transactionId = status.transactionId
       // Rust permits another persist when cancellation stopped before the journal acknowledgement.
       if (status.status === "step_error" && status.phase === "Cancelled" && status.durableAcknowledged === false)
-        status = correlated(await driver.step("cancel"))
+        status = correlated(await preparedDriver.step("cancel"))
       if (status.status !== "step_done" || status.phase !== "Cancelled" || status.durableAcknowledged !== true)
         invalid()
     } catch {
       throw new SdkError("provider_failed")
     }
   }
-  async function step(command: Command) {
-    let reply: Status
-    try {
-      reply = await driver.step(command, command === "prepare" ? options.signal : undefined)
-    } catch (error) {
-      if (command !== "prepare" || error !== preparationInterrupted) throw error
-      await cancelPrepared()
-      throw new SdkError("cancelled")
-    }
+  function completeStep(reply: Status) {
     const status = correlated(reply)
     if (status.status !== "step_done") invalid()
     transactionId = status.transactionId
@@ -198,41 +211,49 @@ export async function transact(driver: Driver, recoveredId?: string, options: Op
   try {
     checkCancellation()
     let status: Status
-    if (recoveredId === undefined) {
-      status = await step("prepare")
+    if (freshDriver) {
+      let prepared: Status
+      try {
+        prepared = await freshDriver.step("prepare", options.signal)
+      } catch (error) {
+        if (error !== preparationInterrupted) throw error
+        await cancelPrepared(freshDriver)
+        throw new SdkError("cancelled")
+      }
+      status = completeStep(prepared)
       if (status.phase !== "Prepared") invalid()
       try {
         await progress("Prepared")
         checkCancellation()
         try {
-          await driver.checkpoint(status.transactionId)
+          await freshDriver.checkpoint(status.transactionId)
         } catch {
           throw new SdkError("provider_failed")
         }
         checkCancellation()
       } catch (error) {
-        await cancelPrepared()
+        await cancelPrepared(freshDriver)
         throw error
       }
       exposed = true
-      status = await step("submit")
+      status = completeStep(await freshDriver.step("submit", undefined))
       if (status.phase === "Uncertain") throw uncertain()
       if (status.phase !== "Submitted" || status.durableAcknowledged !== true) throw uncertain()
       await progress("Submitted")
     } else {
-      status = await step("restore")
+      status = completeStep(await driver.step("restore", undefined))
       if (!["Submitted", "Uncertain", "AwaitingCas", "Committed"].includes(status.phase) ||
           status.durableAcknowledged !== true) throw uncertain()
     }
     for (let count = 0; count < 240; count++) {
       checkCancellation()
-      status = await step("observe")
+      status = completeStep(await driver.step("observe", undefined))
       if (status.receipt) {
         if (!["AwaitingCas", "Committed"].includes(status.phase) || status.durableAcknowledged !== true) invalid()
         const finalized = receipt(status)
         await progress("Accepted")
         checkCancellation()
-        const committed = await step("commit")
+        const committed = completeStep(await driver.step("commit", undefined))
         if (committed.phase !== "Committed" || committed.privateCommitted !== true ||
             committed.privateAcknowledged !== true || committed.durableAcknowledged !== true) throw uncertain()
         const result = receipt(committed)

@@ -125,6 +125,13 @@ struct ContractTargetBegin {
     journal_directory: PathBuf,
     operations: Vec<ContractBundleBegin>,
 }
+#[cfg(feature = "localnet")]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StagedVerifierRestore {
+    prior: ContractBundleBegin,
+    bootstrap_key_hex: String,
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractCallBegin {
@@ -1924,6 +1931,29 @@ mod witness_status_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "localnet")]
+    #[test]
+    fn staged_restore_requires_a_canonical_tagged_bootstrap_key() {
+        let key = base_crypto::schnorr::VerifyingKey::default();
+        let mut tagged = Vec::new();
+        tagged_serialize(&key, &mut tagged).unwrap();
+        let encoded = hex::encode(&tagged);
+        assert_eq!(decode_bootstrap_verifier(&encoded), Ok(key));
+        assert_eq!(
+            decode_bootstrap_verifier(&encoded.to_ascii_uppercase()),
+            Err(INVALID_ARGUMENT)
+        );
+        assert_eq!(
+            decode_bootstrap_verifier(&format!("{encoded}00")),
+            Err(INVALID_ARGUMENT)
+        );
+        assert_eq!(
+            decode_bootstrap_verifier(&hex::encode(&tagged[tagged.len() - 32..])),
+            Err(INVALID_ARGUMENT)
+        );
+    }
+
     #[test]
     fn contract_state_limit_is_separate_from_generic_byte_limit() {
         assert_eq!(MAX_BYTES, 1_048_576);
@@ -2624,38 +2654,51 @@ fn validate_contract_target_begin(begin: &ContractTargetBegin) -> Result<(), i32
     Ok(())
 }
 
+fn verify_contract_bundle(
+    begin: &ContractBundleBegin,
+    profile: &str,
+    remaining_bytes: &mut u64,
+) -> Result<artifacts::VerifiedBundle, i32> {
+    if begin.bundle_directory.as_os_str().len() > 4096 {
+        return Err(INVALID_ARGUMENT);
+    }
+    let bundle = artifacts::verify_with_limit(
+        &begin.bundle_directory,
+        Some(&begin.trusted_manifest_sha256),
+        *remaining_bytes,
+    )
+    .map_err(|error| {
+        if error.code == "limit_exceeded" {
+            LIMIT
+        } else {
+            INVALID_ARGUMENT
+        }
+    })?;
+    if bundle.manifest().profile != profile {
+        return Err(INVALID_ARGUMENT);
+    }
+    *remaining_bytes = bundle
+        .manifest()
+        .entries
+        .iter()
+        .try_fold(*remaining_bytes, |budget, entry| {
+            budget.checked_sub(entry.size)
+        })
+        .ok_or(LIMIT)?;
+    Ok(bundle)
+}
+
 fn verify_contract_bundle_set(
     begin: &ContractTargetBegin,
+    remaining_bytes: &mut u64,
 ) -> Result<artifacts::ContractBundleSet, i32> {
-    let mut total_bytes = 0u64;
     let mut bundles = Vec::with_capacity(begin.operations.len());
     for operation in &begin.operations {
-        if operation.bundle_directory.as_os_str().len() > 4096 {
-            return Err(INVALID_ARGUMENT);
-        }
-        let bundle = artifacts::verify_with_limit(
-            &operation.bundle_directory,
-            Some(&operation.trusted_manifest_sha256),
-            MAX_BUNDLE,
-        )
-        .map_err(|error| {
-            if error.code == "limit_exceeded" {
-                LIMIT
-            } else {
-                INVALID_ARGUMENT
-            }
-        })?;
-        if bundle.manifest().profile != begin.profile {
-            return Err(INVALID_ARGUMENT);
-        }
-        total_bytes = bundle
-            .manifest()
-            .entries
-            .iter()
-            .try_fold(total_bytes, |sum, entry| sum.checked_add(entry.size))
-            .filter(|sum| *sum <= MAX_BUNDLE)
-            .ok_or(LIMIT)?;
-        bundles.push(bundle);
+        bundles.push(verify_contract_bundle(
+            operation,
+            &begin.profile,
+            remaining_bytes,
+        )?);
     }
     artifacts::ContractBundleSet::new(bundles).map_err(|error| {
         if error.code == "limit_exceeded" {
@@ -2664,6 +2707,15 @@ fn verify_contract_bundle_set(
             INVALID_ARGUMENT
         }
     })
+}
+
+#[cfg(feature = "localnet")]
+fn decode_bootstrap_verifier(key_hex: &str) -> Result<base_crypto::schnorr::VerifyingKey, i32> {
+    if key_hex.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return Err(INVALID_ARGUMENT);
+    }
+    let bytes = hex::decode(key_hex).map_err(|_| INVALID_ARGUMENT)?;
+    decode_tagged(&bytes)
 }
 
 fn contract_target_metadata(
@@ -2718,7 +2770,8 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
                 .map_err(|_| INVALID_ARGUMENT)?;
         validate_contract_target_begin(&begin)?;
         let _work = Work::reserve()?;
-        let bundles = verify_contract_bundle_set(&begin)?;
+        let mut remaining_bytes = MAX_BUNDLE;
+        let bundles = verify_contract_bundle_set(&begin, &mut remaining_bytes)?;
         let (contract_name, operations) = contract_set_details(&bundles);
         let mut rng = unsafe { entropy(coins, coins_len)? };
         let target = crate::proof::WitnessContractTarget::from_state_config(
@@ -2755,6 +2808,9 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
     })
 }
 
+/// Restore a journaled deployment. A checked descriptor may supply the prior verifier bundle
+/// and canonical lowercase hex of the tagged Schnorr public key used at staged deployment.
+///
 /// # Safety
 /// Same buffers as target_begin plus a public SDK60 deployment attempt identity. The explicit
 /// journal directory is host-authorized and contains the durable deployment attempt.
@@ -2784,6 +2840,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
             client: crate::native_client::Descriptor,
             transaction_id: String,
             contract_address: String,
+            staged_verifier: Option<StagedVerifierRestore>,
         }
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -2794,7 +2851,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
         let restore: Restore =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
                 .map_err(|_| INVALID_ARGUMENT)?;
-        let (begin, checkpoint) = match restore {
+        let (begin, checkpoint, staged_verifier) = match restore {
             Restore::Checked(checked) => {
                 crate::native_client::Driver::validate_descriptor(&checked.client)
                     .map_err(|_| INVALID_ARGUMENT)?;
@@ -2810,9 +2867,10 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
                         checked.transaction_id,
                         checked.contract_address,
                     )),
+                    checked.staged_verifier,
                 )
             }
-            Restore::ByAttempt(begin) => (begin, None),
+            Restore::ByAttempt(begin) => (begin, None, None),
         };
         validate_contract_target_begin(&begin)?;
         let attempt_id = std::str::from_utf8(unsafe {
@@ -2820,15 +2878,31 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
         })
         .map_err(|_| INVALID_ARGUMENT)?;
         let _work = Work::reserve()?;
-        let bundles = verify_contract_bundle_set(&begin)?;
+        let mut remaining_bytes = MAX_BUNDLE;
+        let bundles = verify_contract_bundle_set(&begin, &mut remaining_bytes)?;
         let (contract_name, operations) = contract_set_details(&bundles);
         let mut rng = unsafe { entropy(coins, coins_len)? };
-        let target = crate::proof::WitnessContractTarget::from_state_config(
-            bundles,
-            unsafe { input(state_config, state_config_len, MAX_BYTES)? },
-            begin.ttl,
-            &mut rng,
-        )
+        let state_config = unsafe { input(state_config, state_config_len, MAX_BYTES)? };
+        let target = if let Some(staged) = staged_verifier {
+            let bootstrap_key = decode_bootstrap_verifier(&staged.bootstrap_key_hex)?;
+            let prior =
+                verify_contract_bundle(&staged.prior, &begin.profile, &mut remaining_bytes)?;
+            crate::proof::WitnessContractTarget::from_staged_verifier_replacement_config(
+                bundles,
+                &prior,
+                state_config,
+                bootstrap_key,
+                begin.ttl,
+                &mut rng,
+            )
+        } else {
+            crate::proof::WitnessContractTarget::from_state_config(
+                bundles,
+                state_config,
+                begin.ttl,
+                &mut rng,
+            )
+        }
         .map_err(|_| INVALID_ARGUMENT)?;
         let store = crate::localnet::journal::DirectoryJournal::new(
             &begin.journal_directory,
@@ -3411,12 +3485,18 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
 }
 
 #[cfg(feature = "localnet")]
+enum ContractRecovery {
+    Call(Option<(*const u8, usize)>),
+    Maintenance(*const u8, usize),
+}
+
+#[cfg(feature = "localnet")]
 #[allow(clippy::too_many_arguments)]
-unsafe fn register_recovered_contract_call(
+unsafe fn register_recovered_contract_client(
     target: u64,
-    call_attempt_id: *const u8,
-    call_attempt_id_len: usize,
-    expected_transaction: Option<(*const u8, usize)>,
+    attempt_id: *const u8,
+    attempt_id_len: usize,
+    recovery: ContractRecovery,
     client_descriptor: *const u8,
     client_descriptor_len: usize,
     host_context: *const u8,
@@ -3424,9 +3504,12 @@ unsafe fn register_recovered_contract_call(
     out_client: *mut u64,
 ) -> Result<(), i32> {
     unsafe { output(out_client)? };
-    let attempt_id =
-        std::str::from_utf8(unsafe { input(call_attempt_id, call_attempt_id_len, 256)? })
-            .map_err(|_| INVALID_ARGUMENT)?;
+    let attempt_id = std::str::from_utf8(unsafe { input(attempt_id, attempt_id_len, 256)? })
+        .map_err(|_| INVALID_ARGUMENT)?;
+    let expected_transaction = match recovery {
+        ContractRecovery::Call(expected) => expected,
+        ContractRecovery::Maintenance(bytes, len) => Some((bytes, len)),
+    };
     let expected_transaction = expected_transaction
         .map(|(bytes, len)| {
             if len != 64 {
@@ -3445,13 +3528,24 @@ unsafe fn register_recovered_contract_call(
         Duration::from_secs(2),
     )
     .map_err(|_| INVALID_ARGUMENT)?;
-    let client = block_on(target_reservation.target.recover_call_client(
-        &store,
-        attempt_id,
-        expected_transaction,
-        descriptor,
-        context,
-    ))
+    let client = match recovery {
+        ContractRecovery::Call(_) => block_on(target_reservation.target.recover_call_client(
+            &store,
+            attempt_id,
+            expected_transaction,
+            descriptor,
+            context,
+        )),
+        ContractRecovery::Maintenance(_, _) => {
+            block_on(target_reservation.target.recover_maintenance_client(
+                &store,
+                attempt_id,
+                expected_transaction.ok_or(INTERNAL)?,
+                descriptor,
+                context,
+            ))
+        }
+    }
     .map_err(|_| INVALID_RESPONSE)?;
     let token = registration.commit(
         client.into_driver(),
@@ -3478,11 +3572,11 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover(
     out_client: *mut u64,
 ) -> i32 {
     guard(|| unsafe {
-        register_recovered_contract_call(
+        register_recovered_contract_client(
             target,
             call_attempt_id,
             call_attempt_id_len,
-            None,
+            ContractRecovery::Call(None),
             client_descriptor,
             client_descriptor_len,
             host_context,
@@ -3529,11 +3623,11 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
     out_client: *mut u64,
 ) -> i32 {
     guard(|| unsafe {
-        register_recovered_contract_call(
+        register_recovered_contract_client(
             target,
             call_attempt_id,
             call_attempt_id_len,
-            Some((transaction_id, transaction_id_len)),
+            ContractRecovery::Call(Some((transaction_id, transaction_id_len))),
             client_descriptor,
             client_descriptor_len,
             host_context,
@@ -3549,6 +3643,59 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
     _target: u64,
     _call_attempt_id: *const u8,
     _call_attempt_id_len: usize,
+    _transaction_id: *const u8,
+    _transaction_id_len: usize,
+    _client_descriptor: *const u8,
+    _client_descriptor_len: usize,
+    _host_context: *const u8,
+    _host_context_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_client)? };
+        Err(INVALID_STATE)
+    })
+}
+
+/// Recover the maintenance transaction named by a trusted checkpoint transaction ID.
+///
+/// # Safety
+/// Caller buffers and the output pointer must remain valid until return.
+#[cfg(feature = "localnet")]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
+    target: u64,
+    maintenance_attempt_id: *const u8,
+    maintenance_attempt_id_len: usize,
+    transaction_id: *const u8,
+    transaction_id_len: usize,
+    client_descriptor: *const u8,
+    client_descriptor_len: usize,
+    host_context: *const u8,
+    host_context_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| unsafe {
+        register_recovered_contract_client(
+            target,
+            maintenance_attempt_id,
+            maintenance_attempt_id_len,
+            ContractRecovery::Maintenance(transaction_id, transaction_id_len),
+            client_descriptor,
+            client_descriptor_len,
+            host_context,
+            host_context_len,
+            out_client,
+        )
+    })
+}
+
+#[cfg(not(feature = "localnet"))]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
+    _target: u64,
+    _maintenance_attempt_id: *const u8,
+    _maintenance_attempt_id_len: usize,
     _transaction_id: *const u8,
     _transaction_id_len: usize,
     _client_descriptor: *const u8,

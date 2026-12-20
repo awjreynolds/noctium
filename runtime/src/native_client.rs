@@ -1092,6 +1092,14 @@ impl Driver {
     }
 
     pub fn command(&mut self, command: Command) -> Result<(), client::Error> {
+        // Maintenance recovery follows a pinned transaction. Even a direct native
+        // caller must never retransmit or cancel it after an ambiguous broadcast.
+        if self.recovery.as_ref().is_some_and(|recovery| {
+            matches!(recovery.scope, RecoveryScope::Maintenance(_))
+        }) && !matches!(command, Command::Reload | Command::Observe | Command::Commit)
+        {
+            return Err(client::Error::State);
+        }
         if self.task.is_some() {
             if command == Command::Cancel && self.mode == Some(Command::Prepare) {
                 self.cancel_prepare = true;
@@ -1951,6 +1959,21 @@ mod tests {
                     assert!(!driver.detachable());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn maintenance_recovery_forbids_fresh_commands_before_dispatch() {
+        for command in [Command::Prepare, Command::Submit, Command::Cancel, Command::Deadline] {
+            let mut driver = prepared_driver();
+            driver.recovery = Some(Arc::new(Recovery {
+                target: None,
+                scope: RecoveryScope::maintenance(&"a".repeat(64)).unwrap(),
+                trusted_immutable_digest: None,
+            }));
+            assert_eq!(driver.command(command), Err(client::Error::State));
+            assert!(driver.request().is_none());
+            assert_eq!(driver.status()["phase"], "Prepared");
         }
     }
 
