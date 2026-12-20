@@ -110,8 +110,10 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
     | none => pure #[]
   let state ← fields (← rows plan "state") fun item => do
     let kind ← item.getObjVal? "kind"
-    let .ok token := str kind "cell" | throw s!"unsupported ledger kind '{kind.compress}'"
-    codec types token
+    match kind.getObj?.toOption.map (·.toList) with
+    | some [("cell", Json.str token)] => codec types token
+    | some [("map", Json.arr #[Json.str "Native", Json.str "Bool"])] => pure "sdk.nativeBoolMap"
+    | _ => throw s!"unsupported ledger kind '{kind.compress}'"
   let returns ← match (plan.getObjVal? "returns").toOption with
     | some value => value.getArr?
     | none => pure #[]

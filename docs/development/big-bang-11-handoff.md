@@ -13,7 +13,7 @@ All six operations have scoped ABI agreement evidence. The current
 fixture-specific elaboration evidence. [Retained deployments](sdk-operation-coverage.md#retained-deployment-identity)
 cover all six operations on disposable ledgers. The three [pair deployments](sdk-pair-deployment-replay.md)
 passed on three fresh ledgers. The caller route points to the deployed callee.
-Four release gates per operation give 24 strict findings. The [scalar edition](sdk-scalar-edition-finality.json)
+Four release gates per operation give 24 strict findings. The [scalar edition](sdk-scalar-edition-map.json)
 binds the retained local identity, registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
 alongside the earlier ABI proof and readback hashes.
 
@@ -261,3 +261,40 @@ also passed on a separate Ledger 9 chain. Rust recovered after SIGKILL
 between private journal sync and acknowledgement. The recovery and
 interruption records have disjoint receipt identities. Only the callee
 receives this evidence.
+
+## Generated map lookups
+
+The [PrivateClaim readback](typescript-sdk-replay.md#reading-a-spent-key)
+used freshly compiled artifacts, native execution and two serialized
+snapshots with synthetic receipt metadata. The separate
+[map counter replay](typed-witnesses.md#recovering-a-map-on-two-hosts)
+used a typed wallet witness and real receipts on two disposable ledgers.
+Node and Chrome checked three keys after each recovery. The K8 map
+fixture has no release credit. The older K7 counter receipts retain
+their original driver hashes.
+
+The [current edition](sdk-scalar-edition-map.json) changes the generator,
+TypeScript binding and transaction host source digests, plus the scalar
+readback identity. The [earlier edition](sdk-scalar-edition-finality.json)
+retains the earlier client identity. Both editions refer to the same
+six ScalarWitness artifacts and proof declarations.
+
+The Lean kernel accepted six [map source theorems](../../proofs/SDKMapCounter.lean).
+They cover writes to keys 1 and 2, preservation of other entries,
+the count update and rejection of a stale retry. The
+[source replay](../../scripts/proofs/SDKMapCounter.lean) also checked
+replacement, malformed and missing maps, bad witness replies and a stored
+false versus an absent entry. Native encoding and ledger finality have
+separate execution tests outside these theorems.
+
+The native refusal suite now rejects schema 2 shared bindings relabeled
+as schema 1. The generated PrivateClaim replay passed after the fix.
+The [scalar success proof](../../proofs/SDKScalarSuccessfulReplay.lean)
+at `b188c260` passed a separate kernel check and 12 replay cases.
+The combined run had already passed the callback stage when this
+additional check joined the script.
+
+After the schema downgrade fix, archive `e657a1ebaf65` passed installed
+and journal checks. Node recovered at heights 8 and 11 after deployment
+at 5. Chrome recovered at 7 and 10 after deployment at 4. The retained
+map report belongs to this rebuilt archive. All 12 counter checks passed.

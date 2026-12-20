@@ -46,6 +46,9 @@ test('Node binding keeps native handles and pending replies bound', () => {
     const client = target.startDeployment(Buffer.from('deploy'), Buffer.from('{}'), Buffer.from('{}'));
     const localnet = Localnet.open(Buffer.from('{}'));
     const pending = client.advance();
+    const mapPlan = Buffer.from('reviewed-plan');
+    const mapKey = Buffer.from('present-key');
+    assert.throws(() => client.receiptMapLookup(mapKey, mapPlan), (error) => error.status === 3);
     assert.equal(JSON.parse(pending.toString()).requestId, '123');
     assert.throws(() => client.resolve(Buffer.from('{"abiVersion":1}'), localnet), TypeError);
     const crossed = Buffer.from(pending.toString().replace('"123"', '"124"'));
@@ -65,6 +68,20 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(JSON.parse(client.reportServiceFailure(pending).toString()).status, 'accepted');
     assert.equal(client.recoveryContext().toString(), 'private-test');
     assert.equal(client.finalizedState().toString(), 'final-state');
+
+    // The map lookup uses the finalized snapshot from the native client.
+    client.finalizedState = () => Buffer.from('other-state');
+    assert.deepEqual(JSON.parse(client.receiptMapLookup(mapKey, mapPlan)), {
+      abiVersion: 1, kind: 'mapLookup', found: true, value: '9',
+    });
+    assert.deepEqual(JSON.parse(client.receiptMapLookup(Buffer.from('missing-key'), mapPlan)), {
+      abiVersion: 1, kind: 'mapLookup', found: false, value: null,
+    });
+    delete client.finalizedState;
+    assert.throws(() => client.receiptMapLookup('present-key', mapPlan), TypeError);
+    assert.throws(() => client.receiptMapLookup(mapKey, 'reviewed-plan'), TypeError);
+    assert.throws(() => client.receiptMapLookup(mapKey, Buffer.from('wrong-plan')),
+      (error) => error.status === 1);
 
     const descriptor = Buffer.from('{}');
     const callId = Buffer.from('call');
@@ -135,6 +152,7 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.equal(client.advance().equals(pending), true);
     client.close();
     assert.throws(() => client.advance(), /closed or consumed/);
+    assert.throws(() => client.receiptMapLookup(mapKey, mapPlan), /closed or consumed/);
     localnet.close();
     target.close();
   } finally {

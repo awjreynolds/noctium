@@ -60,6 +60,10 @@ fi""")
 grep -qx runtime trace
 echo bindings >> trace
 [[ $FAIL != bindings ]]""")
+            script("tests/typescript-map-readback.sh", """
+grep -qx bindings trace
+echo map >> trace
+[[ $FAIL != map ]]""")
             for name in ("sdk/node/tests/proof-replay.sh",
                          "sdk/web/tests/proof-replay.sh"):
                 script(name, ":")
@@ -94,9 +98,9 @@ test "$2" = sdk/typescript/test/localnet.py
 grep -qx checked "$3/ready"
 grep -qx sdk-development-v1 "$3/sdk-policy"
 echo ledger >> trace''')
-            stages = ["runtime", "bindings", "pack", "installed", "journal", "proofs", "policy", "ledger"]
-            for failure, count in (("bindings", 2), ("missing", 3), ("installed", 4),
-                                   ("journal", 5), ("proofs", 6), ("strict", 7), ("none", 8)):
+            stages = ["runtime", "bindings", "map", "pack", "installed", "journal", "proofs", "policy", "ledger"]
+            for failure, count in (("bindings", 2), ("map", 3), ("missing", 4), ("installed", 5),
+                                   ("journal", 6), ("proofs", 7), ("strict", 8), ("none", 9)):
                 with self.subTest(failure=failure):
                     (root / "trace").write_text("")
                     env = dict(os.environ, PATH=f"{root}/bin:{os.environ['PATH']}", FAIL=failure,

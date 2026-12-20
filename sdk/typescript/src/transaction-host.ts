@@ -15,9 +15,10 @@ type FreshAttempt = Owned & {
 }
 type Call = FreshAttempt & { readonly result: unknown }
 type RestoreAttempt = Owned & {
-  readonly identity: Omit<RecoverySource, "recover" | "readCell">
+  readonly identity: Omit<RecoverySource, "recover" | "readCell" | "readMap">
   readonly transaction: {recover(transactionId: string, options?: Options): Promise<Receipt>}
   readCell: RecoverySource["readCell"]
+  readMap?: NonNullable<RecoverySource["readMap"]>
 }
 type CallWorker = Owned & {
   readonly metadata: Metadata
@@ -248,7 +249,8 @@ export function openRecoveryHost(generated: Generated, worker: RestoreWorker): H
             throw new SdkError("invalid_reply")
           const source = recoveryTransport(generated.state, {
             ...identity, recover: pending.transaction.recover.bind(pending.transaction),
-            readCell: pending.readCell.bind(pending)
+            readCell: pending.readCell.bind(pending),
+            ...(pending.readMap && {readMap: pending.readMap.bind(pending)})
           })
           if (scoped?.signal?.aborted) throw new SdkError("cancelled")
           bound ??= {transactionId: identity.transactionId, planSha256: identity.planSha256}

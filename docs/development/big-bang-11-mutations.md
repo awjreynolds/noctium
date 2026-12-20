@@ -1195,3 +1195,88 @@ After restoration six focused Rust tests passed with six opt-in ledger
 tests skipped. The live replay observed SIGKILL and one private write.
 All 83 focused Python tests passed. The staged checkout passed operation
 and registration coverage with 24 strict findings.
+
+## Native to Bool map reads
+
+The Lean ledger kind test rejected non-Native keys, non-Bool values,
+an extra tuple element, extra fields in a map or cell declaration and
+a scalar codec in place of the map. Six earlier generated bindings
+matched byte for byte. The restored binding script passed, including
+the PrivateClaim type check and 156 TypeScript tests.
+
+The native schema test caught bypassed environment validation, acceptance
+of UIntRange keys and extending schema 2 to collection size. Two focused
+map tests and 17 existing collection tests passed. Nine gated cases
+required separate fixtures. A shared target later selected a scratch
+test binary. Recompilation and an explicit test name check confirmed
+the three intended tests ran, including fresh PrivateClaim emission.
+
+The TypeScript recovery tests caught bypassed key validation, missing
+entries returned as false, a constant lookup key, map dispatch as a cell,
+access after revocation and an unchecked ABI version. The transaction host
+test caught missing forwarding to the worker. Restored lookup tests passed.
+Node binding tests caught substitution of the snapshot, use of the cell
+getter and use of the private result API. All 70 Node tests then passed.
+Six retained target tests passed on a rebuilt WebAssembly module, including
+rejection before finality.
+
+The generated PrivateClaim client rejected reversed snapshots, replacement
+of stored false with absence, a crossed campaign cell and a missing spent
+entry. Restoring the Rust responses passed on Node and headless Chrome.
+This comparison uses recorded native responses and synthetic receipts.
+
+## Installed map counter
+
+The bundle checks caught ignored map selection and wrong plan, circuit
+size, parameter and verifier pins. Both restored bundles verified. The
+shared client tests caught a skipped schema match, false at key 1,
+premature key 2, absent key 2 after the second advance and a stored
+false instead of absence at key 0. Restored suites passed 15 map and
+10 cell cases.
+
+An initial preflight compared the final bundle payload with the Lean
+source pin because the loop reused the source variable. The driver now
+checks the source separately. The full command passed on fresh ledgers.
+The input test caught removal of K8, verifier, source and parameter
+checks. Snapshot tests caught a skipped length check, a missing length
+and an unpinned state digest. The retained pair test caught a skipped
+fixture identity check. All 12 restored counter tests passed.
+
+The archive checks caught an old edition, stale binding and transaction
+host digests and a missing host check. Edition tests caught assigning
+the old edition to a current run and the new edition to historical
+crash receipts. After correcting a stale synthetic profile fixture,
+the graph, profile and evidence tests passed. The new archive failed
+comparison with the older crash build as required.
+
+The [map source proof](../../proofs/SDKMapCounter.lean) and
+[source replay](../../scripts/proofs/SDKMapCounter.lean) passed before
+mutation. Writing false broke `lookup_mark` and `write_result`.
+Returning false for an absent key failed `spent lookup`. Substituting
+a fresh request for the stale retry failed `stale retry`. All three
+changes were caught independently. After restoration the replay and
+kernel check passed for all six roots. No test gap surfaced here.
+
+Review found a schema downgrade missing from the native refusal suite.
+Relabeling a shared-binding plan as schema 1 returned a stored false.
+The new `downgraded shared bindings` case reproduced the bug.
+After the fix, both focused tests passed. Restoring the old branch
+failed the new case. With the fix back in place all three native cases
+passed with the generated fixture, followed by Node and Chrome readback.
+
+## Scalar callback success
+
+The proof rejected swapped replay inputs and substitution of a
+reconstructed request for the host request. Ignoring the second lookup
+failed the replay driver's agreement check. Each mutation ran separately.
+After restoration all 12 cases passed. A fresh kernel accepted
+`frozen_replay_iff` with the three allowed axioms.
+
+## Qualification stage ordering
+
+The full SDK suite first failed six cases because the simulated checkout
+lacked the new map readback stage. The fixture now requires this stage
+after the binding checks and before packing. With a passing baseline,
+`test_only_a_checked_archive_reaches_the_ledger` caught removal of the
+map stage and then suppression of its failure. After restoration all
+253 repository cases and 18 SDK Python cases passed.

@@ -189,6 +189,7 @@ struct AdmittedSnapshot {
 enum SnapshotRead {
     SchemaV1,
     RootCell,
+    MapLookup,
 }
 
 fn admit_snapshot<'a>(
@@ -246,7 +247,7 @@ fn admit_snapshot<'a>(
     }
     match (plan.schema_version, read) {
         (1, SnapshotRead::SchemaV1) => {}
-        (1, SnapshotRead::RootCell) => {
+        (1, SnapshotRead::RootCell | SnapshotRead::MapLookup) => {
             if plan.circuit.get("sharedBindings").is_some_and(|bindings| {
                 !bindings.as_array().is_some_and(Vec::is_empty)
             }) {
@@ -254,7 +255,7 @@ fn admit_snapshot<'a>(
             }
         }
         // Schema 2 carries circuit bindings the lightweight read schema cannot validate.
-        (2, SnapshotRead::RootCell) if !paged_opaque_v2 => {
+        (2, SnapshotRead::RootCell | SnapshotRead::MapLookup) if !paged_opaque_v2 => {
             let parsed: crate::Plan =
                 serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
             crate::validate_environment_schema(&parsed).map_err(|_| INVALID_ARGUMENT)?;
@@ -2056,6 +2057,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
 }
 
 /// Look up one value in a typed Map from an authenticated, canonical state snapshot.
+/// Schema 2 plans support only a root Map from Native to Bool.
 /// The request, plan, and snapshot pointers follow the same safety contract as
 /// `noctium_ledger_collection_page`.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2092,13 +2094,24 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
             native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
         };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::MapLookup,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
             &request.state_sha256,
             request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
         )?;
+
+        if plan.schema_version == 2
+            && (!keys.is_empty()
+                || !plan.state.iter().any(|decl| {
+                    decl.name == request.name
+                        && decl.cell_alignment.is_none()
+                        && decl.kind == json!({"map":["Native","Bool"]})
+                }))
+        {
+            return Err(INVALID_ARGUMENT);
+        }
 
         let (final_schema, selected) =
             admitted_state_path(&plan, &state.data, &request.name, &keys)

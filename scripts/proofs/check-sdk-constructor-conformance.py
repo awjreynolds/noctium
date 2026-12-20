@@ -23,7 +23,7 @@ MODULE = "proofs.SDKConstructorConformance"
 SOURCE_SHA256 = "b40a6e4e094c086d527765e002bedf32bcedf555ea463b9eff8fc3fa724fe51e"
 REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
 PROOFS = "6761905432d84f933fee8418aec1b83e8082b6955c5849696859a2e7c895d5f4"
-READBACK = "888e6443d4b16a1d9e68072a28a58f05e12dfdd6613c50a7eabd517d76971a2b"
+READBACK = "fc5254023c049c6965ca1beee7aece8f11d46b42a30694cfd82c7c030ada6ab3"
 SUPPORT = {
     INITIAL["SOURCE"]: INITIAL["SOURCE_SHA256"],
     INSPECT["SOURCE"]: INSPECT["SOURCE_SHA256"],
@@ -40,7 +40,7 @@ SUPPORT = {
     "runtime/tests/sdk_constructor_abi.rs": "5cefeecf9904b1ba13ca4f885b95ff445d5eb4042d138d86f59fa72806092908",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
-    "runtime/src/collection_ffi.rs": "ca653752a6be85139111ac1b67f40a98ac05df22dfb62a4fcb4bf96a46199401",
+    "runtime/src/collection_ffi.rs": "a70cd2edf942b23592046b35e37c6e3165354e29c33df658fb7d70554b2750e7",
     "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
     "runtime/src/native_ffi.rs": "9f2085b7154ce1c9ed764f4ac243b01845dd34fa6b078784edb23fa8f0140473",
     "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
@@ -50,7 +50,7 @@ CLIENT = {
     "dist/ConstructorPreflight.inspect.js": "b2319982d14b92b276bffece4362d86891b38de40cb5f031f32ced124263e75a",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
     "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
+    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44",
 }
 
 

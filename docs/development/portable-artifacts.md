@@ -264,8 +264,10 @@ record stays under `input.private`. Only declared public keys reach
 `call.public`. Integer inputs use bigint. Codecs check bounds before dispatch
 and encode canonical decimal strings. ABI 1 supports scalar cells and
 constructor parameters, named scalar returns, and structured witness records
-with Boolean and unsigned integer leaves. Unsupported layouts, including maps
-and constructor witnesses, fail compilation.
+with Boolean and unsigned integer leaves. A root map from Native to Bool provides
+[a typed point lookup](typescript-sdk-replay.md#reading-a-spent-key)
+on the recovered state. Other map layouts and constructor witnesses
+fail compilation.
 
 The [counter caller](../../sdk/typescript/test/generated/private-counter.ts)
 uses the complete provider names as quoted keys under `input.witnesses`.

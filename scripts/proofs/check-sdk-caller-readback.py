@@ -27,7 +27,7 @@ SOURCE_SHA256 = "a0eb1832ce8d740be9de92fff9ca3cc99472b0aa124ea9d0fe38cd79fbba11a
 REPORT = "23181af9bcfc4bdc98b7b941c27b23d2322cf963fd67f606830be960464333ba"
 PROOFS = "82b043d20fe21b9525e42b3e0e44142b9946f5dc61789893366b31a0545444fc"
 FRAMES = "0afe5c7ad3f6fa9c513653fa87526a9ded1ec4c5778a723b44a78c9cd9f16576"
-READBACK = "052990d0b4ec8e7c295cd4ac5b50cab2b525222e26938993affad940b8c443dd"
+READBACK = "e65c24ae49033db6982ca7fbd266959c1316231cefee62d72453d6a87ffbb55a"
 SUPPORT = {
     **LINK["SUPPORT"],
     LINK["SOURCE"]: LINK["SOURCE_SHA256"],
@@ -35,9 +35,9 @@ SUPPORT = {
     LINK["RETAINED"]: LINK["REPORT"],
     "runtime/tests/sdk_caller_readback.rs": "c5c910e5b630dcbdc595d67a1a543eee9aa88ba2c4575f0942b575654d8eaf37",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "ca653752a6be85139111ac1b67f40a98ac05df22dfb62a4fcb4bf96a46199401",
+    "runtime/src/collection_ffi.rs": "a70cd2edf942b23592046b35e37c6e3165354e29c33df658fb7d70554b2750e7",
     "sdk/typescript/src/index.ts": "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9",
-    "sdk/typescript/src/binding.ts": "16c3367e70b97dbd07da1d5053096481861644600f299fe15af20518d8b0f091",
+    "sdk/typescript/src/binding.ts": "ecfe059d6fe78bd739c5bcff0b685819a4881ece0112c2ccb8d0932bd8a09302",
     "scripts/proofs/build-sdk-caller-client.sh": "43157c2f5eec7154491df6eccdac4b2b812d1d6db13aea09404e256ee353369a",
     "scripts/proofs/sdk-caller-readback.mjs": "f77c9dc9e72f82ad1e7c86ada0e4b01cd95c253294edeba71dd0c823911c8458",
     "scripts/proofs/SDKCallerFrames.lean": "5439d312c968b8ac15ca8e9d9f103fdc620535aa0b4109b4575559695db9ea90",
@@ -48,7 +48,7 @@ CLIENT = {
     "dist/TypedWitness.PairCaller.forward.js": "d89df475188c1f3d4169d31fb110c504d480fdf586579ca7becb99df4238f796",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
     "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d"
+    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44"
 }
 
 

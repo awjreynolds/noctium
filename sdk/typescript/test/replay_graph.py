@@ -4,11 +4,11 @@ from replay_evidence import shared_graph
 # esbuild 0.28.2 with the pinned source inputs and the installed archive layout.
 # These pins are independent of the manifest written alongside the build outputs.
 LIVE_GRAPH_OUTPUTS = {
-    "web/TypedWitness.ScalarWitness.claim.js": "d98194ea631b616484c8db9238fe8eeebd8deac2e507ce9e5eccd0920017a38b",
-    "web/app.js": "3acf330fb790f07ef45d9c1efb22902010a5e539c564197e45adf06e917d5903",
-    "web/chunk-LUQEOPQ2.js": "cc2ed7f994aad03cd1081dc0e3eec15881dae2c98ae4cb15b0b6ffc22a230d7d",
-    "web/chunk-YHT4LTMK.js": "61a053900400571a239230ee72f8684ebc1579963537ae55674be429a7290c68",
-    "web/recover.js": "d59d395993dc4ce31bb925ef85a7ebe79b5638c40c8980c1dc93a10ee9f1dafb",
+    "web/TypedWitness.ScalarWitness.claim.js": "9419136bf13ac3d0522afe0f416dda7770b304b99d3b29ef0da5e7045f986c3e",
+    "web/app.js": "519763c0ee4c5b4bf97121a323227712675b3b06766e6b9e727f4affad7f8291",
+    "web/chunk-3ZVBBKJL.js": "2305bfaf569f79bb0d18da683d76d3c277989e21f61e59a5aa224be8ac42c030",
+    "web/chunk-MTAG4R5A.js": "8a7ff73dae72aa509005a9136c1c9809d1ceb414b37872e089ccbf8ce6c9d7a0",
+    "web/recover.js": "b49e42c7b5cebd3301954415dbbd40d4119cf35bef56943fc63c58366f7f1a62",
 }
 LIVE_GRAPH_SOURCES = {
     "application": "1d024b502d28df776c950c71b09b877b082af8b3eeddfbef5f854ca877e889a7",
@@ -16,10 +16,10 @@ LIVE_GRAPH_SOURCES = {
     "recovery": "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070",
 }
 LIVE_GRAPH_SDK = {
-    "typescript/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
+    "typescript/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44",
     "typescript/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "typescript/dist/transaction-host.d.ts": "eb23f2704083147dc41611d1aa45e6543b3b285cc83d201d0799b2131570fe97",
-    "typescript/dist/transaction-host.js": "a9385650d77053b441e17a3c190dc2885d15672c2026f77562e2951dd93dbfc2",
+    "typescript/dist/transaction-host.d.ts": "4a96547358040785204f0d6ef7b843f624727a49d22a7b26cfe360f531daa61e",
+    "typescript/dist/transaction-host.js": "5aa36337a7c36f08bf135d54e2c5b54ee68493866e46f8be185fa92608df3ded",
 }
 
 

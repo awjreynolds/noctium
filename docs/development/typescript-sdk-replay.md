@@ -7,11 +7,27 @@ assurance and private-state evidence. The replay carries no release approval.
 
 The [four native K9 hosts](private-claim-receipt-replay.md) exercise a
 different operation. `PrivateClaim.claim` stores spent keys in a map from
-Native to Bool. The TypeScript generator supports cell reads only. The
-reviewed native bundle also lacks the typed witness binding and control
-files used by the Node and browser workers. The [binding test](../../tests/typescript-bindings.sh)
-checks the compiler rejects this request without publishing partial output
-and retains the map in the native plan.
+Native to Bool. The TypeScript generator now exposes this field as
+`state.spent.get(key)`. A missing entry returns `undefined`. Stored
+`false` and `true` remain distinct. The [binding test](../../tests/typescript-bindings.sh)
+checks the generated type and the unmodified native plan. PrivateClaim
+has no host witness or control plan. Its native K9 transactions do not
+qualify the generated client for live transactions on Node or Chrome.
+
+## Reading a spent key
+
+Run `bash tests/typescript-map-readback.sh` with `CHROME` set to a local
+browser executable after building the CLI and installing SDK dependencies.
+The test compiles PrivateClaim, checks the native execution against its
+circuit and reads the root cells and map from two serialized snapshots.
+Node and headless Chrome run the same bundled client against the recorded
+Rust responses. Receipt metadata is synthetic. This test does not submit
+a transaction or establish network finality.
+
+A [funded map counter](typed-witnesses.md#recovering-a-map-on-two-hosts)
+exercises the actual Node and WebAssembly lookup against finalized receipts.
+The counter uses a typed wallet witness. PrivateClaim uses a different
+circuit and has no such witness.
 
 ## Reading cells from plans with shared bindings
 
@@ -21,7 +37,9 @@ plan with shared circuit bindings now passes through the runtime
 environment validator for root Cell reads. The request ABI stays at
 version 1. The getter checks the target profile, both digests, declared
 cell type and stored encoding. A version 1 plan with shared bindings
-fails. Other collection reads still require version 1 plans.
+fails. The map getter also admits a version 2 root map with Native keys, Bool
+values and no parent keys. Other collection reads still require version 1
+plans.
 
 The [pair cell tests](../../runtime/tests/sdk_pair_cell.rs) exercise both
 generated pair contracts at 0 and 255. They reject 256, mismatched
@@ -56,7 +74,7 @@ for new receipt evidence.
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
 compares nine Node and browser files against the checkout, including both
-proof declarations. It checks the [edition](sdk-scalar-edition-call-host.json)
+proof declarations. It checks the [edition](sdk-scalar-edition-map.json)
 pins for the binding and transaction host sources, then compiles a private
 copy. The JavaScript and declarations for all four TypeScript modules must
 match the installed package. Retained reports pin the native binaries

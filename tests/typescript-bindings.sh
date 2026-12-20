@@ -24,15 +24,13 @@ diff -r "$scratch/first/bindings" "$scratch/second/bindings"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
 python3 -B tests/check-sdk-operation-registry.py "$scratch"
-# Reject this exact handoff without dropping the spent map or emitting a partial bundle.
 claim_roles=(--emit ledger --emit witness --emit control)
-if compile examples/PrivateClaim.lean unsupported "${claim_roles[@]}" --bindings typescript > "$scratch/rejected" 2>&1; then
-  echo "PrivateClaim's spent map unexpectedly received a TypeScript binding" >&2
-  exit 1
-fi
-grep -Fq 'invalid TypeScript interface for PrivateClaim.claim: unsupported ledger kind' "$scratch/rejected"
-grep -Fq '{"map":["Native","Bool"]}' "$scratch/rejected"
-test ! -e "$scratch/unsupported"
+compile examples/PrivateClaim.lean claim "${claim_roles[@]}" --bindings typescript
+claim_binding="$scratch/claim/bindings/typescript/PrivateClaim.claim.ts"
+grep -Fq '"spent": sdk.nativeBoolMap' "$claim_binding"
+grep -Fxq '  witnesses: {},' "$claim_binding"
+test ! -e "$scratch/claim/PrivateClaim.claim.witness.json"
+test ! -e "$scratch/claim/PrivateClaim.claim.witness.control.json"
 if compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust > "$scratch/rejected" 2>&1; then
   echo "PrivateClaim without a host witness unexpectedly received a Rust binding" >&2
   exit 1
@@ -68,6 +66,7 @@ if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "
 fi
 grep -Fq "unsupported or ambiguous name '__proto__'" "$scratch/rejected" || { cat "$scratch/rejected"; exit 1; }
 lake env lean -DwarningAsError=true tests/TypeScriptProviderNames.lean
+lake env lean -DwarningAsError=true tests/TypeScriptLedgerKinds.lean
 compile examples/PrivateStateCounter.lean counter "${claim_roles[@]}" --bindings typescript
 compile examples/PrivateStateCounter.lean counter-base "${claim_roles[@]}"
 for suffix in impact.json witness.json witness.control.json zkir; do
@@ -90,7 +89,18 @@ node "$sdk/test/shared-client.mjs" "$scratch"
 node "$sdk/test/shared-client-schedules.mjs" "$scratch"
 node "$sdk/test/generated-read-epoch.mjs" "$scratch"
 cp "$sdk/test/generated/caller.ts" "$sdk/test/generated/private-counter.ts" "$scratch/src/"
-for dir in first ctor counter; do
+cat > "$scratch/src/private-claim-types.ts" <<'TS'
+import type { State } from "./PrivateClaim.claim.js"
+
+type Assert<T extends true> = T
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+  (<T>() => T extends B ? 1 : 2) ? true : false
+
+export type SpentIsNativeBoolMap = Assert<Equal<State["spent"], {
+  get(key: bigint): boolean | undefined
+}>>
+TS
+for dir in first ctor counter claim; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"
 done
 sed 's/allowCall/permitted/g' tests/ConstructorPreflight.lean > "$scratch/Renamed.lean"
@@ -100,7 +110,7 @@ node --input-type=module <<'JS'
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {createHash} from "node:crypto"
-for (const [dir, count] of [["first", 4], ["ctor", 1], ["counter", 1]]) {
+for (const [dir, count] of [["first", 4], ["ctor", 1], ["counter", 1], ["claim", 1]]) {
   const rows = JSON.parse(readFileSync(dir + "/noctium.json")).artifacts.filter(r => r.role === "typescriptBinding")
   assert.equal(rows.length, count)
   for (const row of rows) {

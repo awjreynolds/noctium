@@ -1,11 +1,15 @@
 """Check source-to-bundle identity without starting a local ledger."""
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from replay_build import compare_build
+from replay_corpus import CRASH_NAME, ROOT, live_fields, retained_receipt_fields
 from replay_graph import (
     LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES, checked_live_graph, verify_live_graph,
 )
@@ -16,6 +20,36 @@ def digest(data):
 
 
 class ReplayGraph(unittest.TestCase):
+    def test_current_edition_does_not_qualify_as_retained_crash(self):
+        checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
+        retained = json.loads(checker["head_report"](CRASH_NAME))
+        retained_fields = retained_receipt_fields(retained, expected=CRASH_NAME)
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            live_fields(retained)
+
+        current = deepcopy(retained)
+        build = current["buildSha256"]
+        for name in tuple(build):
+            if name.startswith("web/"):
+                del build[name]
+        build.update(LIVE_GRAPH_OUTPUTS)
+        build["scalarDevelopmentEdition"] = digest((ROOT / "docs/development/sdk-scalar-edition-map.json").read_bytes())
+        build["installedFiles"].update(LIVE_GRAPH_SDK)
+        build["transactionHost"] = LIVE_GRAPH_SDK["typescript/dist/transaction-host.js"]
+        self.assertEqual(live_fields(current), {
+            key: retained_fields[key] for key in (
+                "publicReceipts", "startHeads", "toolVersions", "protocolVersions", "followupReceipts",
+            )
+        })
+        verify_live_graph(build)
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+            retained_receipt_fields(current, expected=CRASH_NAME)
+
+        operation = json.dumps(json.loads(checker["RECORD"].read_bytes())[0]["operationProfile"],
+                               separators=(",", ":")).encode()
+        with self.assertRaisesRegex(ValueError, "replay differs from retained buildSha256"):
+            compare_build(build, current["protocolVersions"], current["toolVersions"], operation)
+
     def test_graph_binds_sources_and_installed_modules(self):
         inputs = dict(LIVE_GRAPH_SOURCES, installedFiles=LIVE_GRAPH_SDK)
         verify_live_graph(inputs | LIVE_GRAPH_OUTPUTS)

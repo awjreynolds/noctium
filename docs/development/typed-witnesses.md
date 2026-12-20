@@ -636,6 +636,28 @@ python3 -B scripts/proofs/replay-sdk-counter-finality.py --preflight
 python3 -B scripts/proofs/replay-sdk-counter-finality.py --archive "$archive"
 ```
 
+### Recovering a map on two hosts
+
+Run the same command with `--map` and a current SDK archive, or omit
+`--archive` to build one. The [map fixture](../../tests/MapCounter.lean)
+inserts each new count as a Native key with value true. The proof uses
+K8 parameters and 125 rows. The earlier counter uses K7 and 109 rows.
+
+The [map receipts](sdk-map-counter-finality.json) record independent
+deployments at block 5 on Node and block 4 on Chrome. After losing the
+submission replies, Node recovered at blocks 8 and 11 and Chrome at
+blocks 7 and 10. Both read key 1
+as true. Key 2 was absent after the first call and true after the second.
+Key 0 stayed absent. The second recovery checked the same keys again
+without another private exchange.
+
+The SDK used the Rust client's finalized state through the Node addon and
+WebAssembly. The driver independently compared the canonical ledger bytes
+at inclusion and finality against three pinned state digests and lengths
+of 1,523, 1,630 and 1,838 bytes. The [offline tests](../../tests/test_sdk_counter_finality.py)
+reject crossed snapshots and the earlier cell-only report. This evidence
+covers a local development fixture and grants no release credit.
+
 ## Native C/C++ handoff
 
 The additive C entrypoints live in [`noctium_native.h`](../../runtime/include/noctium_native.h) and [`noctium_control.h`](../../runtime/include/noctium_control.h):

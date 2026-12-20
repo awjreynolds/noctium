@@ -164,6 +164,19 @@ Both hosts use the same generated client to read total from the finalized
 receipt. The checked cell getter takes pins for the Impact plan and state.
 The browser also exercises stale IndexedDB revisions and receipt mismatches.
 
+## Read a root map
+
+A generated `Map<Native, Bool>` field exposes a point lookup. After
+recovery, use `const spent = (await client.read()).spent.get(key)` with
+a bigint field element. Missing keys return `undefined`. A stored
+`false` is a distinct result. Starting another recovery, cancelling the
+read or closing the recovery host invalidates the view.
+
+The worker supplies `readMap(request)` beside `readCell(request)`.
+Pass the encoded request and pinned plan to `receiptMapLookup`, then
+decode the response. The runtime supplies the finalized state. Map
+enumeration and writes are outside this interface.
+
 ## Use the transaction host inside a worker
 
 The private package exports `@noctium/sdk/transaction-host`. The current

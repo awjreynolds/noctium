@@ -154,6 +154,10 @@ export function openNoctium({ addonPath, runtimePath }) {
     receiptCell(request, plan) {
       return native.ledgerCell(buffer(request, 'request'), buffer(plan, 'plan'), this.finalizedState());
     }
+    receiptMapLookup(request, plan) {
+      return native.ledgerMapLookup(buffer(request, 'request'), buffer(plan, 'plan'),
+        native.clientReceiptState(this.active()));
+    }
     takeState() { return new State(native.stateTake(this.active())); }
     #respond(pending, makeReply) {
       const metadata = correlation(pending);

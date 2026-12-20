@@ -20,9 +20,25 @@ require = COUNTER["require"]
 digest = COUNTER["FUNDS"]["digest"]
 SDK = ROOT / "sdk/typescript"
 PROOF = SDK / "test/proof"
+MAP_SRS = "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
 
 
-def validate(report, browser=False):
+MAP_FIXTURE = {
+    "planSha256": "8041c469903979e6e945952a5777f699419b5c5e6091f11bc4b9bfee484f2fe7",
+    "sourceSha256": "dafbf8fbee7d6d1b1c10bd8f5232c5687d018783d3e0258185a2f00b33288361",
+    "verifierSha256": "19ba8f8d76310f632c55746f60bfbef45b3a4a15f2ed90173fd3d8a01dfd9362",
+    "parametersSha256": MAP_SRS,
+    "k": 8,
+    "releaseCredit": False,
+}
+MAP_STATES = (
+    ("e8735e13ecc66a2a6e9aade89a351ca1a7f11c9c01d4e44b1b365fff19b73aa7", 1523),
+    ("eb4a3d5a03127bbae9ab0026d95ee4e091b6dcbb82530622f975aaec3dbc3105", 1630),
+    ("6287f445caccb80aa33701beee409ded96089fc8dd957d0d9f63904fa0255ce7", 1838),
+)
+
+
+def validate(report, browser=False, *, mapped=False):
     fields = {"deployment", "calls", "recoveries", "broadcasts"}
     if browser:
         fields.update({"passed", "workerRestarted"})
@@ -36,10 +52,13 @@ def validate(report, browser=False):
     for i, row in enumerate(rows):
         require(type(row) is dict and set(row) in (AUDIT["FIELDS"], AUDIT["FIELDS"] | {"contractStateBytes"}),
                 "receipt fields")
+        state, length = MAP_STATES[i] if mapped else (COUNTER["STATES"][i], 1484)
+        if mapped:
+            require("contractStateBytes" in row, "missing map state length")
         if "contractStateBytes" in row:
-            require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1484, "length")
+            require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == length, "length")
         AUDIT["validate_row"]({k: row[k] for k in AUDIT["FIELDS"]}, "Call" if i else "Deploy",
-                              COUNTER["STATES"][i])
+                              state)
         if i:
             require(row["contractAddress"] == rows[0]["contractAddress"] and
                     int(rows[i - 1]["finalizedHeight"]) < int(row["height"]), "call order")
@@ -48,13 +67,18 @@ def validate(report, browser=False):
     return rows
 
 
-def validate_pair(report):
+def validate_pair(report, *, mapped=False):
     pins = {"manifestSha256", "sdkSha256", "clientSha256", "configSha256",
             "nodeDriverSha256", "browserDriverSha256"}
-    require(type(report) is dict and set(report) == pins | {"node", "browser"} and
+    fields = pins | {"node", "browser"}
+    if mapped:
+        fields.add("mapFixture")
+        require(type(report) is dict and json.dumps(report.get("mapFixture"), sort_keys=True)
+                == json.dumps(MAP_FIXTURE, sort_keys=True), "map fixture")
+    require(type(report) is dict and set(report) == fields and
             all(COUNTER["digest"](report[key]) for key in pins), "replay identity")
-    node = validate(report["node"])
-    browser = validate(report["browser"], browser=True)
+    node = validate(report["node"], mapped=mapped)
+    browser = validate(report["browser"], browser=True, mapped=mapped)
     require(node[0]["contractAddress"] != browser[0]["contractAddress"], "shared deployment")
     for key in ("transactionId", "extrinsicHash"):
         require(len({row[key] for row in node + browser}) == 6, "reused " + key)
@@ -71,14 +95,23 @@ def run(args, **kwargs):
         raise
 
 
-def prepare(work, archive):
+def prepare(work, archive, *, mapped=False):
     bundle = work / "counter-bundle"
-    build = json.loads(run(["bash", HERE / "build-private-counter-bundle.sh", bundle]))
+    build = json.loads(run(["bash", HERE / "build-private-counter-bundle.sh", bundle, *(["--map"] if mapped else [])]))
     run(["bash", SDK / "test/prepare-replay-build.sh", work, *([archive] if archive else [])])
-    return stage(work, build)
+    return stage(work, build, mapped=mapped)
 
 
-def stage(work, build):
+def validate_map_inputs(build, compiled):
+    plan = compiled / (COUNTER["PINS"]["entrypoint"] + ".impact.json")
+    require(type(build["k"]) is int and build["k"] == MAP_FIXTURE["k"]
+            and build["parametersSha256"] == MAP_SRS
+            and build["verifierSha256"] == MAP_FIXTURE["verifierSha256"]
+            and digest(ROOT / "tests/MapCounter.lean") == MAP_FIXTURE["sourceSha256"]
+            and digest(plan) == MAP_FIXTURE["planSha256"], "map proof inputs")
+
+
+def stage(work, build, *, mapped=False):
     web = work / "counter-web"
     web.mkdir()
     bundle = work / "counter-bundle"
@@ -86,7 +119,8 @@ def stage(work, build):
     manifest = bundle / "manifest.json"
     require(pin == digest(manifest), "manifest")
     compiled = work / "counter-compiled"
-    run([".lake/build/bin/noctium", "compile", "examples/PrivateStateCounter.lean",
+    source = "tests/MapCounter.lean" if mapped else "examples/PrivateStateCounter.lean"
+    run([".lake/build/bin/noctium", "compile", source,
          "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
          "--emit", "witness", "--emit", "control", "--bindings", "typescript", "--output", compiled])
     binding = COUNTER["PINS"]["entrypoint"] + ".ts"
@@ -99,34 +133,42 @@ def stage(work, build):
             require(emitted == json.loads((bundle / entry["path"]).read_bytes()), "generated metadata")
         if entry["role"] in {"plan", "witnessBinding", "witnessControl", "circuit"}:
             require(digest(compiled / entry["name"]) == entry["sha256"], "generated operation")
-        source = bundle / entry["path"]
-        require(digest(source) == entry["sha256"], "bundle payload")
+        payload = bundle / entry["path"]
+        require(digest(payload) == entry["sha256"], "bundle payload")
         output = web / "bundle" / entry["path"]
         output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, output)
+        shutil.copyfile(payload, output)
     shutil.copyfile(manifest, web / "bundle/manifest.json")
     (web / "counter-manifest.json").write_text(json.dumps({"trustedManifestSha256": pin}))
     for name in ("srs", "client.json", "noctium_witness.js", "noctium_witness_bg.wasm",
                  "browser-localnet.js", "transaction.mjs", "witness-smoke.html"):
         shutil.copyfile(work / "web" / name, web / name)
-    require(digest(web / "srs") == AUDIT["SRS"], "SRS")
+    if mapped:
+        validate_map_inputs(build, compiled)
+        shutil.copyfile(Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]) / "bls_midnight_2p8", web / "srs")
+    require(digest(web / "srs") == (MAP_SRS if mapped else AUDIT["SRS"]), "SRS")
     shutil.copyfile(compiled / relative, work / binding)
     shutil.copyfile(PROOF / "counter.ts", work / "counter.ts")
     tools = SDK / "node_modules/.bin"
-    run(["node", SDK / "test/counter-host.mjs", work / binding])
+    run(["node", SDK / "test/counter-host.mjs", work / binding, *(["--spent-map"] if mapped else [])])
     run([tools / "tsc", "--strict", "--exactOptionalPropertyTypes", "--noUncheckedIndexedAccess",
          "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "bundler",
          "--noEmit", work / "counter.ts"])
     run([tools / "esbuild", work / "counter.ts", "--bundle", "--platform=neutral", "--format=esm",
          "--target=es2022", "--outfile=" + str(web / "counter.js")])
+    config = PROOF / "counter-config.mjs"
+    if mapped:
+        config = work / "map-config.mjs"
+        run([tools / "esbuild", PROOF / "counter-map-config.mjs", "--bundle", "--platform=neutral",
+             "--format=esm", "--outfile=" + str(config)])
     for folder in (web, work):
-        shutil.copyfile(PROOF / "counter-config.mjs", folder / "counter-config.mjs")
+        shutil.copyfile(config, folder / "counter-config.mjs")
     shutil.copyfile(ROOT / "sdk/node/tests/private-counter-replay.mjs", work / "counter.mjs")
     shutil.copyfile(ROOT / "sdk/web/tests/private-counter-replay.mjs", web / "witness-smoke.js")
     return pin
 
 
-def replay(work, pin, browser):
+def replay(work, pin, browser, *, mapped=False):
     web = work / "counter-web"
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
     suffix = "dylib" if sys.platform == "darwin" else "so"
@@ -146,9 +188,9 @@ def replay(work, pin, browser):
                        NOCTIUM_COUNTER_MANIFEST_SHA256=pin, NOCTIUM_COUNTER_CLIENT=str(web / "client.json"))
             raw = run(["node", work / "counter.mjs"], env=env)
         report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
-        rows = validate(report, browser)
+        rows = validate(report, browser, mapped=mapped)
         # The ledger length is pinned independently even when the host omits the size.
-        COUNTER["check_chain"]([dict(row, contractStateBytes=1484) for row in rows], start)
+        COUNTER["check_chain"](rows if mapped else [dict(row, contractStateBytes=1484) for row in rows], start)
     return report
 
 
@@ -156,12 +198,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="check and install this SDK archive instead of packing")
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--map", action="store_true", help="verify the K8 spent-key counter on both hosts")
     args = parser.parse_args()
     base = ROOT / "build/experiments"
     base.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=base, prefix="sdk-counter.") as directory:
         work = Path(directory)
-        pin = prepare(work, args.archive)
+        pin = prepare(work, args.archive, mapped=args.map)
         if args.preflight:
             return
         [archive] = work.glob("*.tgz")
@@ -171,8 +214,11 @@ def main():
                   "configSha256": digest(web / "counter-config.mjs"),
                   "nodeDriverSha256": digest(work / "counter.mjs"),
                   "browserDriverSha256": digest(web / "witness-smoke.js"),
-                  "node": replay(work, pin, False), "browser": replay(work, pin, True)}
-    validate_pair(report)
+                  "node": replay(work, pin, False, mapped=args.map),
+                  "browser": replay(work, pin, True, mapped=args.map)}
+        if args.map:
+            report["mapFixture"] = MAP_FIXTURE.copy()
+    validate_pair(report, mapped=args.map)
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
 
 

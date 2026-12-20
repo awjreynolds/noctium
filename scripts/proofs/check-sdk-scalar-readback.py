@@ -25,7 +25,7 @@ SOURCE_SHA256 = "135544ce5dd6da327d4c12d69ddd5ec0f2863f74f0f35af2e7bcaa088c98679
 REPORT = "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96"
 PROOFS = "8bd7b936803e87ef87109873d060de73fb0bd6b0b7298e01fe04acbb8a901a03"
 FRAMES = "e7539872d206b70305edd49859cdff47b2ea3dad9e9dff1562f9a8db37881564"
-READBACK = "3e5e44e8c312bb18b78c2fcd65fc2ef4fce6d7dead54d2c179de1beb41074a2a"
+READBACK = "732c0422dc57af4c1c2427ed976a3052c29c61658564ae0559bf775e9dd4b337"
 SUPPORT = {
     **HOST["SUPPORT"],
     HOST["SOURCE"]: HOST["SOURCE_SHA256"],
@@ -40,7 +40,7 @@ CLIENT = {
     "dist/TypedWitness.ScalarWitness.claim.js": "1e1d6d525ec82786f5f2b5717d38e66976279514d6133bdedb178ba467bdee78",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
     "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d"
+    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44"
 }
 
 

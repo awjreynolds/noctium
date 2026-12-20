@@ -314,6 +314,7 @@ async function replay(scratch) {
                 },
               },
               readCell: request => parse(client.receiptCell(json(request), plan)),
+              readMap: request => parse(client.receiptMapLookup(json(request), plan)),
               close() {
                 try {
                   receipt = finalized(client, 'Call', contractAddress, expected, plan);
@@ -324,7 +325,7 @@ async function replay(scratch) {
             };
           },
           close() {},
-        }, previousReceipt, expected);
+        }, previousReceipt, expected, Object.hasOwn(config.state, 'spent'));
         assert.equal(result.receipt.transactionId, transactionId);
         checkInclusion(result.receipt, receipt);
         assert.equal(result.count, expected);

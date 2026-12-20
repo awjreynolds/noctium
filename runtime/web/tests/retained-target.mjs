@@ -62,6 +62,11 @@ test("retained WASM target starts one deployment and withholds unverified state"
     assert.match(target.contractAddress(), /^[a-f0-9]{64}$/)
     assert.equal(decode(deployment.status()).contractAddress, target.contractAddress())
     assert.throws(() => deployment.takeState(), invalidState)
+    const request = encode({})
+    const plan = encode({})
+    assert.throws(() => deployment.receiptMapLookup(new Uint8Array(), plan), invalidArgument)
+    assert.throws(() => deployment.receiptMapLookup(request, new Uint8Array()), invalidArgument)
+    assert.throws(() => deployment.receiptMapLookup(request, plan), invalidState)
     deployment.command("prepare")
     assert.equal(decode(deployment.request()).operation, "chain.snapshot.v1")
     assert.throws(() => deployment.takeState(), invalidState,

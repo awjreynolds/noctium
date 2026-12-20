@@ -1,4 +1,4 @@
-import { SdkError, type Receipt, type Request } from "@noctium/sdk"
+import { SdkError, type NativeBoolMap, type Receipt, type Request } from "@noctium/sdk"
 import { openCallHost, openRecoveryHost, openTransactionHost } from "@noctium/sdk/transaction-host"
 import { binding, client, schema, type Input } from "./NoctiumExamples.PrivateStateCounter.advance.js"
 
@@ -67,7 +67,10 @@ export async function submitCounter(worker: CallWorker, attemptId: string, previ
   }
 }
 
-export async function recoverCounter(worker: RestoreWorker, previousReceipt: Receipt, expected: bigint) {
+export async function recoverCounter(worker: RestoreWorker, previousReceipt: Receipt, expected: bigint,
+    mapEnabled: boolean) {
+  if (schema.state.names.includes("spent") !== mapEnabled)
+    throw Error("counter binding does not match map configuration")
   const opened = openRecoveryHost({binding, state: schema.state}, worker)
   try {
     const app = client(opened.host, ["recover", "read"], opened.transport)
@@ -77,8 +80,14 @@ export async function recoverCounter(worker: RestoreWorker, previousReceipt: Rec
         receipt.finalizedHeight <= previousReceipt.finalizedHeight ||
         receipt.contractStateSha256 === previousReceipt.contractStateSha256)
       throw Error("wrong finalized counter receipt")
-    const {count} = await app.read()
+    const {count, spent}: {count: bigint, spent?: NativeBoolMap} = await app.read()
     if (count !== expected) throw Error("wrong finalized count")
+    if (mapEnabled) {
+      if (spent?.get(1n) !== true) throw Error("wrong finalized spent entry for key 1")
+      if (spent.get(2n) !== (expected === 1n ? undefined : true))
+        throw Error("wrong finalized spent entry for key 2")
+      if (spent.get(0n) !== undefined) throw Error("wrong finalized spent entry for key 0")
+    }
     return {receipt, count}
   } finally {
     await opened.close()

@@ -166,7 +166,7 @@ def check_deployed_identity(args):
 
 def check_retained_versions():
     for name in ("PREVIOUS", "READ_GUARD", "UNIQUE_CONFIG", "CELL_REPLY", "TRANSACTION_HOST",
-                 "CALL_HOST", "PROVIDER", "ABI", "SOURCE_REPLAY"):
+                 "CALL_HOST", "PROVIDER", "ABI", "SOURCE_REPLAY", "CELL_FINALITY"):
         raw = CHECKER["checked"](CHECKER[f"{name}_RECORD"], CHECKER[f"{name}_RECORD_PIN"])
         assert json.loads(raw)["releaseApproved"] is False
     assert CHECKER["RECORD"] == CHECKER["CALL_HOST_RECORD"]
@@ -211,9 +211,9 @@ if __name__ == "__main__":
     # A revised generator must preserve the earlier scalar artifacts and proof identities.
     earlier = json.loads(CHECKER["checked"](CHECKER["CALL_HOST_RECORD"], CHECKER["CALL_HOST_RECORD_PIN"]))
     generator = "Noctium/TypeScriptBinding.lean"
-    assert earlier["sourceSha256"][generator] != reviewed["sourceSha256"][generator]
-    earlier["sourceSha256"][generator] = reviewed["sourceSha256"][generator]
     provider = json.loads(CHECKER["checked"](CHECKER["PROVIDER_RECORD"], CHECKER["PROVIDER_RECORD_PIN"]))
+    assert earlier["sourceSha256"][generator] != provider["sourceSha256"][generator]
+    earlier["sourceSha256"][generator] = provider["sourceSha256"][generator]
     assert earlier == provider
     abi = json.loads(CHECKER["checked"](CHECKER["ABI_RECORD"], CHECKER["ABI_RECORD_PIN"]))
     assert provider["assurance"]["abi-witness"] == "missing"
@@ -225,7 +225,14 @@ if __name__ == "__main__":
     assert abi == {key: value for key, value in elaboration.items() if key != "elaboration"}
     assert elaboration["assurance"]["deployed-identity"] == "missing"
     elaboration["assurance"]["deployed-identity"] = "fixture-identity"
-    assert elaboration == {key: value for key, value in reviewed.items() if key != "deployedIdentity"}
+    cells = json.loads(CHECKER["checked"](CHECKER["CELL_FINALITY_RECORD"], CHECKER["CELL_FINALITY_RECORD_PIN"]))
+    assert elaboration == {key: value for key, value in cells.items() if key != "deployedIdentity"}
+    for source in (generator, "sdk/typescript/src/binding.ts", "sdk/typescript/src/transaction-host.ts"):
+        assert cells["sourceSha256"][source] != reviewed["sourceSha256"][source]
+        cells["sourceSha256"][source] = reviewed["sourceSha256"][source]
+    assert cells["abiWitness"]["readbackSha256"] != reviewed["abiWitness"]["readbackSha256"]
+    cells["abiWitness"]["readbackSha256"] = reviewed["abiWitness"]["readbackSha256"]
+    assert cells == reviewed
     check_record(reviewed)
     check_elaboration_identity(inputs)
     check_deployed_identity(inputs)

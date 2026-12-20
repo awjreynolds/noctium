@@ -4,9 +4,11 @@ import {test} from "node:test"
 import {fileURLToPath} from "node:url"
 import {build} from "esbuild"
 
-if (process.argv.length !== 3)
-  throw Error("expected a Lean-generated NoctiumExamples.PrivateStateCounter.advance TypeScript module")
-const generatedPath = resolve(process.argv[2])
+const [, , bindingPath, variant, ...extra] = process.argv
+if (!bindingPath || (variant !== undefined && variant !== "--spent-map") || extra.length)
+  throw Error("expected a generated PrivateStateCounter.advance TypeScript module and optional --spent-map")
+const generatedPath = resolve(bindingPath)
+const mapEnabled = variant === "--spent-map"
 const {outputFiles} = await build({
   stdin: {
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -63,7 +65,8 @@ function callWorker(number, {close = noop, previous, request, omitNext = false, 
   }
 }
 
-function restoreWorker(response, count, close = noop) {
+function restoreWorker(response, count, {close = noop, mapReads = [], mapAvailable = mapEnabled,
+    spent = key => key > 0n && key <= count ? true : undefined} = {}) {
   return {metadata, attemptId: response.attemptId, close,
     async openRecovery(attemptId) {
       const planSha256 = id(99)
@@ -78,7 +81,15 @@ function restoreWorker(response, count, close = noop) {
           assert.deepEqual(request, {abiVersion: 1, name: "count", keys: [], planSha256,
             stateSha256: response.contractStateSha256})
           return {kind: "cell", abiVersion: 1, value: count.toString()}
-        }
+        },
+        ...(mapAvailable && {readMap(request) {
+          const key = BigInt(request.key)
+          assert.deepEqual(request, {abiVersion: 1, name: "spent", keys: [], key: String(key), planSha256,
+            stateSha256: response.contractStateSha256})
+          mapReads.push(key)
+          const value = spent(key)
+          return {abiVersion: 1, kind: "mapLookup", found: value !== undefined, value: value ?? null}
+        }})
       }
     }
   }
@@ -98,8 +109,10 @@ test("deploys and recovers two advances with sequential counter values", async (
   let saved = 0n
   for (const number of [2, 3]) {
     await submitCounter(callWorker(number, {close}), id(number), saved, () => saved)
-    const recovered = await recoverCounter(restoreWorker(receipt(number), BigInt(number - 1), close),
-      previous, saved + 1n)
+    const mapReads = []
+    const recovered = await recoverCounter(restoreWorker(receipt(number), BigInt(number - 1), {close, mapReads}),
+      previous, saved + 1n, mapEnabled)
+    assert.deepEqual(mapReads, mapEnabled ? [1n, 2n, 0n] : [])
     previous = recovered.receipt
     saved = recovered.count
   }
@@ -139,12 +152,48 @@ test("rejects a delivered acknowledgement", async () => {
 })
 
 test("rejects a stale finalized public count", async () => {
-  await assert.rejects(recoverCounter(restoreWorker(receipt(2), 0n), deployment, 1n),
+  await assert.rejects(recoverCounter(restoreWorker(receipt(2), 0n), deployment, 1n, mapEnabled),
     /wrong finalized count/)
 })
 
 test("rejects a stale finalized state digest", async () => {
   const stale = {...receipt(2), contractStateSha256: deployment.contractStateSha256}
-  await assert.rejects(recoverCounter(restoreWorker(stale, 1n), deployment, 1n),
+  await assert.rejects(recoverCounter(restoreWorker(stale, 1n), deployment, 1n, mapEnabled),
     /wrong finalized counter receipt/)
 })
+
+test("rejects a generated counter binding for the wrong map configuration", async () => {
+  await assert.rejects(recoverCounter(restoreWorker(receipt(2), 1n), deployment, 1n, !mapEnabled),
+    /counter binding does not match map configuration/)
+})
+
+if (mapEnabled) {
+  test("requires the finalized map lookup adapter", async () => {
+    await assert.rejects(recoverCounter(restoreWorker(receipt(2), 1n, {mapAvailable: false}), deployment, 1n, true),
+      {code: "unavailable_capability"})
+  })
+
+  test("rejects a false value at the first spent key", async () => {
+    const spent = key => key === 1n ? false : undefined
+    await assert.rejects(recoverCounter(restoreWorker(receipt(2), 1n, {spent}), deployment, 1n, true),
+      /wrong finalized spent entry for key 1/)
+  })
+
+  test("rejects the second spent key appearing before the second advance", async () => {
+    const spent = key => key === 1n || key === 2n ? true : undefined
+    await assert.rejects(recoverCounter(restoreWorker(receipt(2), 1n, {spent}), deployment, 1n, true),
+      /wrong finalized spent entry for key 2/)
+  })
+
+  test("rejects a missing second spent key after the second advance", async () => {
+    const spent = key => key === 1n ? true : undefined
+    await assert.rejects(recoverCounter(restoreWorker(receipt(3), 2n, {spent}), receipt(2), 2n, true),
+      /wrong finalized spent entry for key 2/)
+  })
+
+  test("rejects a present false value at the unspent key", async () => {
+    const spent = key => key === 1n ? true : key === 0n ? false : undefined
+    await assert.rejects(recoverCounter(restoreWorker(receipt(2), 1n, {spent}), deployment, 1n, true),
+      /wrong finalized spent entry for key 0/)
+  })
+}

@@ -42,8 +42,10 @@ ABI_RECORD = ROOT / "docs/development/sdk-scalar-edition-abi.json"
 ABI_RECORD_PIN = "6f67cfc55e00035a0e209cb18c36d13bfde4e8865266d16d30feb6183f451db2"
 SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-elaboration.json"
 SOURCE_REPLAY_RECORD_PIN = "76819b1224ee3699cae13e570c01061b096ef542f05da3f33c11f8984d5097f5"
-FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-finality.json"
-FINALITY_RECORD_PIN = "94a044072b49404076c94929bdf4556a9cf8ee45a4b4a23bf76ee546bc0d6649"
+CELL_FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-finality.json"
+CELL_FINALITY_RECORD_PIN = "94a044072b49404076c94929bdf4556a9cf8ee45a4b4a23bf76ee546bc0d6649"
+FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-map.json"
+FINALITY_RECORD_PIN = "ed758c3cad12baf1ad97327f685621c9a5ed01582950ac0cae141d780a36e599"
 COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its

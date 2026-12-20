@@ -7,6 +7,7 @@ import re
 import runpy
 
 from installed.archive import validate_archive_pins
+from replay_graph import LIVE_GRAPH_SDK
 from replay_versions import validate_versions
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,6 +21,7 @@ BINDING_BY_EDITION = {
     EDITION["CELL_REPLY_RECORD_PIN"]: "3bb5c24aa9f385b652dea9a3bf3f525243b6c704233721c8cc37beb2e65b726c",
     EDITION["TRANSACTION_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
     EDITION["CALL_HOST_RECORD_PIN"]: "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
+    EDITION["FINALITY_RECORD_PIN"]: LIVE_GRAPH_SDK["typescript/dist/binding.js"],
 }
 PROTOCOLS = {"abiVersion": 1, "hostContextVersion": 1, "sdkVersion": 1, "witnessProtocolVersion": 2}
 PACKED = {
@@ -107,7 +109,7 @@ def audit_fields(summary, *, bootstrap=False, current_edition=False, read_guard_
 
 def live_fields(summary):
     # The installed Node adapter now owns witness request validation.
-    fields = _audit_fields(summary, bootstrap=True, edition="", standalone_request=False, transaction_host=True)
+    fields = _audit_fields(summary, bootstrap=True, edition="FINALITY_", standalone_request=False, transaction_host=True)
     return fields | followup_fields(summary)
 
 

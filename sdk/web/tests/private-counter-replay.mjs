@@ -227,7 +227,7 @@ async function restoreTarget({config, targetDescriptor, descriptor}, journal, de
   } finally { initial.fill(0) }
 }
 
-async function recover({descriptor, plan}, journal, target, checkpoint, previousReceipt, expected, retainState, replay) {
+async function recover({config, descriptor, plan}, journal, target, checkpoint, previousReceipt, expected, retainState, replay) {
   const {attemptId, transactionId, contractAddress, event, context} = checkpoint
   const baseRevision = "r" + (expected - 1n)
   const baseline = await attemptRow(journal, checkpoint, replay ? "Committed" : "Uncertain", baseRevision)
@@ -288,6 +288,7 @@ async function recover({descriptor, plan}, journal, target, checkpoint, previous
               return receipt
             }},
             readCell: request => decode(client.receiptCell(encode(request), plan)),
+            readMap: request => decode(client.receiptMapLookup(encode(request), plan)),
             close() { client.free() }
           }
         } catch (error) {
@@ -295,7 +296,7 @@ async function recover({descriptor, plan}, journal, target, checkpoint, previous
           throw error
         }
       }
-    }, previousReceipt, expected)
+    }, previousReceipt, expected, Object.hasOwn(config.state, "spent"))
     const committed = await attemptRow(journal, checkpoint, "Committed", baseRevision)
     const cas = await journal.read(casKey)
     check(result.count === expected && accepted && loads === 1 && observations > 0 &&

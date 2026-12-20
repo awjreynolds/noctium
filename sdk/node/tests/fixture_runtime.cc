@@ -17,6 +17,8 @@ static int detach_attempts = 0;
 static int request_live = 0;
 static int reply_live = 0;
 static int reply_reject = 0;
+static bool receipt_ready = false;
+static uint64_t map_result = 0;
 static int contains(const uint8_t *haystack, size_t length, const char *needle) {
   size_t needed = strlen(needle);
   if (length < needed) return 0;
@@ -33,6 +35,10 @@ static const char *ordinary(uint64_t token) {
     case 45: return witness_pending;
     case 46: return witness_done;
     case 51: return "final-state";
+    case 53: return map_result == token ?
+      R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
+    case 54: return map_result == token ?
+      R"({"abiVersion":1,"kind":"mapLookup","found":false,"value":null})" : nullptr;
     default: return 0;
   }
 }
@@ -49,7 +55,11 @@ int32_t noctium_native_result_copy(uint64_t token, uint8_t *target, size_t capac
   memcpy(target, value, *written);
   return 0;
 }
-int32_t noctium_native_result_free(uint64_t token) { return ordinary(token) ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE; }
+int32_t noctium_native_result_free(uint64_t token) {
+  if (!ordinary(token)) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (token == map_result) map_result = 0;
+  return 0;
+}
 int32_t noctium_native_private_length(uint64_t token, size_t *length) {
   if (token != 50 && token != 52) return NOCTIUM_NATIVE_INVALID_HANDLE;
   *length = strlen(private_bytes);
@@ -143,6 +153,7 @@ int32_t noctium_client_resume(uint64_t client, const uint8_t *meta, size_t lengt
   request_live = 0;
   reply_live = 0;
   reply_reject = 0;
+  receipt_ready = true;
   *result = 44; return 0;
 }
 int32_t noctium_client_service_free(uint64_t token) {
@@ -164,7 +175,22 @@ int32_t noctium_client_recovery_context(uint64_t client, uint64_t *result) {
 }
 int32_t noctium_client_receipt_state(uint64_t client, uint64_t *result) {
   if (client != 99) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (!receipt_ready) return NOCTIUM_NATIVE_INVALID_STATE;
   *result = 51; return 0;
+}
+int32_t noctium_ledger_map_lookup(
+  const uint8_t *request, size_t rl, const uint8_t *plan, size_t pl,
+  const uint8_t *state, size_t sl, uint64_t *result) {
+  if (map_result) return NOCTIUM_NATIVE_INVALID_STATE;
+  if (pl != 13 || memcmp(plan, "reviewed-plan", pl) != 0 ||
+      sl != 11 || memcmp(state, "final-state", sl) != 0)
+    return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (rl != 11) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (memcmp(request, "present-key", rl) == 0) map_result = 53;
+  else if (memcmp(request, "missing-key", rl) == 0) map_result = 54;
+  else return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *result = map_result;
+  return 0;
 }
 int32_t noctium_native_contract_state_take(uint64_t client, uint64_t *state) {
   if (client == 109 && recovered_client_live) {
