@@ -76,6 +76,20 @@ fn attempt_id() -> String {
     hex::encode(bytes)
 }
 
+fn private_commit_command(status: &Json, observation_expired: bool) -> Result<Option<Command>> {
+    if status["receipt"].is_null() {
+        ensure!(
+            !observation_expired,
+            "finalized receipt unavailable, preserve and recover the same durable attempt"
+        );
+        return Ok(Some(Command::Observe));
+    }
+    if status["phase"] == "AwaitingCas" || status["privateAcknowledged"] != true {
+        return Ok(Some(Command::Commit));
+    }
+    Ok(None)
+}
+
 struct Host {
     plan: Plan,
     state: ChargedState<Db>,
@@ -311,16 +325,13 @@ impl Host {
                     std::thread::sleep(Duration::from_millis(500));
                     client.command(Command::Observe)?;
                 }
-                "AwaitingCas" => {
-                    client.command(Command::Commit)?;
-                }
-                "Committed" => {
-                    if status["receipt"].is_null() {
-                        client.command(Command::Observe)?;
-                        continue;
-                    }
-                    if status["privateAcknowledged"] != true {
-                        client.command(Command::Commit)?;
+                "AwaitingCas" | "Committed" => {
+                    let observation_expired = Instant::now() >= deadline;
+                    if let Some(command) = private_commit_command(&status, observation_expired)? {
+                        if command == Command::Observe {
+                            std::thread::sleep(Duration::from_millis(500));
+                        }
+                        client.command(command)?;
                         continue;
                     }
                     self.current_state = Some(client.current_state_context()?);
@@ -600,5 +611,58 @@ fn main() {
     if let Err(error) = result {
         eprintln!("token localnet example failed: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovered_awaiting_cas_observes_before_commit() -> Result<()> {
+        let mut status = json!({"phase":"AwaitingCas"});
+        assert_eq!(
+            private_commit_command(&status, false)?,
+            Some(Command::Observe)
+        );
+
+        status["receipt"] = json!({"transactionId":"transaction"});
+        assert_eq!(
+            private_commit_command(&status, true)?,
+            Some(Command::Commit)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn recovered_committed_attempt_observes_and_acknowledges_before_finishing() -> Result<()> {
+        let mut status = json!({"phase":"Committed","privateAcknowledged":false});
+        assert_eq!(
+            private_commit_command(&status, false)?,
+            Some(Command::Observe)
+        );
+
+        status["receipt"] = json!({"transactionId":"transaction"});
+        assert_eq!(
+            private_commit_command(&status, true)?,
+            Some(Command::Commit)
+        );
+
+        status["privateAcknowledged"] = json!(true);
+        assert_eq!(private_commit_command(&status, true)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn missing_receipt_stops_at_the_observation_deadline() {
+        for phase in ["AwaitingCas", "Committed"] {
+            let status = json!({"phase":phase});
+            assert_eq!(
+                private_commit_command(&status, true)
+                    .unwrap_err()
+                    .to_string(),
+                "finalized receipt unavailable, preserve and recover the same durable attempt"
+            );
+        }
     }
 }
