@@ -92,8 +92,15 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             }
             _ => None,
         };
+        let proposes = env::var_os("NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL").is_some();
+        ensure!(
+            !proposes || node.is_some(),
+            "a Node proposal needs the Node replay"
+        );
         let mut receipts = vec![deploy];
         let mut recoveries = Vec::new();
+        let mut attempts = Vec::new();
+        let mut spent = None;
         let mut current = Some(initial);
         for (bundle, value, lock) in [(&prior, "14", false), (&next, "15", true)] {
             let op = target.operation(OP, &params, ttl)?;
@@ -112,7 +119,18 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                     pending(),
                 )
                 .await?;
-            let (bound, call) = funded.finalize(proved.native()).await?;
+            let call_id = artifacts::digest(
+                format!("staged-call:{}:{value}", target.contract_address()).as_bytes(),
+            );
+            let (bound, call) = match &restart {
+                Some((journal, _)) if proposes => {
+                    let bound = prepare_staged_transaction(&funded, proved.native()).await?;
+                    let call =
+                        finalize_with_journal(&funded, &bound, &call_id, OP, journal).await?;
+                    (bound, call)
+                }
+                _ => funded.finalize(proved.native()).await?,
+            };
             ensure!(call.event == ContractEvent::Call, "expected call");
             let called = proved
                 .contract_binding()
@@ -141,21 +159,58 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             let (successor, receipt) = if let Some((journal, _)) = &restart {
                 let address = target.contract_address().to_owned();
                 drop((op, target));
-                let (recovered, receipt, evidence, restored) = finalize_maintenance_with_restart(
-                    &funded,
-                    &update,
-                    &address,
-                    journal,
-                    ttl,
-                    rebuild,
-                    node.as_ref(),
-                )
-                .await?;
+                let (lost, proposal) = match &node {
+                    Some(config) if proposes => {
+                        let action = if lock {
+                            json!({"kind": "lock"})
+                        } else {
+                            json!({"kind": "replaceVerifier", "operation": OP})
+                        };
+                        let request = NodeProposal {
+                            call: node_call(&call_id, bound.transaction_id()),
+                            action,
+                            draft: &draft,
+                            expected_state: binding.expected_state(),
+                            spent: spent.take(),
+                        };
+                        let (lost, proposal, used) =
+                            propose_maintenance_in_node(config, request, &owner, journal, ttl)
+                                .await?;
+                        spent = Some(used);
+                        (lost, Some(proposal))
+                    }
+                    _ => (
+                        submit_and_lose_acknowledgement(
+                            &funded,
+                            &update,
+                            &address,
+                            journal,
+                            node.as_ref(),
+                        )
+                        .await?,
+                        None,
+                    ),
+                };
+                attempts.push(lost.attempt_id.clone());
+                let (recovered, receipt, mut evidence, restored) =
+                    finalize_maintenance_with_restart(
+                        &funded,
+                        lost,
+                        &address,
+                        journal,
+                        ttl,
+                        rebuild,
+                        node.as_ref(),
+                    )
+                    .await?;
                 target = restored;
                 ensure!(
                     binding.expected_state() == receipt.contract_state.as_slice(),
                     "recovered maintenance differs from the original prediction"
                 );
+                if let Some(proposal) = proposal {
+                    evidence["proposal"] = proposal;
+                }
                 recoveries.push(evidence);
                 (recovered, receipt)
             } else {
@@ -209,18 +264,20 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             let mut report = json!({"receipts": public, "recoveries": recoveries});
             if let Some(config) = node {
                 let mut recovered = vec![];
-                for (entry, row) in report["recoveries"]
+                for (entry, row, id) in report["recoveries"]
                     .as_array_mut()
                     .unwrap()
                     .iter_mut()
                     .zip([&receipts[2], &receipts[4]])
+                    .zip(&attempts)
+                    .map(|((entry, row), id)| (entry, row, id))
                 {
                     let accepted = entry
                         .as_object_mut()
                         .unwrap()
                         .remove("nodeCommit")
                         .context("missing Node commit")?;
-                    let terminal = recover_in_node(&config, row, Phase::Committed)?;
+                    let terminal = recover_in_node(&config, id, row, Phase::Committed)?;
                     recovered.push(json!({"accepted": accepted, "terminal": terminal}));
                 }
                 report["nodeRecoveries"] = json!(recovered);

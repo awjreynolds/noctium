@@ -30,6 +30,10 @@ CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path"
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
 PREPARED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-prepared.json"
 PREPARED_PIN = "667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f"
+PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal.json"
+PROPOSAL_PIN = "17addb22aa80832f7fe855f8628ad6bbaa930b2bd17c2e0190f4399c0d470467"
+INSTALLED_PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal-installed.json"
+INSTALLED_PROPOSAL_PIN = "8b3855c76abbb8c921cd4ad0a25c7a99e200a489d3bf6abdd40f1857c7eaeb26"
 INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
 INSTALLED_PIN = "4fc03869d8aa784679aa68420cfc6d5087bcf6ea99de19708522caca4244740b"
 NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
@@ -40,9 +44,26 @@ RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
 PIN = "99347e730d588c003f1e7d7c24be3cdbe82a873418d626e2880353e12563838e"
 
 
+PROFILE = "midnight-ledger-9-zkir-3.2.1"
+OPERATION = "updateValue"
+VERIFIERS = {
+    "prior": "8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d",
+    "replacement": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88",
+}
+REFUSALS = ["foreignSigner", "alteredBytes", "fundingApproval", "signingApproval"]
+STALE_REFUSALS = ["staleState", "spentUpdate"]
+KEY_TAG = b"midnight:signature-verifying-key[v1]:".hex()
+PROPOSAL_FIELDS = {"profile", "action", "counter", "ttl", "authorityKeyHex", "currentStateSha256",
+                   "expectedStateSha256", "verifierChanges", "signingBytesSha256", "approvals", "refusals"}
+
+
 def require(ok, label):
     if not ok:
         raise ValueError("staged upgrade: " + label)
+
+
+def is_digest(value):
+    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
 def validate(report):
@@ -162,9 +183,7 @@ def validate_installed_recovery(report):
     require(type(identity) is dict and set(identity) == {"archiveSha256", "nativeRuntimeSha256", "files"},
             "installed SDK fields")
     for field in ("archiveSha256", "nativeRuntimeSha256"):
-        value = identity[field]
-        require(type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value),
-                "installed SDK digest")
+        require(is_digest(identity[field]), "installed SDK digest")
     ARCHIVE["validate_archive_pins"](identity["files"])
     return validate_node_recovery({key: value for key, value in report.items() if key != "installedSdk"})
 
@@ -185,7 +204,46 @@ def validate_submission(report, *, node, installed=False):
     return validate_node_recovery(normalized) if node else validate_recovery(normalized)
 
 
-def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=None):
+def validate_proposal(report, *, installed=False):
+    """Bind each Node proposal to the finalized states before and after its change."""
+    require(type(report) is dict and type(report.get("recoveries")) is list, "proposal evidence")
+    entries = report["recoveries"]
+    require(len(entries) == 2 and all(type(entry) is dict and "proposal" in entry for entry in entries),
+            "missing proposal")
+    rows = validate_submission(report | {"recoveries": [
+        {key: value for key, value in entry.items() if key != "proposal"} for entry in entries
+    ]}, node=True, installed=installed)
+    replacement = {"operation": OPERATION, "priorVerifierSha256": VERIFIERS["prior"],
+                   "nextVerifierSha256": VERIFIERS["replacement"]}
+    stages = (
+        ({"kind": "replaceVerifier", "operation": OPERATION}, [replacement], REFUSALS),
+        ({"kind": "lock"}, [], REFUSALS + STALE_REFUSALS),
+    )
+    proposals = [entry["proposal"] for entry in entries]
+    for counter, (proposal, (action, changes, refusals)) in enumerate(zip(proposals, stages, strict=True)):
+        require(type(proposal) is dict and set(proposal) == PROPOSAL_FIELDS, "proposal fields")
+        before, after = rows[2 * counter + 1], rows[2 * counter + 2]
+        expected = {
+            "profile": PROFILE, "action": action, "counter": counter, "verifierChanges": changes,
+            "currentStateSha256": before["contractStateSha256"],
+            "expectedStateSha256": after["contractStateSha256"],
+            "approvals": ["funding.native.v1", "approval.sign.v1"], "refusals": refusals,
+        }
+        require(type(proposal["counter"]) is int
+                and all(proposal[key] == value for key, value in expected.items()), "proposal subject")
+        ttl, digest = proposal["ttl"], proposal["signingBytesSha256"]
+        require(type(ttl) is str and ttl.isascii() and ttl.isdecimal() and ttl == str(int(ttl)) and int(ttl) > 0,
+                "proposal ttl")
+        require(is_digest(digest), "signing digest")
+        # An unlocked state ends with its only key, the threshold and the counter.
+        require(proposal["authorityKeyHex"] == KEY_TAG + before["contractStateHex"][-68:-4], "proposal authority")
+    first, second = proposals
+    require(first["authorityKeyHex"] == second["authorityKeyHex"] and first["ttl"] == second["ttl"]
+            and first["signingBytesSha256"] != second["signingBytesSha256"], "proposal sequence")
+    return rows
+
+
+def run(bundles, work, *, restart=False, node=False, propose=False, archive=None, archive_pin=None):
     case = RECOVERY_CASE if restart else CASE
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
@@ -197,6 +255,7 @@ def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=N
                NOCTIUM_VERIFIER_MAINTENANCE_PINS=json.dumps(PINS), NOCTIUM_STAGED_UPGRADE_REPORT=str(output),
                NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"), CARGO_NET_OFFLINE="true")
     env.pop("NOCTIUM_STAGED_UPGRADE_NODE_REPLAY", None)
+    env.pop("NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL", None)
     env.pop("NOCTIUM_STAGED_NODE_PACKAGE", None)
     if archive is not None:
         require(node and env.get("NOCTIUM_REPLAY_RUNTIME") and Path(env["NOCTIUM_REPLAY_RUNTIME"]).is_absolute()
@@ -206,6 +265,9 @@ def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=N
         require(restart and all(env.get(name) and Path(env[name]).is_absolute() and Path(env[name]).is_file()
                                 for name in ("NOCTIUM_REPLAY_ADDON", "NOCTIUM_REPLAY_RUNTIME")), "native libraries")
         env["NOCTIUM_STAGED_UPGRADE_NODE_REPLAY"] = "1"
+    if propose:
+        require(node, "a proposal needs the Node host")
+        env["NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL"] = "1"
     subprocess.run([*CARGO, case, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
     with COUNTER["CHAIN"]["disposable_node"]("noctium-upgrade-", separate_relay_bridge=True) as endpoint:
         start = AUDIT["capture_start"](endpoint)
@@ -224,7 +286,10 @@ def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=N
         else:
             data = {"receipts": data}
         report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False, **data}
-        rows = validate_submission(report, node=node) if restart else validate(report)
+        if propose:
+            rows = validate_proposal(report)
+        else:
+            rows = validate_submission(report, node=node) if restart else validate(report)
         if node:
             tip, _ = AUDIT["finalized_tip"]()
             for entry in (item for pair in report["nodeRecoveries"] for item in pair.values()):
@@ -235,7 +300,10 @@ def run(bundles, work, *, restart=False, node=False, archive=None, archive_pin=N
     if archive is not None:
         require(installed_identity(work, env) == identity, "installed SDK changed during replay")
         report["installedSdk"] = identity
-        validate_submission(report, node=True, installed=True)
+        if propose:
+            validate_proposal(report, installed=True)
+        else:
+            validate_submission(report, node=True, installed=True)
     return report
 
 
@@ -252,9 +320,12 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--live", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-node-recovery", type=Path, metavar="BUNDLE_PARENT")
+    modes.add_argument("--live-node-proposal", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--check", action="store_true")
     modes.add_argument("--check-prepared-submission", action="store_true")
+    modes.add_argument("--check-node-proposal", action="store_true")
+    modes.add_argument("--check-installed-proposal", action="store_true")
     modes.add_argument("--check-installed-recovery", action="store_true")
     modes.add_argument("--check-node-recovery", action="store_true")
     modes.add_argument("--check-recovery", action="store_true")
@@ -262,11 +333,16 @@ def main():
     parser.add_argument("--sdk-sha256")
     args = parser.parse_args()
     if args.sdk_archive is not None or args.sdk_sha256 is not None:
-        if not (args.live_node_recovery and args.sdk_archive and args.sdk_sha256):
-            parser.error("--sdk-archive and --sdk-sha256 require each other and --live-node-recovery")
+        if not ((args.live_node_recovery or args.live_node_proposal) and args.sdk_archive and args.sdk_sha256):
+            parser.error("--sdk-archive and --sdk-sha256 require each other and a live Node mode")
     if args.check_prepared_submission:
         result = check_record(PREPARED_RECORD.read_bytes(), PREPARED_PIN,
                               lambda report: validate_submission(report, node=True, installed=True))
+    elif args.check_node_proposal:
+        result = check_record(PROPOSAL_RECORD.read_bytes(), PROPOSAL_PIN, validate_proposal)
+    elif args.check_installed_proposal:
+        result = check_record(INSTALLED_PROPOSAL_RECORD.read_bytes(), INSTALLED_PROPOSAL_PIN,
+                              lambda report: validate_proposal(report, installed=True))
     elif args.check_installed_recovery:
         result = check_record(INSTALLED_RECORD.read_bytes(), INSTALLED_PIN, validate_installed_recovery)
     elif args.check_node_recovery:
@@ -277,9 +353,10 @@ def main():
         result = check_record(RECORD.read_bytes(), PIN, validate)
     else:
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments", prefix="upgrade.") as directory:
-            bundles = args.live_node_recovery or args.live_recovery or args.live
+            propose = args.live_node_proposal is not None
+            bundles = args.live_node_proposal or args.live_node_recovery or args.live_recovery or args.live
             result = run(bundles.resolve(strict=True), Path(directory), restart=args.live is None,
-                         node=args.live_node_recovery is not None, archive=args.sdk_archive,
+                         node=propose or args.live_node_recovery is not None, propose=propose, archive=args.sdk_archive,
                          archive_pin=args.sdk_sha256)
     print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 

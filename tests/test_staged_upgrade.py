@@ -155,6 +155,117 @@ class StagedUpgradeTests(unittest.TestCase):
                     verify(report, node=node)
                 entry["submissionHost"] = host
 
+    def proposal_report(self):
+        # Synthetic proposals isolate the validator. The state bytes supply the real authority key.
+        report = self.node_report()
+        key = b"midnight:signature-verifying-key[v1]:".hex() + self.receipts[1]["contractStateHex"][-68:-4]
+        change = {"operation": "updateValue", "priorVerifierSha256": REPLAY["VERIFIERS"]["prior"],
+                  "nextVerifierSha256": REPLAY["VERIFIERS"]["replacement"]}
+        for counter, entry in enumerate(report["recoveries"]):
+            before, after = self.receipts[2 * counter + 1], self.receipts[2 * counter + 2]
+            entry["submissionHost"] = "node"
+            entry["proposal"] = {
+                "profile": "midnight-ledger-9-zkir-3.2.1", "counter": counter, "ttl": "1800",
+                "action": {"kind": "lock"} if counter else {"kind": "replaceVerifier", "operation": "updateValue"},
+                "authorityKeyHex": key, "verifierChanges": [] if counter else [change],
+                "currentStateSha256": before["contractStateSha256"],
+                "expectedStateSha256": after["contractStateSha256"],
+                "signingBytesSha256": str(counter + 1) * 64,
+                "approvals": ["funding.native.v1", "approval.sign.v1"],
+                "refusals": ["foreignSigner", "alteredBytes", "fundingApproval", "signingApproval"]
+                            + (["staleState", "spentUpdate"] if counter else []),
+            }
+        return report
+
+    def test_retained_proposal_runs_are_independent(self):
+        addresses, transactions = set(), set()
+        for name, installed in (("PROPOSAL", False), ("INSTALLED_PROPOSAL", True)):
+            raw = REPLAY[name + "_RECORD"].read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY[name + "_PIN"])
+            report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
+            rows = REPLAY["validate_proposal"](report, installed=installed)
+            addresses.add(rows[0]["contractAddress"])
+            transactions.update(row["transactionId"] for row in rows)
+        self.assertEqual((len(addresses), len(transactions)), (2, 10))
+
+    def test_proposal_binds_both_changes_to_their_states(self):
+        verify = REPLAY["validate_proposal"]
+        self.assertEqual(verify(self.proposal_report()), self.receipts)
+        for i in range(2):
+            for field, value in (
+                ("profile", "other"), ("counter", i + 1), ("counter", bool(i)), ("counter", float(i)),
+                ("action", {"kind": "rotate"}), ("verifierChanges", [{}]),
+                ("currentStateSha256", self.receipts[0]["contractStateSha256"]),
+                ("expectedStateSha256", self.receipts[2 * i + 1]["contractStateSha256"]),
+                ("approvals", ["approval.sign.v1"]), ("approvals", []),
+            ):
+                report = self.proposal_report()
+                report["recoveries"][i]["proposal"][field] = value
+                with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(
+                        ValueError, "proposal subject"):
+                    verify(report)
+
+    def test_proposal_requires_every_live_refusal(self):
+        for i in range(2):
+            for skipped in self.proposal_report()["recoveries"][i]["proposal"]["refusals"]:
+                report = self.proposal_report()
+                report["recoveries"][i]["proposal"]["refusals"].remove(skipped)
+                with self.subTest(i=i, skipped=skipped), self.assertRaisesRegex(ValueError, "proposal subject"):
+                    REPLAY["validate_proposal"](report)
+
+    def test_proposal_rejects_another_authority_or_malformed_values(self):
+        for i in range(2):
+            key = self.proposal_report()["recoveries"][i]["proposal"]["authorityKeyHex"]
+            for field, value, label in (
+                ("authorityKeyHex", key[:-64] + "a" * 64, "proposal authority"),
+                ("authorityKeyHex", key.upper(), "proposal authority"),
+                ("authorityKeyHex", key[-64:], "proposal authority"),
+                ("ttl", 1800, "proposal ttl"), ("ttl", "01800", "proposal ttl"), ("ttl", "0", "proposal ttl"),
+                ("signingBytesSha256", "A" * 64, "signing digest"), ("signingBytesSha256", None, "signing digest"),
+                ("signatureHex", "00", "proposal fields"),
+            ):
+                report = self.proposal_report()
+                report["recoveries"][i]["proposal"][field] = value
+                with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(ValueError, label):
+                    REPLAY["validate_proposal"](report)
+
+    def test_proposals_are_distinct_and_share_one_owner_and_ttl(self):
+        for field, value in (("signingBytesSha256", "1" * 64), ("ttl", "1801")):
+            report = self.proposal_report()
+            report["recoveries"][1]["proposal"][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "proposal sequence"):
+                REPLAY["validate_proposal"](report)
+
+    def test_proposal_evidence_keeps_the_recovery_checks(self):
+        verify = REPLAY["validate_proposal"]
+        for i in range(2):
+            report = self.proposal_report()
+            report["recoveries"][i]["submissions"] = 2
+            with self.assertRaisesRegex(ValueError, "maintenance recovery"):
+                verify(report)
+            report = self.proposal_report()
+            report["recoveries"][i]["submissionHost"] = "rust"
+            with self.assertRaisesRegex(ValueError, "submission host"):
+                verify(report)
+            report = self.proposal_report()
+            report["nodeRecoveries"][i]["accepted"]["casRequests"] = 2
+            with self.assertRaisesRegex(ValueError, "Node private commit"):
+                verify(report)
+            report = self.proposal_report()
+            del report["recoveries"][i]["proposal"]
+            with self.assertRaisesRegex(ValueError, "missing proposal"):
+                verify(report)
+        report = self.proposal_report()
+        for entry in report["recoveries"]:
+            entry["submissionHost"] = "rust"
+        with self.assertRaisesRegex(ValueError, "submission host"):
+            verify(report)
+        with self.assertRaisesRegex(ValueError, "missing installed SDK"):
+            verify(self.proposal_report(), installed=True)
+        # Prepared submissions keep their own evidence shape.
+        with self.assertRaisesRegex(ValueError, "maintenance recovery"):
+            REPLAY["validate_submission"](self.proposal_report(), node=True)
+
     def test_node_recovery_matches_both_inclusions(self):
         report = self.node_report()
         verify = REPLAY["validate_node_recovery"]

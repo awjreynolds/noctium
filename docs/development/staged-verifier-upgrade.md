@@ -73,3 +73,48 @@ cells. Sealed data and other storage stay fixed. The ordinary call path
 requires a locked contract. A final lock after rotation checks the current
 signer and the complete successor operation set. This development example
 does not establish schema migration or crash recovery during maintenance.
+
+## Propose and submit from Node
+
+`authorizeNativeMaintenance` in the [Node adapter](../../sdk/node/transaction.mjs)
+describes an unsigned verifier replacement or lock for the exact held state.
+The owner signs the returned bytes in another process. Rust derives the update
+again from that state and accepts only the current authority's signature.
+`nativeMaintenanceAttempt` then funds, approves, checkpoints, submits and commits.
+The signature covers the address, updates and counter. The TTL sits outside it.
+
+The [checkout run](sdk-staged-upgrade-proposal.json) and the
+[installed SDK run](sdk-staged-upgrade-proposal-installed.json) used separate
+local development ledgers on macOS. In each run a Rust parent kept the owner
+key. A Node worker proposed the replacement, then a second worker proposed the
+lock. The parent signed only when Node's bytes equalled its own derivation.
+Each worker exited after broadcast without the acknowledgement. Recovery
+observed the original transaction and made one private commit per change.
+
+| Refused in both runs | Where |
+| --- | --- |
+| A signature from a foreign key, or the owner's signature over altered bytes | Native start, before the state token is consumed |
+| Funding or signing approval denied | Node driver, with the journal unchanged |
+| The current signature against an older state | Native start, during the lock |
+| The spent replacement signed for its original state | Ledger validation of the sealed transaction, during the lock |
+| Another submission of the broadcast attempt | Native recovery handle and the reopened prepared attempt |
+
+The spent replacement stops in the SDK's local ledger validation. No run
+sent an invalid update to the node. Localnet funding uses the public
+development genesis seed, which has no authority over the contract.
+
+Check the retained records offline with these commands.
+
+```sh
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-node-proposal
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-installed-proposal
+node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-proposal.json
+node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-proposal-installed.json
+```
+
+For a live run, prepare the addon and runtime as in the
+[Node reproduction](big-bang-12-handoff.md#reproduction). Then replace
+`--live-node-recovery` with `--live-node-proposal`. The mode accepts
+`--sdk-archive` and `--sdk-sha256` for an installed package. Use a separate
+`CARGO_TARGET_DIR` when another worktree builds the runtime. Cargo gives both
+worktrees the same output path, so a shared directory can run the wrong binary.

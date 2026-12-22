@@ -50,12 +50,9 @@ fn node_maintenance_config(base: &Json, attempt_id: &str, transaction_id: &str) 
     config
 }
 
-fn run_node_maintenance(config: &Json, args: &[&str]) -> anyhow::Result<process::Output> {
-    use std::io::Write;
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/node/tests/staged-maintenance-recovery.mjs");
+fn node_command(script: &Path) -> process::Command {
     let mut command = process::Command::new("node");
-    command.arg(script).args(args).env_clear();
+    command.arg(script).env_clear();
     for name in [
         "PATH",
         "NOCTIUM_REPLAY_ADDON",
@@ -66,7 +63,15 @@ fn run_node_maintenance(config: &Json, args: &[&str]) -> anyhow::Result<process:
             command.env(name, value);
         }
     }
-    let mut child = command
+    command
+}
+
+fn run_node_maintenance(config: &Json, args: &[&str]) -> anyhow::Result<process::Output> {
+    use std::io::Write;
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../sdk/node/tests/staged-maintenance-recovery.mjs");
+    let mut child = node_command(&script)
+        .args(args)
         .stdin(process::Stdio::piped())
         .stdout(process::Stdio::piped())
         .spawn()?;
@@ -105,9 +110,13 @@ fn submit_maintenance_in_node(
     Ok(())
 }
 
-fn recover_in_node(base: &Json, receipt: &FinalizedReceipt, phase: Phase) -> anyhow::Result<Json> {
-    let id = artifacts::digest(format!("staged-maintenance:{}", receipt.transaction_id).as_bytes());
-    let mut config = node_maintenance_config(base, &id, &receipt.transaction_id);
+fn recover_in_node(
+    base: &Json,
+    id: &str,
+    receipt: &FinalizedReceipt,
+    phase: Phase,
+) -> anyhow::Result<Json> {
+    let mut config = node_maintenance_config(base, id, &receipt.transaction_id);
     config["resumePhase"] = json!(format!("{phase:?}"));
     let output = run_node_maintenance(&config, &[])?;
     ensure!(
@@ -135,4 +144,171 @@ fn recover_in_node(base: &Json, receipt: &FinalizedReceipt, phase: Phase) -> any
     fields.remove("attemptId");
     fields.remove("intentId");
     Ok(report)
+}
+
+/// One maintenance change for Node to propose from a finalized call's state.
+struct NodeProposal<'a> {
+    call: Json,
+    action: Json,
+    draft: &'a crate::assembly::NativeIntent,
+    expected_state: &'a [u8],
+    /// The previous change, already consumed on chain.
+    spent: Option<Json>,
+}
+
+fn node_call(attempt_id: &str, transaction_id: &str) -> Json {
+    json!({
+        "attemptId": attempt_id,
+        "transactionId": transaction_id,
+        "recoveryContext": maintenance_context(attempt_id),
+    })
+}
+
+fn maintenance_signing_bytes<S, P, B>(
+    intent: &ledger::structure::Intent<S, P, B, Db>,
+) -> anyhow::Result<Vec<u8>>
+where
+    S: ledger::structure::SignatureKind<Db>,
+    P: ledger::structure::ProofKind<Db>,
+    B: storage::Storable<Db>,
+{
+    match (intent.actions.len(), intent.actions.iter_deref().next()) {
+        (1, Some(ledger::structure::ContractAction::Maintain(update))) => Ok(update.data_to_sign()),
+        _ => anyhow::bail!("expected a single maintenance update"),
+    }
+}
+
+/// Drive the Node proposal. This process holds the owner key and signs only when
+/// Node's bytes equal the update it derived independently.
+fn exchange_node_proposal(
+    config: &Json,
+    expected: &[u8],
+    owner: &base_crypto::schnorr::SigningKey,
+) -> anyhow::Result<(Json, String)> {
+    use std::io::{BufRead, BufReader, Write};
+    let mut secret = Vec::new();
+    serialize::Serializable::serialize(owner, &mut secret)?;
+    let secret = hex::encode(secret);
+    let config = serde_json::to_string(config)?;
+    ensure!(!config.contains(&secret), "owner key in Node config");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../sdk/node/tests/staged-maintenance-proposal.mjs");
+    let mut child = node_command(&script)
+        .stdin(process::Stdio::piped())
+        .stdout(process::Stdio::piped())
+        .spawn()?;
+    let mut input = child.stdin.take().context("Node stdin")?;
+    let mut output = BufReader::new(child.stdout.take().context("Node stdout")?);
+    let mut exchange = || -> anyhow::Result<(Json, String)> {
+        writeln!(input, "{config}")?;
+        let mut rng = StdRng::from_entropy();
+        let foreign = base_crypto::schnorr::SigningKey::sample(&mut rng);
+        let mut altered = expected.to_vec();
+        *altered.last_mut().context("signing bytes")? ^= 1;
+        let mut accepted = String::new();
+        // Node must refuse the first two signatures and ask again with the state intact.
+        for (signer, message) in [(&foreign, expected), (owner, &altered), (owner, expected)] {
+            let mut line = String::new();
+            output.read_line(&mut line)?;
+            let request: Json = serde_json::from_str(&line).context("Node signing request")?;
+            ensure!(
+                request == json!({"signingBytesHex": hex::encode(expected)}),
+                "Node proposed a different maintenance update"
+            );
+            let mut signature = Vec::new();
+            serialize::tagged_serialize(&signer.sign(&mut rng, message), &mut signature)?;
+            accepted = hex::encode(signature);
+            writeln!(input, "{accepted}")?;
+        }
+        let mut line = String::new();
+        output.read_line(&mut line)?;
+        ensure!(!line.contains(&secret), "owner key in Node report");
+        Ok((
+            serde_json::from_str(&line).context("Node proposal report")?,
+            accepted,
+        ))
+    };
+    let exchanged = exchange();
+    // Closing stdin releases a Node host that still waits for a signature.
+    drop(input);
+    let status = child.wait()?;
+    let exchanged = exchanged?;
+    ensure!(
+        status.code() == Some(LOST_MAINTENANCE_ACK),
+        "Node proposal did not exit at the acknowledgement boundary ({status})"
+    );
+    Ok(exchanged)
+}
+
+/// Node proposes, funds, approves, checkpoints and broadcasts one change.
+/// Returns the lost attempt, public proposal evidence and the spent proposal.
+async fn propose_maintenance_in_node(
+    base: &Json,
+    proposal: NodeProposal<'_>,
+    owner: &base_crypto::schnorr::SigningKey,
+    journal_root: &Path,
+    ttl: u64,
+) -> anyhow::Result<(LostMaintenance, Json, Json)> {
+    let expected = maintenance_signing_bytes(proposal.draft)?;
+    let attempt_id =
+        artifacts::digest(format!("staged-proposal:{}", artifacts::digest(&expected)).as_bytes());
+    let context = json!(maintenance_context(&attempt_id));
+    let checkpoint_path = journal_root.with_file_name(format!("checkpoint-{attempt_id}.json"));
+    let mut config = base.clone();
+    config["attemptId"] = json!(attempt_id);
+    config["action"] = proposal.action.clone();
+    config["setup"] = json!({"stages": [], "hostContext": context});
+    config["call"] = proposal.call.clone();
+    config["spent"] = json!(proposal.spent);
+    config["checkpointPath"] = json!(checkpoint_path);
+    let network = &mut config["localnetConfiguration"];
+    network["parameterCache"] = json!(env::var("NOCTIUM_STAGED_UPGRADE_CACHE")?);
+    network["parameterSource"] = json!("https://srs.midnight.network/");
+    network["dustSrsSha256"] =
+        json!("d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803");
+    let (report, signature) = exchange_node_proposal(&config, &expected, owner)?;
+
+    let store = open_maintenance_journal(journal_root)?;
+    let attempt = SubmissionAttempt::recover(&store, &attempt_id).await?;
+    let bound = attempt.transaction();
+    let sealed: crate::funding::SealedTransaction = native_decode(bound.bytes())?;
+    let ledger::structure::Transaction::Standard(sealed) = sealed else {
+        anyhow::bail!("unexpected Node transaction kind");
+    };
+    let intent = sealed
+        .intents
+        .get(&crate::funding::CONTRACT_SEGMENT)
+        .context("Node maintenance intent")?;
+    // The owner's signature leaves the TTL out, so check it separately.
+    ensure!(
+        attempt.phase()? == Phase::Submitted
+            && bound.event() == ContractEvent::Maintain
+            && maintenance_signing_bytes(&intent)? == expected
+            && intent.ttl == base_crypto::time::Timestamp::from_secs(ttl)
+            && bound.expected_state() == proposal.expected_state,
+        "Node submitted a different maintenance transaction"
+    );
+    let checkpoint: Json = serde_json::from_slice(&std::fs::read(&checkpoint_path)?)?;
+    ensure!(
+        checkpoint
+            == json!({
+                "attemptId": attempt_id, "transactionId": bound.transaction_id(),
+                "contractAddress": bound.contract_address(), "event": "Maintain", "context": context,
+            })
+            && report["attemptId"] == attempt_id
+            && report["transactionId"] == bound.transaction_id()
+            && report["proposal"]["signingBytesSha256"] == artifacts::digest(&expected),
+        "Node checkpoint or report differs from the journal"
+    );
+    let spent = json!({
+        "call": proposal.call, "action": proposal.action, "signatureHex": signature,
+    });
+    let lost = LostMaintenance {
+        identity: attempt.record().identity().clone(),
+        immutable_digest: attempt.record().immutable_digest()?,
+        bound,
+        attempt_id,
+        submission_host: "node",
+    };
+    Ok((lost, report["proposal"].clone(), spent))
 }
