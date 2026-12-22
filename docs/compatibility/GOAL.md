@@ -25,13 +25,13 @@ The private one-time claim on the isolated localnet is the regression workload a
 
 ## Fixed native milestone
 
-The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record the completed fixed milestone under [the roadmap](https://github.com/awjreynolds/noctium/issues/1365). The six release goals above extend beyond this milestone.
+The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record the completed fixed milestone. The six release goals above extend beyond this milestone.
 
 ## Compiler proof for BoundedScalars.apply
 
 The [source policy](../../proofs/BoundedScalarsVerification.lean) and [operation proofs](../../proofs/BoundedScalarsOperation.lean) cover the actual production entrypoint. The [replay instructions](../development/bounded-scalars-policy.md) connect source completeness and native soundness for arbitrary satisfying assignments to the decoded ZKIR and Impact artifacts. The [guard bridge](../../Noctium/Verification/ScalarCellArtifactExecution.lean) handles the three unguarded effects. Its [fixture](../../tests/scalars/BoundedScalarsArtifactGuards.lean) rejects shortened and active guard lists.
 
-The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. The [roadmap](https://github.com/awjreynolds/noctium/issues/1365) and [assurance goals](https://github.com/awjreynolds/noctium/issues/94) cover broader claims.
+The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) covers broader claims.
 
 Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, tool pins, Runtime path handling, register rows or parity counts. Keep retained comparisons as historical reference evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
 
