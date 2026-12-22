@@ -181,9 +181,12 @@ Use an exact feature or entity ID from your issue or the relevant implementation
 ```sh
 python3 scripts/query-capability.py compact C-ADT-COUNTER-INCREMENT
 python3 scripts/query-capability.py zkir ZKIR-OP-ENCODE
+python3 scripts/query-capability.py composition effect.writeCell
 ```
 
 Add `--full` for the row's acceptance details and evidence paths. The ZKIR view includes the later source snapshot alongside the historical audit row. Registration records a source route. Qualification still depends on the evidence for the exact profile and scope.
+
+The `composition` view shows which operation, type and control-flow combinations the compiler admits, with their proof status or diagnostic. After a compiler change, run `python3 scripts/check-compositions.py`. The [composition guide](docs/compatibility/compositions.md) explains how to update the inventory.
 
 ## Focused local fixture generation
 

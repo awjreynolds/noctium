@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/query-capability.py"
 COMPACT = Path("docs/compatibility/compact-feature-matrix.json")
 ZKIR = Path("docs/compatibility/zkir-feature-matrix.json")
+COMPOSITIONS = Path("docs/compatibility/zkir-compositions.json")
 
 
 class CapabilityQueryTests(unittest.TestCase):
@@ -100,6 +101,26 @@ class CapabilityQueryTests(unittest.TestCase):
                 snapshot = result["currentSourceSnapshot"]
                 self.assertEqual(snapshot["explicitNativeValueType"], explicit)
                 self.assertEqual(snapshot["restrictedInternalValueType"], not explicit)
+
+    def test_composition_summary_and_full_row(self):
+        matrix = json.loads((ROOT / COMPOSITIONS).read_text())
+        row = next(row for row in matrix["rows"] if row["id"] == "effect.writeCell")
+        summary = self.result("composition", "effect.writeCell")
+        self.assertEqual(summary["sourcePath"], str(COMPOSITIONS))
+        self.assertEqual(summary["launchAdmitted"], "undecided")
+        self.assertIn("reverse proved, forward proved", summary["row"]["admitted"])
+        self.assertIn("reverse unproved, forward unproved", summary["row"]["admitted"])
+        self.assertGreater(summary["row"]["refused"], 0)
+        full = self.result("composition", "effect.writeCell", "--full", brief=False)
+        self.assertEqual(full["row"], row)
+        self.assertEqual(
+            {claim["id"] for claim in full["claims"]},
+            {name for outcome in row["outcomes"] for name in outcome.get("claims", [])},
+        )
+        self.assertEqual(
+            {item["message"] for item in full["diagnostics"]},
+            {outcome["diagnostic"] for outcome in row["outcomes"] if "diagnostic" in outcome},
+        )
 
     def test_missing_id_rejects_a_prefix(self):
         result = self.run_query("compact", "C-ADT-COUNTER-INCREMEN")
