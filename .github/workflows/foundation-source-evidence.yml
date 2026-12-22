@@ -20,10 +20,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  source-evidence:
-    name: Replay Foundation with ${{ inputs.policy }}
+  source-supplement:
+    name: Replay Foundation syntax, Impact and scalar ABI proofs
     runs-on: ubuntu-24.04
-    # Include cold Lean builds and the separate BoundedScalars operation audit.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -51,6 +50,24 @@ jobs:
         run: bash scripts/proofs/replay-foundation-syntax.sh
       - name: Replay the Impact and scalar ABI proofs in a fresh kernel
         run: bash scripts/proofs/replay-foundation-supplement.sh > /dev/null
+
+  source-evidence:
+    name: Replay Foundation with ${{ inputs.policy }}
+    runs-on: ubuntu-24.04
+    # Include cold Lean builds and the separate BoundedScalars operation audit.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
       - name: Replay both policies, verify pinned reports and enforce the selected policy
         env:
           REVIEW_POLICY: ${{ inputs.policy }}
