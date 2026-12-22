@@ -6,7 +6,7 @@
 
 [Big Bang 12](development/big-bang-12-handoff.md) added recovery for verifier replacement and locking. In the [installed SDK run](development/sdk-staged-upgrade-prepared.json), a Node worker submitted each signed update once. New workers verified finality after losing the reply and preserved the committed state across another restart.
 
-Both merges passed [Linux SDK qualification](development/typescript-sdk-replay.md#linux-qualification-results). The strict review reports 19 open findings. Five localnet-only [gate records](development/sdk-operation-coverage.md#gate-records) close deployment gates and give no release credit. The [15 December status](development/roadmap-local-qualification-2026-12-15.md) records earlier experiments and limits.
+Both merges passed [Linux SDK qualification](development/typescript-sdk-replay.md#linux-qualification-results). The 24 strict release checks remain open. The [15 December status](development/roadmap-local-qualification-2026-12-15.md) records earlier experiments and limits.
 
 ## Proof goals
 
@@ -116,7 +116,7 @@ connect the selected UInt16 seed to a canonical host argument. The source
 uses the first matching name, so duplicate source bindings and duplicate
 host fields require separate treatment.
 
-The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports every open diagnostic before transaction replay. Both [20 December Linux runs](development/typescript-sdk-replay.md#linux-qualification-results) passed the development policy. The [constructor check](development/sdk-initializer-deployment.json) compares all 65,536 generated input frames and checks tagged deployment actions for seeds 0, 19 and 65,535.
+The [repeat recovery audit](development/typescript-sdk-replay.md#repeat-recovery-audit) used the same reviewed SDK build on four fresh development ledgers. The [constructor history comparison](development/sdk-operation-coverage.md) pairs twelve checked propositions with a bounded Rust comparison of 294 call attempts. The local and Linux qualification scripts default to development evidence. The strict SDK policy reports all 24 open diagnostics before transaction replay. Both [20 December Linux runs](development/typescript-sdk-replay.md#linux-qualification-results) passed the development policy. The [constructor check](development/sdk-initializer-deployment.json) compares all 65,536 generated input frames and checks tagged deployment actions for seeds 0, 19 and 65,535.
 Both deployment builders matched an [independent encoder](development/sdk-operation-coverage.md#constructor-deployment)
 for every UInt16 seed using fixed test entropy. This establishes the
 constructor fixture’s byte identity.
@@ -146,8 +146,7 @@ proof speedup.
 The [registration replay](development/sdk-operation-coverage.md#scalarwitness-registration-and-translation-checks)
 connects both ScalarWitness source decoders to the bound host plan and
 the six emitted files. Five more theorems cover a restricted family of
-programs. The executable checks 24 variants. The strict review lists 19 open SDK
-diagnostics and five localnet-only gate records.
+programs. The executable checks 24 variants. The strict review lists 24 open SDK diagnostics.
 
 The [callback proofs](development/sdk-operation-coverage.md#recorded-callbacks-and-sdk-fields)
 connect Lean's recorded replies to the SDK fields. Under checked replay

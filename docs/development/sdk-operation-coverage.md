@@ -1011,12 +1011,6 @@ exclusions. `releaseApproved` stays false. A localnet record makes no claim
 about a public network or a release. `verify-proof-profile.py` ignores gate
 records, so its `--require-gate` option still reports the gate as missing.
 
-The five current records close `deployment` on localnet for every operation
-except `ScalarWitness.claim`. That gate asks for qualification under
-[#101](https://github.com/awjreynolds/noctium/issues/101), which is still open.
-Every host gate stays open. The retained Node and Chrome runs used earlier
-host source, and neither host has run `PairCaller.forward`.
-
 Run `python3 -B -m unittest discover -s tests -p test_sdk_gate_records.py`
 for the rejection cases.
 
@@ -1083,9 +1077,8 @@ lists four open gates for policy review, processor agreement, host behavior
 and deployment.
 
 The six operations have 36 development proofs and six fixture identities.
-All six fixtures have local deployment identities. Each pinned profile keeps
-four open gates, 24 in total. Five [gate records](#gate-records) close
-deployment on localnet, which leaves 19 strict diagnostics.
+All six fixtures have local deployment identities. Four open gates on each
+operation give 24 strict diagnostics.
 Neither policy grants release approval.
 
 Run `python3 -B tests/check-sdk-operation-coverage.py "$report"` to compare

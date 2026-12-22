@@ -9,7 +9,7 @@ VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
 ART = runpy.run_path(str(HERE / "check-source-operation-artifacts.py"))
 
 RECORDS = "docs/development/sdk-gate-records.json"
-RECORDS_PIN = "8555980006cd2cd4ba8c5d6a1b6a708995d0dd884e18dd5822d578c39175e16e"
+RECORDS_PIN = "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c"
 OWNER = "awjreynolds"
 HOSTS = {"chrome", "node"}
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
