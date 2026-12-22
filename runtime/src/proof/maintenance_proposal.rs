@@ -51,8 +51,11 @@ impl MaintenanceProposal {
     /// Public facts for the owner's decision. Every field is derived from the
     /// update and binding that [`Self::authorize`] turns into a transaction.
     pub fn summary(&self) -> Result<Json> {
-        let current: ContractState<Db> =
-            decode(self.binding.current_state_bytes().ok_or(Error::BindingMismatch)?)?;
+        let current: ContractState<Db> = decode(
+            self.binding
+                .current_state_bytes()
+                .ok_or(Error::BindingMismatch)?,
+        )?;
         let expected: ContractState<Db> = decode(self.binding.expected_state())?;
         let mut changes = Vec::new();
         for pair in expected.operations.iter() {
