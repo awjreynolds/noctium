@@ -16,7 +16,7 @@ open SourceReturns (pointAt)
 
 variable {ctx : EvalContext} {env values : EvalEnv} {a : Params}
 
-private def startSteps : List Step := [
+def startSteps : List Step := [
   ⟨"$helper0", .bytes 32, .ref "fromAddress"⟩,
   ⟨"$helper1", .bytes 32, .ref "spenderId"⟩,
   ⟨"$helper2", .uint uint128Max, .ref "value"⟩,
@@ -41,26 +41,26 @@ private def startSteps : List Step := [
   ⟨"$helper25", .jubjubPoint, .jubjubMulGenerator (.jubjubScalarFromNative (.ref "$helper24"))⟩,
   ⟨"$helper26", .bytes 32, SourceSeed.epochExpr⟩]
 
-private def finish : List Step := [
+def finish : List Step := [
   ⟨"$helper39", .jubjubPoint, decryptExpr "$helper30" "$helper31"⟩,
   ⟨"$helper40", .jubjubPoint, encodingExpr "$helper23"⟩]
 
-private def samePoints : Expr .bool :=
+def samePoints : Expr .bool :=
   .eq (.eq (.ref "$helper39" : Expr .jubjubPoint) (.ref "$helper40")) (.bool Bool.true)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-private theorem start_shape : limitSteps.take 21 = startSteps := by
+theorem start_shape : limitSteps.take 21 = startSteps := by
   with_unfolding_all rfl
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-private theorem rest_shape : limitSteps = limitSteps.take 21 ++
+theorem rest_shape : limitSteps = limitSteps.take 21 ++
     (SourceScalars.steps ++ (SourceCurve.steps ++ (SourceCurve.memo ++ finish))) ∧
     limitTail = samePoints := by
   constructor <;> with_unfolding_all rfl
 
-private def openingSteps : List Step := [
+def openingSteps : List Step := [
   ⟨"$helper4", .jubjubPoint, .ref "spenderC1"⟩,
   ⟨"$helper5", .jubjubPoint, .ref "spenderC2"⟩,
   ⟨"$helper10", .bytes 32, .ref "$helper9"⟩,
@@ -72,12 +72,12 @@ private def openingSteps : List Step := [
   ⟨"$helper20", .uint uint128Max, .cast (.uint uint128Max)
     (.ref "$helper19" : Expr (.uint (2 ^ 248 - 1)))⟩]
 
-private def openingCheck : Expr .bool :=
+def openingCheck : Expr .bool :=
   .eq (.eq (decryptExpr "$helper4" "$helper5") (encodingExpr "$helper20")) (.bool Bool.true)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-private theorem opening_shape : burnFromEntry.circuit.constraints.drop 1 =
+theorem opening_shape : burnFromEntry.circuit.constraints.drop 1 =
     wrapTrace openingSteps openingCheck :: burnFromEntry.circuit.constraints.drop 2 := by
   have source : burnFromEntry.circuit = burnFromEscrow := by
     unfold burnFromEntry
