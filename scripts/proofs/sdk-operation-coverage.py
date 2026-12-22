@@ -1009,8 +1009,8 @@ def main():
         for operation, name, repair in missing:
             print(f"{args.policy} {result['target']['name']} {operation} {name}: {repair}", file=sys.stderr)
         for record in result.get("gateRecords", ()):
-            print(f"{args.policy} {result['target']['name']} {record['operation']} gate/{record['gate']} "
-                  + GATES["describe"](record), file=sys.stderr)
+            print(f"scoped gate record {record['operation']} gate/{record['gate']} {GATES['describe'](record)}",
+                  file=sys.stderr)
         return int(bool(missing))
     return 0
 
