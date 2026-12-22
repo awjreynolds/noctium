@@ -276,6 +276,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardRecords.ole
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardWrites.olean" proofs/ConfidentialTokenBurnForwardWrites.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardEffects.olean" proofs/ConfidentialTokenBurnForwardEffects.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSoundness.olean" proofs/ConfidentialTokenBurnSoundness.lean
+for part in SourceCalls SourcePrepare Forward; do
+  isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFrom$part.olean" \
+    "proofs/ConfidentialTokenBurnFrom$part.lean"
+done
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnHistorySoundness.olean" proofs/ConfidentialTokenBurnHistorySoundness.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
@@ -344,6 +348,7 @@ import proofs.ConfidentialTokenBurnFromEscrowFrame
 import proofs.ConfidentialTokenBurnFromSourceArtifact
 import proofs.ConfidentialTokenBurnFromEncodedEscrow
 import proofs.ConfidentialTokenBurnFromFullSuccessor
+import proofs.ConfidentialTokenBurnFromForward
 import proofs.ConfidentialTokenBurnFromArtifactRetry
 
 open Lean OpenZeppelinPort
@@ -657,6 +662,9 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.EpochSuccess.ordered_advance,
     ``ConfidentialTokenBurnFrom.EncodedCounter.full_map,
     ``ConfidentialTokenBurnFrom.FullSuccessor.checked_execution,
+    ``ConfidentialTokenBurnFrom.SourcePrepare.of_circuit,
+    ``ConfidentialTokenBurnFrom.Forward.prepared,
+    ``ConfidentialTokenBurnFrom.Forward.checked_execution,
     ``ConfidentialTokenBurnFrom.ArtifactHistory.replay,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.required,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.rejected,
