@@ -155,6 +155,9 @@ class ProofPreflightTests(unittest.TestCase):
             ({"changes": {CHECK.LIB: ARCHIVE["elf"](machine=62)}}, "native libraries"),
             ({"changes": {"assets/proof/srs": b"wrong"}}, "proof parameters"),
             ({"changes": {CHECK.BUNDLE + "witness/entrypoint.control.json": b"{}"}}, "content mismatch"),
+            # The replacement keeps the size, so only the digest can reject it.
+            ({"changes": {CHECK.BUNDLE + "keys/entrypoint.verifier": b"FAKE verifier"}},
+             "content mismatch for keys/entrypoint.verifier"),
             ({"changes": {CHECK.BUNDLE + "extra": b"extra"}}, "unexpected bundle payload"),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
