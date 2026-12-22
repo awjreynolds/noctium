@@ -448,6 +448,13 @@ native checks accepted 510, rejected 509 and rejected both exchanged
 verifier keys. This replay measured circuit size only. The timing sample
 below comes from the preceding day.
 
+The same replay passed on `28361bcc` on 22 December 2026. It reproduced both
+relation digests, the shared Impact digest, both verifier keys and the
+statement digest listed below, with the same change from 119 to 107 rows at
+K7. The certificate again refused a dropped sum assertion and a changed
+storage write in each relation. The native checks accepted 510, rejected 509
+and rejected both exchanged verifier keys. This run measured no proving time.
+
 ## Local proving-cost measurement
 
 On 2026-12-14, the ignored [measurement harness](../../runtime/tests/bounded_scalars_cost.rs)
