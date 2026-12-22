@@ -93,10 +93,11 @@ jobs:
             prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase \
             prepared_maintenance_driver_dispatches_at_most_one_broadcast \
             maintenance_submit_prepared_checked_clears_output_on_error \
+            maintenance_proposal_abi_checks_the_request_before_any_handle \
             staged_restore_requires_a_canonical_tagged_bootstrap_key \
             insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
             | tee "$scratch/maintenance-recovery.log"
-          grep -Fq 'test result: ok. 13 passed;' "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 14 passed;' "$scratch/maintenance-recovery.log"
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
             --no-default-features --features localnet,zkir-321 --example confidential_token_localnet \
             | tee "$scratch/token-recovery.log"
