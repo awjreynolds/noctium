@@ -41,6 +41,45 @@ emulator on port 5554 and refuses to overwrite a pre-existing test app.
 Cleanup removes the test app and packages and stops an emulator started
 by the runner. The archive hashes below record the original qualification.
 
+## Current-main run, 2026-12-22
+
+The combined collection and K7 replay passed from a clean checkout of
+`28361bcceb9dd8cb9e77f92d4866898a8c89cb5b`. It built one AAR, ran both
+APKs in one emulator session and exited 0.
+
+```bash
+CARGO_NET_OFFLINE=true bash scripts/proofs/replay-android-rust-k7.sh --with-collections
+```
+
+| Identity | Recorded value |
+| --- | --- |
+| Serial and AVD | `emulator-5554`, `noctium-api35-arm64`, device `pixel_7a` |
+| API and ABI | 35, `arm64-v8a` |
+| Build fingerprint | `Android/sdk_phone64_arm64/emu64a:15/AE3A.240806.019/12368160:userdebug/test-keys` |
+| Emulator version | 37.3.10.0, build 16970787 |
+| Emulator executable SHA-256 | `0f68fca3fe79c8eb016ede9c3c0ffdba2b9d5b25c3165ec725c4bd5c28905f74` |
+| AVD configuration SHA-256 | `2612ead7eab7dd4dea141750a43ba36a6200a99a997979911d6c475ece21eb88` |
+| Noctium artifact profile | `midnight-ledger-9-zkir-3.2.1` |
+| Target profile SHA-256 | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
+| AAR SHA-256 | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
+| JNI library SHA-256 | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+| Collections APK SHA-256 | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` |
+| K7 APK SHA-256 | `022f48e09735013a92dee7bf69fdc889d188df9028b0aab0fed862e297fed062` |
+
+On the emulator, the K7 smoke test rejected a target descriptor for
+`midnight-ledger-9-zkir-3.2.0` with status 1 before preparing a proof.
+The emulator has only the selected ABI, so wrong-ABI rejection comes from
+the [offline checker tests](../../sdk/android/tests/test_check_smoke_proof.py).
+They use synthetic packages and a simulated ADB device. An `x86_64` device
+stops before installation, and a wrong library architecture or artifact
+profile stops before any ADB query. All 17 checker tests passed at this
+revision.
+
+The runner verified List, Map and Set pages and two K7 proofs. The
+[List](android-list-pages-1378.md), [Map](android-map-pages-1379.md),
+[Set](android-set-pages-1380.md) and [K7](android-rust-k7-replay-1663.md)
+records give the results. This run did not repeat the K9 claim below.
+
 ## K9 PrivateClaim proof on Android
 
 On 15 December 2026 the API 35 ARM64 emulator rejected an altered
@@ -79,6 +118,11 @@ fixture check. The [earlier funded claim](android-witness-sdk.md) used a
 separate deployment.
 
 ## Recorded artifacts and terms
+
+These hashes identify the original K7 qualification with the
+`midnight-ledger-9-zkir-3.2.1` profile. The
+[15 December Android/Rust replay](android-rust-k7-replay-1663.md#original-run-2026-12-15)
+used this AAR and recorded the emulator fingerprint.
 
 | Artifact | SHA-256 |
 | --- | --- |

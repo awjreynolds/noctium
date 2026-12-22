@@ -32,6 +32,26 @@ Each native rejection returned `INVALID_ARGUMENT` status `1`.
 | Default ARM64 AAR | `c402d4b3da30de3a334ebc2d0408a6ebdecf36b1a2e1af15ca9d2da0bf75cbde` |
 | Signed smoke APK | `76772ac12262d47e52d09537219e63d97231b4b657db1768462abd2454fb6937` |
 
+## Current-main run, 2026-12-22
+
+The List checks passed again at `28361bcc` through the
+[combined replay](android-1598-qualification.md#current-main-run-2026-12-22),
+which records the emulator identity. Instrumentation returned code `-1` and
+`NOCTIUM_ANDROID_COLLECTION_PAGES_PASS`. The source, plan and snapshot
+digests match the table above.
+
+The test read the empty List, then `["11", "22"]` and `["33"]`. The current
+smoke test exercises the digest, plan and profile rejections through the
+`flags` Map and `members` Set declarations in the same plan and populated
+snapshot. The native page call checks those inputs before it selects a
+declaration.
+
+| Output | SHA-256 |
+| --- | --- |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
+| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+
 ## Replay collection pages
 
 Run the [local Android replay](../../scripts/proofs/replay-android-rust-k7.sh)

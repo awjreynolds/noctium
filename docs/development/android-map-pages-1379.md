@@ -47,6 +47,22 @@ emulator 37.3.10.0, Android 15 / API 35, ABI `arm64-v8a`, fingerprint
 These are synthetic public snapshots for SDK qualification. They do not
 establish chain provenance or a finalized transaction.
 
+## Current-main run, 2026-12-22
+
+The Map checks passed again at `28361bcc` through the
+[combined replay](android-1598-qualification.md#current-main-run-2026-12-22).
+The Rust transition test reproduced both overwrite snapshots byte for byte.
+The emulator read keys `1`, `2` and `10` in order across two pages and
+returned status 5 for the invalid offset. It returned status 1 for the wrong
+Map layout and changed state digest. The source, plan, snapshot, emulator
+executable and AVD digests match the table above.
+
+| Output | SHA-256 |
+| --- | --- |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
+| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+
 ## Replay
 
 Use the [shared collection-page replay](android-list-pages-1378.md#replay-collection-pages).

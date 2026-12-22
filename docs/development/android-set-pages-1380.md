@@ -46,6 +46,23 @@ The replay used AVD `noctium-api35-arm64`, serial `emulator-5554`, emulator
 These are synthetic public snapshots for SDK qualification. They do not
 establish chain provenance or a finalized transaction.
 
+## Current-main run, 2026-12-22
+
+The Set checks passed again at `28361bcc` through the
+[combined replay](android-1598-qualification.md#current-main-run-2026-12-22).
+This run includes the later shared-binding and scalar-read changes to
+`runtime/src/collection_ffi.rs`. The Rust transition test passed 1/1 and
+reproduced the empty, inserted, duplicate and removed states. The emulator
+read the same members and returned status 1 for the truncated snapshot,
+changed digest, changed plan and wrong profile. The source, plan, snapshot,
+emulator executable and AVD digests match the table above.
+
+| Output | SHA-256 |
+| --- | --- |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
+| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+
 ## Replay
 
 Run the shared local collections replay. It checks the source-generated plan

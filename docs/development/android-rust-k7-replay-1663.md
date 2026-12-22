@@ -1,5 +1,32 @@
 # Android and Rust K7 replay for #1663
 
+## Current-main run, 2026-12-22
+
+The K7 replay passed at `28361bcc` through the
+[combined replay](android-1598-qualification.md#current-main-run-2026-12-22),
+which records the emulator identity. It used the shared
+`noctium-api35-arm64` AVD and the existing ADB server.
+
+Both fresh proofs verified in Rust. All 20 transcript fields matched in the
+22-field statements, and each crossed header was rejected. Android returned
+`14` after five typed callbacks. It rejected the malformed, crossed and stale
+replies and the wrong target profile. The proof stayed unfunded and
+unsubmitted, so this run has no finalized receipt.
+
+The shared proof inputs, host plan and five callback reply digests match the
+original tables below. These values identify the new run:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Android public intent | `8e3b18a7f54cf8e2eb48ab476391f0e7cbc94e3afd0699b0ef19bf37f4abc925` |
+| Rust public intent | `0d5cda4d313508473a42c2736b4fec9a1a470e844127ba071c65438c9c44a667` |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
+| K7 APK | `022f48e09735013a92dee7bf69fdc889d188df9028b0aab0fed862e297fed062` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+| `runtime/Cargo.lock` | `4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90` |
+| `runtime/tests/witness_execution_public.rs` | `3ee1cc65ff09280ab20e2310382fbee262febe3d73c1ae7692e2f8621198f0c6` |
+| `scripts/proofs/replay-android-rust-k7.sh` | `a6b7ba7a9ca2d6dd14bc21ddbf4a294c93b6aa4e8ec4ca0512c5a91821467263` |
+
 ## Disposable emulator run, 2026-12-18
 
 This development check covers `TypedWitness.ScalarWitness.claim` on the
