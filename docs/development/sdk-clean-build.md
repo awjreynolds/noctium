@@ -89,7 +89,8 @@ builds. The comparison excludes compiler binaries, shared libraries, object
 files, Lean build products and randomized proofs. The run gives no fresh
 credit for the separate processor and SDK boundary checks. Reconstructing
 public states does not authenticate deployment, finality or a live receipt.
-The summary keeps `releaseApproved` false.
+The summary keeps `releaseApproved` false. The [two-builder
+comparison](sdk-scalar-builders.md) covers a separate hosted Linux machine.
 
 ## Compiler with module quotation
 

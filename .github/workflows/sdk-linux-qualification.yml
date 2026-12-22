@@ -66,6 +66,7 @@ jobs:
           python3 -B tests/test_named_sdk_readbacks.py
           python3 -B tests/test_sdk_live_preflight.py
           python3 -B tests/test_sdk_cargo_cache.py
+          python3 -B tests/test_sdk_scalar_builders.py
           python3 -B tests/test_private_claim_handoff.py -k genesis_startup
           python3 -B sdk/typescript/test/test_installed_archive.py \
             InstalledArchive.test_chrome_verdict_must_match_the_selected_proof_mode \
@@ -295,6 +296,18 @@ jobs:
         env:
           NOCTIUM_SDK_POLICY: ${{ inputs.policy }}
         run: python3 -B sdk/typescript/test/localnet.py "$SDK_WORK/replay"
+      - name: Record the ScalarWitness digests built by this runner
+        run: |
+          python3 -B scripts/proofs/compare-sdk-scalar-builders.py record \
+            --compiled "$SDK_WORK/replay/compiled" --fixture "$SDK_WORK/prepared/fixture/bundle" \
+            --report "$SDK_WORK/replay/scalar-profile" --zkir "$SDK_WORK/zkir" \
+            --srs "$SDK_WORK/public-parameters/bls_midnight_2p7" > "$RUNNER_TEMP/scalar-builder-linux.json"
+      - name: Upload the ScalarWitness builder record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scalar-builder-linux
+          path: ${{ runner.temp }}/scalar-builder-linux.json
+          if-no-files-found: error
       - name: Remove qualification scratch files
         if: always()
         shell: bash
