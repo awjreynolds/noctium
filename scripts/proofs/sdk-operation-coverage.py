@@ -38,6 +38,7 @@ DEDICATED = runpy.run_path(str(HERE / "check-sdk-dedicated.py"))
 SCALAR = PAIR["SCALAR"]
 SDK = SCALAR["SDK"]
 VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
+GATES = runpy.run_path(str(HERE / "sdk-gate-records.py"))
 FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
 require = SDK["require"]
 OP = SCALAR["OP"]
@@ -675,6 +676,36 @@ def check_policy_reviews(root, reports):
             VERIFY["checked"](root / path, pin)
 
 
+SETTLED_CALLS = ("composedCall", "calleeRecovery", "calleeInterruption", "fundedCall", "independentAudit")
+
+
+def settled_reports(finality):
+    """Select the validated reports that include a receipt for the operation itself."""
+    calls = {finality[name]["reportSha256"] for name in SETTLED_CALLS if name in finality}
+    # The pair deployment report alone settles no call, so never fall back to its digest.
+    return (calls or set(finality.get("finalityReportSha256", {}).values())
+            or {finality["reportSha256"]} - {PAIR_FINALITY_PIN})
+
+
+def gate_subjects(index, reports):
+    """Current identities and open gates that a gate record must match exactly."""
+    subjects = {}
+    for op, report in reports.items():
+        row = index[op]
+        finality, = (role["finality"] for role in row["roles"] if role["role"] == "deployed-identity")
+        subjects[op] = {
+            "gates": {gate["name"]: gate["repairAction"] for gate in report["gates"] if gate["status"] == "missing"},
+            "identity": {
+                "sourceSha256": row["sourceSha256"], "registrySha256": SDK["registry_pin"],
+                "targetProfile": report["profile"], "proofProfileSha256": VERIFY["PINS"][op][0],
+                "verifierKeySha256": finality.get("verifierKeySha256") or finality["inspectVerifierSha256"],
+                "genesis": finality["genesis"],
+            },
+            "receipts": settled_reports(finality),
+        }
+    return subjects
+
+
 def review(directory, inventory=None, *, live=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     check_readbacks(directory, live=live)
@@ -778,10 +809,14 @@ def review(directory, inventory=None, *, live=False):
                                  constructor_source_trace(index, SDK["ROOT"]), scalar, *pairs, caller,
                                  *sources.values(), pair_registration, registration],
             "operations": rows}
+    records = GATES["check"](SDK["ROOT"], gate_subjects(index, reports))
+    if records:
+        result["gateRecords"] = records
     return result
 
 
 def gaps(result):
+    closed = {(record["operation"], record["gate"]) for record in result.get("gateRecords", ())}
     for row in result["operations"]:
         for item in row["roles"]:
             if item["status"] == "missing":
@@ -789,7 +824,7 @@ def gaps(result):
     for op in REPORT_DIRS:
         report = result["reports"][op]["evidence"]
         for gate in report["gates"]:
-            if gate["status"] == "missing":
+            if gate["status"] == "missing" and (op, gate["name"]) not in closed:
                 yield report["operation"], "gate/" + gate["name"], gate["repairAction"]
 
 
@@ -903,7 +938,7 @@ def markdown(result):
                 key = record.get("verifierKeySha256") or record["inspectVerifierSha256"]
                 pins = ([record["reportSha256"]] if "reportSha256" in record
                         else list(record["finalityReportSha256"].values()))
-                for name in ("composedCall", "calleeRecovery", "calleeInterruption", "fundedCall", "independentAudit"):
+                for name in SETTLED_CALLS:
                     if name in record:
                         pins.append(record[name]["reportSha256"])
                 detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "
@@ -915,6 +950,14 @@ def markdown(result):
                           f"Sample report `{item['sampleReportSha256']}`, corpus report "
                           f"`{item['corpusReportSha256']}`, ordered addresses `{item['addressCorpusSha256']}`.")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
+        lines.append("")
+    if "gateRecords" in result:
+        lines.extend(["## Scoped gate records", "",
+                      "Each record closes one gate within its scope. The pinned proof records below keep "
+                      "their original gate lists. No public network or release claim follows.", ""])
+        for record in result["gateRecords"]:
+            lines.append(f"- `{record['operation']}` `{record['gate']}` {GATES['describe'](record)}")
+            lines.extend(f"  Evidence `{path}` SHA-256 `{digest}`" for path, digest in record["evidence"].items())
         lines.append("")
     for op in REPORT_DIRS:
         report = result["reports"][op]
@@ -965,6 +1008,9 @@ def main():
         missing = list(gaps(result))
         for operation, name, repair in missing:
             print(f"{args.policy} {result['target']['name']} {operation} {name}: {repair}", file=sys.stderr)
+        for record in result.get("gateRecords", ()):
+            print(f"{args.policy} {result['target']['name']} {record['operation']} gate/{record['gate']} "
+                  + GATES["describe"](record), file=sys.stderr)
         return int(bool(missing))
     return 0
 
