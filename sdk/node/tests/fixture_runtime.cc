@@ -44,6 +44,7 @@ static const char *ordinary(uint64_t token) {
     case 47: return maintenance_accepted;
     case 48: return maintenance_reload;
     case 51: return "final-state";
+    case 55: return R"({"proposal":"lock"})";
     case 53: return map_result == token ?
       R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
     case 54: return map_result == token ?
@@ -255,6 +256,30 @@ int32_t noctium_native_contract_state_take(uint64_t client, uint64_t *state) {
 }
 int32_t noctium_native_contract_state_free(uint64_t state) {
   return state == 66 || state == 67 || state == 68 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+}
+static const char maintenance_request[] =
+  R"({"abiVersion":1,"ttl":1800,"action":{"kind":"lock"}})";
+static bool matches(const uint8_t *data, size_t length, const char *expected) {
+  return length == strlen(expected) && memcmp(data, expected, length) == 0;
+}
+int32_t noctium_native_contract_maintenance_propose(uint64_t target, uint64_t state,
+  const uint8_t *request, size_t rl, uint64_t *result) {
+  if (target != 21 || state != 68) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (!matches(request, rl, maintenance_request)) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *result = 55; return 0;
+}
+int32_t noctium_client_contract_maintenance_start(uint64_t target, uint64_t state,
+  const uint8_t *request, size_t rl, const uint8_t *signature, size_t gl,
+  const uint8_t *d, size_t dl, const uint8_t *setup, size_t sl,
+  const uint8_t *entropy, size_t el, uint64_t *client) {
+  (void)entropy;
+  if (target != 21 || state != 68) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  if (!matches(request, rl, maintenance_request) || el != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  if (!matches(signature, gl, "owner-signature") || !matches(d, dl, "{}") ||
+      !matches(setup, sl, "maintenance-setup")) return NOCTIUM_NATIVE_INVALID_RESPONSE;
+  if (maintenance_client) return NOCTIUM_NATIVE_INVALID_STATE;
+  maintenance_client = 113;
+  *client = 113; return 0;
 }
 int32_t noctium_native_contract_witness_begin(uint64_t target, uint64_t state,
   const uint8_t *d, size_t dl, const uint8_t *i, size_t il,

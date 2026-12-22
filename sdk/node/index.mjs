@@ -103,6 +103,20 @@ export function openNoctium({ addonPath, runtimePath }) {
         buffer(transactionId, 'transactionId'), buffer(clientDescriptor, 'clientDescriptor'),
         buffer(recoveryContext, 'recoveryContext')));
     }
+    // Describe the unsigned update for this exact state. The state stays usable.
+    proposeMaintenance(state, request) {
+      if (!(state instanceof State)) throw new TypeError('Expected State from this runtime');
+      return native.maintenancePropose(this.active(), state.active(), buffer(request, 'request'));
+    }
+    // Consumes the state only when Rust accepts the owner's signature.
+    startMaintenance(state, request, signature, clientDescriptor, setup, entropy) {
+      if (!(state instanceof State)) throw new TypeError('Expected State from this runtime');
+      const handle = native.maintenanceStart(this.active(), state.active(), buffer(request, 'request'),
+        buffer(signature, 'signature'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(setup, 'setup'), buffer(entropy, 'entropy'));
+      state.consume();
+      return new Client(handle);
+    }
   }
 
   class Witness extends Owned {
