@@ -427,7 +427,7 @@ proof and leaves all 24 release gates open.
 
 ## Review of six SDK source policies
 
-The [development reviews](sdk-operation-coverage.md#independent-development-policy-reviews)
+The [agent reviews](sdk-operation-coverage.md#agent-reviews-of-the-development-policies)
 bind the six policies to their proof profiles and 15 supporting file
 references. Rechecking the combined replay reproduced the previous
 coverage bytes. All 24 strict findings stay visible. The new check

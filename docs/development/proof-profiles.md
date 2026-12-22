@@ -483,7 +483,7 @@ The [source model](../../proofs/SDKScalarPolicy.lean) selects entrypoint zero
 of TypedWitness.ScalarWitness. The export includes both name projections so
 the kernel identifies the contract and entrypoint. The checker rejects an
 unresolved subject. The two model SHA-256 values are development pins.
-The [independent development review](sdk-scalar-policy-review.json) records
+The [agent development review](sdk-scalar-policy-review.json) records
 the exact scope at revision `ae0e66e0`. A separate agent checked the source
 and native models, all 22 WitnessSource artifacts, the 12 K7 payloads and
 the two historical host projections. The checker requires the reviewed

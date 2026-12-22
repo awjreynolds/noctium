@@ -951,11 +951,11 @@ Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public
 network identity or the deployment release gate.
 
-## Independent development policy reviews
+## Agent reviews of the development policies
 
-[Six source reviews](sdk-policy-reviews.json) cover the inputs, success
+[Six source reviews](sdk-policy-reviews.json), each by a separate agent, cover the inputs, success
 conditions, observer and exclusions for each operation at revision
-`22a96a09`. Each reviewer examined a separate operation. The coverage
+`22a96a09`. No human or outside review is recorded. The coverage
 checker verifies the review file, exact profile, functional and privacy
 declarations and supporting files. The existing profile verifier checks
 the source and proof provenance. A changed review or supporting file
