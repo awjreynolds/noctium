@@ -44,9 +44,11 @@ pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness,
 pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
 mod ir_maintenance;
+mod maintenance_proposal;
 mod staged_calls;
 #[cfg(all(test, feature = "localnet"))]
 pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
+pub use maintenance_proposal::{MaintenanceAction, MaintenanceProposal, MaintenanceRequest};
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
 };
@@ -817,9 +819,18 @@ impl WitnessContractTarget {
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<(NativeIntent, ContractStateBinding)> {
-        use ledger::structure::{
-            ContractOperationVersionedVerifierKey, MaintenanceUpdate, SingleUpdate,
-        };
+        self.draft_installation(current, names, lock, ttl)?
+            .sign(signer, rng)
+    }
+
+    fn draft_installation(
+        &self,
+        current: &CurrentStateContext,
+        names: &[String],
+        lock: bool,
+        ttl: u64,
+    ) -> Result<MaintenanceProposal> {
+        use ledger::structure::{ContractOperationVersionedVerifierKey, SingleUpdate};
         if ttl == 0
             || current.contract_set_identity != self.identity()
             || current.deployment_identity != self.inner.deployment_identity
@@ -838,16 +849,6 @@ impl WitnessContractTarget {
         {
             return Err(Error::BindingMismatch);
         }
-        let authority = &current.state.maintenance_authority;
-        if authority.threshold != 1
-            || authority.committee
-                != vec![ContractMaintenanceVerifyingKey::Schnorr(
-                    signer.verifying_key(),
-                )]
-            || authority.counter == u32::MAX
-        {
-            return Err(Error::BindingMismatch);
-        }
         for pair in current.state.operations.iter() {
             let (entry, operation) = &*pair;
             if self.inner.ready_state.operations.get(&**entry).as_deref() != Some(&**operation) {
@@ -855,7 +856,11 @@ impl WitnessContractTarget {
             }
         }
         let mut expected = current.state.clone();
-        expected.maintenance_authority.counter += 1;
+        expected.maintenance_authority.counter = expected
+            .maintenance_authority
+            .counter
+            .checked_add(1)
+            .ok_or(Error::BindingMismatch)?;
         let mut updates = Vec::new();
         let mut unique = std::collections::BTreeSet::new();
         for name in names {
@@ -890,37 +895,7 @@ impl WitnessContractTarget {
                 expected.maintenance_authority.clone(),
             ));
         }
-        let address = coin_structure::contract::ContractAddress(base_crypto::hash::HashOutput(
-            hex::decode(self.contract_address())
-                .map_err(|_| Error::BindingMismatch)?
-                .try_into()
-                .map_err(|_| Error::BindingMismatch)?,
-        ));
-        let mut update = MaintenanceUpdate::<Db> {
-            address,
-            updates: updates.into(),
-            counter: authority.counter,
-            signatures: vec![].into(),
-        };
-        let signature = Signature::Schnorr(signer.sign(rng, &update.data_to_sign()));
-        update.signatures = vec![ledger::structure::SignaturesValue(0, signature)].into();
-        let intent = NativeIntent::empty(rng, base_crypto::time::Timestamp::from_secs(ttl))
-            .add_maintenance_update(update);
-        Ok((
-            intent,
-            ContractStateBinding {
-                contract_set_identity: self.identity().to_owned(),
-                deployment_identity: self.inner.deployment_identity.clone(),
-                state_schema_sha256: self.inner.state_schema_sha256.clone(),
-                address: self.contract_address().to_owned(),
-                operation: "__noctium_maintenance".into(),
-                context_identity: current.identity.clone(),
-                current_state_sha256: Some(hex::encode(Sha256::digest(&current.state_bytes))),
-                current_state: Some(current.state_bytes.clone()),
-                expected_state: encode(&expected)?,
-                deployment: false,
-            },
-        ))
+        self.maintenance_proposal(current, &expected, updates, ttl)
     }
 
     pub(crate) fn prepare_authority_rotation(
@@ -970,18 +945,7 @@ impl WitnessContractTarget {
             .add_maintenance_update(update);
         Ok((
             intent,
-            ContractStateBinding {
-                contract_set_identity: self.identity().to_owned(),
-                deployment_identity: self.inner.deployment_identity.clone(),
-                state_schema_sha256: self.inner.state_schema_sha256.clone(),
-                address: self.contract_address().to_owned(),
-                operation: "__noctium_maintenance".into(),
-                context_identity: current.identity.clone(),
-                current_state_sha256: Some(hex::encode(Sha256::digest(&current.state_bytes))),
-                current_state: Some(current.state_bytes.clone()),
-                expected_state: encode(&expected)?,
-                deployment: false,
-            },
+            self.maintenance_binding(current, &expected)?,
         ))
     }
 
@@ -993,23 +957,26 @@ impl WitnessContractTarget {
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<(NativeIntent, ContractStateBinding)> {
+        self.draft_verifier_key_replacement(current, operation, ttl)?
+            .sign(signer, rng)
+    }
+
+    fn draft_verifier_key_replacement(
+        &self,
+        current: &CurrentStateContext,
+        operation: &str,
+        ttl: u64,
+    ) -> Result<MaintenanceProposal> {
         use ledger::structure::{
-            ContractOperationVersion, ContractOperationVersionedVerifierKey, MaintenanceUpdate,
-            SingleUpdate,
+            ContractOperationVersion, ContractOperationVersionedVerifierKey, SingleUpdate,
         };
 
-        let authority = &current.state.maintenance_authority;
         if ttl == 0
             || current.contract_set_identity != self.identity()
             || current.deployment_identity != self.inner.deployment_identity
             || current.state_schema_sha256 != self.inner.state_schema_sha256
             || current.address != self.contract_address()
             || !self.inner.matches_staged_state(&current.state, operation, false)
-            || authority.threshold != 1
-            || authority.committee
-                != vec![ContractMaintenanceVerifyingKey::Schnorr(
-                    signer.verifying_key(),
-                )]
             || encode(&current.state)? != current.state_bytes
         {
             return Err(Error::BindingMismatch);
@@ -1036,40 +1003,20 @@ impl WitnessContractTarget {
         if expected.operations != self.inner.ready_state.operations {
             return Err(Error::BindingMismatch);
         }
-        expected.maintenance_authority.counter = authority
+        expected.maintenance_authority.counter = expected
+            .maintenance_authority
             .counter
             .checked_add(1)
             .ok_or(Error::BindingMismatch)?;
 
-        let update = MaintenanceUpdate::<Db>::new(
-            parse_contract_address(self.contract_address())?,
-            vec![
-                SingleUpdate::VerifierKeyRemove(entry.clone(), ContractOperationVersion::V4),
-                SingleUpdate::VerifierKeyInsert(
-                    entry,
-                    ContractOperationVersionedVerifierKey::V4(verifier),
-                ),
-            ],
-            authority.counter,
-        );
-        let signature = Signature::Schnorr(signer.sign(rng, &update.data_to_sign()));
-        let intent = NativeIntent::empty(rng, base_crypto::time::Timestamp::from_secs(ttl))
-            .add_maintenance_update(update.add_signature(0, signature));
-        Ok((
-            intent,
-            ContractStateBinding {
-                contract_set_identity: self.identity().to_owned(),
-                deployment_identity: self.inner.deployment_identity.clone(),
-                state_schema_sha256: self.inner.state_schema_sha256.clone(),
-                address: self.contract_address().to_owned(),
-                operation: "__noctium_maintenance".into(),
-                context_identity: current.identity.clone(),
-                current_state_sha256: Some(hex::encode(Sha256::digest(&current.state_bytes))),
-                current_state: Some(current.state_bytes.clone()),
-                expected_state: encode(&expected)?,
-                deployment: false,
-            },
-        ))
+        let updates = vec![
+            SingleUpdate::VerifierKeyRemove(entry.clone(), ContractOperationVersion::V4),
+            SingleUpdate::VerifierKeyInsert(
+                entry,
+                ContractOperationVersionedVerifierKey::V4(verifier),
+            ),
+        ];
+        self.maintenance_proposal(current, &expected, updates, ttl)
     }
 
     #[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
