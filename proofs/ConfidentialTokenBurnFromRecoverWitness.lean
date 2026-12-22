@@ -197,6 +197,9 @@ membership flags are free witness inputs until the plan reads the ledger. -/
 structure Recovered (ctx : EvalContext) (w : Witness) (streams : InputStreams)
     (i : PrivateInputs.Inputs) (s : DebitWitness.Amount) (req : EpochWitness.Epoch) : Prop where
   privateAt : PrivateInputs.Bound i w
+  identity : i.identity.toList.map UInt8.toNat = NativeBytes.identity.bytes w
+  opening : i.opening.toList.map UInt8.toNat = NativeBytes.secret.bytes w
+  randomness : i.randomness.toList.map UInt8.toNat = NativeBytes.seed.bytes w
   funds : i.amount.val ≤ i.balance.val
   supply : i.amount.val ≤ s.val
   epoch : EpochWitness.Bound req req w
@@ -239,13 +242,14 @@ theorem recover (checked : CurveCircuit.check bytes = Bool.true)
     have h := caller.identityHash
     rw [identity, NativeDerivation.caller nativeBytes derivation sat] at h
     exact (Except.ok.inj h).symm
-  have random (p : Presence) := random_rows (s := s) (p := p) randomLayout nativeBytes derivation sat
-    seed spender epoch
+  have random (p : Presence) := random_rows (s := s) (p := p) randomLayout nativeBytes
+    derivation sat seed spender epoch
   obtain ⟨_, digests, sp, ow, me⟩ := random .existing
   have prior : Prior ctx w i s := ⟨debit, callerAt, recordAt, sp, ow, me⟩
   have curve (p : Presence) := curve_rows (req := req) (p := p) curveLayout sat prior
-  refine ⟨i, s, req, privateAt, funds, supply, epoch, caller, spender, owner, ownerHigh, ownerLow,
-    points, prior, fun p => (random p).1, digests, fun p => (curve p).1, fun p => (curve p).2, ?_, ?_⟩
+  refine ⟨i, s, req, privateAt, identity, opening, seed, funds, supply, epoch, caller, spender,
+    owner, ownerHigh, ownerLow, points, prior, fun p => (random p).1, digests,
+    fun p => (curve p).1, fun p => (curve p).2, ?_, ?_⟩
   · rw [← full.2.1]; exact sat.publicInputs
   · rw [← PrivateTape.private_order (PrivateTape.assigned privateAt), ← full.2.2.1]
     exact sat.privateInputs
@@ -268,8 +272,8 @@ theorem unique (checked : CurveCircuit.check bytes = Bool.true)
   obtain ⟨outer, inner⟩ := presence_flags layout sat nested
   let a := args w i s req (presence w)
   have b : Randomizers.Assigned a w := ⟨PrivateTape.assigned r.privateAt, r.prior.debit,
-    r.prior.caller, r.epoch, setup_rows layout sat r.ownerHigh r.ownerLow r.prior.caller outer inner,
-    r.prior.record⟩
+    r.prior.caller, r.epoch,
+    setup_rows layout sat r.ownerHigh r.ownerLow r.prior.caller outer inner, r.prior.record⟩
   have before := before_private b r.prior.spender r.prior.owner r.prior.memo (r.curveAt _)
   refine ⟨?_, ?_, ?_⟩
   · have ready := r.curveReady (presence w)

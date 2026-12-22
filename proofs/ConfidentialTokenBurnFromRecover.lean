@@ -86,7 +86,8 @@ private theorem block {b : Block} (layout : b.Layout steps)
       w.native (b.accumulated (j+1)) = word x (j+1) := by
     have rows : ∀ r ∈ b.roundRows j, Holds ctx hash w r := fun r mem =>
       packing.rounds r (List.mem_flatMap.mpr ⟨j, List.mem_range.mpr hj, mem⟩)
-    have mul : w.native (b.shifted j) = scalar ((scalar 256).val * (w.native (b.accumulated j)).val) :=
+    have mul : w.native (b.shifted j) =
+        scalar ((scalar 256).val * (w.native (b.accumulated j)).val) :=
       rows _ (List.mem_cons_self ..)
     have add : w.native (b.accumulated (j+1)) =
         scalar ((w.native (b.byteName (29-j))).val + (w.native (b.shifted j)).val) :=
