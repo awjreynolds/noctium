@@ -13,6 +13,14 @@ static const char accepted[] = "{\"status\":\"accepted\"}";
 static const char maintenance_accepted[] = R"({"status":"accepted","event":"Maintain"})";
 static const char maintenance_reload[] =
     R"({"status":"need_host","event":"Maintain","operation":"journal.load.v1"})";
+static const char maintenance_proposal[] =
+    R"({"abiVersion":1,"profile":"midnight-ledger-9-zkir-3.2.1",)"
+    R"("contractAddress":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",)"
+    R"("counter":3,"ttl":"1800","authorityKeyHex":"0a0b",)"
+    R"("currentStateSha256":"3333333333333333333333333333333333333333333333333333333333333333",)"
+    R"("expectedStateSha256":"4444444444444444444444444444444444444444444444444444444444444444",)"
+    R"("verifierChanges":[],"locksContract":true,"signingBytesHex":"00ff10",)"
+    R"("signingBytesSha256":"5555555555555555555555555555555555555555555555555555555555555555"})";
 static const char witness_pending[] = "{\"status\":\"need_host\"}";
 static const char witness_done[] = "{\"status\":\"complete\"}";
 static const char private_bytes[] = "private-test";
@@ -44,7 +52,7 @@ static const char *ordinary(uint64_t token) {
     case 47: return maintenance_accepted;
     case 48: return maintenance_reload;
     case 51: return "final-state";
-    case 55: return R"({"proposal":"lock"})";
+    case 55: return maintenance_proposal;
     case 53: return map_result == token ?
       R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
     case 54: return map_result == token ?
@@ -272,9 +280,11 @@ int32_t noctium_client_contract_maintenance_start(uint64_t target, uint64_t stat
   const uint8_t *request, size_t rl, const uint8_t *signature, size_t gl,
   const uint8_t *d, size_t dl, const uint8_t *setup, size_t sl,
   const uint8_t *entropy, size_t el, uint64_t *client) {
-  (void)entropy;
   if (target != 21 || state != 68) return NOCTIUM_NATIVE_INVALID_HANDLE;
   if (!matches(request, rl, maintenance_request) || el != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  // Unfilled entropy means the host wiped it early or never generated it.
+  static const uint8_t unfilled[32] = {};
+  if (memcmp(entropy, unfilled, el) == 0) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   if (!matches(signature, gl, "owner-signature") || !matches(d, dl, "{}") ||
       !matches(setup, sl, "maintenance-setup")) return NOCTIUM_NATIVE_INVALID_RESPONSE;
   if (maintenance_client) return NOCTIUM_NATIVE_INVALID_STATE;

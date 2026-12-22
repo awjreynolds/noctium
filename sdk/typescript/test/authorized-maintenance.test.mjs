@@ -22,7 +22,8 @@ test("a proposal gives the owner frozen facts and the exact bytes to sign", () =
     assert.deepEqual(proposal.action, action)
     assert.deepEqual(proposal.verifierChanges, action === lock ? [] : [change])
     assert.equal(proposal.ttl, 1800n)
-    for (const value of [proposal, proposal.action, proposal.verifierChanges]) assert.ok(Object.isFrozen(value))
+    for (const value of [proposal, proposal.action, proposal.verifierChanges, ...proposal.verifierChanges])
+      assert.ok(Object.isFrozen(value))
   }
 })
 
