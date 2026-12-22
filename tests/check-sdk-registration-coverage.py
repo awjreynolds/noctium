@@ -47,8 +47,9 @@ def check_outputs(directory, baseline):
     assert not dev_json.stderr and not dev_markdown.stderr
     assert dev_json.stdout == opt_json.stdout and dev_markdown.stdout == opt_markdown.stdout
     assert default_json.stderr == default_markdown.stderr == opt_json.stderr == opt_markdown.stderr
-    assert len(default_json.stderr.splitlines()) == 24
-    assert all(line.startswith(strict + " ") for line in default_json.stderr.splitlines())
+    lines = default_json.stderr.splitlines()
+    assert sum(line.startswith(strict + " ") for line in lines) == 19
+    assert sum(line.startswith("scoped gate record ") for line in lines) == len(lines) - 19 == 5
 
     assert json.loads(default_json.stdout) == baseline
     assert baseline["releaseApproved"] is False
@@ -178,7 +179,7 @@ def main():
             pass
         else:
             raise AssertionError("conditional proof substituted for the compiler replay receipt")
-    print("SDK registration coverage checked JSON and Markdown, reported 24 strict findings, "
+    print("SDK registration coverage checked JSON and Markdown, reported 19 strict findings, "
           "and rejected crossed or missing fixture inputs.")
 
 

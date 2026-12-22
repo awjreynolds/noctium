@@ -612,10 +612,38 @@ def check_reports():
         for gate in missing:
             diagnostics.append((operation, "gate/" + gate["name"], gate["repairAction"]))
     assert len(diagnostics) == 24
-    assert strict.stderr.splitlines() == [
-        f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
-        for name, key, repair in diagnostics]
+    check_gate_records(data, diagnostics, strict.stderr.splitlines(), human.stdout)
     return data
+
+
+def check_gate_records(data, diagnostics, stderr, markdown):
+    records = data["gateRecords"]
+    closed = {(record["operation"], "gate/" + record["gate"]) for record in records}
+    # Scalar deployment stays open under #101. No other gate has a record.
+    assert closed == {(op, "gate/deployment") for op in REPORTS if op != SCALAR}
+    findings = [item for item in diagnostics if item[:2] not in closed]
+    assert len(records) == len(closed) == 5 and len(findings) == 19
+    assert all(record["scope"] == {"network": "localnet"} for record in records)
+    describe = COVERAGE["GATES"]["describe"]
+    assert stderr == [f"sdk-strict-v1 {data['target']['name']} {name} {key}: {repair}"
+                      for name, key, repair in findings] + [
+        f"scoped gate record {record['operation']} gate/{record['gate']} {describe(record)}" for record in records]
+    section = markdown.split("## Scoped gate records\n", 1)[1].split("\n## ", 1)[0]
+    assert "No public network or release claim follows." in section
+    for record in records:
+        assert f"- `{record['operation']}` `{record['gate']}` {describe(record)}" in section
+        assert "localnet only" in describe(record) and "No release approval." in describe(record)
+        assert all(path in section and pin in section for path, pin in record["evidence"].items())
+    with tempfile.TemporaryDirectory(dir=DIRECTORY.parent) as tmp:
+        empty = Path(tmp) / "no-records.json"
+        raw = COVERAGE["SDK"]["encoded"]({"schemaVersion": 1, "releaseApproved": False, "records": []})
+        empty.write_bytes(raw)
+        with patch.dict(COVERAGE["GATES"]["check"].__globals__, RECORDS=str(empty),
+                        RECORDS_PIN=COVERAGE["SDK"]["digest"](raw)):
+            bare = COVERAGE["review"](DIRECTORY)
+    assert bare == {key: value for key, value in data.items() if key != "gateRecords"}
+    assert list(COVERAGE["gaps"](bare)) == diagnostics
+    assert "Scoped gate records" not in COVERAGE["markdown"](bare)
 
 
 def check_pin(directory, filename, mutate):
@@ -1179,5 +1207,6 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                     crossed = run(directory, 2)
                     assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
             shutil.copyfile(DIRECTORY / prefix / name, path)
-print(f"SDK coverage checked six operations, 36 scoped proofs and 24 strict findings. "
+print(f"SDK coverage checked six operations, 36 scoped proofs, 19 strict findings and "
+      f"5 localnet gate records. Without records all 24 findings return. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")
