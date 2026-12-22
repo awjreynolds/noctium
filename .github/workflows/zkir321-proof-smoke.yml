@@ -78,7 +78,8 @@ jobs:
             "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
           npm test --prefix sdk/typescript
           mkdir -p build/experiments
-          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs
+          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs \
+            sdk/node/tests/authorized-maintenance.test.mjs
           python3 -B tests/test_mint_sequence.py
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
             --no-default-features --features localnet,zkir-321 \
