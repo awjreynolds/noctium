@@ -57,11 +57,15 @@ returned status 5 for the invalid offset. It returned status 1 for the wrong
 Map layout and changed state digest. The source, plan, snapshot, emulator
 executable and AVD digests match the table above.
 
-| Output | SHA-256 |
-| --- | --- |
-| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
-| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` |
-| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+The [refusal rerun](android-1598-qualification.md#refusal-rerun-2026-12-22) at `0889b1d8` repeated the offset, layout and digest cases, each
+paired with an accepted Map call. It also refused changed plan bytes and a
+wrong target profile with status 1.
+
+| Output | `28361bcc` | `0889b1d8` |
+| --- | --- | --- |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` | `0e48d582d1dd3816d15fec1caad1a0796e4b20c897d5e79d9209873df191a1d5` |
+| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` | `992e2484ebdbdd110b7b94822c5d2f0e19946c8e584454c581e2f4baa8e7aa93` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
 
 ## Replay
 

@@ -27,6 +27,16 @@ original tables below. These values identify the new run:
 | `runtime/tests/witness_execution_public.rs` | `3ee1cc65ff09280ab20e2310382fbee262febe3d73c1ae7692e2f8621198f0c6` |
 | `scripts/proofs/replay-android-rust-k7.sh` | `a6b7ba7a9ca2d6dd14bc21ddbf4a294c93b6aa4e8ec4ca0512c5a91821467263` |
 
+The [refusal rerun](android-1598-qualification.md#refusal-rerun-2026-12-22) at `0889b1d8` passed the same K7 checks. Its JNI library, runner,
+lockfile and Rust test digests match this table. The new outputs are:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Android public intent | `c6fee683e4567c79dbd240923ded4f31fff4f24ca92679763e65fa926d86f517` |
+| Rust public intent | `2081b11531f3d2b7d717d886bcd65bc7f8987f1ac76c2ee1e46ea7b4f7dc2e2a` |
+| AAR | `0e48d582d1dd3816d15fec1caad1a0796e4b20c897d5e79d9209873df191a1d5` |
+| K7 APK | `39cebcd96daca0a092c3f6899b61d18889c763d652010e1eff587a1312cfdcef` |
+
 ## Disposable emulator run, 2026-12-18
 
 This development check covers `TypedWitness.ScalarWitness.claim` on the

@@ -80,6 +80,36 @@ The runner verified List, Map and Set pages and two K7 proofs. The
 [Set](android-set-pages-1380.md) and [K7](android-rust-k7-replay-1663.md)
 records give the results. This run did not repeat the K9 claim below.
 
+## Refusal rerun, 2026-12-22
+
+The same command passed from a clean checkout of branch commit
+`0889b1d892ce3b352799c4f1301e5e75d1a08e8a`. This commit changes the
+[collection smoke test](../../sdk/android/tests/CollectionPagesSmoke.kt),
+SHA-256 `6d0d18d0b29a729d8e72245512f676f999321c705a61f1222145cc0cd3375585`.
+The runtime and SDK sources match `28361bcc`, and the JNI library is
+byte-identical. The emulator identity and target profile match the table
+above.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| AAR | `0e48d582d1dd3816d15fec1caad1a0796e4b20c897d5e79d9209873df191a1d5` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+| Collections APK | `992e2484ebdbdd110b7b94822c5d2f0e19946c8e584454c581e2f4baa8e7aa93` |
+| K7 APK | `39cebcd96daca0a092c3f6899b61d18889c763d652010e1eff587a1312cfdcef` |
+
+Each of the 18 collection refusals now follows an accepted call and changes
+one input. An edited plan is compared with the unedited plan after the same
+JSON encoding and keeps a matching digest. For List, Set and Map pages, the
+test changes the snapshot digest, plan bytes, target name, target profile
+name, and both names together. It also checks the Map offset and layout and
+a truncated Set snapshot.
+
+The test failed on the emulator when each refusal case was given its valid
+input. Six temporary native changes also made it fail: removing the profile,
+snapshot digest or plan digest check, accepting any self-consistent profile,
+and ignoring the target name or the profile contents. The unmodified native
+control passed with the same JNI digest as the package.
+
 ## K9 PrivateClaim proof on Android
 
 On 15 December 2026 the API 35 ARM64 emulator rejected an altered

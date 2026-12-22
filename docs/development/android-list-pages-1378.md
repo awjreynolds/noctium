@@ -40,17 +40,19 @@ which records the emulator identity. Instrumentation returned code `-1` and
 `NOCTIUM_ANDROID_COLLECTION_PAGES_PASS`. The source, plan and snapshot
 digests match the table above.
 
-The test read the empty List, then `["11", "22"]` and `["33"]`. The current
-smoke test exercises the digest, plan and profile rejections through the
-`flags` Map and `members` Set declarations in the same plan and populated
-snapshot. The native page call checks those inputs before it selects a
-declaration.
+The test read the empty List, then `["11", "22"]` and `["33"]`. At
+`28361bcc` it had no List-specific refusals. Its digest, plan and profile
+cases used the Map and Set declarations.
 
-| Output | SHA-256 |
-| --- | --- |
-| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` |
-| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` |
-| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+The [refusal rerun](android-1598-qualification.md#refusal-rerun-2026-12-22) at `0889b1d8` closes this gap. Each case first read the `values`
+List successfully, then changed one input. The changed snapshot digest,
+changed plan bytes and wrong target profile each returned status 1.
+
+| Output | `28361bcc` | `0889b1d8` |
+| --- | --- | --- |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` | `0e48d582d1dd3816d15fec1caad1a0796e4b20c897d5e79d9209873df191a1d5` |
+| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` | `992e2484ebdbdd110b7b94822c5d2f0e19946c8e584454c581e2f4baa8e7aa93` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
 
 ## Replay collection pages
 
