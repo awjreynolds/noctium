@@ -66,7 +66,7 @@ def full (a : Params) (out : Result) (tail : EvalEnv) : EvalEnv :=
 
 variable {ctx : EvalContext} {env : EvalEnv} {a : Params} {out : Result}
 
-private theorem cast_field {name : String} {n maximum : Nat}
+theorem cast_field {name : String} {n maximum : Nat}
     (modulus : ctx.modulus = Field.modulus) (supported : maximum ≤ ScalarPolicy.maxUint)
     (bound : n ≤ maximum) (small : n < Field.modulus)
     (found : env.lookup name = some (.uint maximum n)) :
@@ -410,32 +410,43 @@ theorem common_steps (modulus : ctx.modulus = Field.modulus)
   rw [shape]
   exact common_run modulus ready ok enough g
 
-/-- Prepared inputs with enough balance run every step of the third constraint. -/
-theorem steps (modulus : ctx.modulus = Field.modulus)
-    (ready : Randomizers.Ready ctx a) (ok : prepare ctx a = some out)
-    (enough : a.input.amount.val ≤ a.input.balance.val) (g : Given env a) :
-    extend ctx limitSteps env = .ok (full a out env) := by
-  have shape : limitSteps = limitSteps.take 32 ++ finish := by
-    conv => lhs; rw [SourcePrepare.rest_shape.1]
-    rw [SourceCurve.shape, SourceScalars.shape]
-    simp only [List.append_assoc]
+/-- The closing decryption and encoding read only four earlier values. -/
+theorem finish_steps (modulus : ctx.modulus = Field.modulus) (ok : prepare ctx a = some out)
+    (first : env.lookup "$helper30" = some (pointAt out.curve.spenderFirst))
+    (second : env.lookup "$helper31" = some (pointAt out.curve.spenderSecond))
+    (secretAt : env.lookup "$helper14" =
+      some (.jubjubScalar (maskScalar a.digests.opening).val))
+    (left : env.lookup "$helper23" = some (.uint uint128Max (remaining a))) :
+    extend ctx finish env = .ok ([("$helper40", pointAt out.curve.nextAmount),
+      ("$helper39", pointAt out.curve.nextPlain)] ++ env) := by
   obtain ⟨_, _, curve⟩ := CompleteWitness.prepared ok
   have calls := CurveWitness.calls curve.computed
   have valid := (CurveWitness.validated curve.validated).1
   have at_ (name : String) (p : Nat × Nat) (mem : (name, p) ∈ CurveWitness.points out.curve) :
       ValidPoint ctx p := valid _ mem
-  rw [shape, extend_append, common_steps modulus ready ok enough g]
-  change extend ctx finish (common a out env) = _
   unfold finish
   refine extend_step (decrypt (one := out.curve.spenderFirst) (two := out.curve.spenderSecond)
-    (secret := maskScalar a.digests.opening) modulus rfl rfl rfl
+    (secret := maskScalar a.digests.opening) modulus first second secretAt
     calls.nextShared calls.nextInverse calls.nextPlain
     (at_ "%v235" _ (by simp [CurveWitness.points])) (at_ "%v239" _ (by simp [CurveWitness.points]))
     (at_ "%v257" _ (by simp [CurveWitness.points])) (at_ "%v258" _ (by simp [CurveWitness.points]))
     (at_ "%v259" _ (by simp [CurveWitness.points]))) ?_
   refine extend_step (encode modulus
-    ⟨remaining a, Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.input.balance.isLt⟩ rfl calls.nextAmount
+    ⟨remaining a, Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.input.balance.isLt⟩ left calls.nextAmount
     (at_ "%v261" _ (by simp [CurveWitness.points]))) ?_
   rfl
+
+theorem limit_split : limitSteps = limitSteps.take 32 ++ finish := by
+  conv => lhs; rw [SourcePrepare.rest_shape.1]
+  rw [SourceCurve.shape, SourceScalars.shape]
+  simp only [List.append_assoc]
+
+/-- Prepared inputs with enough balance run every step of the third constraint. -/
+theorem steps (modulus : ctx.modulus = Field.modulus)
+    (ready : Randomizers.Ready ctx a) (ok : prepare ctx a = some out)
+    (enough : a.input.amount.val ≤ a.input.balance.val) (g : Given env a) :
+    extend ctx limitSteps env = .ok (full a out env) := by
+  rw [limit_split, extend_append, common_steps modulus ready ok enough g]
+  exact finish_steps (env := common a out env) modulus ok rfl rfl rfl rfl
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom.TotalSteps
