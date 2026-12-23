@@ -13,7 +13,7 @@ package=("$work"/package/*.tgz)
 # The bundle builder and the replay check every digest before using these files.
 toolchain="$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"
 params="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321"
-mkdir -p "$params/dust" build/experiments
+mkdir -p "$params/dust" "$NOCTIUM_CHECKOUT/build/experiments" build/experiments
 [[ -e "$toolchain" ]] || ln -s "$work/zkir" "$toolchain"
 [[ -e "$params/dust/10" ]] || cp -R "$work/public-parameters/dust/10" "$params/dust/10"
 [[ -e "$params/bls_midnight_2p13" ]] || cp "$work/public-parameters/bls_midnight_2p13" "$params/"
