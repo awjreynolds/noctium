@@ -20,6 +20,75 @@ theorem Extends.reads {next : Nat} {before after : Values} (same : Extends next 
     readTexts after names = readTexts before names :=
   readTexts_congr fun name member => same name (below name member)
 
+theorem reads_cons {assignment : Values} {text : String} {rest : List String}
+    {values : List Value} :
+    readTexts assignment (text :: rest) = some values ↔ ∃ first others, values = first :: others ∧
+      readText assignment text = some first ∧ readTexts assignment rest = some others := by
+  unfold readTexts
+  rw [List.mapM_cons]
+  cases readText assignment text <;> cases List.mapM (readText assignment) rest <;>
+    simp [eq_comm]
+
+theorem reads_one {assignment : Values} {text : String} {value : Value} :
+    readTexts assignment [text] = some [value] ↔ readText assignment text = some value := by
+  rw [reads_cons]
+  constructor
+  · rintro ⟨_, _, same, first, _⟩
+    cases same
+    exact first
+  · exact fun first => ⟨_, _, rfl, first, rfl⟩
+
+theorem reads_append {assignment : Values} {first second : List String} {values : List Value} :
+    readTexts assignment (first ++ second) = some values ↔ ∃ left right, values = left ++ right ∧
+      readTexts assignment first = some left ∧ readTexts assignment second = some right := by
+  unfold readTexts
+  rw [List.mapM_append]
+  cases List.mapM (readText assignment) first <;>
+    cases List.mapM (readText assignment) second <;> simp [eq_comm]
+
+theorem reads_length {assignment : Values} : ∀ {names : List String} {values : List Value},
+    readTexts assignment names = some values → values.length = names.length
+  | [], _, given => by cases given; rfl
+  | _ :: _, _, given => by
+    obtain ⟨_, _, rfl, _, held⟩ := reads_cons.mp given
+    exact congrArg (· + 1) (reads_length held)
+
+theorem reads_drop {assignment : Values} (count : Nat) : ∀ {names : List String}
+    {values : List Value}, readTexts assignment names = some values →
+      readTexts assignment (names.drop count) = some (values.drop count) := by
+  induction count with
+  | zero => exact fun given => given
+  | succ count ih =>
+    intro names values given
+    cases names with
+    | nil => cases given; rfl
+    | cons =>
+      obtain ⟨_, _, rfl, _, rest⟩ := reads_cons.mp given
+      exact ih rest
+
+theorem reads_take {assignment : Values} (count : Nat) : ∀ {names : List String}
+    {values : List Value}, readTexts assignment names = some values →
+      readTexts assignment (names.take count) = some (values.take count) := by
+  induction count with
+  | zero => exact fun _ => rfl
+  | succ count ih =>
+    intro names values given
+    cases names with
+    | nil => cases given; rfl
+    | cons =>
+      obtain ⟨_, _, rfl, first, rest⟩ := reads_cons.mp given
+      exact reads_cons.mpr ⟨_, _, rfl, first, ih rest⟩
+
+theorem reads_at {assignment : Values} : ∀ {names : List String} {values : List Value}
+    {index : Nat}, readTexts assignment names = some values → ∀ (left : index < names.length)
+      (right : index < values.length), readText assignment names[index] = some values[index]
+  | _ :: _, _, 0, given, _, _ => by
+    obtain ⟨_, _, rfl, first, _⟩ := reads_cons.mp given
+    exact first
+  | _ :: _, _, index + 1, given, left, right => by
+    obtain ⟨_, _, rfl, _, rest⟩ := reads_cons.mp given
+    exact reads_at rest (by simpa using left) (by simpa using right)
+
 /-- The four facts about one step from `state`. -/
 structure Run [Texts α] (evaluate : Evaluator) (layout : String → Json) (names : List String)
     (values : List Value) (results : List Value) (fact : α → Prop) (state : LowerState)
@@ -64,33 +133,24 @@ theorem Runs.pure [Texts α] {value : α} {fact : α → Prop} (holds : fact val
     sound := fun assignment _ given => reads assignment given
     complete := fun assignment accepted _ => ⟨assignment, fun _ _ => rfl, accepted⟩ }
 
-private theorem reads_append (assignment : Values) (first second : List String) :
-    readTexts assignment (first ++ second) = (do
-      let left ← readTexts assignment first
-      let right ← readTexts assignment second
-      Pure.pure (left ++ right)) := by
-  unfold readTexts
-  rw [List.mapM_append]
-
-theorem Runs.bind [Texts α] [Texts β] {first : StateM LowerState α}
+/-- Run a step, then one on operands chosen from its result and the first ones. -/
+theorem Runs.chain [Texts α] [Texts β] {first : StateM LowerState α}
     {next : α → StateM LowerState β} {middle : List Value} {fact : α → Prop} {last : β → Prop}
     (head : Runs evaluate layout names values first middle fact)
-    (tail : ∀ value, fact value →
-      Runs evaluate layout (texts value ++ names) (middle ++ values) (next value) results last) :
+    (tail : ∀ value, fact value → ∃ needed given,
+      (∀ text ∈ needed, text ∈ texts value ∨ text ∈ names ∨ ∀ next, Below next text) ∧
+      (∀ assignment, readTexts assignment (texts value) = some middle →
+        readTexts assignment names = some values → readTexts assignment needed = some given) ∧
+      Runs evaluate layout needed given (next value) results last) :
     Runs evaluate layout names values (first >>= next) results last := by
   intro state traced clean below
   have one := head _ traced clean below
-  have two := tail (first.run state).1 one.fact (first.run state).2 one.traced one.clean
-    fun text member => by
-      rcases List.mem_append.mp member with new | old
-      · exact one.below text new
-      · exact (below text old).mono one.grows.next
-  have join : ∀ assignment, readTexts assignment (texts (first.run state).1) = some middle →
-      readTexts assignment names = some values →
-      readTexts assignment (texts (first.run state).1 ++ names) = some (middle ++ values) := by
-    intro assignment left right
-    rw [reads_append, left, right]
-    rfl
+  obtain ⟨needed, given, known, reads, runs⟩ := tail (first.run state).1 one.fact
+  have two := runs (first.run state).2 one.traced one.clean fun text member => by
+    rcases known text member with new | old | constant
+    · exact one.below text new
+    · exact (below text old).mono one.grows.next
+    · exact constant _
   have shorter : ∀ {assignment : Values} {before after : LowerState}, Grows before after →
       Accepts evaluate assignment after.instructions.toList →
       Accepts evaluate assignment before.instructions.toList := fun grows accepted raw member =>
@@ -101,15 +161,54 @@ theorem Runs.bind [Texts α] [Texts β] {first : StateM LowerState α}
     clean := two.clean
     below := two.below
     fact := two.fact
-    sound := fun assignment accepted given => two.sound assignment accepted
-      (join assignment (one.sound assignment (shorter two.grows accepted) given) given)
-    complete := fun assignment accepted given => ?_ }
-  obtain ⟨extended, same, held⟩ := one.complete assignment accepted given
-  have still : readTexts extended names = some values := by rw [same.reads below, given]
-  obtain ⟨final, more, done⟩ := two.complete extended held
-    (join extended (one.sound extended held still) still)
+    sound := fun assignment accepted held => two.sound assignment accepted
+      (reads assignment (one.sound assignment (shorter two.grows accepted) held) held)
+    complete := fun assignment accepted held => ?_ }
+  obtain ⟨extended, same, done⟩ := one.complete assignment accepted held
+  have still : readTexts extended names = some values := by rw [same.reads below, held]
+  obtain ⟨final, more, done⟩ := two.complete extended done
+    (reads extended (one.sound extended done still) still)
   exact ⟨final, fun name known => (more name (known.mono one.grows.next)).trans (same name known),
     done⟩
+
+theorem Runs.bind [Texts α] [Texts β] {first : StateM LowerState α}
+    {next : α → StateM LowerState β} {middle : List Value} {fact : α → Prop} {last : β → Prop}
+    (head : Runs evaluate layout names values first middle fact)
+    (tail : ∀ value, fact value →
+      Runs evaluate layout (texts value ++ names) (middle ++ values) (next value) results last) :
+    Runs evaluate layout names values (first >>= next) results last := by
+  refine head.chain fun value held => ⟨_, _, ?_, fun assignment left right => ?_, tail value held⟩
+  · exact fun _ member => (List.mem_append.mp member).imp_right .inl
+  · exact reads_append.mpr ⟨_, _, rfl, left, right⟩
+
+/-- `first` can stand for `second`. Start both from one compiler state. Every
+accepted execution of `first` gives one of `second` that keeps every value from
+before the step and has the same result. -/
+def Replaces [Texts α] [Texts β] (evaluate : Evaluator) (layout : String → Json)
+    (names : List String) (values : List Value) (first : StateM LowerState α)
+    (second : StateM LowerState β) : Prop :=
+  ∀ state, Traced layout state → ¬ Rejected state → (∀ text ∈ names, Below state.next text) →
+    ∀ assignment, Accepts evaluate assignment (first.run state).2.instructions.toList →
+      readTexts assignment names = some values → ∃ extended,
+        Extends state.next assignment extended ∧
+          Accepts evaluate extended (second.run state).2.instructions.toList ∧
+          readTexts extended (texts (second.run state).1) =
+            readTexts assignment (texts (first.run state).1)
+
+/-- Two operations with one result replace each other. -/
+theorem Runs.replaces [Texts α] [Texts β] {first : StateM LowerState α}
+    {second : StateM LowerState β} {fact : α → Prop} {other : β → Prop}
+    (left : Runs evaluate layout names values first results fact)
+    (right : Runs evaluate layout names values second results other) :
+    Replaces evaluate layout names values first second := by
+  intro state traced clean below assignment accepted given
+  have one := left state traced clean below
+  have two := right state traced clean below
+  obtain ⟨extended, same, done⟩ := two.complete assignment
+    (fun raw member => accepted raw (one.grows.member member)) given
+  exact ⟨extended, same, done, by
+    rw [two.sound extended done (by rw [same.reads below, given]),
+      one.sound assignment accepted given]⟩
 
 /-- Use only some operands. -/
 theorem Runs.focus [Texts α] {needed : List String} {given : List Value}
@@ -141,6 +240,39 @@ theorem Runs.weaken [Texts α] {operation : StateM LowerState α} {fact other : 
     (implied : ∀ value, fact value → other value) :
     Runs evaluate layout names values operation results other := fun state traced clean below =>
   {runs state traced clean below with fact := implied _ (runs state traced clean below).fact}
+
+/-- Run one step per item over the same operands. -/
+theorem Runs.each {items : List α} {step : α → StateM LowerState String} {result : α → Value}
+    (runs : ∀ item ∈ items,
+      Runs evaluate layout names values (step item) [result item] fun _ => True) :
+    Runs evaluate layout names values (items.mapM step) (items.map result)
+      fun found => found.length = items.length := by
+  induction items with
+  | nil =>
+    rw [List.mapM_nil]
+    exact Runs.pure rfl (fun _ member => nomatch member) fun _ _ => rfl
+  | cons item rest ih =>
+    rw [List.mapM_cons]
+    refine (runs item (by simp)).chain fun found _ => ⟨found :: names, result item :: values,
+      fun text member => ?_, fun assignment left right => ?_, ?_⟩
+    · rcases List.mem_cons.mp member with rfl | old
+      · exact .inl (List.mem_singleton_self _)
+      · exact .inr (.inl old)
+    · exact reads_cons.mpr ⟨_, _, rfl, reads_one.mp left, right⟩
+    · refine ((ih fun item member => runs item (List.mem_cons_of_mem _ member)).focus
+        (fun _ member => .inl (List.mem_cons_of_mem _ member)) fun assignment given => ?_).chain
+        fun others length => ⟨found :: others, result item :: rest.map result,
+          fun text member => ?_, fun assignment left right => ?_, ?_⟩
+      · obtain ⟨_, _, same, _, held⟩ := reads_cons.mp given
+        cases same
+        exact held
+      · rcases List.mem_cons.mp member with rfl | new
+        · exact .inr (.inl (by simp))
+        · exact .inl new
+      · obtain ⟨_, _, same, first, _⟩ := reads_cons.mp right
+        cases same
+        exact reads_cons.mpr ⟨_, _, rfl, first, left⟩
+      · exact Runs.pure (congrArg (· + 1) length) (fun _ member => .inl member) fun _ given => given
 
 /-- A row is not the mark of a rejected source. -/
 def Ordinary (raw : Json) : Prop := opcode raw ≠ some "noctium_invalid_lowering"
@@ -175,8 +307,8 @@ private theorem keyed_holds {key : Zkir.ExpressionKey} {outs : List String}
     refine ⟨body, rfl, plain, ?_⟩
     simp only [keyRow, found]
     unfold Holds
-    rw [(plain.unobserved outs).1, body.parameters_row outs [], body.operands_row assignment outs [],
-      plain.outputs]
+    rw [(plain.unobserved outs).1, body.parameters_row outs [],
+      body.operands_row assignment outs [], plain.outputs]
     simp
 
 private theorem grown {before after : LowerState} (grows : Grows before after)
@@ -347,7 +479,10 @@ private theorem fill_new (assignment : Values) : ∀ {results : List Value} {sta
   | _ :: _, start, 0, _ => assign_same _ _ _
   | _ :: rest, start, index + 1, inside => by
     unfold fill
-    rw [assign_other _ _ fun same => by have := ScalarInstructionEncoding.fresh_name_injective same; omega,
+    have apart : freshName (start + (index + 1)) ≠ freshName start := fun same => by
+      have := ScalarInstructionEncoding.fresh_name_injective same
+      omega
+    rw [assign_other _ _ apart,
       show start + (index + 1) = start + 1 + index by omega]
     exact fill_new _ _
 
@@ -367,8 +502,8 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     Runs evaluate layout names values (encodeCachedOutputs opcode inputField value keys) results
       fun outs => outs.length = keys.length := by
   let body : Body := ⟨opcode, [(inputField, value)], true⟩
-  have spelled : ∀ outs : List String, instruction opcode [(inputField, value), ("outputs", toJson outs)] =
-      body.row outs := fun _ => rfl
+  have spelled : ∀ outs : List String, instruction opcode
+      [(inputField, value), ("outputs", toJson outs)] = body.row outs := fun _ => rfl
   have determined : ∀ (assignment : Values) (outs : List String),
       readTexts assignment names = some values →
       (Holds evaluate assignment (body.row outs) ↔ outs.map assignment = results) := by

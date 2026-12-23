@@ -38,9 +38,9 @@ example : ∃ extended : Values, Accepts fieldRows extended
       some (.native (7 + 256 * (0 + 256 * 9))) := by
   let assignment : Values := fun name => .native (if name = "%input_a" then 7 else 9)
   have reads : readTexts assignment names = some ([7, 0, 9].map .native) := by
-    refine ReusePacking.read_cons.mpr ⟨_, _, rfl, by simp [readText, assignment], ?_⟩
-    refine ReusePacking.read_cons.mpr ⟨_, _, rfl, ReusePacking.read_zero _, ?_⟩
-    exact ReusePacking.read_cons.mpr ⟨_, _, rfl, by simp [readText, assignment], rfl⟩
+    refine ReuseRuns.reads_cons.mpr ⟨_, _, rfl, by simp [readText, assignment], ?_⟩
+    refine ReuseRuns.reads_cons.mpr ⟨_, _, rfl, ReusePacking.read_zero _, ?_⟩
+    exact ReuseRuns.reads_cons.mpr ⟨_, _, rfl, by simp [readText, assignment], rfl⟩
   have source : ∀ text ∈ names, ReuseCache.Below 0 text := by
     simp only [names, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true]

@@ -25,22 +25,6 @@ theorem read_single (assignment : Values) (text : String) :
   rw [List.mapM_cons]
   cases readText assignment text <;> rfl
 
-theorem read_cons {assignment : Values} {text : String} {rest : List String}
-    {values : List Value} :
-    readTexts assignment (text :: rest) = some values ↔ ∃ first others, values = first :: others ∧
-      readText assignment text = some first ∧ readTexts assignment rest = some others := by
-  unfold readTexts
-  rw [List.mapM_cons]
-  cases readText assignment text <;> cases List.mapM (readText assignment) rest <;>
-    simp [eq_comm]
-
-theorem read_length {assignment : Values} : ∀ {names : List String} {values : List Value},
-    readTexts assignment names = some values → values.length = names.length
-  | [], _, given => by cases given; rfl
-  | _ :: _, _, given => by
-    obtain ⟨_, _, rfl, _, held⟩ := read_cons.mp given
-    exact congrArg (· + 1) (read_length held)
-
 theorem read_immediate (assignment : Values) {number : Nat} (canonical : number < Field.modulus) :
     readText assignment (fieldImmediate number) = some (.native number) := by
   have isHex : (fieldImmediate number).startsWith "0x" = true := by
@@ -84,20 +68,22 @@ theorem runs_binary (rules : Arithmetic evaluate) {left right : String} {x y : N
         (operands assignment (instruction op [("a", toJson left), ("b", toJson right),
           ("output", toJson out)])) = some [.native value] := by
     intro op value assignment out rule given
-    obtain ⟨_, _, same, first, rest⟩ := read_cons.mp given
+    obtain ⟨_, _, same, first, rest⟩ := reads_cons.mp given
     cases same
-    obtain ⟨_, _, same, second, _⟩ := read_cons.mp rest
+    obtain ⟨_, _, same, second, _⟩ := reads_cons.mp rest
     cases same
     rw [← rule]
     congr 1 <;>
       simp [operands, readField, instruction, field_mkObj, texts_string, read_single,
         first, second] <;> rfl
-  exact ⟨runs_row (keeps_binary "add" left right (by simp)) (single_key (stem := "add") (by show family "add" = _; decide) (by decide))
+  exact ⟨runs_row (keeps_binary "add" left right (by simp))
+      (single_key (stem := "add") (by show family "add" = _; decide) (by decide))
       (fun out => binary_row layout left right out "add" (by simp))
       (fun assignment out given => gives "add" _ assignment out (rules.add x y small little) given)
       (fun _ => ordinary_instruction (by simp) (by decide))
       fun _ => instruction_real _ _,
-    runs_row (keeps_binary "mul" left right (by simp)) (single_key (stem := "mul") (by show family "mul" = _; decide) (by decide))
+    runs_row (keeps_binary "mul" left right (by simp))
+      (single_key (stem := "mul") (by show family "mul" = _; decide) (by decide))
       (fun out => binary_row layout left right out "mul" (by simp))
       (fun assignment out given => gives "mul" _ assignment out (rules.mul x y small little) given)
       (fun _ => ordinary_instruction (by simp) (by decide))
@@ -132,7 +118,7 @@ theorem runs_scale (rules : Arithmetic evaluate) (zeros : Nat) (text : String) {
       · exact .inr fun next => Below.immediate next _
       · exact .inl rest
     · have canonical : 256 ^ zeros % nativeModulus < Field.modulus := reduced _
-      exact read_cons.mpr ⟨_, _, rfl, read_immediate assignment canonical, given⟩
+      exact reads_cons.mpr ⟨_, _, rfl, read_immediate assignment canonical, given⟩
     · simp [Nat.mod_mul_mod]
 
 private theorem joined {test : Prop} [Decidable test] (short : StateM LowerState α)
@@ -164,14 +150,14 @@ theorem runs_packBytesRecAux (rules : Arithmetic evaluate) :
         [.native (256 ^ zeros * Native.littleEndian xs % Field.modulus)] fun _ => True :=
       fun zeros => (runs_packBytesRecAux rules rest zeros xs shorter others).focus
         (fun _ member => .inl (List.mem_cons_of_mem _ member)) fun assignment given => by
-          obtain ⟨_, _, same, _, held⟩ := read_cons.mp given
+          obtain ⟨_, _, same, _, held⟩ := reads_cons.mp given
           cases same
           exact held
     rw [packBytesRecAux]
     split
     · next zero =>
       refine (tail (zeros + 1)).restate fun assignment given => ?_
-      obtain ⟨_, _, same, held, _⟩ := read_cons.mp given
+      obtain ⟨_, _, same, held, _⟩ := reads_cons.mp given
       cases same
       rw [beq_iff_eq.mp zero, read_zero] at held
       cases held
@@ -187,12 +173,12 @@ theorem runs_packBytesRecAux (rules : Arithmetic evaluate) :
           refine Runs.pure trivial (fun _ member => .inl ?_) fun assignment given => ?_
           · rw [List.mem_singleton.mp member]
             simp [Texts.texts]
-          · obtain ⟨_, _, same, first, held⟩ := read_cons.mp given
+          · obtain ⟨_, _, same, first, held⟩ := reads_cons.mp given
             cases same
             rw [beq_iff_eq.mp none, read_zero] at first
             injection first with first
             injection first with first
-            obtain ⟨_, _, same, second, _⟩ := read_cons.mp held
+            obtain ⟨_, _, same, second, _⟩ := reads_cons.mp held
             cases same
             show readTexts assignment [byte] = _
             rw [read_single, second, Nat.add_mod, Nat.mul_mod, ← first]
@@ -205,10 +191,10 @@ theorem runs_packBytesRecAux (rules : Arithmetic evaluate) :
               rcases List.mem_cons.mp member with rfl | rest
               · exact .inr fun next => Below.immediate next 256
               · exact .inl (List.mem_append_left _ rest)
-            · obtain ⟨_, _, same, first, _⟩ := read_cons.mp given
+            · obtain ⟨_, _, same, first, _⟩ := reads_cons.mp given
               cases same
-              exact read_cons.mpr ⟨_, _, rfl,
-                read_immediate assignment (number := 256) (by decide), by rw [read_single, first]; rfl⟩
+              exact reads_cons.mpr ⟨_, _, rfl,
+                read_immediate assignment (number := 256) (by decide), reads_one.mpr first⟩
           · refine ((runs_binary rules canonical
               (reduced (256 * (Native.littleEndian xs % Field.modulus)))).1.focus ?_
               fun assignment given => ?_).restate fun _ _ => ?_
@@ -217,19 +203,19 @@ theorem runs_packBytesRecAux (rules : Arithmetic evaluate) :
               · exact .inl (by simp)
               · rw [List.mem_singleton.mp rest]
                 exact .inl (by simp [Texts.texts])
-            · obtain ⟨_, _, same, first, held⟩ := read_cons.mp given
+            · obtain ⟨_, _, same, first, held⟩ := reads_cons.mp given
               cases same
-              obtain ⟨_, _, same, _, held⟩ := read_cons.mp held
+              obtain ⟨_, _, same, _, held⟩ := reads_cons.mp held
               cases same
-              obtain ⟨_, _, same, second, _⟩ := read_cons.mp held
+              obtain ⟨_, _, same, second, _⟩ := reads_cons.mp held
               cases same
-              exact read_cons.mpr ⟨_, _, rfl, second, by rw [read_single, first]; rfl⟩
+              exact reads_cons.mpr ⟨_, _, rfl, second, reads_one.mpr first⟩
             · simp [Nat.add_mod, Nat.mul_mod]
       · refine ((runs_scale rules zeros packed
             (reduced (x + 256 * Native.littleEndian xs))).focus
           (fun _ member => .inl (List.mem_append_left _ member)) ?_).restate fun _ _ => ?_
         · intro assignment given
-          obtain ⟨_, _, same, first, _⟩ := read_cons.mp given
+          obtain ⟨_, _, same, first, _⟩ := reads_cons.mp given
           cases same
           rw [read_single, first]
           rfl
@@ -242,7 +228,7 @@ private theorem zeros_value {assignment : Values} : ∀ {bytes : List String} {x
   | [], _ :: _, _, given => by cases given
   | byte :: rest, x :: xs, all, given => by
     rw [List.all_cons, Bool.and_eq_true, beq_iff_eq] at all
-    obtain ⟨_, _, same, first, held⟩ := read_cons.mp given
+    obtain ⟨_, _, same, first, held⟩ := reads_cons.mp given
     cases same
     rw [all.1, read_zero] at first
     cases first
@@ -287,14 +273,14 @@ theorem packBytes_exact (rules : Arithmetic evaluate) {bytes : List String} {xs 
           ((packBytes bytes).run state).2.instructions.toList := by
   have width : ∀ {assignment : Values}, readTexts assignment bytes = some (xs.map .native) →
       bytes.length = xs.length := fun given => by
-    simpa using (read_length given).symm
+    simpa using (reads_length given).symm
   have run := fun length =>
     runs_packBytes (layout := layout) rules (bytes := bytes) length small fits state traced clean
       below
   constructor
   · intro assignment accepted given
     have result := (run (width given)).sound assignment accepted given
-    obtain ⟨_, _, same, first, _⟩ := read_cons.mp result
+    obtain ⟨_, _, same, first, _⟩ := reads_cons.mp result
     cases same
     exact first
   · exact fun assignment accepted given => (run (width given)).complete assignment accepted given
