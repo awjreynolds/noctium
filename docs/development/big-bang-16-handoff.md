@@ -58,4 +58,4 @@ Each bug was introduced alone and restored. All bugs left in the code are caught
 | Layout migration host | 23 | Seven, including the balance, receipt and version 1 layout checks |
 | Layout migration proof and record checks | 16 | A changed state progression |
 | Archived applications | 19 | None. A test found that one harness file was missing from the recorded inputs |
-| Review command, results and exercise checkers | Not tallied | None recorded |
+| Review command, results and exercise checkers | Not tallied | A macro in a submission could change the fixed statements. The independent review found this |
