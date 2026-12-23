@@ -12,15 +12,51 @@ end
 ```
 
 The constructor builds fresh genesis state. Other state uses typed defaults,
-including empty maps and Lists and zero Counters. Each sealed cell must have one
+including empty maps and Lists and zero Counters. A cell accepts at most one
 initializer. Constructor parameters and cell types must match. Missing, extra,
 out-of-range or incorrectly typed arguments reject.
 
 `construct_state(plan, arguments)` evaluates the compiler-emitted constructor.
 The native deployment assembler uses this path when the artifact declares a
 constructor. Its deployment `state` argument then contains constructor arguments.
-Without a constructor, existing explicit state configuration remains supported.
-`create_state` remains the low-level explicit state constructor/hydrator.
+A contract with no constructor and no sealed state still takes explicit state
+values. `create_state` remains the low-level explicit state
+constructor/hydrator. It requires one value for every declared state slot.
+
+## Sealed cells without an initializer
+
+Initialize every sealed cell deliberately. A sealed cell without an initializer
+keeps its typed default for the life of the contract, because no entrypoint can
+change it. The compiler accepts this and gives no warning.
+
+| Cell type | Default |
+| --- | --- |
+| Native, UInt | 0 |
+| Bool | false |
+| Bytes | Zero bytes at the declared width |
+| OpaqueBytes | Empty bytes |
+| OpaqueString | Empty string |
+| JubjubScalar, Secp256k1 scalar | 0 |
+| JubjubPoint | Identity point (0, 1) |
+| Secp256k1 point | Identity point, encoded as zero bytes |
+| Curve25519 point | Identity point |
+| ContractRef | 32 zero bytes |
+| Record | The default of each field |
+
+If a contract declares sealed state and no constructor, the compiler adds an
+empty constructor. Every sealed cell then takes its default. Deploy with no
+arguments. Explicit state values are read as constructor arguments and reject
+with `constructor argument schema mismatch`.
+
+These defaults are part of `C-STATE-SEALED` in the
+[support register](../compatibility/native-220.json). The register attributes
+them to the Compact reference, lines 1561-1563 and 1752-1778. Those lines were
+not checked for this page. The retained tests cover zero UInt, false Bool and
+the empty OpaqueString. The other rows follow `scalar_zero` and
+`default_record_value` in the runtime. A one-off ZKIR 3.2.1 run matched them,
+with a flat Bool and UInt record. No retained test covers those rows.
+[Lean fixture](../../tests/Initialization.lean) ·
+[Native replay](../../runtime/tests/initialization.rs)
 
 ## Bind fixed-byte positions
 

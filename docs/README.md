@@ -8,6 +8,7 @@ Write a contract, prove its specified behavior in Lean, and compile for Midnight
 
 | Your task | Start here |
 | --- | --- |
+| Follow one path from checkout to a local claim | [Contract author guide](guide/README.md) |
 | Write and compile a contract | [Current private claim example](../examples/NoctiumPrivateClaim.lean), [example guide](../examples/README.md), [bounded scalars](../examples/BoundedScalars.lean), [named helpers](development/named-helpers.md), [compile-time generics](development/generics.md) |
 | Understand private and public data | [Scalar disclosure](development/disclosure.md), [structured host control](development/structured-control.md), [private-state lifecycle](designs/private-state-lifecycle.md) |
 | Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence](development/big-bang-11-handoff.md#current-local-evidence) |
@@ -50,7 +51,7 @@ These layers establish different properties. Contract theorems describe intended
 | Generic scalar lowering | [Qualified soundness and source completeness](research/generic-scalar-preservation.md), exact two-role checks and independent model pin |
 | Broader compiler preservation | Open [assurance work](https://github.com/awjreynolds/noctium/issues/21), including frontend, other native primitives and general ledger preservation |
 
-The [assurance report](development/assurance.md) documents the proved pruning pass and external boundaries. The [proof audit chain research](research/lean-proof-audit-chain.md) explains the required release chain. Claim-specific proofs do not establish correctness for every source program.
+The [November assurance report](development/assurance.md) records the proved pruning pass and the boundaries at that date. The [proof audit chain research](research/lean-proof-audit-chain.md) explains the required release chain. Claim-specific proofs do not establish correctness for every source program.
 
 ## Language and capability references
 

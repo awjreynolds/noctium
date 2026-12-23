@@ -616,9 +616,24 @@ The same intermediate state rejects a request for 4. Changing only the
 second burn's plaintext witness from 3 to the original 5 fails the native
 circuit check.
 
-These checks use synthetic keys. Compiler preservation for transfer,
-approval and both burns, proof generation and settlement require separate
-evidence.
+These histories use synthetic keys and the native circuit checker. They
+generate no zero-knowledge proofs and submit no transactions. Two other kinds
+of evidence cover the same operations.
+
+- **Proofs and finalized calls.** The
+  [18 November localnet scenario](#native-host-and-staged-installation) proved
+  and finalized one call each to `transfer`, `approve`, `burn` and `burnFrom`.
+  It qualifies the compiler and source revisions in its
+  [receipt record](../../tests/confidential-token-localnet-evidence.json).
+- **Correspondence between source and circuit.** Lean theorems compare source
+  calls with the decoded circuit and ledger plan. Coverage differs by operation.
+
+| Operation | Correspondence theorem | Still open |
+| --- | --- | --- |
+| `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean), in both directions, for checked artifact bytes, an encoded snapshot and stated curve coordinates | Agreement with the native Rust implementation |
+| `burnFrom` | [`checked_execution`](../../proofs/ConfidentialTokenBurnFromFullSuccessor.lean), from an accepted source call to a satisfying assignment and encoded successor | The converse for arbitrary assignments, and agreement with the native Rust implementation |
+| `transfer` | None. Its [theorems](../../proofs/ConfidentialTokenTransferOperation.lean) cover source execution | Compiler preservation |
+| `approve` | None. Its [theorems](../../proofs/ConfidentialTokenApproveOperation.lean) cover source execution | Compiler preservation |
 
 ## Composed mint
 
