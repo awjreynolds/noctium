@@ -64,8 +64,8 @@ cd build/my-exercise
 
 The `exercise.py` commands still run from the repository root.
 
-You may add imports, definitions and lemmas. Keep the supplied names and
-statements. If a fixed statement seems wrong, stop and tell the organiser.
+Do not move the directory after `start`. You may add imports, definitions and
+lemmas. Keep the supplied names and statements. If a fixed statement seems wrong, stop and tell the organiser.
 
 Inside a file which opens `Noctium`, some ordinary Lean words belong to the
 contract language, among them `true`, `false`, `entry`, `read` and `member`.
