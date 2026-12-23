@@ -10,7 +10,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/shipped-operations.XXXXXXXX")
-trap 'trash "$scratch"' EXIT
+cleanup() {
+  if command -v trash >/dev/null; then
+    trash "$scratch"
+  else
+    echo "scratch left at $scratch" >&2
+  fi
+}
+trap cleanup EXIT
 profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 profile_sha=02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093
 echo "$profile_sha  $profile" | shasum -a 256 --check --quiet
