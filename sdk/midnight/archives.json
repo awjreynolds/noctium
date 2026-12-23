@@ -1,0 +1,29 @@
+{
+  "counter": {
+    "repository": "https://github.com/midnightntwrk/example-counter",
+    "commit": "273f083ab36a52407f16ec9a9796d902226e05d6",
+    "files": 59,
+    "sha256": "7264dc611cd9b0af2be75536baf7e118d6ad627cccac7d6f6cf0a2fa4d57bad6",
+    "locksAndTests": {
+      "contract/src/test/counter-simulator.ts": "55ad2ca8400d43cad672e0d79af0c802b405c53946d45830c7741d94d0734d3e",
+      "contract/src/test/counter.test.ts": "d730736910dfdf5ccdcf96db6f8e8b30252406940a97914a7b5ddd18947c0fa3",
+      "package-lock.json": "c449932080eec9b53b037c26fb1254694ba09042d7f8ce75499265975a74c133"
+    }
+  },
+  "bboard": {
+    "repository": "https://github.com/midnightntwrk/example-bboard",
+    "commit": "28b5603602e62934edabdcf027ff180968b7cdf7",
+    "files": 99,
+    "sha256": "d5b4a17c0f5f28954f116c0732b7136b1078e86bdf051e3fefccf1c8d6ff1a2a",
+    "locksAndTests": {
+      "api/package-lock.json": "b498038ba97c0b472875973f5e04a95c18beef6d6b7c33317417177345143b9b",
+      "bboard-cli/package-lock.json": "3459c55a8c69497584b1c394ad9e978fe8c45ed087fcd1854794851c3f61def1",
+      "bboard-ui/package-lock.json": "21f6fbed671ca9a3d5b11f7e2735109c9c225e9e778d6507390e31e8c019a7da",
+      "contract/package-lock.json": "08876ef3c7679f6dbde64dd349de76cb13577dbbeb566596402be48f7b4afcbd",
+      "contract/src/test/bboard-simulator.ts": "b454ab6ccf26c5c64c631cb7b7f8afe09bc0425575ef529e375225b69e7ca430",
+      "contract/src/test/bboard.test.ts": "55d11cb352017271b4b31bfac3d708d6f53a90dfa92a735019a59ee748488bde",
+      "contract/src/test/utils.ts": "507216fbf3a2dcd993383f24b80f44e15096df39228372154745e20b6c7647af",
+      "package-lock.json": "fef20f7cd7019ce62bab4e9e29ed6ae2d72f9409ff67ef06052df325828bd360"
+    }
+  }
+}
