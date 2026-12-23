@@ -65,6 +65,40 @@ that a call must satisfy.
 - Words used by the grammar, such as `set` and `open`, cannot name an entry or
   an enum member.
 
+### Initialize every sealed cell
+
+A sealed cell without an initializer keeps its typed default for the life of
+the contract. No entrypoint can change it, and the compiler gives no warning.
+This contract is accepted, but its `fee` is 0 forever:
+
+```lean
+import Noctium.Frontend
+open scoped Noctium
+
+noctium_circuit noInputs where
+end
+
+noctium_contract Settings where
+  sealed cell limit : UInt 64
+  sealed cell fee : UInt 8
+
+  constructor(limit_ : UInt 64) where
+    initialize limit := limit_
+  end
+
+  entry inspect uses noInputs where
+    read fee as current
+    return result : UInt 8 := current
+  end
+end
+```
+
+If you want the default, write it out, for example `initialize fee := 0`.
+Sealed state with no constructor gets an empty constructor, so explicit state
+values are rejected at deployment. See the
+[default for each cell type](../development/constructors.md#sealed-cells-without-an-initializer).
+The register covers this under `C-STATE-SEALED`.
+
 ## Private values and disclosure
 
 The compiler tracks where private values go. A private value reaches a public

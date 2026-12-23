@@ -297,8 +297,16 @@ Example.lean:9:0: error: Example.lean:15:5: sealed state 'total' cannot be writt
 
 Remove `sealed` if calls should change the value.
 
-The compiler does not report a sealed cell that has no initializer, so check
-your constructor by hand.
+The compiler does not report a sealed cell that has no initializer. The cell
+keeps its typed default, such as 0, false or an empty string, and no entrypoint
+can change it. Before you deploy, check that your constructor initializes every
+sealed cell. See the
+[accepted example](language.md#initialize-every-sealed-cell).
+
+At deployment, `constructor argument schema mismatch` can mean that you passed
+explicit state values to a contract with sealed state and no constructor. The
+compiler gave it an empty constructor. Declare a constructor and pass its
+arguments.
 
 ## Targets and empty files
 
