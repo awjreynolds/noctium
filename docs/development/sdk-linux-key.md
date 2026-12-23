@@ -12,8 +12,8 @@ The same Rust test passed on GitHub-hosted Ubuntu x86-64 on 20 December.
 [Run 50648926520](https://github.com/awjreynolds/noctium/actions/runs/50648926520)
 on `26ec4aef` compiled the ScalarWitness fixture on the runner, regenerated
 the K7 verifier and reconstructed both ledger states. The run checked them
-against the pinned digests and retained no separate output record. See the
-[two-builder comparison](sdk-scalar-builders.md) for the remaining step.
+against the pinned digests and retained no separate output record. A later run
+is compared with macOS in the [two-builder comparison](sdk-scalar-builders.md).
 
 The offline ARM64 container replay described below still has no passing
 result. The first attempt lost its

@@ -7,12 +7,8 @@ the material an outside reviewer needs.
 
 ## Not done
 
-- Browser maintenance has not run in Chrome when this text was written. The
-  Linux SDK qualification contains the live step, and the pull request records
-  its result.
 - Both browser recovery cases start from `Submitted`. No browser run recovers
   from `AwaitingCas`, which the Node lock run covers.
-- No comparison of macOS and hosted Linux builds of `ScalarWitness` has run.
 - `registerWithKey`, `sweep` and `transferFrom` have no native equivalence
   proof.
 - The shipped-build theorem does not cover events, bytes, sets, nested maps,
@@ -32,8 +28,8 @@ the material an outside reviewer needs.
 | Compiler rewrites | Shared cached rows and Jubjub coordinate reuse are exact for accepted lowerings with the default passes off. Packing and byte-leaf reuse are proved for each lowering step only. | [Rewrite readiness](zkir-optimization-readiness.md) |
 | Compositions | A checked inventory lists 614 admitted and 153 refused type combinations. | [Compositions](../compatibility/compositions.md) |
 | Android | The emulator qualification and the paired page-refusal checks ran again on current code. | [Qualification](android-1598-qualification.md) |
-| Builders | A tool compares the `ScalarWitness` outputs of two builders file by file, and the Linux qualification records its side. | [Scalar builders](sdk-scalar-builders.md) |
-| Browser | A browser worker opens a staged contract, proposes maintenance and recovers it. | [Upgrade guide](staged-verifier-upgrade.md) |
+| Builders | A macOS build and a hosted Linux build of `ScalarWitness` at `fd984afe` gave the same bytes for 11 outputs. One owner ran both. | [Scalar builders](sdk-scalar-builders.md) |
+| Browser | A Chrome worker opened a staged contract, replaced a verifier and locked it on a development ledger, and recovered each change. | [Upgrade guide](staged-verifier-upgrade.md) |
 | Guide and review | Contract authors have a guide with compiled examples. Outside reviewers have a scope, runbook and evidence index. | [Guide](../guide/README.md), [review pack](../review/README.md) |
 
 Term comparison now stops at the first difference. Compiling

@@ -1,0 +1,83 @@
+{
+  "builder": {
+    "platform": {
+      "machine": "arm64",
+      "release": "25.6.0",
+      "system": "Darwin"
+    },
+    "run": {
+      "provider": "local",
+      "runId": "d30f6204-4d8c-4f4d-982d-699cb709dddb"
+    },
+    "toolchain": {
+      "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+      "leanRevision": "eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
+      "python": "3.15.1",
+      "zkirBinarySha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc",
+      "zkirCargoLockSha256": "f6044eb43d4d8e6f2ed3dab33cb8f70fe1a59784fcc987e18aef4dab46a16c6b",
+      "zkirHost": "darwin-arm64",
+      "zkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "zkirRust": "1.100.0"
+    }
+  },
+  "inputs": {
+    "cargoLock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
+    "parameters": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "source": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "outputs": {
+    "circuit": {
+      "bytes": 2745,
+      "sha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+    },
+    "impactPlan": {
+      "bytes": 3171,
+      "sha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
+    },
+    "manifest": {
+      "bytes": 8904,
+      "sha256": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+    },
+    "operationRegistry": {
+      "bytes": 5267,
+      "sha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac"
+    },
+    "proofReportJson": {
+      "bytes": 18988,
+      "sha256": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5"
+    },
+    "proofReportMarkdown": {
+      "bytes": 10396,
+      "sha256": "1e149dbb57e6f322b76f4fbe0c12b02f715f01d29b813731e8163d13eda1fa69"
+    },
+    "proverKey": {
+      "bytes": 114299,
+      "sha256": "6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8"
+    },
+    "typescriptBinding": {
+      "bytes": 968,
+      "sha256": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"
+    },
+    "verifierKey": {
+      "bytes": 1353,
+      "sha256": "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482"
+    },
+    "witnessBinding": {
+      "bytes": 4308,
+      "sha256": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5"
+    },
+    "witnessControl": {
+      "bytes": 10246,
+      "sha256": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6"
+    }
+  },
+  "releaseApproved": false,
+  "schemaVersion": 1,
+  "scope": "sdk-scalar-builder-record",
+  "source": {
+    "commit": "fd984afe48f29f4390deba7cf11f3f80d04b0a64",
+    "tree": "ebaa2483c4999b12d83de4ea5c36d9f55065b0d9"
+  }
+}
