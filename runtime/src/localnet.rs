@@ -1189,7 +1189,9 @@ impl Node {
         match self.finalized_observation(transaction)? {
             Observation::Pending => Ok(None),
             Observation::Finalized(receipt) => Ok(Some(receipt)),
-            Observation::Rejected | Observation::Partial(_) => Err(Error::Replay),
+            Observation::Rejected | Observation::Partial(_) | Observation::Diverged => {
+                Err(Error::Replay)
+            }
         }
     }
     fn finalized_observation(&self, transaction: &BoundTransaction) -> Result<Observation> {
@@ -1517,8 +1519,17 @@ impl crate::client::ChainAdapter for Node {
         &self,
         transaction: &crate::client::BoundTransaction,
     ) -> std::result::Result<crate::client::Observation, crate::client::HostFailure> {
-        self.finalized_observation(transaction)
-            .map_err(|_| crate::client::HostFailure)
+        reported_observation(self.finalized_observation(transaction))
+    }
+}
+
+/// Every receipt check before the primary state has already passed when only that state differs.
+fn reported_observation(
+    observed: Result<Observation>,
+) -> std::result::Result<Observation, crate::client::HostFailure> {
+    match observed {
+        Err(Error::ReceiptRejected(ReceiptCheckReason::PrimaryState)) => Ok(Observation::Diverged),
+        observed => observed.map_err(|_| crate::client::HostFailure),
     }
 }
 
@@ -3762,6 +3773,30 @@ mod tests {
             );
             Ok(())
         })
+    }
+
+    #[test]
+    fn only_a_different_primary_state_is_reported_as_divergence() {
+        use ReceiptCheckReason::*;
+        assert!(matches!(
+            reported_observation(Err(Error::ReceiptRejected(PrimaryState))),
+            Ok(Observation::Diverged)
+        ));
+        for reason in [
+            ChainPolicy,
+            ChainIdentity,
+            InclusionHeight,
+            FinalityIdentity,
+            TransactionIdentity,
+            SecondaryState,
+        ] {
+            assert!(reported_observation(Err(Error::ReceiptRejected(reason))).is_err());
+        }
+        assert!(reported_observation(Err(Error::Replay)).is_err());
+        assert!(matches!(
+            reported_observation(Ok(Observation::Pending)),
+            Ok(Observation::Pending)
+        ));
     }
 
     #[test]

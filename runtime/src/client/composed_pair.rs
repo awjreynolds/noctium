@@ -249,6 +249,7 @@ impl ComposedPair {
         match chain.observe(&tx).await.map_err(|_| Error::Uncertain)? {
             Observation::Pending => return Ok(None),
             Observation::Partial(_) => return Err(Error::Receipt),
+            Observation::Diverged => return Err(Error::Uncertain),
             Observation::Rejected => {
                 self.reject(store).await?;
                 return Err(Error::Rejected);

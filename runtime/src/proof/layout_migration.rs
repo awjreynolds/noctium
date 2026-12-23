@@ -9,15 +9,24 @@
 //! state itself and refuses a bundle whose layout does not fit.
 use super::*;
 use crate::{
-    client::{ContractEvent, FinalizedReceipt, SubmissionAttempt},
+    client::{
+        ChainAdapter, ContractEvent, FinalizedReceipt, Observation, Snapshot, SubmissionAttempt,
+    },
+    funding::SealedTransaction,
     lifecycle::Phase,
 };
 use base_crypto::schnorr::VerifyingKey;
-use ledger::structure::{
-    ContractOperationVersion, ContractOperationVersionedVerifierKey, SingleUpdate,
+use ledger::{
+    error::TransactionApplicationError,
+    structure::{
+        ContractOperationVersion, ContractOperationVersionedVerifierKey, SingleUpdate, Transaction,
+    },
 };
 use onchain_runtime::state::{ChargedState, StateValue};
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 /// How far the finalized state has moved. The operation map, the authority and every cell agree.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,6 +48,8 @@ pub struct LayoutMigration {
     step: WitnessContractTarget,
     next: WitnessContractTarget,
     owner: ContractMaintenanceAuthority,
+    /// Height of the newest finalized state that this host admitted.
+    admitted: AtomicU64,
 }
 
 impl LayoutMigration {
@@ -73,6 +84,7 @@ impl LayoutMigration {
             step,
             next,
             owner,
+            admitted: AtomicU64::new(0),
         };
         migration.check_versions()?;
         Ok(migration)
@@ -108,6 +120,7 @@ impl LayoutMigration {
             mut step,
             mut next,
             owner,
+            admitted,
         } = self;
         let prior = prior.restore_deployment(attempt, ttl, rng)?;
         share_deployment(&mut step, &prior, ttl, rng)?;
@@ -117,6 +130,7 @@ impl LayoutMigration {
             step,
             next,
             owner,
+            admitted,
         })
     }
 
@@ -206,6 +220,10 @@ impl LayoutMigration {
     /// Prepare a call on the version that the finalized state fits. Select `target` from
     /// [`Self::prior`], [`Self::migration`] or [`Self::next`]. A refusal keeps the state token.
     /// After retirement, version 2 calls use [`ContractOperationTarget::prepare_call`].
+    ///
+    /// Settle a migration call through a [`SubmissionAttempt`] and [`Self::admit`].
+    /// [`WitnessContractTarget::start_call_client`] refuses it with `BindingMismatch` and keeps
+    /// the proof, because the call leaves version 2 data that its own target cannot describe.
     pub fn prepare_call(
         &self,
         target: &ContractOperationTarget,
@@ -283,13 +301,62 @@ impl LayoutMigration {
         let binding = self.recovery_binding(attempt)?;
         let checkpoint = serde_json::to_vec(&(receipt, record.identity(), cas))
             .map_err(|_| Error::BindingMismatch)?;
-        binding.admit_committed_state_on_chain(
+        let state = binding.admit_committed_state_on_chain(
             &receipt.contract_state,
             transaction.expected_state(),
             &hex::encode(Sha256::digest(&checkpoint)),
             transaction.event() == ContractEvent::Deploy,
             &receipt.chain,
-        )
+        )?;
+        self.advance(receipt.height)?;
+        Ok(state)
+    }
+
+    /// Admit the contract's finalized state itself, whoever produced it.
+    ///
+    /// Use this when another caller's transaction landed before or between this host's own ones,
+    /// so that no attempt of this host predicts the state. The state comes only from the chain
+    /// adapter's finalized snapshot. `latest` is the last attempt that this host journaled for the
+    /// contract and did not cancel. It is at least the deployment. It must be settled: its private
+    /// commit has an outcome, it finalized with a state that it did not predict, or it is absent
+    /// from the chain after its time to live. Otherwise the result is [`Error::UnresolvedAttempt`].
+    /// This neither submits `latest` nor changes its journal record.
+    ///
+    /// The token says which data the contract holds. It does not say who wrote it. Read
+    /// [`Self::cells`] before signing a proposal for it.
+    pub async fn observe(
+        &self,
+        chain: &impl ChainAdapter,
+        latest: &SubmissionAttempt,
+    ) -> Result<CurrentStateContext> {
+        let transaction = latest.transaction();
+        if transaction.contract_address() != self.contract_address() {
+            return Err(Error::BindingMismatch);
+        }
+        let snapshot = chain.snapshot().await.map_err(|_| Error::Service)?;
+        snapshot
+            .validate(transaction.policy())
+            .map_err(|_| Error::BindingMismatch)?;
+        check_settled(chain, latest, &snapshot).await?;
+        let state = snapshot
+            .state
+            .index(parse_contract_address(self.contract_address())?)
+            .ok_or(Error::BindingMismatch)?;
+        let fitting = self.fitting(self.classify(&state)?);
+        let checkpoint =
+            serde_json::to_vec(&(&snapshot.chain, &snapshot.finalized_hash, snapshot.height))
+                .map_err(|_| Error::BindingMismatch)?;
+        let context = fitting.finalized_state(&encode(&state)?, &checkpoint, &snapshot.chain)?;
+        self.advance(snapshot.height)?;
+        Ok(context)
+    }
+
+    /// Finalized heights only move forward for one host.
+    fn advance(&self, height: u64) -> Result<()> {
+        if self.admitted.fetch_max(height, Ordering::Relaxed) > height {
+            return Err(Error::StaleState);
+        }
+        Ok(())
     }
 
     /// Bind a journaled attempt again. Its expected state decides the stage and the layout.
@@ -434,6 +501,72 @@ impl LayoutMigration {
         } else {
             Err(Error::LayoutMismatch)
         }
+    }
+}
+
+/// Refuse while `attempt` could still change the contract or needs its private commit.
+///
+/// The snapshot's replay protection names every intent it contains until that intent expires, and
+/// the ledger refuses an expired one. A snapshot from before a committed attempt is refused too.
+async fn check_settled(
+    chain: &impl ChainAdapter,
+    attempt: &SubmissionAttempt,
+    snapshot: &Snapshot,
+) -> Result<()> {
+    let transaction = attempt.transaction();
+    let sealed: SealedTransaction = decode(transaction.bytes())?;
+    let Transaction::Standard(sealed) = &sealed else {
+        return Err(Error::InvalidIntent);
+    };
+    let contained = match snapshot.state.replay_protection.apply_tx(
+        sealed,
+        snapshot.block.tblock,
+        snapshot.state.parameters.global_ttl,
+    ) {
+        Err(TransactionApplicationError::IntentAlreadyExists) => true,
+        Err(TransactionApplicationError::IntentTtlExpired(..)) => false,
+        Ok(_) | Err(_) => return Err(Error::UnresolvedAttempt),
+    };
+    // A conflicted attempt lost its private commit to another writer and has nothing left to do.
+    if [Phase::Committed, Phase::Conflicted].contains(&attempt.record().phase()) {
+        return Ok(());
+    }
+    match chain
+        .observe(&transaction)
+        .await
+        .map_err(|_| Error::Service)?
+    {
+        Observation::Diverged => Ok(()),
+        Observation::Pending | Observation::Rejected if !contained => Ok(()),
+        Observation::Pending
+        | Observation::Rejected
+        | Observation::Finalized(_)
+        | Observation::Partial(_) => Err(Error::UnresolvedAttempt),
+    }
+}
+
+impl WitnessContractTarget {
+    /// Name a classified finalized state as this version's current state.
+    fn finalized_state(
+        &self,
+        state: &[u8],
+        checkpoint: &[u8],
+        chain: &ChainIdentity,
+    ) -> Result<CurrentStateContext> {
+        let checkpoint = hex::encode(Sha256::digest(checkpoint));
+        ContractStateBinding {
+            contract_set_identity: self.identity().to_owned(),
+            deployment_identity: self.inner.deployment_identity.clone(),
+            state_schema_sha256: self.inner.state_schema_sha256.clone(),
+            address: self.contract_address().to_owned(),
+            operation: String::new(),
+            context_identity: checkpoint.clone(),
+            current_state_sha256: Some(hex::encode(Sha256::digest(state))),
+            current_state: Some(state.to_vec()),
+            expected_state: state.to_vec(),
+            deployment: false,
+        }
+        .admit_committed_state_on_chain(state, state, &checkpoint, false, chain)
     }
 }
 

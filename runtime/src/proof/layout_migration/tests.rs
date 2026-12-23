@@ -7,9 +7,12 @@ use futures::executor::block_on;
 use ledger::{
     error::{MalformedTransaction, TransactionInvalid},
     semantics::{TransactionContext, TransactionResult},
+    structure::VerifiedTransaction,
 };
 use rand::{SeedableRng, rngs::StdRng};
 use std::{env, future::pending, path::PathBuf};
+
+mod observe;
 
 const TTL: u64 = 1800;
 const K7: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
@@ -169,17 +172,20 @@ impl Deployed {
     }
 
     fn execute(&mut self, proved: &ProvedIntent) -> std::result::Result<(), Refused> {
-        let sealed = unsealed(proved);
         let now = Timestamp::from_secs(0);
-        let verified = sealed
+        let verified = unsealed(proved)
             .well_formed(&self.ledger, strictness(), now)
             .map_err(Refused::Malformed)?;
+        self.include(&verified)
+    }
+
+    fn include(&mut self, verified: &VerifiedTransaction<Db>) -> std::result::Result<(), Refused> {
         let context = TransactionContext {
             ref_state: self.ledger.clone(),
             block_context: BlockContext::default(),
             whitelist: None,
         };
-        match self.ledger.apply(&verified, &context) {
+        match self.ledger.apply(verified, &context) {
             (after, TransactionResult::Success(_)) => {
                 self.ledger = after;
                 Ok(())
@@ -630,7 +636,7 @@ fn journaled(
     record["phase"] = phase.into();
     if commit {
         record["cas"] = serde_json::json!({
-            "identity": record["identity"], "revision": "r1", "committed": true
+            "identity": record["identity"], "revision": "r1", "committed": phase != "Conflicted"
         });
     }
     let store = Stored(serde_json::to_vec(&record).unwrap());

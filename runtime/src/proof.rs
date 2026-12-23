@@ -1699,6 +1699,10 @@ pub enum Error {
     InvalidProof,
     BindingMismatch,
     LayoutMismatch,
+    /// The host's own attempt can still settle or be committed. Finish it first.
+    UnresolvedAttempt,
+    /// The chain view is older than a state this host already admitted.
+    StaleState,
     Cancelled,
     Deadline,
     Attachment,

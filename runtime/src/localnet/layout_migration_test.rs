@@ -208,6 +208,17 @@ impl LayoutHost {
         Ok((next, receipt, result))
     }
 
+    /// Read the finalized contract itself after one settled attempt.
+    async fn observe(
+        &self,
+        migration: &LayoutMigration,
+        latest: &str,
+    ) -> anyhow::Result<CurrentStateContext> {
+        let store = open_maintenance_journal(&self.journal)?;
+        let latest = SubmissionAttempt::recover(&store, latest).await?;
+        Ok(migration.observe(&self.funded.node, &latest).await?)
+    }
+
     /// Reload one attempt, observe its finalized inclusion again and never resubmit it.
     async fn readmit(
         &self,
@@ -294,12 +305,20 @@ fn finish_interrupted_layout_migration() -> anyhow::Result<()> {
             &mut StdRng::from_entropy(),
         )?;
         drop(store);
+        // The chain already holds the owner's upgrade, but the private commit is still missing.
+        let refused = host.observe(&migration, &input.upgrade_attempt).await.err();
+        ensure!(
+            refused.is_some_and(|error| {
+                matches!(error.downcast_ref(), Some(ProofError::UnresolvedAttempt))
+            }),
+            "observed before the private commit"
+        );
         let (upgraded, upgrade, phase) = host.readmit(&migration, &input.upgrade_attempt).await?;
         ensure!(phase == Phase::Submitted, "the acknowledgement was not lost");
         at(&migration, &upgraded, LayoutStage::Upgraded, ["44", "1"])?;
 
         let mut current = Some(upgraded);
-        let mut refusals = BTreeMap::new();
+        let mut refusals = BTreeMap::from([("observationBeforeCommit", "UnresolvedAttempt")]);
         for (label, version) in [
             ("priorCallBeforeMigration", migration.prior()),
             ("nextCallBeforeMigration", migration.next()),
@@ -462,6 +481,7 @@ fn write_layout_report(
             "childExitCode": interruption["childExitCode"],
             "phaseAfterLostAcknowledgement": interruption["phaseAfterLostAcknowledgement"],
             "refusals": interruption["refusals"],
+            "firstHostResumedFrom": interruption["firstHostResumedFrom"],
         },
     });
     let file = std::fs::File::create_new(env::var("NOCTIUM_STAGED_UPGRADE_REPORT")?)?;
@@ -490,10 +510,17 @@ fn stored_layout_migrates_after_an_interrupted_upgrade() -> anyhow::Result<()> {
         let [upgraded, migrated]: [FinalizedReceipt; 2] =
             serde_json::from_value(interrupted["receipts"].take())?;
         let id = artifacts::digest(format!("layout:{}", migrated.transaction_id).as_bytes());
-        let (current, replayed, _) = host.readmit(&migration, &id).await?;
+        let (_, replayed, _) = host.readmit(&migration, &id).await?;
         ensure!(same_maintenance_inclusion(&migrated, &replayed), "changed migration receipt");
+        // Continue as if the other process were a stranger. This host's last attempt is the
+        // upgrade, and the finalized contract itself shows the migration.
+        let upgrade = artifacts::digest(
+            format!("staged-maintenance:{}", upgraded.transaction_id).as_bytes(),
+        );
+        let current = host.observe(&migration, &upgrade).await?;
         receipts.extend([upgraded, migrated]);
         at(&migration, &current, LayoutStage::Migrated, ["300", "512"])?;
+        interrupted["firstHostResumedFrom"] = json!("finalizedState");
 
         let mut current = Some(current);
         host.refused(&migration, &step, &mut current)?;

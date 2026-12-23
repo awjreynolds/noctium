@@ -178,6 +178,12 @@ fn paired_one_submission_commits_both_journals_after_finality() {
                 .is_none()
         );
         paired_check_private(&store, [None, None]);
+        chain.observation.replace(Some(Observation::Diverged));
+        assert_eq!(
+            pair.observe_and_commit(&chain, &store).await.err(),
+            Some(Error::Uncertain)
+        );
+        paired_check_private(&store, [None, None]);
         chain
             .observation
             .replace(Some(Observation::Finalized(finalized.clone())));

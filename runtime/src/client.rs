@@ -349,6 +349,9 @@ pub enum Observation {
     Rejected,
     Finalized(FinalizedReceipt),
     Partial(PartialReceipt),
+    /// The transaction finalized, but another one changed the contract first. The contract state
+    /// is not the predicted one, so this attempt can never be accepted or committed.
+    Diverged,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct HostFailure;
@@ -2710,6 +2713,7 @@ impl SubmissionAttempt {
             .map_err(|_| Error::Uncertain)?
         {
             Observation::Pending => Ok(None),
+            Observation::Diverged => Err(Error::Uncertain),
             Observation::Rejected => {
                 require(
                     matches!(phase, Phase::Submitted | Phase::Uncertain),
@@ -3056,6 +3060,7 @@ pub(crate) mod tests {
         submission: Cell<Submission>,
         sent: RefCell<Vec<Vec<u8>>>,
         partial: RefCell<Option<PartialReceipt>>,
+        diverged: Cell<bool>,
     }
     impl FakeChain {
         fn new() -> Self {
@@ -3064,6 +3069,7 @@ pub(crate) mod tests {
                 submission: Cell::new(Submission::Uncertain),
                 sent: RefCell::new(Vec::new()),
                 partial: RefCell::new(None),
+                diverged: Cell::new(false),
             }
         }
     }
@@ -3248,6 +3254,9 @@ pub(crate) mod tests {
             &self,
             tx: &BoundTransaction,
         ) -> std::result::Result<Observation, HostFailure> {
+            if self.diverged.get() {
+                return Ok(Observation::Diverged);
+            }
             Ok(self
                 .partial
                 .borrow()
@@ -4449,6 +4458,40 @@ pub(crate) mod tests {
                     .committed
             );
             assert_eq!(store.applies.get(), 1);
+        });
+    }
+    #[test]
+    fn a_diverged_attempt_keeps_its_submitted_record_and_is_never_committed() {
+        block_on(async {
+            let tx = bound();
+            let address = tx.contract_address().to_owned();
+            let mut runtime = runtime('a', &address, "42");
+            let mut attempt = SubmissionAttempt::new(tx, &"a".repeat(64), &mut runtime).unwrap();
+            let store = MemoryStore::default();
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            let submitted = store.saved.borrow().clone();
+            chain.diverged.set(true);
+            assert_eq!(
+                attempt
+                    .observe_once(&mut runtime, &chain, &store)
+                    .await
+                    .err(),
+                Some(Error::Uncertain)
+            );
+            assert_eq!(attempt.phase(), Ok(Phase::Submitted));
+            assert!(
+                attempt
+                    .commit_private(&mut runtime, &store, 1)
+                    .await
+                    .is_err()
+            );
+            assert_eq!(*store.saved.borrow(), submitted);
+            assert_eq!((store.applies.get(), chain.sent.borrow().len()), (0, 1));
         });
     }
     #[test]
