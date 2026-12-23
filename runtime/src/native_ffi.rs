@@ -3115,8 +3115,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_propose(
 ) -> i32 {
     guard(|| {
         unsafe { output(out_result)? };
-        let request =
-            maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
+        let request = maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
         let _work = Work::reserve()?;
         let target = ContractTargetReservation::reserve(target)?;
         let current = ContractStateReservation::reserve(state)?;
@@ -3154,8 +3153,7 @@ pub unsafe extern "C" fn noctium_client_contract_maintenance_start(
 ) -> i32 {
     guard(|| {
         unsafe { output(out_client)? };
-        let request =
-            maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
+        let request = maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
         let signature = unsafe { input(signature, signature_len, 1024)? };
         let descriptor =
             unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };

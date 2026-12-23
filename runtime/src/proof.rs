@@ -943,10 +943,7 @@ impl WitnessContractTarget {
         );
         let intent = NativeIntent::empty(rng, base_crypto::time::Timestamp::from_secs(ttl))
             .add_maintenance_update(update);
-        Ok((
-            intent,
-            self.maintenance_binding(current, &expected)?,
-        ))
+        Ok((intent, self.maintenance_binding(current, &expected)?))
     }
 
     pub(crate) fn prepare_verifier_key_replacement(

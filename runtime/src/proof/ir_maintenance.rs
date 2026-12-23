@@ -117,10 +117,7 @@ impl WitnessContractTarget {
             ttl,
             rng,
         )?;
-        Ok((
-            intent,
-            self.maintenance_binding(current, &expected)?,
-        ))
+        Ok((intent, self.maintenance_binding(current, &expected)?))
     }
 }
 

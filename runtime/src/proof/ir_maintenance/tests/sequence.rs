@@ -202,9 +202,8 @@ fn authorized_change(
     let proposal = target.propose_maintenance(current, &request).unwrap();
     let summary = proposal.summary().unwrap();
     let message = hex::decode(summary["signingBytesHex"].as_str().unwrap()).unwrap();
-    let signed = |key: &SigningKey, bytes: &[u8], rng: &mut StdRng| {
-        encode(&key.sign(rng, bytes)).unwrap()
-    };
+    let signed =
+        |key: &SigningKey, bytes: &[u8], rng: &mut StdRng| encode(&key.sign(rng, bytes)).unwrap();
     let signature = signed(owner, &message, rng);
     let (intent, binding) = proposal.authorize(&signature, rng).unwrap();
 
@@ -223,7 +222,10 @@ fn authorized_change(
         hex::encode(encode(&owner.verifying_key()).unwrap())
     );
     assert_eq!(summary["currentStateSha256"], digest(&current.state_bytes));
-    assert_eq!(summary["expectedStateSha256"], digest(binding.expected_state()));
+    assert_eq!(
+        summary["expectedStateSha256"],
+        digest(binding.expected_state())
+    );
     let verifier = |state: &ContractState<Db>| {
         let operation = state.operations.get(&entry(UPDATE)).unwrap();
         digest(&encode(operation.v3.as_ref().unwrap()).unwrap())
@@ -257,11 +259,19 @@ fn authorized_change(
         assert!(
             target
                 .start_authorized_maintenance_client(
-                    &mut held, &request, &signature, &descriptor, &setup, rng,
+                    &mut held,
+                    &request,
+                    &signature,
+                    &descriptor,
+                    &setup,
+                    rng,
                 )
                 .is_err()
         );
-        assert!(held.is_some(), "a refused signature must keep the state token");
+        assert!(
+            held.is_some(),
+            "a refused signature must keep the state token"
+        );
     }
     // The state advanced after signing, so the same signature no longer applies.
     let mut advanced = copied(current);
@@ -271,17 +281,30 @@ fn authorized_change(
     assert!(
         target
             .start_authorized_maintenance_client(
-                &mut advanced, &request, &signature, &descriptor, &setup, rng,
+                &mut advanced,
+                &request,
+                &signature,
+                &descriptor,
+                &setup,
+                rng,
             )
             .is_err()
     );
     assert!(advanced.is_some());
     target
         .start_authorized_maintenance_client(
-            &mut held, &request, &signature, &descriptor, &setup, rng,
+            &mut held,
+            &request,
+            &signature,
+            &descriptor,
+            &setup,
+            rng,
         )
         .unwrap();
-    assert!(held.is_none(), "an accepted signature consumes the state token");
+    assert!(
+        held.is_none(),
+        "an accepted signature consumes the state token"
+    );
     (intent, binding)
 }
 
@@ -847,7 +870,11 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                 &mut rng,
             );
             let locked = applied(&mut ledger, &called, lock, &owner);
-            assert!(target.propose_maintenance(&locked, &request(serde_json::json!({"kind": "lock"}))).is_err());
+            assert!(
+                target
+                    .propose_maintenance(&locked, &request(serde_json::json!({"kind": "lock"})))
+                    .is_err()
+            );
             assert!(locked.state.maintenance_authority.committee.is_empty());
             assert_eq!(locked.state.data, expected("15"));
             assert!(op.context_matches(&locked));
