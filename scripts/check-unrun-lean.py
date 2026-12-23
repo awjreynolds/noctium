@@ -143,7 +143,11 @@ def lean_command(jobs: dict[tuple, set[tuple]], scratch: Path) -> list[str]:
     library = json.loads(lake("--no-build", "-J", "query", "Noctium:shared"))
     lake_path = lake("env", "printenv", "LEAN_PATH").strip()
     os.environ["LEAN_PATH"] = f"{scratch}{os.pathsep}{lake_path}"
-    return ["lean", f"--load-dynlib={library}"]
+    # The library needs libLake_shared. macOS records where that is and Linux does not.
+    sysroot = Path(lake("env", "printenv", "LEAN_SYSROOT").strip())
+    search = [str(sysroot / "lib/lean"), os.environ.get("LD_LIBRARY_PATH", "")]
+    os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, search))
+    return [str(sysroot / "bin/lean"), f"--load-dynlib={library}"]
 
 
 def check(jobs: dict[tuple, set[tuple]], expected: dict[str, dict], workers: int) -> int:
