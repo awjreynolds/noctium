@@ -14,6 +14,13 @@ class NativeScope(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(sum(gate["validate"](table).values()), 220)
 
+    def test_frozen_matrix_and_profile(self):
+        self.assertEqual(gate["digest"](gate["MATRIX"].read_bytes()), gate["MATRIX_SHA"])
+        self.assertEqual(gate["file_hash"](gate["PROFILE"]), gate["PROFILE_SHA"])
+        features = json.loads(gate["MATRIX"].read_bytes())["features"]
+        gate["check_scope"]([f["id"] for f in features if f["layer"] != "noctium-extension"])
+        gate["check_scope"](ids)
+
     def test_missing(self):
         with self.assertRaisesRegex(ValueError, "expected 220"):
             gate["check_scope"](ids[1:])

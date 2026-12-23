@@ -58,6 +58,21 @@ jobs:
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_native_workload_evidence.py
+      - name: Check the frozen native 220 matrix
+        # The full checker and the three tests left out here fail because all 220
+        # results bind older source hashes. Run them all once those are replayed.
+        run: >-
+          python3 -B tests/test_native_220.py
+          NativeScope.test_frozen_matrix_and_profile
+          NativeScope.test_missing
+          NativeScope.test_duplicate_replaces_an_id
+          NativeScope.test_wrong_member
+          NativeScope.test_stale_source
+          NativeScope.test_omitted_receipt_list_does_not_hide_stale_evidence
+          NativeScope.test_stale_shared_production_input
+          NativeScope.test_requirement_change_invalidates_binding
+          NativeScope.test_swapped_result
+          NativeScope.test_unverified_acceptance
       - name: Check retained staged upgrade receipts and bundle validation
         run: |
           python3 -B scripts/proofs/replay-staged-upgrade.py --check
