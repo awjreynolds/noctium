@@ -68,7 +68,9 @@ class QualificationStages(unittest.TestCase):
 
             script.parent.mkdir(parents=True)
             shutil.copy2(ROOT / "sdk/web/tests/qualify-maintenance.sh", script)
-            write(root / "scripts/noctium-dev-env.sh", f'export NOCTIUM_CHECKOUT="{root}"')
+            # The real environment file leaves the caller's shell options alone.
+            (root / "scripts").mkdir()
+            (root / "scripts/noctium-dev-env.sh").write_text(f'export NOCTIUM_CHECKOUT="{root}"\n')
             write(root / "scripts/proofs/build-verifier-maintenance-bundles.sh",
                   'echo bundles >> trace; [[ $FAIL != bundles ]]')
             write(work / "package/sdk.tgz", "package")
@@ -85,10 +87,11 @@ echo live >> trace
 [[ $FAIL != live ]]
 echo browser-report''')
             write(root / "bin/node", '''
+if [[ $1 == */staged-target.mjs ]]; then echo target >> trace; [[ $FAIL != target ]]; exit; fi
 grep -qx browser-report "$2"
 echo reader >> trace
 [[ $FAIL != reader ]]''')
-            stages = ("bundles", "live", "reader")
+            stages = ("bundles", "target", "live", "reader")
             for fail in (*stages, "none"):
                 with self.subTest(fail=fail):
                     for path in (root / "trace", root / "parameters"):

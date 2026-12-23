@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replace and lock a verifier from Chrome on a new local development ledger.
-# Run after sdk/typescript/test/check-qualification-package.sh. The work directory holds
-# its package, the built ZKIR tool and the public K13 and dust parameters.
+# Run after sdk/typescript/test/prepare-localnet.sh. The work directory holds the SDK package,
+# its served WASM, the built ZKIR tool and the public K13 and dust parameters.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source scripts/noctium-dev-env.sh
@@ -26,6 +26,7 @@ done
 
 cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
 bash scripts/proofs/build-verifier-maintenance-bundles.sh "$work/maintenance-bundles"
+node runtime/web/tests/staged-target.mjs "$work/replay/web" "$work/maintenance-bundles"
 digest=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \
   "${package[0]}")
 python3 -B scripts/proofs/replay-staged-upgrade.py --live-browser-proposal "$work/maintenance-bundles" \

@@ -327,8 +327,7 @@ class StagedUpgradeTests(unittest.TestCase):
                 ("transactionId", "a" * 64, "browser submission"),
                 ("deploymentTransactionId", "a" * 64, "browser submission"),
                 ("chrome", "", "browser version"), ("chrome", None, "browser version"),
-                ("chrome", "1.2.3.4", "browser version"),
-                ("chrome", "0.0.0.0", "browser version"), ("ownerKeyHex", "00", "browser recovery fields"),
+                ("chrome", "1.2.3.4", "browser version"), ("ownerKeyHex", "00", "browser recovery fields"),
             ):
                 report = self.browser_report()
                 report["recoveries"][i][field] = value
@@ -348,6 +347,13 @@ class StagedUpgradeTests(unittest.TestCase):
                 report["recoveries"][i][phase][field] = value
                 with self.subTest(i=i, phase=phase, field=field), self.assertRaisesRegex(ValueError, label):
                     verify(report)
+
+    def test_rehearsal_without_chrome_is_not_browser_evidence(self):
+        report = self.browser_report()
+        for entry in report["recoveries"]:
+            entry["chrome"] = "0.0.0.0"
+        with self.assertRaisesRegex(ValueError, "browser version"):
+            REPLAY["validate_browser_proposal"](report)
 
     def test_browser_heads_never_move_back(self):
         for i in range(2):

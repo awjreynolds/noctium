@@ -142,7 +142,7 @@ export async function authorizeBrowserMaintenance({target, state, action, ttl, p
   if (signal?.aborted) throw new SdkError("cancelled")
   if (!(signature instanceof Uint8Array) || signature.length === 0) throw new SdkError("signing_refused")
   // Rust derives the update again, checks this signature and draws its own entropy.
-  try { return target.startMaintenance(state, request, Uint8Array.from(signature), clientDescriptor, setup) }
+  try { return target.startMaintenance(state, request, signature, clientDescriptor, setup) }
   catch { throw new SdkError("signing_refused") }
 }
 

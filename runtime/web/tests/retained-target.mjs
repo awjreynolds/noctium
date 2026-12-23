@@ -155,25 +155,3 @@ test("a JavaScript object cannot propose or start WASM maintenance", () => {
     assert.throws(() => target.startMaintenance(forged, request, new Uint8Array(64), encode({}), encode({})))
   } finally { target.free() }
 })
-
-test("retained WASM checks the staged verifier before journal load", async () => {
-  const stagedVerifier = {prior: {trustedManifestSha256: k7.trustedManifestSha256}, bootstrapKeyHex: ""}
-  const staged = {...targetDescriptor, stagedVerifier}
-  openTarget().free()
-  assert.throws(() => openTarget({descriptor: staged, manifests: [manifest, manifest], bundles: [payloads, payloads]}),
-    invalidArgument, "only a restored deployment can be staged")
-  let loads = 0
-  const restore = (descriptor, manifests, bundles) => BrowserContractTarget.restoreDeployment(encode(descriptor),
-    manifests, bundles, encode({state: k7.state}), readFileSync(join(fixture, "client.json")),
-    encode(deploymentCheckpoint), () => { ++loads })
-  // The prior verifier's bundle is required, and only with a staged descriptor.
-  await assert.rejects(restore(staged, [manifest], [payloads]), invalidArgument)
-  await assert.rejects(restore(targetDescriptor, [manifest, manifest], [payloads, payloads]), invalidArgument)
-  for (const bootstrapKeyHex of ["", "00", "zz"]) {
-    const descriptor = {...staged, stagedVerifier: {...stagedVerifier, bootstrapKeyHex}}
-    await assert.rejects(restore(descriptor, [manifest, manifest], [payloads, payloads]), invalidArgument)
-  }
-  const extra = {...staged, stagedVerifier: {...stagedVerifier, ownerKeyHex: "00"}}
-  await assert.rejects(restore(extra, [manifest, manifest], [payloads, payloads]), invalidArgument)
-  assert.equal(loads, 0)
-})

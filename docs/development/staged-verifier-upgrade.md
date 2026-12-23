@@ -167,7 +167,8 @@ same stage, use the work directory from that workflow with `CHROME` set.
 bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"
 ```
 
-The script builds the K6 bundles and prints the report. Save the JSON and check it
+The script builds the K6 bundles, checks which staged descriptors WASM accepts and
+prints the report. Save the JSON and check it
 again without a ledger.
 
 ```sh
