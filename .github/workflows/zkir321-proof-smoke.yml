@@ -41,6 +41,10 @@ jobs:
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --no-default-features --features zkir-321 \
               --test zkir321_proof_smoke -- --ignored --nocapture
+      - name: Check the runtime library and saved confidential-token circuits
+        run: |
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features zkir-321 --lib --test confidential_token
       - name: Check which Jubjub coordinate pairs each native path admits
         run: |
           set -euo pipefail

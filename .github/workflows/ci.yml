@@ -57,6 +57,8 @@ jobs:
           git --no-replace-objects --no-lazy-fetch cat-file -e "$revision^{commit}"
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
+          python3 -B tests/test_compositions.py
+          python3 -B tests/test_confidential_token_fixtures.py
           python3 -B tests/test_native_workload_evidence.py
       - name: Check the frozen native 220 matrix
         # The full checker and the three tests left out here fail because all 220
@@ -177,6 +179,13 @@ jobs:
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
         run: bash scripts/check-source.sh source-target-compatibility
+      - name: Check the admitted composition inventory
+        run: |
+          mapfile -t modules < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
+          lake build "${modules[@]}"
+          python3 -B scripts/check-compositions.py
+      - name: Check saved confidential-token circuits
+        run: python3 -B scripts/check-confidential-token-fixtures.py
       - name: Check the contract author guide examples
         run: python3 -B tests/test_guide_examples.py
       - name: Replay the frozen theorem corpus and claim policy record

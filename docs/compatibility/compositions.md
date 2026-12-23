@@ -8,6 +8,7 @@ It supports [#97](https://github.com/awjreynolds/noctium/issues/97), [#96](https
 
 ```sh
 source scripts/noctium-dev-env.sh
+lake build $(sed -n 's/^import //p' tests/CompositionInventory.lean)
 python3 scripts/check-compositions.py
 python3 scripts/query-capability.py composition effect.writeCell --full
 ```
