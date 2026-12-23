@@ -505,7 +505,7 @@ private theorem step_ran {effect : Effect} {guard : Option (Expr .bool)} {p : Pi
 
 /-! ### All effects in order -/
 
-private theorem compile_names {effect : Effect} {guard : Option (Expr .bool)} {p : Piece}
+theorem compile_names {effect : Effect} {guard : Option (Expr .bool)} {p : Piece}
     (compiled : compile steps Γ (effect, guard) = some p) :
     p.binds.map Prod.fst = newNames effect := by
   unfold compile at compiled
@@ -594,8 +594,8 @@ private theorem new_wired {binds : Symbols} {new : EvalEnv} (fresh : New ctx w b
       rw [List.map_cons, List.map_cons, same]
       exact congrArg (· :: _) wired
 
-theorem lookup_of_mem {binds : Symbols} (distinct : (binds.map Prod.fst).Nodup)
-    {b : String × (Ty × Rep)} (inside : b ∈ binds) : binds.lookup b.1 = some b.2 := by
+theorem lookup_of_mem {β : Type} {binds : List (String × β)}
+    (distinct : (binds.map Prod.fst).Nodup) {b : String × β} (inside : b ∈ binds) : binds.lookup b.1 = some b.2 := by
   induction binds with
   | nil => cases inside
   | cons c cs ih =>
@@ -685,10 +685,10 @@ private theorem consumed_step {binds : Symbols} {g : Option String} {active : _r
     exact congrFun List.filterMap_eq_map _
 
 /-- The values that an effect left in its final environment. -/
-private abbrev bound_values (effect : Effect) (after : EvalEnv) : EvalEnv :=
+abbrev bound_values (effect : Effect) (after : EvalEnv) : EvalEnv :=
   (newNames effect).filterMap fun n => (after.lookup n).map (n, ·)
 
-private theorem observe_cons {effect : Effect} {guard : Option (Expr .bool)}
+theorem observe_cons {effect : Effect} {guard : Option (Expr .bool)}
     {rest : List (Effect × Option (Expr .bool))} {last : EvalEnv} {final : LedgerState}
     {log : List Event} : observe ctx ((effect, guard) :: rest) env state = .ok (last, final, log) ↔
       ∃ after next log',

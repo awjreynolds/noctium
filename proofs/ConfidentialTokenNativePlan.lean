@@ -469,7 +469,7 @@ A guarded operation selects a zero address when its guard is off. The machine ne
 sees that value, because it skips the whole operation. `Item.plain` removes the
 selection, so a guarded plan is compared with the operands of the source effect. -/
 
-private def refs : Term → List String
+def refs : Term → List String
   | .ref n => [n]
   | .field _ | .bool _ | .uint .. | .bytes32 _ => []
   | .coordinate _ t | .cast _ t => refs t
@@ -632,6 +632,115 @@ theorem runItems_plain (items : List Item) (m : Machine) :
   congr 1
   funext m item
   exact run_plain m item
+
+/-! ### Names that a plan reads -/
+
+def Op.refs : Op → List String
+  | .drop _ keys => keys.flatMap ConfidentialTokenNative.refs
+  | .base op => match op with
+    | .indexPath _ _ keys | .listReset _ keys => keys.flatMap ConfidentialTokenNative.refs
+    | .push _ _ t | .popeq _ t => ConfidentialTokenNative.refs t
+    | .pushFields _ _ ts | .popeqFields _ ts => ts.flatMap ConfidentialTokenNative.refs
+    | .listPushFront _ keys _ ts => (keys ++ ts).flatMap ConfidentialTokenNative.refs
+    | _ => []
+
+def Item.refs (item : Item) : List String :=
+  item.guard.toList.flatMap ConfidentialTokenNative.refs ++ item.op.refs
+
+def Test.refs : Test → List String
+  | .term t => ConfidentialTokenNative.refs t
+  | .distinct a b => ConfidentialTokenNative.refs a ++ ConfidentialTokenNative.refs b
+
+/-- Two hosts agree on the terms over these names. -/
+def Alike (ctx ctx' : EvalContext) (names : List String) (env host : EvalEnv) : Prop :=
+  ∀ t, (∀ n ∈ refs t, n ∈ names) → evaluate ctx env t = evaluate ctx' host t
+
+theorem alike_names {names : List String} {env host : EvalEnv}
+    (same : ∀ n ∈ names, env.lookup n = host.lookup n) : Alike ctx ctx names env host :=
+  fun _ known => evaluate_congr fun n inside => same n (known n inside)
+
+private theorem keys_alike {ctx' : EvalContext} {names : List String} {env host : EvalEnv}
+    (alike : Alike ctx ctx' names env host) {ts : List Term}
+    (known : ∀ n ∈ ts.flatMap refs, n ∈ names) :
+    ts.mapM (ConfidentialTokenMintImpactExecution.key ctx env) =
+      ts.mapM (ConfidentialTokenMintImpactExecution.key ctx' host) := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [List.flatMap_cons, List.forall_mem_append] at known
+    rw [List.mapM_cons, List.mapM_cons, ih known.2]
+    unfold ConfidentialTokenMintImpactExecution.key
+    rw [alike t known.1]
+
+private theorem fields_alike {ctx' : EvalContext} {names : List String} {env host : EvalEnv}
+    (alike : Alike ctx ctx' names env host) {ts : List Term}
+    (known : ∀ n ∈ ts.flatMap refs, n ∈ names)
+    (kind : ConfidentialTokenMintImpactPlan.RecordKind) :
+    ConfidentialTokenMintImpactExecution.fields ctx env kind ts =
+      ConfidentialTokenMintImpactExecution.fields ctx' host kind ts := by
+  unfold ConfidentialTokenMintImpactExecution.fields
+  congr 1
+  funext _
+  induction ts with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [List.flatMap_cons, List.forall_mem_append] at known
+    rw [List.mapM_cons, List.mapM_cons, ih known.2, alike t known.1]
+
+theorem runItems_alike {ctx' : EvalContext} {names : List String} {env host : EvalEnv}
+    (alike : Alike ctx ctx' names env host) {items : List Item}
+    (known : ∀ item ∈ items, ∀ n ∈ item.refs, n ∈ names) (m : Machine) :
+    runItems ctx env items m = runItems ctx' host items m := by
+  have op_ {o : Op} (known : ∀ n ∈ o.refs, n ∈ names) (m : Machine) :
+      runOp ctx env m o = runOp ctx' host m o := by
+    cases o with
+    | drop slot keys =>
+      dsimp only [runOp]
+      rw [keys_alike alike known]
+    | base op =>
+      suffices instantiate ctx env op = instantiate ctx' host op by
+        dsimp only [runOp]
+        rw [this]
+      cases op <;> try rfl
+      case indexPath => dsimp only [instantiate]; rw [keys_alike alike known]
+      case listReset => dsimp only [instantiate]; rw [keys_alike alike known]
+      case push => dsimp only [instantiate]; rw [alike _ known]
+      case popeq => dsimp only [instantiate]; rw [alike _ known]
+      case pushFields => dsimp only [instantiate]; rw [fields_alike alike known]
+      case popeqFields => dsimp only [instantiate]; rw [fields_alike alike known]
+      case listPushFront =>
+        simp only [Op.refs, List.flatMap_append, List.forall_mem_append] at known
+        dsimp only [instantiate]
+        rw [keys_alike alike known.1, fields_alike alike known.2]
+  induction items generalizing m with
+  | nil => rfl
+  | cons item items ih =>
+    obtain ⟨here, others⟩ := List.forall_mem_cons.mp known
+    obtain ⟨guard, o⟩ := item
+    unfold Item.refs at here
+    rw [List.forall_mem_append] at here
+    have one : runItem ctx env m ⟨guard, o⟩ = runItem ctx' host m ⟨guard, o⟩ := by
+      cases guard with
+      | none => exact op_ here.2 m
+      | some g =>
+        simp only [runItem, op_ here.2 m,
+          alike g (by simpa using here.1)]
+    unfold runItems at ih ⊢
+    rw [List.foldlM_cons, List.foldlM_cons, one]
+    congr 1
+    funext next
+    exact ih others next
+
+theorem passes_alike {ctx' : EvalContext} {names : List String} {env host : EvalEnv}
+    (alike : Alike ctx ctx' names env host) {t : Test} (known : ∀ n ∈ t.refs, n ∈ names) :
+    t.passes ctx env = t.passes ctx' host := by
+  cases t with
+  | term t => dsimp only [Test.passes]; rw [alike t known]
+  | distinct a b =>
+    unfold Test.refs at known
+    rw [List.forall_mem_append] at known
+    dsimp only [Test.passes]
+    rw [alike a known.1, alike b known.2]
 
 theorem runItems_append (a b : List Item) (m : Machine) :
     runItems ctx host (a ++ b) m = (runItems ctx host a m).bind (runItems ctx host b) := by

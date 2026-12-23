@@ -209,7 +209,7 @@ private theorem argument_tape {inputs : List Input} (visibility : Visibility)
       exact carries.wires
     · rfl
 
-private theorem inputs_known {inputs : List Input} {p : Piece}
+theorem inputs_known {inputs : List Input} {p : Piece}
     (compiled : compileInputs steps inputs = some p) : ∀ input ∈ inputs,
       hosted input.ty = Bool.true ∧ ∃ rep, (input.name, (input.ty, rep)) ∈ p.binds := by
   induction inputs generalizing p with
@@ -224,7 +224,7 @@ private theorem inputs_known {inputs : List Input} {p : Piece}
     obtain ⟨kind, rep, found⟩ := ih tail other inside
     exact ⟨kind, rep, List.mem_cons_of_mem _ found⟩
 
-private theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
+theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
     (good : Admitted ctx ty v) : (Value.pack ty v).as ty = some v := by
   unfold hosted at kind
   split at kind <;> try contradiction
