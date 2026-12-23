@@ -183,6 +183,12 @@ jobs:
         run: |
           bash scripts/proofs/replay-shipped-operations.sh
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
+      - name: Check the value reuse and byte packing theorems
+        run: |
+          lake build Noctium.Verification.Reuse{Compiled,Coordinates,Fingerprint,Leaves,Packing}
+          for test in ReuseExact ReuseCoordinates ReusePacking ReuseLeaves; do
+            lake env lean "tests/$test.lean"
+          done
       - name: Check the admitted composition inventory
         run: |
           mapfile -t modules < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
