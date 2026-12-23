@@ -9,9 +9,8 @@ prepares the exercises that outside engineers need.
 
 - Layout migration covers scalar cells and the Rust host only. Node, browser and
   mobile hosts do not have it. The contract is unusable between the upgrade and
-  the migration. A call that lands while the upgrade is in flight, or another
-  party's `migrate`, leaves this host unable to finish. The [limits](layout-migration.md#limits)
-  give the cases.
+  the migration. A host that lost a race with another caller resumes from the
+  finalized state. That case ran only on an in-memory ledger.
 - Counter and BBoard ran in the Ledger 8 simulator. There was no Ledger 9
   deployment, proof or browser start. Their hosted workflow has not run when this
   text was written.
@@ -45,7 +44,7 @@ row, and plans up to 160 KiB. The soundness theorems cover each new case.
 | Foundation source evidence | The three token calls, in the existing token job |
 | Archived Midnight application replay | New workflow, started by hand |
 
-The five layout migration tests with real proofs need built bundles. They run
+The 14 layout migration tests with real proofs need built bundles. They run
 through `replay-layout-migration.py --unit` and no hosted workflow runs them.
 
 ## Mutation testing
@@ -56,6 +55,7 @@ Each bug was introduced alone and restored. All bugs left in the code are caught
 | --- | --- | --- |
 | Token calls | 18 | None |
 | Layout migration host | 23 | Seven, including the balance, receipt and version 1 layout checks |
+| Resuming from the finalized state | 26 | An attempt on another contract |
 | Layout migration proof and record checks | 16 | A changed state progression |
 | Archived applications | 19 | None. A test found that one harness file was missing from the recorded inputs |
 | Review command, results and exercise checkers | Not tallied | A macro in a submission could change the fixed statements. The independent review found this |
