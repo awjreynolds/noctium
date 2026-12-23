@@ -114,6 +114,7 @@ jobs:
       - name: Replay the default-build source correspondence
         run: |
           bash scripts/proofs/replay-shipped-operations.sh
+          lake build Noctium.Verification
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
       - name: Check the value reuse and byte packing theorems
         run: |

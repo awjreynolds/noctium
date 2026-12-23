@@ -144,7 +144,9 @@ jobs:
           use-mathlib-cache: false
           use-github-cache: false
       - name: Install Rust 1.100.0
-        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update
+          cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
       - name: Replay transfer, approval and burn proofs against fresh artifacts
         env:
           NOCTIUM_PROOF_JOBS: "2"
