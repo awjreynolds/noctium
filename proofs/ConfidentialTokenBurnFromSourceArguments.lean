@@ -83,8 +83,11 @@ private theorem coords {n : String} {p : Pair}
   all_goals rfl
 
 set_option maxHeartbeats 1000000 in
-theorem agreement (modulus : ctx.modulus = Field.modulus) (ready : Randomizers.Ready ctx a)
-    (b : Randomizers.Assigned a w) (checked : check env a = Bool.true) :
+/-- Agreement needs the argument wires only, not the guarded setup wires. -/
+theorem agreement_of {seen : EpochWitness.Epoch} (modulus : ctx.modulus = Field.modulus)
+    (ready : Randomizers.Ready ctx a) (debit : DebitWitness.Bound a.input a.supply w)
+    (record : RecordInputs.Bound a.record w) (requested : EpochWitness.Bound a.req seen w)
+    (checked : check env a = Bool.true) :
     evaluate ctx env (.ref "fromAddress") = some (.bytes 32 a.owner) ∧
     evaluate ctx env (.ref "spenderId") = some (.bytes 32 a.digests.caller) ∧
     Arguments.Agrees ctx env w.native ∧
@@ -93,7 +96,7 @@ theorem agreement (modulus : ctx.modulus = Field.modulus) (ready : Randomizers.R
   have given := check_iff.mp checked
   simp only [bindings, List.forall_mem_cons] at given
   obtain ⟨owner, spender, pk, s1, s2, o1, o2, epoch, amount, _, _, balance, _⟩ := given
-  rw [b.debit.amountAt, b.debit.balanceAt]
+  rw [debit.amountAt, debit.balanceAt]
   refine ⟨ref_address owner ready.valid, ref_address spender ready.digests.validCaller,
     ?_, amount, balance⟩
   have k := ref_point modulus pk ready.record.ownerKey
@@ -102,14 +105,23 @@ theorem agreement (modulus : ctx.modulus = Field.modulus) (ready : Randomizers.R
   have u := ref_point modulus o1 ready.record.o1
   have v := ref_point modulus o2 ready.record.o2
   have time := cast_epoch (req := a.req) modulus epoch
-  have wires := b.record.native
+  have wires := record.native
   simp only [RecordInputs.fields, List.forall_mem_cons] at wires
   have small : a.req.val < Field.modulus := Nat.lt_trans a.req.isLt (by decide)
   simp only [Arguments.Agrees, Arguments.arguments, Arguments.coordinates, Arguments.point,
     List.cons_append, List.nil_append, List.forall_mem_cons, List.not_mem_nil, false_implies,
-    String.reduceAppend, wires, b.epoch.requestAt, scalar_no_wrap _ small, time]
+    String.reduceAppend, wires, requested.requestAt, scalar_no_wrap _ small, time]
   exact ⟨(coords k).1, (coords k).2, (coords x).1, (coords x).2, (coords y).1, (coords y).2,
     (coords u).1, (coords u).2, (coords v).1, (coords v).2, trivial, fun _ => trivial⟩
+
+theorem agreement (modulus : ctx.modulus = Field.modulus) (ready : Randomizers.Ready ctx a)
+    (b : Randomizers.Assigned a w) (checked : check env a = Bool.true) :
+    evaluate ctx env (.ref "fromAddress") = some (.bytes 32 a.owner) ∧
+    evaluate ctx env (.ref "spenderId") = some (.bytes 32 a.digests.caller) ∧
+    Arguments.Agrees ctx env w.native ∧
+    env.lookup "value" = some (.uint uint128Max (w.native NativeSupply.debit).val) ∧
+    env.lookup "$helper18" = some (.uint (2^248-1) (w.native NativeEscrow.balance).val) :=
+  agreement_of modulus ready b.debit b.record b.epoch checked
 
 variable {xs : Ledger} {i : PrivateInputs.Inputs} {owner : List Nat}
   {s : CompleteWitness.State} {req : EpochWitness.Epoch} {r : CompleteWitness.Result}

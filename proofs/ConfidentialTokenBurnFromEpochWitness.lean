@@ -65,7 +65,7 @@ theorem epoch_iff (b : Bound request observed w) :
     exact ⟨trivial, observed.isLt, trivial, observed.isLt, trivial, Ne.symm zero_ne_one,
       Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, fun _ => trivial⟩
 
-private theorem padded (n k : Nat) (fits : n < 256 ^ k) :
+theorem padded (n k : Nat) (fits : n < 256 ^ k) :
     littleEndian n (k+1) = littleEndian n k ++ [0] ∧
       ∀ b ∈ littleEndian n (k+1), b < 256 := by
   induction k generalizing n with

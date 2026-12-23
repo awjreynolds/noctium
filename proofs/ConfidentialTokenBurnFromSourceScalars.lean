@@ -71,7 +71,7 @@ theorem evaluate_hash {label : String} {bs : List Nat}
     Pure.pure, Except.pure]
   rfl
 
-private theorem validEpoch (n : Nat) : ValidDigest (littleEndian n 32) := by
+theorem validEpoch (n : Nat) : ValidDigest (littleEndian n 32) := by
   have fact (k n : Nat) : (littleEndian n k).length = k ∧ ∀ b ∈ littleEndian n k, b < 256 := by
     induction k generalizing n with
     | zero => simp [littleEndian]

@@ -178,15 +178,17 @@ structure Operands (ctx : EvalContext) (e : EvalEnv) (s : CompleteWitness.State)
   supply : e.lookup "currentSupply" = some (.uint uint128Max (w NativeSupply.current).val)
   amount : e.lookup "value" = some (.uint uint128Max (w NativeSupply.debit).val)
 
-theorem construct (checked : CurveCircuit.check bytes = Bool.true)
-    (modulus : ctx.modulus = Field.modulus)
-    (matched : matchesResults outputs (params i owner req s) out = Bool.true)
-    (base : Witness) :
-    let a := params i owner req s
-    Operands ctx (environment a s outputs) s (build a out base).native := by
-  intro a
-  have b := SourceArguments.assigned checked a out base
-  have wires := RecordCircuit.stored_values b.record
+/-- Any witness bound to the snapshot supplies every operand. Its guarded
+setup wires are not needed. -/
+theorem construct_of {a : Params} {w : Witness} (modulus : ctx.modulus = Field.modulus)
+    (record : RecordInputs.Bound s.record.data w)
+    (epoch : EpochWitness.Bound a.req s.epochData.next w)
+    (supply : (w.native NativeSupply.current).val = s.supply.val)
+    (amount : (w.native NativeSupply.debit).val = a.input.amount.val)
+    (results : NativeEscrow.resultFields w.native = result a out)
+    (matched : matchesResults outputs a out = Bool.true) :
+    Operands ctx (environment a s outputs) s w.native := by
+  have wires := RecordCircuit.stored_values record
   refine ⟨?_,boolean rfl,boolean rfl,boolean rfl,boolean rfl,?_,boolean rfl,boolean rfl,
     ?_,?_,?_,?_,?_,?_⟩
   · have h : evaluate ctx (environment a s outputs) (.ref "isInitialized") =
@@ -196,9 +198,9 @@ theorem construct (checked : CurveCircuit.check bytes = Bool.true)
     rfl
   · rw [wires.1]
     exact old_record modulus a s outputs
-  · rw [b.epoch.actualAt,scalar_no_wrap _ (Nat.lt_trans a.seen.isLt (by decide))]
-    exact epoch_read (n := a.seen) modulus rfl
-  · rw [result_wires checked]
+  · rw [epoch.actualAt,scalar_no_wrap _ (Nat.lt_trans s.epochData.next.isLt (by decide))]
+    exact epoch_read (n := s.epochData.next) modulus rfl
+  · rw [results]
     exact new_record modulus matched s
   · rw [wires.2.2]
     change fields _ _ _ (["storedSpenderKey_x","storedSpenderKey_y"].map Term.ref) = _
@@ -214,8 +216,19 @@ theorem construct (checked : CurveCircuit.check bytes = Bool.true)
     rcases List.mem_cons.mp mem with rfl | mem
     · rfl
     · obtain rfl := List.mem_singleton.mp mem; rfl
-  · rw [b.debit.supplyAt]; rfl
-  · rw [b.debit.amountAt]; rfl
+  · rw [supply]; rfl
+  · rw [amount]; rfl
+
+theorem construct (checked : CurveCircuit.check bytes = Bool.true)
+    (modulus : ctx.modulus = Field.modulus)
+    (matched : matchesResults outputs (params i owner req s) out = Bool.true)
+    (base : Witness) :
+    let a := params i owner req s
+    Operands ctx (environment a s outputs) s (build a out base).native := by
+  intro a
+  have b := SourceArguments.assigned checked a out base
+  exact construct_of modulus b.record b.epoch b.debit.supplyAt b.debit.amountAt
+    (result_wires checked a out base) matched
 
 #eval show IO Unit from do
   let p := (one,zero)
