@@ -166,7 +166,13 @@ fn approvals_match_their_source_calls() -> anyhow::Result<()> {
             balance
         };
         let values = approve_inputs(
-            &plan, state, &owner_id, &spender_id, spender_pk, amount, previous,
+            &plan,
+            state,
+            &owner_id,
+            &spender_id,
+            spender_pk,
+            amount,
+            previous,
         );
         recorder.call("approve", label, values, &owner, seed, available, state)
     };
@@ -186,5 +192,45 @@ fn approvals_match_their_source_calls() -> anyhow::Result<()> {
     )
     .map_err(anyhow::Error::msg)?;
     approve("replacement after a delegated burn", 9, true, 0x3c, &burned)?;
-    recorder.save("NOCTIUM_APPROVE_FIXTURE")
+    recorder.save("NOCTIUM_PROVED_APPROVE_FIXTURE")
+}
+
+#[test]
+fn transfers_match_their_source_calls() -> anyhow::Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_TRANSFER_ARTIFACTS")?);
+    let plan = generated_plan(&dir, "transfer");
+    let sender = proved_call::Party {
+        identity: [17; 32],
+        encryption: [7; 32],
+    };
+    let recipient_encryption = [8; 32];
+    let sender_id = account_id(&sender.identity);
+    let recipient_id = account_id(&[18; 32]);
+    let recipient_pk = EmbeddedGroupAffine::generator() * encryption_scalar(&recipient_encryption);
+    let ready = approval_start(
+        &dir,
+        &sender.identity,
+        &[18; 32],
+        &sender.encryption,
+        &recipient_encryption,
+    )?;
+    let mut recorder = proved_call::Recorder::new(dir.clone());
+    let mut transfer = |label: &str, amount: u64, epoch: u64, seed, state: &ChargedState<Db>| {
+        let stored = |name, id| ciphertext_from_fields(&map_record(&plan, state, name, id), 0);
+        let balance = stored("balances", &sender_id);
+        let mut values = BTreeMap::from([
+            ("accountId".into(), bytes(&sender_id)),
+            ("recipient".into(), bytes(&recipient_id)),
+            ("recipientPk".into(), point_json(recipient_pk)),
+            ("epoch".into(), json!(epoch.to_string())),
+            ("value".into(), json!(amount.to_string())),
+        ]);
+        insert_ciphertext_inputs(&mut values, "balance", balance);
+        insert_ciphertext_inputs(&mut values, "pending", stored("pending", &recipient_id));
+        recorder.call("transfer", label, values, &sender, seed, balance, state)
+    };
+    let first = transfer("first credit", 5, 1, 0x41, &ready)?;
+    let second = transfer("credit to an existing memo list", 3, 2, 0x42, &first)?;
+    transfer("remaining balance", 4, 3, 0x43, &second)?;
+    recorder.save("NOCTIUM_PROVED_TRANSFER_FIXTURE")
 }

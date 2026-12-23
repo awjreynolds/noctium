@@ -1,5 +1,6 @@
 import scripts.proofs.TokenCallOracle
 import proofs.ConfidentialTokenApproveNative
+import proofs.ConfidentialTokenTransferNative
 
 /- Runtime controls for the token calls that have an equivalence of source and native
 execution. Each native case must satisfy every premise of the theorem and reach the native
@@ -291,25 +292,29 @@ def load (dir : String) (call : Entrypoint) (caller : String) : IO (Subject × J
 
 /-- The published statement, with both sides written out. A theorem that gains a premise or
 loses a conclusion no longer has this type. -/
-example {ctx : EvalContext} {state : LedgerState} {xs : Ledger}
+def Statement (call : Entrypoint) : Prop :=
+  ∀ {ctx : EvalContext} {state : LedgerState} {xs : Ledger}
     {circuit impact : ArtifactBytes.Bytes} {streams : NativeRelation.InputStreams}
-    {prior : List Cell} {returned : List NativeRelation.Scalar} {last : Machine}
-    (ok : check ConfidentialTokenApprove.approveEntry "accountId" circuit impact = Bool.true)
-    (modulus : ctx.modulus = Field.modulus)
-    (law : ∀ {x y p}, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y))
-    (hash : NativeRelation.Hash) (encoded : encodeState state = some xs) :
-    (∃ steps c plan w,
+    {prior : List Cell} {returned : List NativeRelation.Scalar} {last : Machine},
+    check call "accountId" circuit impact = Bool.true →
+    ctx.modulus = Field.modulus →
+    (∀ {x y p}, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y)) →
+    ∀ hash : NativeRelation.Hash, encodeState state = some xs →
+    ((∃ steps c plan w,
       decodeBytes (callerWires "accountId") circuit = .ok steps ∧
-      compileEntry steps ConfidentialTokenApprove.approveEntry = some c ∧
-      planBytes "approve" "accountId" impact = .ok plan ∧
+      compileEntry steps call = some c ∧
+      planBytes call.name "accountId" impact = .ok plan ∧
       Satisfies ctx hash steps w streams ∧
-      plan.run ctx (hostView w ConfidentialTokenApprove.approveEntry c) (start xs prior) =
-        some last ∧
-      itemsGroups ctx (hostView w ConfidentialTokenApprove.approveEntry c) plan.items =
-        some (circuitGroups w steps) ∧
+      plan.run ctx (hostView w call c) (start xs prior) = some last ∧
+      itemsGroups ctx (hostView w call c) plan.items = some (circuitGroups w steps) ∧
       returned = (callerWires "accountId").map w.native) ↔
-    Called ConfidentialTokenApprove.approveEntry ctx state streams prior returned last :=
-  ConfidentialTokenApprove.Native.iff_source ok modulus law hash encoded
+    Called call ctx state streams prior returned last)
+
+example : Statement ConfidentialTokenApprove.approveEntry :=
+  ConfidentialTokenApprove.Native.iff_source
+
+example : Statement ConfidentialTokenTransferConservation.transferEntry :=
+  ConfidentialTokenTransfer.Native.iff_source
 
 end TokenCallNative
 
@@ -320,6 +325,7 @@ def main (args : List String) : IO Unit := do
     | throw <| IO.userError "expected an entrypoint, a native fixture and an artifact directory"
   let call ← match name with
     | "approve" => pure ConfidentialTokenApprove.approveEntry
+    | "transfer" => pure ConfidentialTokenTransferConservation.transferEntry
     | _ => throw <| IO.userError s!"no equivalence for {name}"
   let (s, circuit, plan) ← load dir call "accountId"
   let raw ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile fixture))
