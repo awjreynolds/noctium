@@ -73,10 +73,14 @@ def validate(report):
     require(type(report) is dict and set(report) == {"start", "genesis", "releaseCredit", "pins", "receipts"}
             and report["releaseCredit"] is False and report["genesis"] == AUDIT["GENESIS"]
             and report["pins"] == PINS, "scope")
-    previous = AUDIT["start_height"](report["start"])
-    rows = report["receipts"]
-    require(type(rows) is list and len(rows) == len(EVENTS), "receipt count")
-    for event, row in zip(EVENTS, rows, strict=True):
+    return validate_receipts(report["start"], report["receipts"], EVENTS)
+
+
+def validate_receipts(start, rows, events):
+    """Require one contract's finalized receipts in order, each with its exact state bytes."""
+    previous = AUDIT["start_height"](start)
+    require(type(rows) is list and len(rows) == len(events), "receipt count")
+    for event, row in zip(events, rows, strict=True):
         require(type(row) is dict and set(row) == AUDIT["FIELDS"] | {"contractStateHex", "contractStateBytes"},
                 "receipt fields")
         text, size = row["contractStateHex"], row["contractStateBytes"]
@@ -85,7 +89,7 @@ def validate(report):
         require(text == state.hex(), "state bytes")
         AUDIT["validate_row"]({k: row[k] for k in AUDIT["FIELDS"]}, event, hashlib.sha256(state).hexdigest())
         require(row["contractAddress"] == rows[0]["contractAddress"] and int(row["height"]) > previous
-                and {row["blockHash"], row["finalizedHash"]}.isdisjoint({AUDIT["GENESIS"], report["start"]["blockHash"]}),
+                and {row["blockHash"], row["finalizedHash"]}.isdisjoint({AUDIT["GENESIS"], start["blockHash"]}),
                 "address or order")
         previous = int(row["finalizedHeight"])
     for first, second in combinations(rows, 2):
