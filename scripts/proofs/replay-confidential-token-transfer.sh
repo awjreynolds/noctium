@@ -276,7 +276,9 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardRecords.ole
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardWrites.olean" proofs/ConfidentialTokenBurnForwardWrites.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardEffects.olean" proofs/ConfidentialTokenBurnForwardEffects.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSoundness.olean" proofs/ConfidentialTokenBurnSoundness.lean
-for part in SourceCalls SourcePrepare Forward; do
+for part in SourceCalls SourcePrepare Forward Recover RecoverRecord RecoverCurve RecoverWitness \
+  RecoverPlan RecoverLedger TotalInputs TotalSteps TotalChecks TotalOutputs TotalRecords \
+  TotalReads TotalCounter TotalEffects Soundness Exact; do
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFrom$part.olean" \
     "proofs/ConfidentialTokenBurnFrom$part.lean"
 done
@@ -348,7 +350,7 @@ import proofs.ConfidentialTokenBurnFromEscrowFrame
 import proofs.ConfidentialTokenBurnFromSourceArtifact
 import proofs.ConfidentialTokenBurnFromEncodedEscrow
 import proofs.ConfidentialTokenBurnFromFullSuccessor
-import proofs.ConfidentialTokenBurnFromForward
+import proofs.ConfidentialTokenBurnFromExact
 import proofs.ConfidentialTokenBurnFromArtifactRetry
 
 open Lean OpenZeppelinPort
@@ -665,6 +667,14 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.SourcePrepare.of_circuit,
     ``ConfidentialTokenBurnFrom.Forward.prepared,
     ``ConfidentialTokenBurnFrom.Forward.checked_execution,
+    ``ConfidentialTokenBurnFrom.Recover.recover,
+    ``ConfidentialTokenBurnFrom.Recover.loaded,
+    ``ConfidentialTokenBurnFrom.Recover.reconstructed,
+    ``ConfidentialTokenBurnFrom.TotalOutputs.circuit,
+    ``ConfidentialTokenBurnFrom.TotalEffects.run,
+    ``ConfidentialTokenBurnFrom.Soundness.execute,
+    ``ConfidentialTokenBurnFrom.Soundness.native_to_source,
+    ``ConfidentialTokenBurnFrom.Exact.iff_source,
     ``ConfidentialTokenBurnFrom.ArtifactHistory.replay,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.required,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.rejected,
