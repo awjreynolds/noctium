@@ -194,7 +194,7 @@ private theorem piece_binds {effect : Effect} {p : Piece}
     obtain ⟨_, checked, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     cases compiled
     exact ⟨List.map_map, rfl, (guard_true checked).2.2.2⟩
-  case h_8 | h_9 =>
+  case h_8 | h_9 | h_10 =>
     (try cases content) <;> try contradiction
     all_goals
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled

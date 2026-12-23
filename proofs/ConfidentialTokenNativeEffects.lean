@@ -113,6 +113,18 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
     let names ← path.mapM (keyName Γ)
     guard (names.length ≤ depth ∧ 2 ≤ names.length)
     return { items := [⟨none, .drop i (names.map .ref)⟩] }
+  | .listReset name path => do
+    let (i, depth, .memos) ← treeSlot name | none
+    let names ← path.mapM (keyName Γ)
+    guard (names.length = depth ∧ depth = 1)
+    return { items := unguarded [.listReset i (names.map .ref)] }
+  | .listPushFront name path ty values => do
+    let (i, depth, .memos) ← treeSlot name | none
+    let names ← path.mapM (keyName Γ)
+    let fields ← values.mapM (fieldName Γ)
+    guard (names.length = depth ∧ depth = 1 ∧ ty = shape .memo ∧
+      fields.length = RecordKind.memo.fields.length)
+    return { items := unguarded [.listPushFront i (names.map .ref) .memo (fields.map .ref)] }
   | _ => none
 
 /-- The rows that force an inactive guarded read to zero. -/

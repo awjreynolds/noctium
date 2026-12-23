@@ -127,6 +127,69 @@ theorem record_encode {kind : RecordKind} {ns : List Nat}
   simp only [Content.encode, leaf, ite_true, record, List.length_map, length, guard]
   exact congrArg (Option.bind · _) all
 
+theorem memos_encoded {a : LedgerValue} {b : Node}
+    (encoded : Content.memos.encode a = some b) : ∃ xs, a = .list xs ∧ memoList xs = some b := by
+  simp only [Content.encode] at encoded
+  unfold memoNode at encoded
+  split at encoded <;> first | contradiction | exact ⟨_, rfl, encoded⟩
+
+/-- Put one record in front of a memo list, as the native list macro does. -/
+def consNode (fields : List Scalar) : Node → Option Node
+  | .array [head, tail, .cell (.u64 n)] => do
+    guard (validMemoNode (.array [head, tail, .cell (.u64 n)]) = Bool.true ∧
+      fields.length = RecordKind.memo.fields.length ∧ n + 1 < 2 ^ 64)
+    return .array [.cell (.record .memo fields), .array [head, tail, .cell (.u64 n)],
+      .cell (.u64 (n + 1))]
+  | _ => none
+
+/-- The length of a list bounds its extension on both sides. -/
+theorem memos_push {memos : List (List Value)} {node : Node} {ns : List Nat}
+    (encoded : memoList memos = some node) (length : ns.length = RecordKind.memo.fields.length)
+    (small : ∀ n ∈ ns, n < Field.modulus) :
+    match consNode (ns.map scalar) node with
+    | some next => memos.length + 1 < 2 ^ 64 ∧
+      Content.memos.encode (.list (ns.map Value.native :: memos)) = some next
+    | none => ¬memos.length + 1 < 2 ^ 64 := by
+  have made : record .memo (ns.map Value.native) = some (.cell (.record .memo (ns.map scalar))) :=
+    record_encode (kind := .memo) length small
+  have shape : ∃ head tail, node = .array [head, tail, .cell (.u64 memos.length)] ∧
+      validMemoNode node = Bool.true := by
+    cases memos with
+    | nil => cases encoded; exact ⟨_, _, rfl, rfl⟩
+    | cons first others =>
+      obtain ⟨_, fits, encoded⟩ := Option.bind_eq_some_iff.mp encoded
+      obtain ⟨head, one, encoded⟩ := Option.bind_eq_some_iff.mp encoded
+      obtain ⟨tail, two, encoded⟩ := Option.bind_eq_some_iff.mp encoded
+      cases encoded
+      have one : (Content.record .memo).encode
+          (.composite (.structure (layout .memo)) first) = some head := by
+        simpa [Content.encode, leaf] using one
+      obtain ⟨values, _, size, _, rfl⟩ := record_encoded one
+      have fits : others.length + 1 < 2 ^ 64 := by
+        simp [guard] at fits; omega
+      refine ⟨_, _, rfl, ?_⟩
+      have array : ∃ parts, tail = .array parts := by
+        cases others with
+        | nil => cases two; exact ⟨_, rfl⟩
+        | cons =>
+          obtain ⟨_, _, two⟩ := Option.bind_eq_some_iff.mp two
+          obtain ⟨_, _, two⟩ := Option.bind_eq_some_iff.mp two
+          obtain ⟨_, _, two⟩ := Option.bind_eq_some_iff.mp two
+          cases two; exact ⟨_, rfl⟩
+      obtain ⟨parts, rfl⟩ := array
+      simp only [validMemoNode, List.length_map, size, Bool.and_eq_true, beq_self_eq_true,
+        decide_eq_true_eq]
+      exact ⟨⟨trivial, by omega⟩, fits⟩
+  obtain ⟨head, tail, rfl, valid⟩ := shape
+  by_cases room : memos.length + 1 < 2 ^ 64
+  · simp only [consNode, valid, List.length_map, length, room, and_self, guard, ite_true]
+    refine ⟨trivial, ?_⟩
+    change memoList (_ :: memos) = _
+    rw [memoList, made, encoded]
+    simp [guard, room]
+  · simp only [consNode, valid, List.length_map, length, room, and_false, guard, ite_false]
+    exact not_false
+
 inductive Slot where
   | tree (depth : Nat) (value : Content)
   | flag

@@ -393,4 +393,123 @@ theorem add_run (small : i < 256) (ks : List (List Nat)) (amount : Nat) :
     simp only [opened]
     rfl
 
+/-- Replace the list under one key by an empty list. -/
+theorem list_reset_run (small : i < 256) (key : List Nat) :
+    op (.listReset i [key]) (start xs reads) =
+      (update xs i (setPath · [key] emptyList)).map (start · reads) := by
+  rw [← List.nil_append [key], ← write_run small [] key emptyList
+    [fun m => step m (.push Bool.true emptyList)] fun _ => rfl]
+  simp only [performs, op, applyOp, expand, List.nil_append, List.cons_append, List.foldlM_cons,
+    List.foldlM_nil, List.map_nil, Option.bind_eq_bind, Option.bind_some, bind_pure]
+  rfl
+
+private theorem child_path (node : Node) (key : List Nat) :
+    getChild node (.bytes32 key) = getPath node [key] := by
+  cases node <;> try rfl
+  rename_i entries
+  change entries.lookup key = (entries.lookup key).bind some
+  cases entries.lookup key <;> rfl
+
+private theorem list_shape (node : Node) (fields : List Scalar) :
+    (∃ head tail n, node = .array [head, tail, .cell (.u64 n)]) ∨
+      validMemoNode node = Bool.false ∧ consNode fields node = none := by
+  by_cases shape : ∃ head tail n, node = .array [head, tail, .cell (.u64 n)]
+  · exact .inl shape
+  · refine .inr ⟨?_, ?_⟩
+    · unfold validMemoNode
+      split <;> first | rfl | exact absurd ⟨_, _, _, rfl⟩ shape
+    · unfold consNode
+      split <;> first | rfl | exact absurd ⟨_, _, _, rfl⟩ shape
+
+/-- The instructions between opening the path and storing the new list head. -/
+private def consOps (fields : List Scalar) : List Opcode :=
+  [.dup, .idx Bool.false [.u8 2], .addi 1,
+    .push Bool.true (.array [.cell (.record .memo fields), .null, .null]), .swap,
+    .push Bool.false (.cell (.u8 2)), .swap, .ins 1, .swap, .push Bool.false (.cell (.u8 1)), .swap]
+
+private theorem push_expand (key : List Nat) (fields : List Scalar) :
+    expand (.listPushFront i [key] .memo fields) =
+      some (.idx Bool.true [fieldCell i, .bytes32 key] :: (consOps fields ++ [.ins 3])) := rfl
+
+private theorem cons_run (fields : List Scalar) (head tail : Node) (n : Nat) (rest : Stack) :
+    (consOps fields).foldlM step ⟨⟨Bool.true, .array [head, tail, .cell (.u64 n)]⟩ :: rest, reads⟩ =
+      if n + 1 < 2 ^ 64 then some ⟨⟨Bool.true, .array [head, tail, .cell (.u64 n)]⟩ ::
+        ⟨Bool.false, .cell (.u8 1)⟩ ::
+        ⟨Bool.true, .array [.cell (.record .memo fields), .null, .cell (.u64 (n + 1))]⟩ :: rest,
+        reads⟩ else none := by
+  have added (stack : Stack) : step ⟨⟨Bool.true, .cell (.u64 n)⟩ :: stack, reads⟩ (.addi 1) =
+      if n + 1 < 2 ^ 64 then some ⟨⟨Bool.true, .cell (.u64 (n + 1))⟩ :: stack, reads⟩
+      else none := by
+    by_cases room : n + 1 < 2 ^ 64 <;> simp [step, guard, room]
+  change (step ⟨⟨Bool.true, .cell (.u64 n)⟩ ::
+    ⟨Bool.true, .array [head, tail, .cell (.u64 n)]⟩ :: rest, reads⟩ (.addi 1)).bind
+      (fun m => ((consOps fields).drop 3).foldlM step m) = _
+  rw [added]
+  split <;> rfl
+
+/-- Extend the list under one key. The host checks the current list first. -/
+theorem list_push_run (small : i < 256) (key : List Nat) (fields : List Scalar) :
+    op (.listPushFront i [key] .memo fields) (start xs reads) =
+      (update xs i fun node => ((getPath node [key]).bind (consNode fields)).bind
+        (setPath node [key])).map (start · reads) := by
+  have shape : op (.listPushFront i [key] .memo fields) (start xs reads) =
+      ((xs[i]?).bind (getPath · [key])).bind fun current =>
+        if validMemoNode current && fields.length == RecordKind.memo.fields.length then
+          (op (.indexPath i Bool.true [key]) (start xs reads)).bind fun m =>
+            ((consOps fields).foldlM step m).bind (step · (.ins 3))
+        else none := by
+    unfold op applyOp
+    simp only [start, get_slot small, child_path]
+    cases xs[i]? with
+    | none => rfl
+    | some node =>
+      simp only [Option.bind_eq_bind, Option.bind_some]
+      cases getPath node [key] with
+      | none => rfl
+      | some current =>
+        simp only [Option.bind_some, guard]
+        split <;> try rfl
+        rw [push_expand, show expand (.indexPath i Bool.true [key]) =
+          some [.idx Bool.true [fieldCell i, .bytes32 key]] from rfl]
+        simp only [pure, Option.bind_some, List.foldlM_cons, List.foldlM_nil, List.foldlM_append,
+          Option.bind_eq_bind, Option.bind_assoc]
+        congr 1
+        funext m
+        congr 1
+        funext m
+        cases step m (.ins 3) <;> rfl
+  rw [shape]
+  have opened := open_run (xs := xs) (reads := reads) small [key]
+  split at opened
+  · rename_i m eq
+    obtain ⟨node, child, tail, found, at_, rfl, build⟩ := opened
+    simp only [eq, found, update, Option.bind_some, at_]
+    rcases list_shape child fields with ⟨head, more, n, rfl⟩ | ⟨bad, none_⟩
+    · rw [cons_run]
+      obtain ⟨next, set_, ran⟩ := build
+        (.array [.cell (.record .memo fields), .array [head, more, .cell (.u64 n)],
+          .cell (.u64 (n + 1))])
+      have closed : step ⟨⟨Bool.true, .array [head, more, .cell (.u64 n)]⟩ ::
+          ⟨Bool.false, .cell (.u8 1)⟩ ::
+          ⟨Bool.true, .array [.cell (.record .memo fields), .null, .cell (.u64 (n + 1))]⟩ :: tail,
+          reads⟩ (.ins 3) = some (start (xs.set i next) reads) := by
+        change (insertPath 2 (⟨Bool.true, .array [.cell (.record .memo fields),
+          .array [head, more, .cell (.u64 n)], .cell (.u64 (n + 1))]⟩ :: tail)).bind _ = _
+        rw [show 2 = [key].length + 1 from rfl, ran]
+        rfl
+      by_cases room : n + 1 < 2 ^ 64 <;>
+        by_cases valid : validMemoNode (.array [head, more, .cell (.u64 n)]) = Bool.true <;>
+        by_cases size : fields.length = RecordKind.memo.fields.length <;>
+        simp [room, valid, size, consNode, guard, closed, set_] <;> rfl
+    · simp [bad, none_]
+  · rename_i eq
+    simp only [update]
+    cases found : xs[i]? with
+    | none => rfl
+    | some node =>
+      rw [found] at opened
+      simp only [Option.bind_some] at opened ⊢
+      rw [opened]
+      rfl
+
 end OpenZeppelinPort.ConfidentialTokenNative

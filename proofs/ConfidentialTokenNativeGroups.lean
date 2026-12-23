@@ -170,7 +170,19 @@ def Op.parts (steps : List Step) (Γ : Symbols) : Op → Option (List (List Part
     | .newMap => some [[lit 0x05]]
     | .insert depth => some [[lit (0x90 + depth)]]
     | .addImmediate amount => some [[lit 0x0e, lit amount]]
-    | .listReset .. | .listPushFront .. => none
+    | .listReset slot keys => do
+      let values ← keys.mapM (limbs steps Γ .bytes32)
+      let last ← values.getLast?
+      return [indexParts slot Bool.true values.dropLast, pushParts Bool.false last,
+        [0x11, 51, 0, 0, 1, 1, 8, 0].map lit, [lit (0x91 + values.length)]]
+    | .listPushFront slot keys _ args => do
+      let values ← keys.mapM (limbs steps Γ .bytes32)
+      let fields ← recordParts Γ args
+      let swap := [lit 0x40]
+      let position (n : Nat) := pushParts Bool.false [lit 1, lit 1, lit n]
+      return [indexParts slot Bool.true values, [lit 0x30], [lit 0x50, lit 1, lit 1, lit 2],
+        [lit 0x0e, lit 1], [lit 0x11, lit 51, lit 1] ++ fields ++ [lit 0, lit 0], swap,
+        position 2, swap, [lit 0x91], swap, position 1, swap, [lit (0x92 + values.length)]]
 
 /-- The wire carries the field whenever the row is active. A guarded key goes through a
 selection that is zero when the row is inactive. -/
@@ -511,7 +523,36 @@ private theorem parts_read {o : Op} {parts : List (List Part)} {groups : List (L
       cases found; cases made
       simp only [concreteGroups, record_read each values]
       rfl
-    | listReset | listPushFront => cases found
+    | listReset slot keys =>
+      obtain ⟨ps, each, found⟩ := Option.bind_eq_some_iff.mp found
+      obtain ⟨p, last, found⟩ := Option.bind_eq_some_iff.mp found
+      obtain ⟨vs, values, made⟩ := Option.bind_eq_some_iff.mp made
+      cases found; cases made
+      have same := keys_read holds each values
+      have size : vs.length = ps.length := by simpa using congrArg List.length same
+      obtain ⟨v, final⟩ : ∃ v, vs.getLast? = some v := by
+        cases final : vs.getLast? with
+        | some v => exact ⟨v, rfl⟩
+        | none =>
+          rw [List.getLast?_eq_none_iff.mp final] at size
+          rw [List.eq_nil_of_length_eq_zero size.symm] at last
+          cases last
+      simp only [concreteGroups, final]
+      rw [index_read (keys := ps.dropLast) (by rw [List.map_dropLast, same, List.map_dropLast]),
+        last_read same last final, size]
+      rfl
+    | listPushFront slot keys kind args =>
+      obtain ⟨ps, each, found⟩ := Option.bind_eq_some_iff.mp found
+      obtain ⟨fs, given, found⟩ := Option.bind_eq_some_iff.mp found
+      obtain ⟨vs, values, made⟩ := Option.bind_eq_some_iff.mp made
+      obtain ⟨ns, fields, made⟩ := Option.bind_eq_some_iff.mp made
+      cases found; cases made
+      have same := keys_read holds each values
+      have size : vs.length = ps.length := by simpa using congrArg List.length same
+      simp only [concreteGroups]
+      rw [index_read same, record_read given fields, size]
+      simp only [List.map_cons, List.map_append, List.map_nil]
+      rfl
 
 private theorem carries_read {g : Operand} {part : Part} {wire : Operand}
     (holds : ∀ step ∈ steps, Holds ctx hash w step)

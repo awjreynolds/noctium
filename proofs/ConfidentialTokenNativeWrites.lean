@@ -381,6 +381,130 @@ theorem adjust_ran {name : String} {path : List PathKey} {amount : Nat} {p : Pie
     simp only [room, and_false, ite_false] at items
     exact write_ran (after := none) (next := none) at_ ready ⟨_, run⟩ items trivial rfl tried
 
+theorem list_reset_ran {name : String} {path : List PathKey} {p : Piece}
+    (compiled : effectPiece steps Γ (.listReset name path) = some p)
+    (ready : Ready ctx w steps host Γ p.binds env state xs)
+    (tried : Tried ctx hash w steps host p (.listReset name path) env state xs reads) :
+    Ran ctx hash w host p (.listReset name path) env state xs reads := by
+  obtain ⟨⟨i, depth, content⟩, at_, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases content <;> try contradiction
+  obtain ⟨names, named, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨_, checked, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases compiled
+  obtain ⟨ks, root, node, here⟩ := path_at ready at_ named
+  obtain ⟨deep, one_⟩ : names.length = depth ∧ depth = 1 := by simpa [guard] using checked
+  obtain ⟨k, rfl⟩ := List.length_eq_one_iff.mp (here.length.trans (deep.trans one_))
+  have child := here.encoded
+  rw [← deep, ← here.length] at child
+  have agrees := set_agrees child here.bytes (value := .list []) (next := emptyList) rfl
+  rw [here.length, deep] at agrees
+  have items := unguarded_run (ctx := ctx) (host := host)
+    (ops := [.listReset i (names.map .ref)]) (cs := [.listReset i [k]])
+    (by simp only [List.mapM_cons, List.mapM_nil, instantiate, here.plan, Option.bind_eq_bind,
+          Option.bind_some, Option.pure_def]) (start xs reads)
+  simp only [List.map_cons, List.map_nil, performs, List.foldlM_cons, List.foldlM_nil, bind_pure,
+    list_reset_run here.small, update, here.slot, Option.bind_some, Option.map_map,
+    Function.comp_def] at items
+  refine write_ran at_ ready ?_ items agrees rfl tried
+  have run : act ctx env state (.listReset name path) = (do
+      let some updated := (mint_semantics_helper% treeSet) root (keys [k]) (.list [])
+        | throw s!"nested List parent is missing or not a map '{name}'"
+      pure (env, { state with trees := updateAssoc name updated state.trees })) := by
+    unfold act
+    mint_unfold_semantics runGuardedActiveEffect
+    rw [unpaged ready.paged]
+    simp only [here.source, here.stored, Bind.bind, Except.bind]
+    cases (mint_semantics_helper% treeSet) root (keys [k]) (.list []) <;> rfl
+  cases one : (mint_semantics_helper% treeSet) root (keys [k]) (.list []) <;> rw [one] at run
+  · exact ⟨_, run⟩
+  · exact run
+
+theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.CompositeType}
+    {values : List LedgerFieldExpr} {p : Piece}
+    (compiled : effectPiece steps Γ (.listPushFront name path ty values) = some p)
+    (ready : Ready ctx w steps host Γ p.binds env state xs)
+    (tried : Tried ctx hash w steps host p (.listPushFront name path ty values) env state
+      xs reads) :
+    Ran ctx hash w host p (.listPushFront name path ty values) env state xs reads := by
+  obtain ⟨⟨i, depth, content⟩, at_, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases content <;> try contradiction
+  obtain ⟨names, named, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨fields, given, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨_, checked, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases compiled
+  obtain ⟨ks, root, node, here⟩ := path_at ready at_ named
+  obtain ⟨deep, one_, _, length⟩ : names.length = depth ∧ depth = 1 ∧ ty = shape .memo ∧
+      fields.length = RecordKind.memo.fields.length := by simpa [guard] using checked
+  obtain ⟨k, rfl⟩ := List.length_eq_one_iff.mp (here.length.trans (deep.trans one_))
+  have child := here.encoded
+  rw [← deep, ← here.length] at child
+  have agrees := get_agrees child
+  obtain ⟨ns, size, small, source, plan⟩ :=
+    fields_sound ready.modulus ready.bound ready.hosts given
+  have pushed : ConfidentialTokenMintImpactExecution.fields ctx host .memo
+      (fields.map .ref) = some (ns.map scalar) := by
+    simp only [ConfidentialTokenMintImpactExecution.fields, List.length_map, length,
+      beq_self_eq_true, guard, ite_true]
+    exact plan
+  have items := unguarded_run (ctx := ctx) (host := host)
+    (ops := [.listPushFront i (names.map .ref) .memo (fields.map .ref)])
+    (cs := [.listPushFront i [k] .memo (ns.map scalar)])
+    (by simp only [List.mapM_cons, List.mapM_nil, instantiate, here.plan, pushed,
+          Option.bind_eq_bind, Option.bind_some, Option.pure_def]) (start xs reads)
+  simp only [List.map_cons, List.map_nil, performs, List.foldlM_cons, List.foldlM_nil, bind_pure,
+    list_push_run here.small, update, here.slot, Option.bind_some, Option.map_map,
+    Function.comp_def] at items
+  have run : act ctx env state (.listPushFront name path ty values) = (do
+      let some (.list memos) := (mint_semantics_helper% treeLookup) root (keys [k])
+        | throw "missing or non-list state value"
+      if memos.length ≥ 2 ^ 64 - 1 then throw "List length overflow"
+      let some updated := (mint_semantics_helper% treeSet) root (keys [k])
+          (.list (ns.map Value.native :: memos))
+        | throw s!"nested List parent is missing or not a map '{name}'"
+      pure (env, { state with trees := updateAssoc name updated state.trees })) := by
+    have some_ : (ns.map Value.native).isEmpty = Bool.false := by
+      rw [List.isEmpty_eq_false_iff]
+      rintro none_
+      have := size.trans length
+      rw [List.map_eq_nil_iff.mp none_] at this
+      cases this
+    unfold act
+    mint_unfold_semantics runGuardedActiveEffect
+    rw [unpaged ready.paged]
+    simp only [here.source, here.stored, source, some_, Bind.bind, Except.bind]
+    mint_unfold_semantics listPayloadAt
+    cases (mint_semantics_helper% treeLookup) root (keys [k]) with
+    | none => rfl
+    | some leaf => cases leaf <;> rfl
+  cases one : (mint_semantics_helper% treeLookup) root (keys [k]) <;>
+    cases two : getPath node [k] <;> rw [one, two] at agrees <;> try contradiction
+  · rw [one] at run
+    rw [two] at items
+    exact write_ran (after := none) (next := none) at_ ready ⟨_, run⟩ items trivial rfl tried
+  rename_i a b
+  obtain ⟨memos, rfl, encoded⟩ := memos_encoded agrees
+  rw [one] at run
+  rw [two] at items
+  have pushed := memos_push encoded (size.trans length) small
+  simp only [Option.bind_some] at items
+  cases extended : consNode (ns.map scalar) b with
+  | none =>
+    rw [extended] at pushed items
+    have full : memos.length ≥ 2 ^ 64 - 1 := by have := pushed; omega
+    simp only [full, ite_true, Bind.bind, Except.bind] at run
+    exact write_ran (after := none) (next := none) at_ ready ⟨_, run⟩ items trivial rfl tried
+  | some next =>
+    rw [extended] at pushed items
+    have room : ¬memos.length ≥ 2 ^ 64 - 1 := by have := pushed.1; omega
+    simp only [room, ite_false, Bind.bind, Except.bind] at run
+    have agrees := set_agrees child here.bytes pushed.2
+    rw [here.length, deep] at agrees
+    refine write_ran at_ ready ?_ items agrees rfl tried
+    cases one : (mint_semantics_helper% treeSet) root (keys [k])
+        (.list (ns.map Value.native :: memos)) <;> rw [one] at run
+    · exact ⟨_, run⟩
+    · exact run
+
 /-- Each compiled effect runs on both sides once it runs on one. -/
 theorem effect_ran {effect : Effect} {p : Piece} (compiled : effectPiece steps Γ effect = some p)
     (ready : Ready ctx w steps host Γ p.binds env state xs)
@@ -397,6 +521,8 @@ theorem effect_ran {effect : Effect} {p : Piece} (compiled : effectPiece steps �
   · exact write_composite_ran compiled ready tried
   · exact adjust_ran compiled ready tried
   · exact remove_ran compiled ready tried
+  · exact list_reset_ran compiled ready tried
+  · exact list_push_ran compiled ready tried
   · contradiction
 
 end OpenZeppelinPort.ConfidentialTokenNative
