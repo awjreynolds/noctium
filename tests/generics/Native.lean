@@ -27,12 +27,12 @@ private def genericAddProgram : Program := {
       ⟨"expected", .uint (.multiply (.literal 2) (.literal 15)), .public, {}⟩,
       ⟨"left", .uint (.literal 15), .private, {}⟩,
       ⟨"right", .uint (.literal 15), .private, {}⟩
-    ], {}⟩,
+    ], [], {}⟩,
     ⟨"wide", ⟨0, 0⟩, [.natural (.literal 255)], [
       ⟨"expected", .uint (.multiply (.literal 2) (.literal 255)), .public, {}⟩,
       ⟨"left", .uint (.literal 255), .private, {}⟩,
       ⟨"right", .uint (.literal 255), .private, {}⟩
-    ], {}⟩
+    ], [], {}⟩
   ]
 }
 
