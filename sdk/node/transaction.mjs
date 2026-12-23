@@ -183,15 +183,23 @@ export function nativeAttempt(options) {
 
 /** Propose a change, have the owner sign it outside this process, then open a fresh client.
  * `authorize` receives the frozen proposal and returns the canonical tagged signature,
- * or undefined to refuse. The caller keeps `state` unless Rust accepts the signature. */
+ * or undefined to refuse. The caller keeps `state` unless Rust accepts the signature.
+ *
+ * The signature covers the contract address, updates and counter. It does not cover the
+ * displayed state digests or TTL. The TTL is not an expiry: anyone holding the signature can
+ * reuse it with a new TTL until the counter moves. Cancelling, aborting or denying funding
+ * after signing does not revoke it. */
 export async function authorizeNativeMaintenance({target, state, action, ttl, profile, contractAddress,
   authorize, clientDescriptor, setup}, signal) {
   if (isMainThread) throw new SdkError("unavailable_capability")
   if (signal?.aborted) throw new SdkError("cancelled")
   if (!Number.isSafeInteger(ttl) || ttl <= 0) throw new SdkError("invalid_value")
-  const request = Buffer.from(JSON.stringify({abiVersion: protocolVersions.abiVersion, ttl, action}))
+  const body = JSON.stringify({abiVersion: protocolVersions.abiVersion, ttl, action})
+  const request = Buffer.from(body)
+  // The owner sees the action Rust received. The caller's object may change between reads.
+  const requested = JSON.parse(body)
   const proposal = maintenanceProposal(readWitnessReply(() => target.proposeMaintenance(state, request)),
-    {profile, contractAddress, action, ttl: BigInt(ttl)})
+    {profile, contractAddress, action: requested.action, ttl: BigInt(requested.ttl)})
   const signature = await interruptible(signal, async () => {
     try { return await authorize(proposal) } catch { throw new SdkError("signing_refused") }
   })

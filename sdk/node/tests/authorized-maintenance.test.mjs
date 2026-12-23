@@ -150,7 +150,7 @@ const scenarios = {
       assert.deepEqual({...proposal, signingBytes: [...proposal.signingBytes]}, {
         profile, contractAddress, action: {kind: 'lock'}, counter: 3, ttl: 1800n, authorityKeyHex: '0a0b',
         currentStateSha256: '3'.repeat(64), expectedStateSha256: '4'.repeat(64), verifierChanges: [],
-        signingBytes: [0, 255, 16], signingBytesSha256: '5'.repeat(64)
+        locksContract: true, signingBytes: [0, 255, 16], signingBytesSha256: '5'.repeat(64)
       });
       assert.deepEqual(read(proposals[0][1]), {abiVersion: 1, ttl: 1800, action: {kind: 'lock'}});
       assert.throws(() => state.active(), /closed or consumed/);
@@ -237,6 +237,44 @@ const scenarios = {
         return ownerSignature();
       }});
       client.close();
+    }),
+  'the owner sees the action Rust received when the caller object changes on every read': () =>
+    withState(async ({authorize, proposals}) => {
+      const kinds = ['lock', 'replaceVerifier'];
+      const action = {get kind() { return kinds.length > 1 ? kinds.shift() : kinds[0]; }};
+      let shown;
+      const client = await authorize({action, authorize: async proposal => {
+        shown = proposal;
+        return ownerSignature();
+      }});
+      client.close();
+      assert.deepEqual(read(proposals[0][1]).action, {kind: 'lock'});
+      assert.deepEqual(shown.action, {kind: 'lock'});
+      assert.equal(shown.locksContract, true);
+    }),
+  'toJSON cannot show the owner anything that Rust did not receive': () =>
+    withState(async ({authorize, proposals}) => {
+      const action = {kind: 'replaceVerifier', operation: 'updateValue', note: 'routine',
+        toJSON: () => ({kind: 'lock'})};
+      let shown;
+      const client = await authorize({action, authorize: async proposal => {
+        shown = proposal;
+        return ownerSignature();
+      }});
+      client.close();
+      assert.deepEqual(read(proposals[0][1]).action, {kind: 'lock'});
+      assert.deepEqual(shown.action, {kind: 'lock'});
+    }),
+  'an action with extra fields never reaches the owner': () =>
+    withState(async ({target, authorize, stillUsable}) => {
+      const owner = () => assert.fail('the owner must not be asked');
+      const action = {kind: 'lock', note: 'routine'};
+      await rejects(authorize({action, authorize: owner}), 'invalid_reply');
+      // Refuse in JavaScript as well when the native side answers anyway.
+      const lenient = {proposeMaintenance: state =>
+        target.proposeMaintenance(state, encode({abiVersion: 1, ttl: 1800, action: {kind: 'lock'}}))};
+      await rejects(authorize({target: lenient, action, authorize: owner}), 'invalid_reply');
+      await stillUsable();
     }),
   'abort before authorization reaches neither Rust nor the owner': () =>
     withState(async ({authorize, proposals, stillUsable}) => {

@@ -22,6 +22,8 @@ test("a proposal gives the owner frozen facts and the exact bytes to sign", () =
     assert.deepEqual(proposal.action, action)
     assert.deepEqual(proposal.verifierChanges, action === lock ? [] : [change])
     assert.equal(proposal.ttl, 1800n)
+    assert.equal(proposal.locksContract, action === lock)
+    assert.notEqual(proposal.action, action)
     for (const value of [proposal, proposal.action, proposal.verifierChanges, ...proposal.verifierChanges])
       assert.ok(Object.isFrozen(value))
   }
@@ -44,6 +46,51 @@ test("a proposal for another contract, action, TTL or malformed value never reac
     assert.throws(() => checked({...reply(lock), ...patch}, lock), {code: "invalid_reply"})
   assert.throws(() => checked(reply(lock)), {code: "invalid_reply"})
   assert.throws(() => checked(null), {code: "invalid_reply"})
+})
+
+// Return one value per read, then keep the last.
+const changing = (fixed, name, values) => Object.defineProperty({...fixed}, name,
+  {enumerable: true, get: () => values.length > 1 ? values.shift() : values[0]})
+
+test("the owner sees the action that was checked, even when the caller's object changes", () => {
+  const early = maintenanceProposal(reply(lock), {profile, contractAddress, ttl: 1800n,
+    action: changing({}, "kind", ["lock", "replaceVerifier"])})
+  assert.deepEqual(early.action, lock)
+  assert.equal(early.locksContract, true)
+  const renamed = checked(reply(), changing({kind: "replaceVerifier"}, "operation", ["updateValue", "readValue"]))
+  assert.deepEqual(renamed.action, replace)
+
+  const live = {...replace}
+  const proposal = checked(reply(), live)
+  live.kind = "lock"
+  live.operation = "readValue"
+  assert.deepEqual(proposal.action, replace)
+})
+
+test("an action must have exactly the fields of its kind", () => {
+  for (const action of [{...lock, operation: "updateValue"}, {...lock, note: "routine"}, {...lock, [Symbol("a")]: 1},
+    {...lock, toJSON: () => replace}, Object.create(lock), Object.assign([], lock), null, undefined, "lock", {}])
+    assert.throws(() => checked(reply(lock), action), {code: "invalid_reply"})
+  for (const action of [{...replace, note: "routine"}, {...replace, toJSON: () => replace}, {kind: "replaceVerifier"},
+    {...replace, operation: ""}, {...replace, operation: {toString: () => "updateValue"}}])
+    assert.throws(() => checked(reply(), action), {code: "invalid_reply"})
+})
+
+test("proposal facts are read once and must be plain values", () => {
+  const facts = {profile, contractAddress, action: replace, ttl: 1800n}
+  for (const [name, wrong] of [["profile", "other"], ["contractAddress", other], ["ttl", 9n]]) {
+    const proposal = maintenanceProposal(reply(), changing(facts, name, [facts[name], wrong]))
+    assert.equal(proposal[name], facts[name])
+  }
+  assert.throws(() => maintenanceProposal(reply(), {...facts, ttl: {toString: () => "1800"}}), {code: "invalid_reply"})
+  assert.throws(() => maintenanceProposal(reply(), {...facts, ttl: "1800"}), {code: "invalid_reply"})
+  for (const [name, wrong] of [["counter", 9], ["authorityKeyHex", "ff"], ["signingBytesHex", "ff"],
+    ["signingBytesSha256", "0".repeat(64)], ["currentStateSha256", other], ["expectedStateSha256", other]])
+    assert.deepEqual(checked(changing(reply(), name, [reply()[name], wrong])), checked(reply()), name)
+  for (const [name, wrong] of [["priorVerifierSha256", other], ["operation", "readValue"]]) {
+    const row = changing(change, name, [change[name], wrong])
+    assert.deepEqual(checked({...reply(), verifierChanges: [row]}).verifierChanges, [change])
+  }
 })
 
 function driver(patch = {}, replies = {}) {

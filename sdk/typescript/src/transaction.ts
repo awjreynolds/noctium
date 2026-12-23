@@ -77,8 +77,12 @@ export interface VerifierChange {
   readonly nextVerifierSha256: string
 }
 
-/** What the owner decides on. The signature covers signingBytes, which bind the
- * address, updates and counter. The TTL is outside the signature. */
+/** What the owner decides on. The signature covers only signingBytes: the contract
+ * address, the updates and the counter. The state digests, verifier changes and TTL
+ * describe the state held now and are shown for information. An ordinary call can
+ * change contract data without moving the counter, and the signature still applies.
+ * The TTL is not an expiry. Anyone holding the signature can reuse it with a new TTL
+ * until the counter moves. */
 export interface MaintenanceProposal {
   readonly profile: string
   readonly contractAddress: string
@@ -89,6 +93,7 @@ export interface MaintenanceProposal {
   readonly currentStateSha256: string
   readonly expectedStateSha256: string
   readonly verifierChanges: readonly VerifierChange[]
+  readonly locksContract: boolean
   readonly signingBytes: Uint8Array
   readonly signingBytesSha256: string
 }
@@ -184,32 +189,54 @@ const hasFields = (value: object, fields: readonly string[]) =>
 const evenHex = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && /^(?:[0-9a-f]{2})+$/.test(value)
 
+const object = (value: unknown): value is object => typeof value === "object" && value !== null
+
+/** Copy the action with one read per field, so a later read cannot show another change. */
+function maintenanceAction(value: unknown): MaintenanceAction {
+  if (!object(value) || Array.isArray(value)) return invalid()
+  const action: Record<PropertyKey, unknown> = {...value}
+  const {kind, operation} = action
+  const fields = Reflect.ownKeys(action).length
+  if (kind === "lock" && fields === 1) return Object.freeze({kind})
+  if (kind === "replaceVerifier" && fields === 2 && typeof operation === "string" && operation)
+    return Object.freeze({kind, operation})
+  return invalid()
+}
+
+function verifierChange(value: unknown, operation: string): VerifierChange {
+  if (!object(value)) return invalid()
+  const change = {...value} as VerifierChange
+  if (!hasFields(change, changeFields) || change.operation !== operation ||
+      !digest(change.priorVerifierSha256) || !digest(change.nextVerifierSha256) ||
+      change.priorVerifierSha256 === change.nextVerifierSha256) invalid()
+  return Object.freeze(change)
+}
+
 /** Show the owner only a proposal that matches the requested action, contract and TTL. */
-export function maintenanceProposal(data: any, expected: {profile: string, contractAddress: string,
+export function maintenanceProposal(reply: unknown, expected: {profile: string, contractAddress: string,
   action: MaintenanceAction, ttl: bigint}): MaintenanceProposal {
-  const {profile, contractAddress, action, ttl} = expected
-  if (!data || typeof data !== "object" || !hasFields(data, proposalFields) ||
+  const {profile, contractAddress, ttl} = expected
+  const action = maintenanceAction(expected.action)
+  const locksContract = action.kind === "lock"
+  const data: any = object(reply) ? {...reply} : invalid()
+  if (!hasFields(data, proposalFields) || typeof ttl !== "bigint" ||
       data.abiVersion !== protocolVersions.abiVersion || !profile || data.profile !== profile ||
       !digest(contractAddress) || data.contractAddress !== contractAddress || data.ttl !== ttl.toString() ||
       !Number.isInteger(data.counter) || data.counter < 0 || data.counter >= 0xffff_ffff ||
       !evenHex(data.authorityKeyHex) || !evenHex(data.signingBytesHex) || !digest(data.signingBytesSha256) ||
       !digest(data.currentStateSha256) || !digest(data.expectedStateSha256) ||
-      data.currentStateSha256 === data.expectedStateSha256 ||
-      data.locksContract !== (action.kind === "lock") || !Array.isArray(data.verifierChanges) ||
-      data.verifierChanges.length !== (action.kind === "lock" ? 0 : 1)) invalid()
-  const verifierChanges: VerifierChange[] = data.verifierChanges.map((change: any) => {
-    if (action.kind !== "replaceVerifier" || !change || typeof change !== "object" ||
-        !hasFields(change, changeFields) || change.operation !== action.operation ||
-        !digest(change.priorVerifierSha256) || !digest(change.nextVerifierSha256) ||
-        change.priorVerifierSha256 === change.nextVerifierSha256) invalid()
-    return Object.freeze({...change})
-  })
+      data.currentStateSha256 === data.expectedStateSha256 || data.locksContract !== locksContract ||
+      !Array.isArray(data.verifierChanges)) invalid()
+  const changes: unknown[] = [...data.verifierChanges]
+  if (changes.length !== (locksContract ? 0 : 1)) invalid()
+  const verifierChanges = action.kind === "lock" ? [] :
+    changes.map(change => verifierChange(change, action.operation))
   const signingBytes = Uint8Array.from(data.signingBytesHex.match(/../g), (byte: string) => parseInt(byte, 16))
   return Object.freeze({
-    profile, contractAddress, action: Object.freeze({...action}), counter: data.counter, ttl,
+    profile, contractAddress, action, counter: data.counter, ttl,
     authorityKeyHex: data.authorityKeyHex, currentStateSha256: data.currentStateSha256,
     expectedStateSha256: data.expectedStateSha256, verifierChanges: Object.freeze(verifierChanges),
-    signingBytes, signingBytesSha256: data.signingBytesSha256
+    locksContract, signingBytes, signingBytesSha256: data.signingBytesSha256
   })
 }
 
