@@ -10,6 +10,18 @@ import org.noctium.sdk.LedgerSnapshot
 import org.noctium.sdk.NoctiumFailure
 
 class CollectionPagesSmoke : Instrumentation() {
+    /** Copying a call keeps its pinned digests, so each refusal case changes only what it names. */
+    private data class PageCall(
+        val name: String,
+        val plan: ByteArray,
+        val snapshot: ByteArray,
+        val planDigest: String,
+        val snapshotDigest: String,
+        val offset: Int = 0,
+    )
+
+    private val refusals = mutableListOf<String>()
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         start()
@@ -19,7 +31,7 @@ class CollectionPagesSmoke : Instrumentation() {
         try {
             runCollectionPages()
             finish(Activity.RESULT_OK, Bundle().apply {
-                putString("stream", "$PASS_MARKER\n")
+                putString("stream", "$PASS_MARKER\n${refusals.joinToString("\n")}\n")
             })
         } catch (error: Throwable) {
             val status = (error as? NoctiumFailure)?.let { " status ${it.status}" }.orEmpty()
@@ -143,100 +155,85 @@ class CollectionPagesSmoke : Instrumentation() {
         )
         assertSetPage(removedSetPage, listOf(bytes32(1), bytes32(9)), null)
 
-        val tamperedStateDigest = tamper(populatedMetadata.getString("sha256"))
-        expectInvalidArgument("tampered snapshot digest") {
-            LedgerSnapshot.collectionPage(
-                request(planDigest, tamperedStateDigest, "flags", 0),
-                plan,
-                populated,
-            )
-        }
+        val populatedDigest = populatedMetadata.getString("sha256")
+        val listCall = PageCall("values", plan, populated, planDigest, populatedDigest)
+        val setCall = PageCall(
+            "members", plan, insertedSnapshot, planDigest, insertedMetadata.getString("sha256"),
+        )
+        val mapCall = PageCall("flags", plan, populated, planDigest, populatedDigest)
+        for (call in listOf(listCall, setCall, mapCall)) checkArtifactRefusals(call)
+        checkMapRefusals(mapCall)
+        val truncated = insertedSnapshot.copyOf(insertedSnapshot.size - 1)
+        expectRefusal(
+            "truncated snapshot", setCall,
+            setCall.copy(snapshot = truncated, snapshotDigest = sha256(truncated)),
+        )
+    }
 
-        expectInvalidArgument("tampered Set snapshot digest") {
-            LedgerSnapshot.bytes32SetPage(
-                request(
-                    planDigest,
-                    tamper(insertedMetadata.getString("sha256")),
-                    "members",
-                    0,
-                ),
-                plan,
-                insertedSnapshot,
-            )
-        }
-
-        expectInvalidArgument("wrong plan artifact") {
-            LedgerSnapshot.bytes32SetPage(
-                request(planDigest, insertedMetadata.getString("sha256"), "members", 0),
-                plan + byteArrayOf('\n'.code.toByte()),
-                insertedSnapshot,
-            )
-        }
-
-        expectStatus("invalid page offset", LIMIT_EXCEEDED) {
-            LedgerSnapshot.collectionPage(
-                request(
-                    planDigest,
-                    populatedMetadata.getString("sha256"),
-                    "flags",
-                    INVALID_OFFSET,
-                ),
-                plan,
-                populated,
-            )
-        }
-
-        val malformedFlagsLayoutPlan = JSONObject(plan.toString(Charsets.UTF_8)).apply {
-            val declarations = getJSONArray("state")
-            val flags = declarations.getJSONObject(0)
-            check(flags.getString("name") == "flags")
-            flags.put(
-                "kind",
-                JSONObject().put("tree", JSONObject().put("list", JSONObject().put("scalar", "Native"))),
-            )
-        }.toString().toByteArray(Charsets.UTF_8)
-        expectInvalidArgument("authenticated wrong Map layout") {
-            LedgerSnapshot.collectionPage(
-                request(
-                    sha256(malformedFlagsLayoutPlan),
-                    populatedMetadata.getString("sha256"),
-                    "flags",
-                    0,
-                ),
-                malformedFlagsLayoutPlan,
-                populated,
-            )
-        }
-
-        val truncatedSnapshot = insertedSnapshot.copyOf(insertedSnapshot.size - 1)
-        expectInvalidArgument("truncated state with matching digest") {
-            LedgerSnapshot.bytes32SetPage(
-                request(
-                    planDigest,
-                    sha256(truncatedSnapshot),
-                    "members",
-                    0,
-                ),
-                plan,
-                truncatedSnapshot,
-            )
-        }
-
-        val wrongProfilePlan = JSONObject(plan.toString(Charsets.UTF_8)).apply {
+    private fun checkArtifactRefusals(valid: PageCall) {
+        expectRefusal(
+            "tampered snapshot digest", valid,
+            valid.copy(snapshotDigest = tamper(valid.snapshotDigest)),
+        )
+        expectRefusal(
+            "wrong plan artifact", valid,
+            valid.copy(plan = valid.plan + byteArrayOf('\n'.code.toByte())),
+        )
+        // The unedited plan goes through the same JSON encoder before each edited copy.
+        val encoded = withPlan(valid) {}
+        expectRefusal("wrong target name", encoded, withPlan(valid) {
+            put("target", WRONG_PROFILE)
+        })
+        expectRefusal("wrong target profile name", encoded, withPlan(valid) {
+            getJSONObject("targetProfile").put("name", WRONG_PROFILE)
+        })
+        expectRefusal("wrong target profile", encoded, withPlan(valid) {
             put("target", WRONG_PROFILE)
             getJSONObject("targetProfile").put("name", WRONG_PROFILE)
-        }.toString().toByteArray(Charsets.UTF_8)
-        expectInvalidArgument("wrong target profile") {
-            LedgerSnapshot.bytes32SetPage(
-                request(
-                    sha256(wrongProfilePlan),
-                    insertedMetadata.getString("sha256"),
-                    "members",
-                    0,
-                ),
-                wrongProfilePlan,
-                populated,
-            )
+        })
+    }
+
+    private fun checkMapRefusals(valid: PageCall) {
+        expectRefusal(
+            "invalid page offset", valid, valid.copy(offset = INVALID_OFFSET), LIMIT_EXCEEDED,
+        )
+        expectRefusal("wrong layout", withPlan(valid) {}, withPlan(valid) {
+            val flags = getJSONArray("state").getJSONObject(0)
+            check(flags.getString("name") == "flags")
+            val list = JSONObject().put("list", JSONObject().put("scalar", "Native"))
+            flags.put("kind", JSONObject().put("tree", list))
+        })
+    }
+
+    private fun withPlan(call: PageCall, edit: JSONObject.() -> Unit): PageCall {
+        val plan = JSONObject(call.plan.toString(Charsets.UTF_8)).apply(edit)
+            .toString().toByteArray(Charsets.UTF_8)
+        return call.copy(plan = plan, planDigest = sha256(plan))
+    }
+
+    private fun expectRefusal(
+        case: String,
+        valid: PageCall,
+        invalid: PageCall,
+        status: Int = INVALID_ARGUMENT,
+    ) {
+        val label = "${valid.name}: $case"
+        try {
+            readPage(valid)
+        } catch (error: NoctiumFailure) {
+            throw IllegalStateException("$label: valid call got status ${error.status}", error)
+        }
+        expectStatus(label, status) { readPage(invalid) }
+        refusals += "refused $label status $status"
+    }
+
+    private fun readPage(call: PageCall) {
+        val request = request(call.planDigest, call.snapshotDigest, call.name, call.offset)
+        when (call.name) {
+            "values" -> LedgerSnapshot.listPage(request, call.plan, call.snapshot)
+            "members" -> LedgerSnapshot.bytes32SetPage(request, call.plan, call.snapshot)
+            "flags" -> LedgerSnapshot.fieldBoolMapPage(request, call.plan, call.snapshot)
+            else -> error("Unknown declaration ${call.name}")
         }
     }
 
@@ -301,10 +298,6 @@ class CollectionPagesSmoke : Instrumentation() {
         check(page.nextOffset == nextOffset) {
             "expected next offset $nextOffset, got ${page.nextOffset}"
         }
-    }
-
-    private fun expectInvalidArgument(label: String, action: () -> Unit) {
-        expectStatus(label, INVALID_ARGUMENT, action)
     }
 
     private fun expectStatus(label: String, status: Int, action: () -> Unit) {
