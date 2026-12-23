@@ -138,14 +138,55 @@ bash scripts/proofs/replay-guarded-witness-comparison.sh
 `BoundedScalars.apply` goes from 119 to 107 rows at K7. The
 [policy record](bounded-scalars-policy.md#certified-comparison-reuse) holds
 its certificate, relation digests, verifier keys and rejected cases, replayed
-on `28361bcc`. `inspectPayment` went from 708 rows at K10 to 330 at K9 in an
-[earlier measurement](oz-compile-performance.md#reuse-existing-byte-leaves).
-That record has relation digests and no verifier key digests.
+on `28361bcc`.
+
+`inspectPayment` keeps two of its 65 comparisons and replaces 63 with copies.
+Nothing else in the relation changes, and both builds share one Impact plan.
+
+| `inspectPayment` | Instructions | Rows | K | Relation SHA-256 | Verifier key SHA-256 |
+| --- | ---: | ---: | ---: | --- | --- |
+| Default | 215 | 708 | 10 | `a70f2f66bfb89f48e76ed482170b1a6e6db273ff322c534271d718d9482dc2a2` | `88d7f6d1640e0c964fe75c0c7b20b911f7638eb9dec42c446e810dded9128c3c` |
+| `--dedup-range-checks` | 215 | 330 | 9 | `9f7494528fcb49e07b74a116a3300b1ccfd8fa0fec91f04e05b134a96c2602fa` | `5db6d2678008a1dc76b5c86b08780def3ed200a98d1c9c723e49a1c2c8fce454` |
+
+Both relations accept a payment of 300, the largest allowed amount. Both
+reject the same call with the private amount changed to 301, at the assertion
+on the kept comparison. With the comparisons replaced by true, that assertion
+passes and only the return commitment rejects the call.
+
+## Byte packing at the current revision
+
+No current baseline exists for byte packing. `packBytes` in the
+[lowerer](../../Noctium/Backend/Zkir.lean) folds zeros on every call and takes
+no mode, and `Rewrites` selects only the range, assertion and comparison
+passes. The [producer check](../../Noctium/Backend/NativeMeaning.lean) derives
+the same folded term, so a lowerer without the fold would be rejected. The
+[packing measurements](oz-compile-performance.md#fold-literal-bytes32-hash-vector-packing)
+compared separate compiler revisions and give sizes without verifier keys.
+
+The current `HashVectorFold.measureHashVector` relation hashes one literal and
+one private Bytes32 value:
+
+| Instructions | Rows | K | Relation SHA-256 | Verifier key SHA-256 |
+| ---: | ---: | ---: | --- | --- |
+| 127 | 3,949 | 13 | `f075908b6f04dc44bcda7bb75fdf0f0a696fc2a4c56376fcb93564579418eb7d` | `b43f59d15bf005dce733e504108b06c78085892cc4bab3ab060dbfa0b9e62adc` |
+
+The native checker accepts the call. After one bit of the folded literal
+changes in the relation, it rejects the same call.
+
+The [replay](../../scripts/proofs/replay-rewrite-identities.py) covers this
+section and `inspectPayment`. It needs the pinned ZKIR build and a directory
+with the K9, K10 and K13 parameters. It generates keys and no proofs.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 scripts/proofs/replay-rewrite-identities.py \
+  "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir" PARAMETER_DIRECTORY
+```
 
 ## What this record leaves open
 
 - The four rewrites marked not ready need value theorems or an operation
   certificate before a proof claim can rely on them.
-- Their matched measurements come from
-  [older revisions](oz-compile-performance.md). Those records give sizes
-  without verifier identities.
+- None of those four has a matched baseline at this revision. Their
+  before-and-after sizes come from [older revisions](oz-compile-performance.md)
+  and lack verifier identities. Byte packing now has its current identity.
