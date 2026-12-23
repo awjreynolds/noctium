@@ -10,8 +10,8 @@ the material an outside reviewer needs.
 - Browser maintenance has not run in Chrome when this text was written. The
   Linux SDK qualification contains the live step, and the pull request records
   its result.
-- Both browser recovery cases start after submission. No browser run recovers a
-  checkpoint that was still waiting to be saved.
+- Both browser recovery cases start from `Submitted`. No browser run recovers
+  from `AwaitingCas`, which the Node lock run covers.
 - `registerWithKey`, `sweep` and `transferFrom` have no native equivalence
   proof.
 - The shipped-build theorem does not cover events, bytes, sets, nested maps,
