@@ -505,7 +505,7 @@ private theorem evaluate_congr {t : Term} {env host : EvalEnv}
     have c := ihc fun n m => same n (List.mem_append_right _ m)
     rw [evaluate, evaluate, a, b, c]
 
-private def bare (g : Term) : Term → Term
+def unselected (g : Term) : Term → Term
   | .bind n v (.select (.ref m) k (.bytes32 zs)) =>
     if v = g ∧ n = m ∧ n ∉ refs k ∧ zs = List.replicate 32 0 then k
     else .bind n v (.select (.ref m) k (.bytes32 zs))
@@ -522,9 +522,9 @@ private theorem octets_other {v : Value} (other : ∀ bs, v ≠ .bytes 32 bs) :
   · rename_i same; cases same; exact absurd rfl (other _)
   · rfl
 
-private theorem bare_octets {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
-    (t : Term) : octets (evaluate ctx host (bare g t)) = octets (evaluate ctx host t) := by
-  unfold bare
+private theorem unselected_octets {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
+    (t : Term) : octets (evaluate ctx host (unselected g t)) = octets (evaluate ctx host t) := by
+  unfold unselected
   split <;> try rfl
   split <;> try rfl
   rename_i n v m k zs h
@@ -570,30 +570,55 @@ private theorem key_octets (t : Term) :
     · rfl
     · rename_i other; exact (octets_other fun bs eq => other bs eq).symm
 
-private theorem bare_key {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
-    (t : Term) : ConfidentialTokenMintImpactExecution.key ctx host (bare g t) =
+private theorem unselected_key {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
+    (t : Term) : ConfidentialTokenMintImpactExecution.key ctx host (unselected g t) =
       ConfidentialTokenMintImpactExecution.key ctx host t := by
-  rw [key_octets, key_octets, bare_octets active]
+  rw [key_octets, key_octets, unselected_octets active]
 
-private theorem bare_keys {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
-    (ts : List Term) : (ts.map (bare g)).mapM (ConfidentialTokenMintImpactExecution.key ctx host) =
+theorem unselected_keys {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
+    (ts : List Term) :
+    (ts.map (unselected g)).mapM (ConfidentialTokenMintImpactExecution.key ctx host) =
       ts.mapM (ConfidentialTokenMintImpactExecution.key ctx host) := by
   induction ts with
   | nil => rfl
-  | cons t ts ih => rw [List.map_cons, List.mapM_cons, List.mapM_cons, bare_key active, ih]
+  | cons t ts ih => rw [List.map_cons, List.mapM_cons, List.mapM_cons, unselected_key active, ih]
 
-private def Op.plain (g : Term) : Op → Op
-  | .drop slot keys => .drop slot (keys.map (bare g))
-  | .base op => .base <| match op with
-    | .indexPath slot path keys => .indexPath slot path (keys.map (bare g))
-    | .push strong .bytes32 t => .push strong .bytes32 (bare g t)
-    | .listReset slot keys => .listReset slot (keys.map (bare g))
-    | op => op
+def plainOperation (g : Term) : Operation → Operation
+  | .indexPath slot path keys => .indexPath slot path (keys.map (unselected g))
+  | .push strong .bytes32 t => .push strong .bytes32 (unselected g t)
+  | .listReset slot keys => .listReset slot (keys.map (unselected g))
+  | op => op
+
+def Op.plain (g : Term) : Op → Op
+  | .drop slot keys => .drop slot (keys.map (unselected g))
+  | .base op => .base (plainOperation g op)
 
 def Item.plain (item : Item) : Item :=
   match item.guard with
   | none => item
   | some g => ⟨some g, item.op.plain g⟩
+
+theorem instantiate_plain {g : Term} (active : evaluate ctx host g = some (.bool Bool.true))
+    (op : Operation) :
+    instantiate ctx host (plainOperation g op) = instantiate ctx host op := by
+  cases op <;> try rfl
+  · simp only [plainOperation, instantiate, unselected_keys active]
+  · rename_i strong alignment t
+    cases alignment <;> try rfl
+    have := unselected_octets active t
+    have aligned (x : Option Value) :
+        x.bind (ConfidentialTokenMintImpactExecution.aligned (some strong) .bytes32) =
+          (octets x).map (.pushBytes strong) := by
+      cases x with
+      | none => rfl
+      | some v =>
+        by_cases address : ∃ bs, v = .bytes 32 bs
+        · obtain ⟨bs, rfl⟩ := address; rfl
+        · rw [octets_other fun bs eq => address ⟨bs, eq⟩]
+          simp only [Option.bind_some, ConfidentialTokenMintImpactExecution.aligned]
+          split <;> first | rfl | contradiction | exact absurd ⟨_, rfl⟩ address
+    simp only [plainOperation, instantiate, aligned, this]
+  · simp only [plainOperation, instantiate, unselected_keys active]
 
 theorem run_plain (m : Machine) (item : Item) :
     runItem ctx host m item.plain = runItem ctx host m item := by
@@ -608,26 +633,8 @@ theorem run_plain (m : Machine) (item : Item) :
     cases active <;> try rfl
     simp only [ite_true]
     cases op with
-    | drop slot keys => simp only [Op.plain, runOp, bare_keys eq]
-    | base op =>
-      cases op <;> try rfl
-      · simp only [Op.plain, runOp, instantiate, bare_keys eq]
-      · rename_i strong alignment t
-        cases alignment <;> try rfl
-        have := bare_octets eq t
-        have aligned (x : Option Value) :
-            x.bind (ConfidentialTokenMintImpactExecution.aligned (some strong) .bytes32) =
-              (octets x).map (.pushBytes strong) := by
-          cases x with
-          | none => rfl
-          | some v =>
-            by_cases address : ∃ bs, v = .bytes 32 bs
-            · obtain ⟨bs, rfl⟩ := address; rfl
-            · rw [octets_other fun bs eq => address ⟨bs, eq⟩]
-              simp only [Option.bind_some, ConfidentialTokenMintImpactExecution.aligned]
-              split <;> first | rfl | contradiction | exact absurd ⟨_, rfl⟩ address
-        simp only [Op.plain, runOp, instantiate, aligned, this]
-      · simp only [Op.plain, runOp, instantiate, bare_keys eq]
+    | drop slot keys => simp only [Op.plain, runOp, unselected_keys eq]
+    | base op => simp only [Op.plain, runOp, instantiate_plain eq]
 
 /-- The plan with its guarded keys reduced runs exactly as the emitted plan does. -/
 theorem runItems_plain (items : List Item) (m : Machine) :

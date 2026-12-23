@@ -1,8 +1,10 @@
 import proofs.ConfidentialTokenNativeWitness
+import proofs.ConfidentialTokenNativeGroups
 
 /-! A Boolean check of one entrypoint against its circuit and plan bytes, and its meaning.
 When the check passes, the circuit and the plan accept exactly the calls that the source
-entrypoint accepts, with the same transcript, observations, return and successor. -/
+entrypoint accepts, with the same transcript, observations, return and successor. The circuit
+publishes the ledger instructions that the plan runs. -/
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation
@@ -66,13 +68,17 @@ def agrees (call : Entrypoint) (c : Compiled) (plan : Plan) : _root_.Bool :=
     plan.items.map Item.plain = c.items &&
     c.tests.all (·.refs.all names.contains) && c.items.all (·.refs.all names.contains)
 
+/-- The circuit's Impact rows carry the plan's operations, in order and without a remainder. -/
+def publishes (steps : List Step) (call : Entrypoint) (c : Compiled) : _root_.Bool :=
+  tied steps (published call.circuit.inputs c.symbols) c.items (steps.filterMap impactRow)
+
 def check (call : Entrypoint) (caller : String) (circuit impact : ArtifactBytes.Bytes) :
     _root_.Bool :=
   match decodeBytes (callerWires caller) circuit, planBytes call.name caller impact with
   | .ok steps, .ok plan => match compileEntry steps call with
     | some c => observable call && validates call &&
       uniqueNames (call.circuit.inputs.map (·.name)) && returnsCaller call caller c.symbols &&
-      agrees call c plan
+      agrees call c plan && publishes steps call c
     | none => Bool.false
   | _, _ => Bool.false
 
@@ -83,7 +89,8 @@ def Plan.run (plan : Plan) (ctx : EvalContext) (view : EvalEnv) (m : Machine) :
     Option Machine :=
   if plan.tests.all (·.passes ctx view) then runItems ctx view plan.items m else none
 
-/-- An accepted native call of these bytes for an entering ledger, transcript and trace. -/
+/-- An accepted native call of these bytes for an entering ledger, transcript and trace. The
+circuit's public transcript groups are those of the plan's own instructions. -/
 def Accepted (call : Entrypoint) (caller : String) (circuit impact : ArtifactBytes.Bytes)
     (ctx : EvalContext) (hash : Hash) (xs : Ledger) (streams : InputStreams)
     (prior : List Cell) (returned : List Scalar) (last : Machine) : Prop :=
@@ -91,6 +98,7 @@ def Accepted (call : Entrypoint) (caller : String) (circuit impact : ArtifactByt
     compileEntry steps call = some c ∧ planBytes call.name caller impact = .ok plan ∧
     Satisfies ctx hash steps w streams ∧
     plan.run ctx (hostView w call c) (start xs prior) = some last ∧
+    itemsGroups ctx (hostView w call c) plan.items = some (circuitGroups w steps) ∧
     returned = (callerWires caller).map w.native
 
 /-- A native transcript presents a point by the coordinates that it decodes from. -/
@@ -207,6 +215,19 @@ private theorem plan_run {call : Entrypoint} {c : Compiled} {plan : Plan}
   · rename_i yes; exact ⟨fun h => ⟨yes, h⟩, And.right⟩
   · rename_i no; exact ⟨nofun, fun h => absurd h.1 no⟩
 
+private theorem plan_groups {call : Entrypoint} {c : Compiled} {plan : Plan}
+    (agree : agrees call c plan = Bool.true) (published : publishes steps call c = Bool.true)
+    (holds : ∀ step ∈ steps, Holds ctx hash w step) {m last : Machine}
+    (ran : plan.run ctx (hostView w call c) m = some last) :
+    itemsGroups ctx (hostView w call c) plan.items = some (circuitGroups w steps) := by
+  simp only [agrees, Bool.and_eq_true, decide_eq_true_eq] at agree
+  unfold Plan.run at ran
+  rw [Option.ite_none_right_eq_some] at ran
+  have run := ran.2
+  rw [← runItems_plain, agree.1.1.2] at run
+  rw [circuitGroups_rows, ← groups_plain, agree.1.1.2]
+  exact tied_groups holds published run
+
 /-! ### The circuit -/
 
 private theorem validate_ok {call : Entrypoint} (valid : validates call = Bool.true)
@@ -296,15 +317,16 @@ private theorem check_parts {call : Entrypoint} {caller : String}
       planBytes call.name caller impact = .ok plan ∧ compileEntry steps call = some c ∧
       observable call = Bool.true ∧ validates call = Bool.true ∧
       uniqueNames (call.circuit.inputs.map (·.name)) = Bool.true ∧
-      returnsCaller call caller c.symbols = Bool.true ∧ agrees call c plan = Bool.true := by
+      returnsCaller call caller c.symbols = Bool.true ∧ agrees call c plan = Bool.true ∧
+      publishes steps call c = Bool.true := by
   unfold check at checked
   split at checked <;> try contradiction
   rename_i steps plan circuitOk planOk
   split at checked <;> try contradiction
   rename_i c compiled
   simp only [Bool.and_eq_true] at checked
-  obtain ⟨⟨⟨⟨a, b⟩, d⟩, e⟩, f⟩ := checked
-  exact ⟨steps, plan, c, circuitOk, planOk, compiled, a, b, d, e, f⟩
+  obtain ⟨⟨⟨⟨⟨a, b⟩, d⟩, e⟩, f⟩, g⟩ := checked
+  exact ⟨steps, plan, c, circuitOk, planOk, compiled, a, b, d, e, f, g⟩
 
 private theorem input_names {inputs : List Input} {p : Piece}
     (compiled : compileInputs steps inputs = some p) :
@@ -337,8 +359,8 @@ theorem to_accepted (checked : check call caller circuit impact = Bool.true)
     (encoded : encodeState state = some xs)
     (source : Called call ctx state streams prior returned last) :
     Accepted call caller circuit impact ctx hash xs streams prior returned last := by
-  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, _, declared, agree⟩ :=
-    check_parts checked
+  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, _, declared, agree,
+    published⟩ := check_parts checked
   obtain ⟨env, outputs, made, final, next, log, successor, address, presented, run, ran, seen,
     rfl, after, rfl, answer, rfl⟩ := source
   obtain ⟨_, _, names, typed, constraints, produced⟩ := circuit_iff.mp ran
@@ -349,7 +371,9 @@ theorem to_accepted (checked : check call caller circuit impact = Bool.true)
   obtain ⟨defined, supplied, wired⟩ := assign_supplies compiled offered seen
   obtain ⟨made', final', next', log', successor', both⟩ := call_ran (ctx := bare ctx)
     (hash := hash) (state := entering state) (xs := xs) (prior := prior) compiled modulus
-    ⟨rfl, rfl⟩ defined supplied (undeclared names) encoded (.inr ⟨law, (constraints_bare _).trans constraints, made, final, next, log,
+    ⟨rfl, rfl⟩ defined supplied (undeclared names) encoded
+    (.inr ⟨law, (constraints_bare _).trans constraints,
+      made, final, next, log,
       (evaluated_bare _).trans produced, seen, wired⟩)
   cases Except.ok.inj (((evaluated_bare _).trans produced).symm.trans both.outputs)
   cases Except.ok.inj (seen.symm.trans both.effects)
@@ -361,9 +385,10 @@ theorem to_accepted (checked : check call caller circuit impact = Bool.true)
   cases Except.ok.inj (value.symm.trans value')
   rw [List.getLast?_append, List.getLast?_singleton, Option.some_or] at answer
   cases answer
+  have ran := (plan_run (ctx := ctx) agree).mpr ⟨both.tests, both.moved⟩
   exact ⟨steps, c, plan, _, circuitOk, compiled, planOk,
-    ⟨modulus, both.rows, both.publicTape.symm, both.privateTape.symm⟩,
-    (plan_run agree).mpr ⟨both.tests, both.moved⟩, wires.symm⟩
+    ⟨modulus, both.rows, both.publicTape.symm, both.privateTape.symm⟩, ran,
+    plan_groups (hash := hash) agree published both.rows ran, wires.symm⟩
 
 /-- An accepted native call has a successful source call. No law of the hash or curve
 oracles is assumed. -/
@@ -371,9 +396,9 @@ theorem to_called (checked : check call caller circuit impact = Bool.true)
     (encoded : encodeState state = some xs)
     (native : Accepted call caller circuit impact ctx hash xs streams prior returned last) :
     Called call ctx state streams prior returned last := by
-  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, unique, declared, agree⟩ :=
-    check_parts checked
-  obtain ⟨_, _, _, w, circuitOk', compiled', planOk', sat, ran, rfl⟩ := native
+  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, unique, declared, agree,
+    _⟩ := check_parts checked
+  obtain ⟨_, _, _, w, circuitOk', compiled', planOk', sat, ran, _, rfl⟩ := native
   cases Except.ok.inj (circuitOk.symm.trans circuitOk')
   cases Option.some.inj (compiled.symm.trans compiled')
   cases Except.ok.inj (planOk.symm.trans planOk')
