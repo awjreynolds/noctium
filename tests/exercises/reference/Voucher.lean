@@ -1,0 +1,22 @@
+import Noctium.Frontend
+open scoped Noctium
+
+/- A voucher holds an amount behind a code. Whoever knows the code may spend
+part of it. The code stays private. The tag and the amount are public. -/
+noctium_circuit redeemInputs where
+  public tag : Native
+  public amount : UInt 32
+  private code : Native
+  assert eq(poseidon2(21, code, 0), tag)
+end
+
+noctium_contract Voucher where
+  cell voucherTag : Native
+  cell remaining : UInt 32
+  entry redeem uses redeemInputs where
+    read voucherTag as registered
+    require eq(registered, tag)
+    read remaining as available
+    write remaining := sub(available, amount)
+  end
+end

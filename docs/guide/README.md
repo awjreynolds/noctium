@@ -9,6 +9,7 @@ private one-time claim on a local development network. It describes Noctium
 3. [Read the diagnostics](diagnostics.md)
 4. [Prove a property of one operation](proofs.md)
 5. [Run a private claim on a local network](local-claim.md)
+6. [Try a proof exercise](exercises/README.md)
 
 Each page says which commands its author ran. The
 [guide test](../../tests/test_guide_examples.py) compiles every Lean example
