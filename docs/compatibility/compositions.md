@@ -26,7 +26,7 @@ The check runs the [producer](../../tests/CompositionInventory.lean) and takes a
 
 The producer decides every premise that depends only on the program. The `claims` table lists all premises. Hash agreement, canonical inputs and the ledger run remain assumptions about an execution.
 
-The entrypoint and circuit theorems cover artifacts lowered with rewrites off. Default 3.2.1 builds remove repeated range checks and assertions. `shippedUnchanged` is true where that gives the same artifact. Where it is false, the `rewrites` row gives the array theorems, and no single theorem covers the shipped artifact. The [optimization readiness record](../development/zkir-optimization-readiness.md) covers each rewrite.
+The entrypoint and circuit theorems cover artifacts lowered with rewrites off. Default 3.2.1 builds remove repeated range checks and assertions. `shippedUnchanged` is true where that gives the same artifact. Where it is false, the `rewrites` row gives the array theorems. For ledger entrypoints with scalar circuits, returns and guards, and effects on cells or plain maps, `checked_bytes_accepted_iff` covers the shipped artifact in both directions: the [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean) versions apply to bytes that pass their executable checks. No single theorem covers other shipped artifacts, and the inventory rows do not yet cite these two. The [optimization readiness record](../development/zkir-optimization-readiness.md) covers each rewrite.
 
 Helper rows are unproved because no theorem relates helper lowering to the typed IR.
 

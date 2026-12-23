@@ -179,6 +179,10 @@ jobs:
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
         run: bash scripts/check-source.sh source-target-compatibility
+      - name: Replay the default-build source correspondence
+        run: |
+          bash scripts/proofs/replay-shipped-operations.sh
+          lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
       - name: Check the admitted composition inventory
         run: |
           mapfile -t modules < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
