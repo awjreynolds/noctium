@@ -451,6 +451,24 @@ fn finalized_data_decides_which_bundle_a_host_may_use() {
     short.state.data = crate::create_state(&one, &inputs(&[("low", "1")])).unwrap();
     assert_eq!(stage(&short).err(), Some(Error::LayoutMismatch));
 
+    let mut long = with_cells("300", "512");
+    let StateValue::Array(slots) = long.state.data.get_ref() else {
+        panic!("root array")
+    };
+    let extended = slots.push(slots.get(0).unwrap().clone());
+    long.state.data = ChargedState::new(StateValue::Array(extended));
+    assert_eq!(stage(&long).err(), Some(Error::LayoutMismatch));
+
+    // The verifiers alone never decide the layout, not even before and after the upgrade.
+    let mut early = with_cells("300", "512");
+    early.state.operations = deployed.migration.prior.inner.ready_state.operations.clone();
+    early.state.maintenance_authority.counter = 0;
+    assert_eq!(stage(&early).err(), Some(Error::LayoutMismatch));
+    let mut done = copied(&upgraded);
+    done.state.operations = deployed.migration.next.inner.ready_state.operations.clone();
+    done.state.maintenance_authority = deployed.migration.locked_authority();
+    assert_eq!(stage(&done).err(), Some(Error::LayoutMismatch));
+
     let mut foreign = copied(&upgraded);
     foreign.state.maintenance_authority.counter = 2;
     assert_eq!(stage(&foreign).err(), Some(Error::BindingMismatch));

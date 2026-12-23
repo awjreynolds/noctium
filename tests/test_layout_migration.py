@@ -80,6 +80,10 @@ class LayoutMigrationTests(unittest.TestCase):
         for field in ("contractStateHex", "contractStateBytes", "contractStateSha256"):
             rows[4][field] = rows[3][field]
         self.refuse("contract states")
+        # The following total call would then also see the old cells.
+        for field in ("contractStateHex", "contractStateBytes", "contractStateSha256"):
+            rows[5][field] = rows[3][field]
+        self.refuse("contract states")
 
 
 if __name__ == "__main__":
