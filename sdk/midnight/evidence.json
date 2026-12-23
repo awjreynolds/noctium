@@ -1,0 +1,200 @@
+{
+  "issue": 2667,
+  "scope": "Ledger 8 simulator only",
+  "tools": {
+    "platform": "Darwin arm64",
+    "lean": "4.35.0",
+    "node": "v24.14.1",
+    "npm": "11.11.0"
+  },
+  "compilerTree": "e33e25c42875c82bdff9be72d4b30393e5c6a7d0",
+  "inputs": {
+    "examples/midnight/BBoard.lean": "5c0c5d8d63208cf13fb86f4b6d6b7624ead4ff4744da660800c6aaa20a1d73a7",
+    "examples/midnight/Counter.lean": "02ba50160b7e5bc03a033057d3c91e81a98995933f564446378a4c1b0887c9b2",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "sdk/midnight/archives.json": "61d09a23f648ddd7daa7c710447683ff3e516c898f52048b6c1157f609a0d94f",
+    "sdk/midnight/bboard/browser.mjs": "e20fa1c97174f5fed41438c2aba4c241a8ae5554cce7438f7a07306211c16a51",
+    "sdk/midnight/bboard/build-ui.mjs": "2722fb16824c4b1e1c4bdae8e4baebb5eeb96d81e0c736b861771223a1403668",
+    "sdk/midnight/bboard/check.mjs": "63ed5f38b5d45dec1e631ce1dc2ae90efc889c82f801fa7a05bbbaa5140778bf",
+    "sdk/midnight/bboard/cli.mjs": "0538d357a9d7b1d78fcd2f941f9ccfe7462bae887a8d566559bc2eb6a6e8e9a6",
+    "sdk/midnight/bboard/index.d.ts": "971ab4be300a6cc87cf92c7adb662ba45c05d0bf33ae55c4143a14b49f343397",
+    "sdk/midnight/bboard/offline.html": "2df96838e31b918f531f88fe6170a7ff9ac6d51aa543152ebd421ad4937f9d2c",
+    "sdk/midnight/bboard/offline.jsx": "8cdb519e74a4d1ac8a05cf2a97ef5376025ee502b3641708ca8aea5ec7faa1d3",
+    "sdk/midnight/bboard/runtime.js": "e35fe70f38ac89a24a6083bbc7ef445491e3716279cd283f6ef7d4a12d75ff64",
+    "sdk/midnight/check.sh": "b33cd5ed4233b96a6723d31003f986db5f0d05cee51a2cd9fc901dab95725a41",
+    "sdk/midnight/counter/check.mjs": "5f9ac9638f46460912d30d240404bf213684dcb50938faf174398743cde7f9ec",
+    "sdk/midnight/counter/index.d.ts": "d6a65d4bc2a2a1afe7e4de8915a4903e845bc684b2fb63a41f2dc2f12d38c559",
+    "sdk/midnight/counter/runtime.js": "0d253542dc1a4d3bd249c0d5c89769c3b484cfc6a425c6f231e8e2599813dcf2",
+    "sdk/midnight/install.mjs": "995b0636c991c6bdb7f1b9f6e3b5767471630f1fc0b8b52c367b34569db5d0d2",
+    "sdk/midnight/no-network.mjs": "9f724f7c8b4abb43edd0ba283660930b50739339968fac7c54a92536856c27a0"
+  },
+  "applications": {
+    "counter": {
+      "archive": {
+        "commit": "273f083ab36a52407f16ec9a9796d902226e05d6",
+        "files": 59,
+        "sha256": "7264dc611cd9b0af2be75536baf7e118d6ad627cccac7d6f6cf0a2fa4d57bad6"
+      },
+      "packages": {
+        "compact-runtime": "0.15.0",
+        "ledger-v8": "8.0.3",
+        "onchain-runtime-v3": "3.0.0"
+      },
+      "artifacts": {
+        "Counter.increment.impact.json": "3621531e693c39c01f0d06b6304467bab4edf35d063db8406a7f6a383349d958",
+        "Counter.increment.zkir": "5b1230a3bd07ba8f0dcf571e880d7e0c9f6389748d68e14c369edadf22294d20",
+        "incrementInputs.zkir": "028157eaac7d2905122561d5063698f3d561c3abde575148971c01efde8fa748",
+        "noctium.json": "bc8d1dd7951503c32cddadaeb2404531d6ec3803b600a812a4c6ac459777bfd1"
+      },
+      "simulatorModule": "7d91ae46232bf9e394db83186ee41144755975bd3e7af80396a036455d0f6af5",
+      "refusedAlteredArtifacts": [
+        "Counter.increment.impact.json",
+        "noctium.json"
+      ],
+      "tests": [
+        {
+          "name": "generates initial ledger state deterministically",
+          "status": "passed"
+        },
+        {
+          "name": "properly initializes ledger state and private state",
+          "status": "passed"
+        },
+        {
+          "name": "increments the counter correctly",
+          "status": "passed"
+        }
+      ]
+    },
+    "bboard": {
+      "archive": {
+        "commit": "28b5603602e62934edabdcf027ff180968b7cdf7",
+        "files": 99,
+        "sha256": "d5b4a17c0f5f28954f116c0732b7136b1078e86bdf051e3fefccf1c8d6ff1a2a"
+      },
+      "packages": {
+        "compact-runtime": "0.16.0",
+        "ledger-v8": "8.1.0",
+        "onchain-runtime-v3": "3.0.0"
+      },
+      "artifacts": {
+        "MidnightExamples.BBoard.post.impact.json": "a58c01d8570601260673c094339e275bba2cb08cd5d5f2fbc85ae59e53422ee5",
+        "MidnightExamples.BBoard.post.zkir": "3500e0dd2d573b8f33a36ef004305148c5dda25ef700de9d4359b2d79312a08b",
+        "MidnightExamples.BBoard.takeDown.impact.json": "696012f68cd78049a66d5474ba8a0ca46c2664c8d8336ee91136a87b18c9fd19",
+        "MidnightExamples.BBoard.takeDown.zkir": "67f64b4af6a6ab378bff612a40306da0d79423eed150e868902c99b5257e6d93",
+        "MidnightExamples.post.zkir": "6fa0d1bdff9988568ca543b792422db4849ab200a82a89b0469a4e32b71fc0ee",
+        "MidnightExamples.publicKey.zkir": "52179480a2aeb35225dc2a323c37a93990acf3d912f3246fd3358b40c232f315",
+        "MidnightExamples.takeDown.zkir": "caed8a864876238ca609b5477c1d5d1b18b2e2a2d013b6490b5d94cf4cdc06bc",
+        "noctium.json": "211a5b6b744965483e64ae873a1f329b8a9ae89b7340269b4761a0889a2ce5a7"
+      },
+      "simulatorModule": "9324cc3e604d4a807320131bb512787764ec1b0d774945d1a73cc78fc3363311",
+      "refusedAlteredArtifacts": [
+        "MidnightExamples.BBoard.post.impact.json",
+        "MidnightExamples.BBoard.takeDown.impact.json",
+        "noctium.json"
+      ],
+      "tests": [
+        {
+          "name": "generates initial ledger state deterministically",
+          "status": "passed"
+        },
+        {
+          "name": "properly initializes ledger state and private state",
+          "status": "passed"
+        },
+        {
+          "name": "lets you set a message",
+          "status": "passed"
+        },
+        {
+          "name": "lets you take down a message",
+          "status": "passed"
+        },
+        {
+          "name": "lets you post another message after taking down the first",
+          "status": "passed"
+        },
+        {
+          "name": "lets a different user post a message after taking down the first",
+          "status": "passed"
+        },
+        {
+          "name": "doesn't let the same user post twice",
+          "status": "passed"
+        },
+        {
+          "name": "doesn't let different users post twice",
+          "status": "passed"
+        },
+        {
+          "name": "doesn't let users take down someone elses posts",
+          "status": "passed"
+        }
+      ],
+      "rejections": [
+        {
+          "round": 1,
+          "case": "removal from an empty board",
+          "error": "failed assert: Attempted to take down post from an empty board",
+          "keyRequests": 0
+        },
+        {
+          "round": 1,
+          "case": "duplicate post by the owner",
+          "error": "failed assert: Attempted to post to an occupied board",
+          "keyRequests": 0
+        },
+        {
+          "round": 1,
+          "case": "duplicate post by another user",
+          "error": "failed assert: Attempted to post to an occupied board",
+          "keyRequests": 0
+        },
+        {
+          "round": 1,
+          "case": "removal by another user",
+          "error": "failed assert: Attempted to take down post, but not the current owner",
+          "keyRequests": 1
+        },
+        {
+          "round": 2,
+          "case": "removal from an empty board",
+          "error": "failed assert: Attempted to take down post from an empty board",
+          "keyRequests": 0
+        },
+        {
+          "round": 2,
+          "case": "duplicate post by the owner",
+          "error": "failed assert: Attempted to post to an occupied board",
+          "keyRequests": 0
+        },
+        {
+          "round": 2,
+          "case": "duplicate post by another user",
+          "error": "failed assert: Attempted to post to an occupied board",
+          "keyRequests": 0
+        },
+        {
+          "round": 2,
+          "case": "removal by another user",
+          "error": "failed assert: Attempted to take down post, but not the current owner",
+          "keyRequests": 1
+        }
+      ]
+    }
+  },
+  "startup": {
+    "counterCli": "original preview entry point reached its wallet menu and exited",
+    "bboardCli": "original run function reached its wallet menu and exited; launchers not run",
+    "bboardUi": "built only; not started in a browser"
+  },
+  "notRun": [
+    "Ledger 9 deployment",
+    "Docker-backed counter test-api suite",
+    "finalized state",
+    "proof generation or verification",
+    "transaction submission",
+    "wallet or network connection"
+  ]
+}

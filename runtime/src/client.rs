@@ -349,12 +349,26 @@ pub enum Observation {
     Rejected,
     Finalized(FinalizedReceipt),
     Partial(PartialReceipt),
+    /// The transaction finalized, but this attempt can never be accepted or committed. Either a
+    /// part without a checkpoint failed, or the contract state at the end of the block is not the
+    /// predicted one. Another transaction caused that difference, before or after this one. In the
+    /// second case this transaction did exactly what it predicted.
+    Diverged,
+    /// A finalized transaction with other bytes contains this transaction's contract intent. The
+    /// intent took effect, or failed there, and can never land again. No receipt names this
+    /// attempt, so it can never be accepted or committed.
+    Merged,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct HostFailure;
 /// The adapter verifies canonical finalized ancestry, exact extrinsic payload and event shape.
 /// Maintenance has no contract-specific event, so its finalized state supplies the second check.
 /// For partial success, the adapter also verifies the segment outcomes against finalized execution.
+/// `Pending` means that no finalized transaction up to the adapter's current head contains the
+/// contract intent, also not one with other bytes.
+/// One adapter reads one chain view. An observation must cover at least the block of every snapshot
+/// that the adapter returned before it. An adapter that spreads requests over several nodes must
+/// enforce this, because a lagging `Pending` would contradict a newer snapshot.
 /// Credentials, endpoints, transport limits and deadlines stay in the host adapter.
 #[allow(async_fn_in_trait)]
 pub trait ChainAdapter {
@@ -1557,6 +1571,29 @@ impl BoundTransaction {
         }
         Ok(())
     }
+    /// Classify an exact inclusion that failed in part and has no checkpoint.
+    #[cfg(any(test, feature = "localnet"))]
+    pub(crate) fn failed_in_part(
+        &self,
+        receipt: &FinalizedReceipt,
+    ) -> std::result::Result<Observation, ReceiptCheckReason> {
+        self.check_receipt_identity_detailed(receipt)?;
+        Ok(Observation::Diverged)
+    }
+
+    /// Find this transaction's contract intent in another one. Anyone can merge two sealed
+    /// transactions. That keeps every intent and changes the bytes and the transaction hash.
+    #[cfg(any(test, feature = "localnet"))]
+    pub(crate) fn intent_is_in(&self, other: &SealedTransaction) -> bool {
+        let Transaction::Standard(other) = other else {
+            return false;
+        };
+        other.intents.iter().any(|item| {
+            let intent = item.1.erase_proofs().erase_signatures();
+            hex::encode(intent.intent_hash(CONTRACT_SEGMENT).0.0) == self.data.intent_id
+        })
+    }
+
     pub fn check_partial_receipt(&self, partial: &PartialReceipt) -> Result<()> {
         let prefix = self.data.checkpoint.as_ref().ok_or(Error::Receipt)?;
         self.check_receipt_identity(&partial.receipt)?;
@@ -2709,7 +2746,8 @@ impl SubmissionAttempt {
             .await
             .map_err(|_| Error::Uncertain)?
         {
-            Observation::Pending => Ok(None),
+            Observation::Pending | Observation::Merged => Ok(None),
+            Observation::Diverged => Err(Error::Uncertain),
             Observation::Rejected => {
                 require(
                     matches!(phase, Phase::Submitted | Phase::Uncertain),
@@ -3056,6 +3094,7 @@ pub(crate) mod tests {
         submission: Cell<Submission>,
         sent: RefCell<Vec<Vec<u8>>>,
         partial: RefCell<Option<PartialReceipt>>,
+        unaccepted: Cell<Option<fn() -> Observation>>,
     }
     impl FakeChain {
         fn new() -> Self {
@@ -3064,6 +3103,7 @@ pub(crate) mod tests {
                 submission: Cell::new(Submission::Uncertain),
                 sent: RefCell::new(Vec::new()),
                 partial: RefCell::new(None),
+                unaccepted: Cell::new(None),
             }
         }
     }
@@ -3248,6 +3288,9 @@ pub(crate) mod tests {
             &self,
             tx: &BoundTransaction,
         ) -> std::result::Result<Observation, HostFailure> {
+            if let Some(observation) = self.unaccepted.get() {
+                return Ok(observation());
+            }
             Ok(self
                 .partial
                 .borrow()
@@ -4449,6 +4492,44 @@ pub(crate) mod tests {
                     .committed
             );
             assert_eq!(store.applies.get(), 1);
+        });
+    }
+    #[test]
+    fn a_diverged_or_merged_attempt_keeps_its_submitted_record_and_is_never_committed() {
+        block_on(async {
+            let tx = bound();
+            let address = tx.contract_address().to_owned();
+            let mut runtime = runtime('a', &address, "42");
+            let mut attempt = SubmissionAttempt::new(tx, &"a".repeat(64), &mut runtime).unwrap();
+            let store = MemoryStore::default();
+            let chain = FakeChain::new();
+            chain.submission.set(Submission::Broadcast);
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap();
+            let submitted = store.saved.borrow().clone();
+            chain.unaccepted.set(Some(|| Observation::Diverged));
+            assert_eq!(
+                attempt
+                    .observe_once(&mut runtime, &chain, &store)
+                    .await
+                    .err(),
+                Some(Error::Uncertain)
+            );
+            assert_eq!(*store.saved.borrow(), submitted);
+            chain.unaccepted.set(Some(|| Observation::Merged));
+            let merged = attempt.observe_once(&mut runtime, &chain, &store).await;
+            assert!(merged.unwrap().is_none());
+            assert_eq!(attempt.phase(), Ok(Phase::Submitted));
+            assert!(
+                attempt
+                    .commit_private(&mut runtime, &store, 1)
+                    .await
+                    .is_err()
+            );
+            assert_eq!(*store.saved.borrow(), submitted);
+            assert_eq!((store.applies.get(), chain.sent.borrow().len()), (0, 1));
         });
     }
     #[test]

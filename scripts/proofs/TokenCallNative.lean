@@ -1,6 +1,9 @@
 import scripts.proofs.TokenCallOracle
 import proofs.ConfidentialTokenApproveNative
 import proofs.ConfidentialTokenTransferNative
+import proofs.ConfidentialTokenRegisterNative
+import proofs.ConfidentialTokenSweepNative
+import proofs.ConfidentialTokenTransferFromNative
 
 /- Runtime controls for the token calls that have an equivalence of source and native
 execution. Each native case must satisfy every premise of the theorem and reach the native
@@ -248,8 +251,8 @@ def admits (s : Subject) (steps : List Step) : _root_.Bool :=
   | some c => agrees s.call c s.plan && publishes steps s.call c
   | none => Bool.false
 
-/-- The emitted circuit compares a point argument with the coordinates of the point that it
-builds from it. Both rows that define the point already fix those coordinates. -/
+/-- When the circuit builds a point from two coordinates, it also compares them with the
+coordinates of the result. Both rows that define the point already fix those coordinates. -/
 def implied (steps : List Step) : Step → _root_.Bool
   | .base (.shared (.scalar (.equal a b))) => steps.any fun
     | .base (.shared (.fromCoordinates x y p)) => steps.any fun
@@ -309,29 +312,38 @@ def load (dir : String) (call : Entrypoint) (caller : String) : IO (Subject × J
 
 /-- The published statement, with both sides written out. A theorem that gains a premise or
 loses a conclusion no longer has this type. -/
-def Statement (call : Entrypoint) : Prop :=
+def Statement (call : Entrypoint) (caller : String) : Prop :=
   ∀ {ctx : EvalContext} {state : LedgerState} {xs : Ledger}
     {circuit impact : ArtifactBytes.Bytes} {streams : NativeRelation.InputStreams}
     {prior : List Cell} {returned : List NativeRelation.Scalar} {last : Machine},
-    check call "accountId" circuit impact = Bool.true →
+    check call caller circuit impact = Bool.true →
     ctx.modulus = Field.modulus →
     (∀ {x y p}, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y)) →
     ∀ hash : NativeRelation.Hash, encodeState state = some xs →
     ((∃ steps c plan w,
-      decodeBytes (callerWires "accountId") circuit = .ok steps ∧
+      decodeBytes (callerWires caller) circuit = .ok steps ∧
       compileEntry steps call = some c ∧
-      planBytes call.name "accountId" impact = .ok plan ∧
+      planBytes call.name caller impact = .ok plan ∧
       Satisfies ctx hash steps w streams ∧
       plan.run ctx (hostView w call c) (start xs prior) = some last ∧
       itemsGroups ctx (hostView w call c) plan.items = some (circuitGroups w steps) ∧
-      returned = (callerWires "accountId").map w.native) ↔
+      returned = (callerWires caller).map w.native) ↔
     Called call ctx state streams prior returned last)
 
-example : Statement ConfidentialTokenApprove.approveEntry :=
+example : Statement ConfidentialTokenApprove.approveEntry "accountId" :=
   ConfidentialTokenApprove.Native.iff_source
 
-example : Statement ConfidentialTokenTransferConservation.transferEntry :=
+example : Statement ConfidentialTokenTransferConservation.transferEntry "accountId" :=
   ConfidentialTokenTransfer.Native.iff_source
+
+example : Statement ConfidentialTokenRegister.Native.registerEntry "accountId" :=
+  ConfidentialTokenRegister.Native.iff_source
+
+example : Statement ConfidentialTokenSweep.Native.sweepEntry "accountId" :=
+  ConfidentialTokenSweep.Native.iff_source
+
+example : Statement ConfidentialTokenTransferFrom.Native.transferFromEntry "spenderId" :=
+  ConfidentialTokenTransferFrom.Native.iff_source
 
 end TokenCallNative
 
@@ -340,11 +352,17 @@ open TokenCallNative OpenZeppelinPort
 def main (args : List String) : IO Unit := do
   let [name, fixture, dir] := args
     | throw <| IO.userError "expected an entrypoint, a native fixture and an artifact directory"
-  let call ← match name with
-    | "approve" => pure ConfidentialTokenApprove.approveEntry
-    | "transfer" => pure ConfidentialTokenTransferConservation.transferEntry
+  let (call, caller) ← match name with
+    | "approve" => pure (ConfidentialTokenApprove.approveEntry, "accountId")
+    | "transfer" => pure (ConfidentialTokenTransferConservation.transferEntry, "accountId")
+    | "registerWithKey" => pure (ConfidentialTokenRegister.Native.registerEntry, "accountId")
+    | "sweep" => pure (ConfidentialTokenSweep.Native.sweepEntry, "accountId")
+    | "transferFrom" =>
+      pure (ConfidentialTokenTransferFrom.Native.transferFromEntry, "spenderId")
     | _ => throw <| IO.userError s!"no equivalence for {name}"
-  let (s, circuit, plan) ← load dir call "accountId"
+  unless call.name == name do
+    throw <| IO.userError s!"the theorem for {name} is about {call.name}"
+  let (s, circuit, plan) ← load dir call caller
   let raw ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile fixture))
   let generator ← IO.ofExcept do
     let [x, y] ← fields (← raw.getObjVal? "generator") | throw "invalid generator"

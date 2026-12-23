@@ -98,9 +98,10 @@ def decodePlan (entrypoint caller : String) (raw : Json) : Except String Plan :=
     ← (← arrayField raw "guards").toList.mapM decodeTest,
     ← (← arrayField raw "operations").toList.mapM decodeItem⟩
 
-/-- The emitted plans exceed the default 64 KiB limit. -/
+/-- The emitted plans exceed the default 64 KiB limit. The largest, for `transferFrom`, has
+143 KiB. The limit bounds the parser and does not change what it returns. -/
 def planBytes (entrypoint caller : String) (bytes : ArtifactBytes.Bytes) : Except String Plan :=
-  (ArtifactBytes.parseWithLimit (96 * 1024) bytes).bind (decodePlan entrypoint caller)
+  (ArtifactBytes.parseWithLimit (160 * 1024) bytes).bind (decodePlan entrypoint caller)
 
 /-! ### Execution
 

@@ -93,6 +93,9 @@ npm ci --prefix scripts/zkir --ignore-scripts
 for record in docs/development/sdk-staged-upgrade*.json; do
   node scripts/zkir/check-staged-upgrade.mjs "$record"
 done
+python3 -B scripts/proofs/replay-layout-migration.py --check
+python3 -B tests/test_layout_migration.py
+node scripts/zkir/check-layout-migration.mjs docs/development/sdk-layout-migration.json
 ```
 
 `npm ci` downloads two locked packages. The other commands work offline.
@@ -104,8 +107,59 @@ done
 | Named pair hosts | `12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8` |
 | Node maintenance recovery | `eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92` |
 | Prepared maintenance submission | `667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f` |
+| Layout migration | `d4d628e4b4a5998b1a4314578360832acfe21685cdbb5b8540c56914df676daf` |
 
 The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
+
+## 6. Review one operation from a bundle
+
+**Run after the pack commit by its author. `review` took 70 seconds for the claim and 4 minutes for the mint, on macOS ARM64 without network access.**
+
+One command reviews the public evidence for one operation. It covers the private
+claim and the confidential token mint.
+
+```sh
+python3 -B scripts/proofs/review-operation.py pack claim build/claim-bundle
+python3 -B scripts/proofs/review-operation.py review claim build/claim-bundle
+```
+
+The owner runs `pack`. It compiles the operation and copies three kinds of
+public file: the policy record, the emitted artifacts and the deployment record.
+The reviewer runs `review` in their own checkout of the same commit. `review`
+needs no network after one `lake build`, and a full Git history for the mint.
+On macOS, run it without network access to confirm that:
+
+```sh
+sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+  python3 -B scripts/proofs/review-operation.py review claim build/claim-bundle
+```
+
+For each exported theorem the report prints:
+
+- its file, line, statement, statement digest and axioms;
+- whether it covers the Lean source or the model of the compiled program;
+- the ZKIR and Impact digests of the compiled operation;
+- the deployment evidence, or that it is missing.
+
+The report then lists the admitted inputs, exclusions, assumptions, open
+questions and checks which it did not run.
+
+`review` recompiles the sources and proofs, compares every digest with the policy
+record, and replays the theorems in an empty Lean kernel. It fails on:
+
+| Problem | Message starts with |
+| --- | --- |
+| A theorem statement or other policy field was altered | `behavioural_statement_changed` or `record_source_changed` |
+| The deployment record covers other artifacts | `stale receipt` |
+| The deployment record was edited | `deployment.json fails its evidence check` |
+| An artifact was replaced | the file name |
+| The bundle holds anything outside the public set | the number of unexpected files |
+
+A refused file's contents are never printed. The bundle can omit
+`deployment.json`, and the report then says that deployment evidence is missing.
+
+Both policy records are unapproved candidates. The deployment records come from
+a development network. A pass does not approve either operation.
 
 ## Strict policy reports
 

@@ -72,7 +72,9 @@ the same proof parameters. Changed roots must be valid mutable scalar
 cells. Sealed data and other storage stay fixed. The ordinary call path
 requires a locked contract. A final lock after rotation checks the current
 signer and the complete successor operation set. This development example
-does not establish schema migration or crash recovery during maintenance.
+keeps one state layout and does not cover a crash during maintenance. The
+[layout migration](layout-migration.md) covers a changed layout, including a
+crash between the upgrade and the migration.
 
 ## Propose and submit from Node
 

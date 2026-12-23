@@ -73,7 +73,7 @@ Do the source policies describe the intended business rules?
 
 ## 9. One-direction and source-only results
 
-What evidence is required for `registerWithKey`, `sweep` and `transferFrom`, whose source-to-native theorems are absent? A malicious prover is not limited to witnesses produced by a successful source run. For `burnFrom`, [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean) at `5c4452d0` covers arbitrary satisfying assignments with an accepted plan. Is its hand-written [map from circuit wires to plan operands](../development/confidential-token.md#delegated-burn-equivalence) the intended one? For `approve` and `transfer`, is the executable `check` behind [their equivalences](../development/confidential-token.md#approval-and-transfer-equivalence), added at `e136c24b`, an acceptable trusted step?
+What evidence is required for `_move` and `clearMemos`, whose source-to-native theorems are absent? A malicious prover is not limited to witnesses produced by a successful source run. For `burnFrom`, [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean) at `5c4452d0` covers arbitrary satisfying assignments with an accepted plan. Is its hand-written [map from circuit wires to plan operands](../development/confidential-token.md#delegated-burn-equivalence) the intended one? For `approve` and `transfer`, added at `e136c24b`, and `registerWithKey`, `sweep` and `transferFrom`, added at `f0cb7996`, is the executable `check` behind [their equivalences](../development/confidential-token.md#token-call-equivalence) an acceptable trusted step?
 
 ## 10. Processor and parser correspondence
 

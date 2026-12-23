@@ -632,8 +632,11 @@ of evidence cover the same operations.
 | --- | --- | --- |
 | `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean), in both directions, for checked artifact bytes, an encoded snapshot and stated curve coordinates | Agreement with the native Rust implementation |
 | `burnFrom` | [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean), in both directions, for checked artifact bytes, an encoded entering ledger and the Midnight field modulus. No curve or hash law is assumed. | Agreement with the native Rust implementation. The [wire map](#delegated-burn-equivalence) is written by hand. |
-| `transfer` | [`iff_source`](../../proofs/ConfidentialTokenTransferNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [approval and transfer equivalence](#approval-and-transfer-equivalence). |
-| `approve` | [`iff_source`](../../proofs/ConfidentialTokenApproveNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [approval and transfer equivalence](#approval-and-transfer-equivalence). |
+| `transfer` | [`iff_source`](../../proofs/ConfidentialTokenTransferNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
+| `approve` | [`iff_source`](../../proofs/ConfidentialTokenApproveNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
+| `transferFrom` | [`iff_source`](../../proofs/ConfidentialTokenTransferFromNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
+| `registerWithKey` | [`iff_source`](../../proofs/ConfidentialTokenRegisterNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
+| `sweep` | [`iff_source`](../../proofs/ConfidentialTokenSweepNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
 
 ## Composed mint
 
@@ -1408,15 +1411,20 @@ the compiler or the artifacts. Two checks support it:
   these wires in four cases and reaches the source successor each time. Changing
   any one of 26 wires that the plan compares makes the plan reject.
 
-### Approval and transfer equivalence
+### Token call equivalence
 
 One [generic theorem](../../proofs/ConfidentialTokenNativeExact.lean) covers any
-entrypoint whose emitted bytes pass its `check`. [`approve`](../../proofs/ConfidentialTokenApproveNative.lean)
-and [`transfer`](../../proofs/ConfidentialTokenTransferNative.lean) are instances. The check
-decodes the circuit and plan, finds the wires of each source expression and compares
-the result with the source entrypoint. No wire map is written by hand.
+entrypoint whose emitted bytes pass its `check`. The check decodes the circuit and
+plan, finds the wires of each source expression and compares the result with the
+source entrypoint. No wire map is written by hand. Five calls are instances:
 
-`iff_source` has four premises:
+- [`registerWithKey`](../../proofs/ConfidentialTokenRegisterNative.lean)
+- [`sweep`](../../proofs/ConfidentialTokenSweepNative.lean)
+- [`approve`](../../proofs/ConfidentialTokenApproveNative.lean)
+- [`transfer`](../../proofs/ConfidentialTokenTransferNative.lean)
+- [`transferFrom`](../../proofs/ConfidentialTokenTransferFromNative.lean)
+
+For each call `iff_source` has the same four premises:
 
 - the bytes pass `check`
 - the entering source ledger encodes to 12 native slots
@@ -1425,19 +1433,36 @@ the result with the source entrypoint. No wire map is written by hand.
 
 The direction from native to source needs only the first two. No hash law is
 assumed. The source side also requires each point argument to decode to itself.
-Both directions cover the input tapes, final ledger, observed cells and returned caller.
+Both directions cover the input tapes, final ledger, observed cells and returned
+caller. The caller is the spender in `transferFrom` and the account in the other calls.
 
-The replay compares four approvals and three transfers with the native runtime.
-It rejects changed plans, changed Impact rows and circuits with a row removed. In
-each circuit, 12 rows can be removed without rejection. They repeat equality checks
-that other rows already make.
+The replay checks fresh artifacts and compares 15 calls with the native runtime. Each
+case has concrete values for which all four premises hold. The comparison covers the
+ledger before and after, both input tapes, the active transcript groups and the caller.
+The replay then refuses every changed artifact in this table.
+
+| Call | Native cases | Changed plans | Circuits without a row | Changed Impact rows |
+| --- | --- | --- | --- | --- |
+| `registerWithKey` | 2 | 531 | 313 | 142 |
+| `sweep` | 3 | 1,201 | 373 | 248 |
+| `approve` | 4 | 2,958 | 705 | 446 |
+| `transfer` | 3 | 2,324 | 676 | 504 |
+| `transferFrom` | 3 | 4,533 | 929 | 845 |
+
+Some rows can be removed without rejection: 4 in `registerWithKey`, 10 in `sweep`, 12
+in `approve`, 12 in `transfer` and 16 in `transferFrom`. They repeat equality checks
+that other rows already make. The removal test skips them.
 
 `check` runs as compiled Lean on fresh bytes, so its result is not a kernel theorem.
 The plan's `state`, `constructor` and `circuit` sections are not decoded. The Impact
-machine is a model without gas, caching or serialization.
+machine is a model without gas, caching or serialization. The check refuses a circuit
+above 96 KiB and a plan above 160 KiB. The `transferFrom` files have 97,112 and 146,740
+bytes, so its circuit is within 1,192 bytes of the limit.
 
-This checkout has no theorem connecting the source of `registerWithKey`, `sweep`
-or `transferFrom` to its emitted circuit and plan.
+These theorems relate two executions. They do not state that `registerWithKey`,
+`sweep` or `transferFrom` preserves amounts or hides values. This checkout has no
+such equivalence for `_move`, `clearMemos` or the read entrypoints other than
+`totalSupply`.
 
 ### Delegated burn native comparison
 

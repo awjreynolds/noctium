@@ -88,10 +88,48 @@ jobs:
             docs/development/sdk-staged-upgrade-browser.json
           python3 -B tests/test_staged_upgrade.py
           python3 -B tests/test_verifier_maintenance_bundles.py
+          python3 -B scripts/proofs/replay-layout-migration.py --check
+          python3 -B tests/test_layout_migration.py
       - name: Check Android package and emulator preflight rejections
         run: python3 -B -m unittest discover -s sdk/android/tests -p 'test_check_*.py'
+      - name: Check the retained Counter and BBoard simulator record
+        run: |
+          python3 -B sdk/midnight/evidence.py check
+          python3 -B sdk/midnight/test_evidence.py
+      - name: Check the exercise session record rules
+        run: python3 -B tests/exercises/test_results.py
       - name: Check that SDK gates close only with pinned records
         run: python3 -B tests/test_sdk_gate_records.py
+  review-workflow:
+    name: Offline review and outside exercises
+    if: github.event_name == 'workflow_dispatch'
+    needs: quick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          # The deployment records are checked against earlier commits.
+          fetch-depth: 0
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Build the compiler
+        run: lake build noctium Noctium.Compiler
+      - name: Review the private claim from its redacted bundle
+        run: |
+          python3 -B tests/test_review_operation.py
+          mkdir -p build
+          python3 -B scripts/proofs/review-operation.py pack claim build/claim-bundle
+          python3 -B scripts/proofs/review-operation.py review claim build/claim-bundle
+      - name: Check the exercise starting files and reference solutions
+        run: python3 -B tests/exercises/check_exercises.py
   assurance:
     name: Theorem corpus, saved circuits and unreferenced Lean files
     if: github.event_name == 'workflow_dispatch'

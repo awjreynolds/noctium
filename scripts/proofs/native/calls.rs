@@ -70,8 +70,8 @@ mod proved_call {
             label: &str,
             values: BTreeMap<String, Json>,
             party: &Party,
-            seed: u8,
-            available: Ciphertext,
+            seeds: &[[u8; 32]],
+            available: Option<Ciphertext>,
             state: &ChargedState<Db>,
         ) -> anyhow::Result<ChargedState<Db>> {
             let plan = generated_plan(&self.dir, entry);
@@ -81,9 +81,9 @@ mod proved_call {
                 values,
                 &party.identity,
                 &party.encryption,
-                &[[seed; 32]],
-                Some(available),
-                seed.into(),
+                seeds,
+                available,
+                self.cases.len() as u64 + 1,
             )
             .map_err(anyhow::Error::msg)?;
             let execution = prepare(
@@ -174,7 +174,16 @@ fn approvals_match_their_source_calls() -> anyhow::Result<()> {
             amount,
             previous,
         );
-        recorder.call("approve", label, values, &owner, seed, available, state)
+        let seeds = [[seed; 32]];
+        recorder.call(
+            "approve",
+            label,
+            values,
+            &owner,
+            &seeds,
+            Some(available),
+            state,
+        )
     };
     let first = approve("first allowance", 5, false, 0x35, &ready)?;
     let replaced = approve("larger replacement", 10, true, 0x36, &first)?;
@@ -227,10 +236,210 @@ fn transfers_match_their_source_calls() -> anyhow::Result<()> {
         ]);
         insert_ciphertext_inputs(&mut values, "balance", balance);
         insert_ciphertext_inputs(&mut values, "pending", stored("pending", &recipient_id));
-        recorder.call("transfer", label, values, &sender, seed, balance, state)
+        let seeds = [[seed; 32]];
+        recorder.call(
+            "transfer",
+            label,
+            values,
+            &sender,
+            &seeds,
+            Some(balance),
+            state,
+        )
     };
     let first = transfer("first credit", 5, 1, 0x41, &ready)?;
     let second = transfer("credit to an existing memo list", 3, 2, 0x42, &first)?;
     transfer("remaining balance", 4, 3, 0x43, &second)?;
     recorder.save("NOCTIUM_PROVED_TRANSFER_FIXTURE")
+}
+
+#[test]
+fn registrations_match_their_source_calls() -> anyhow::Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_TRANSFER_ARTIFACTS")?);
+    let mut recorder = proved_call::Recorder::new(dir.clone());
+    let mut state = initial_state(&generated_plan(&dir, "registerWithKey"));
+    for (label, identity, encryption) in [
+        ("first account", [17; 32], [7; 32]),
+        ("another account", [18; 32], [8; 32]),
+    ] {
+        let party = proved_call::Party {
+            identity,
+            encryption,
+        };
+        let values = register_inputs(&party);
+        state = recorder.call("registerWithKey", label, values, &party, &[], None, &state)?;
+    }
+    recorder.save("NOCTIUM_PROVED_REGISTER_FIXTURE")
+}
+
+fn register_inputs(party: &proved_call::Party) -> BTreeMap<String, Json> {
+    let pk = EmbeddedGroupAffine::generator() * encryption_scalar(&party.encryption);
+    BTreeMap::from([
+        ("accountId".into(), bytes(&account_id(&party.identity))),
+        ("pk".into(), point_json(pk)),
+    ])
+}
+
+#[test]
+fn sweeps_match_their_source_calls() -> anyhow::Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_TRANSFER_ARTIFACTS")?);
+    let plan = generated_plan(&dir, "sweep");
+    let owner = proved_call::Party {
+        identity: [17; 32],
+        encryption: [7; 32],
+    };
+    let owner_id = account_id(&owner.identity);
+    let owner_pk = EmbeddedGroupAffine::generator() * encryption_scalar(&owner.encryption);
+    let stored = |state: &ChargedState<Db>, name: &str| {
+        ciphertext_from_fields(&map_record(&plan, state, name, &owner_id), 0)
+    };
+    let mint = |amount: u64, epoch: u64, seed: u8, state: &ChargedState<Db>| {
+        let mut values = BTreeMap::from([
+            ("recipient".into(), bytes(&owner_id)),
+            ("recipientPk".into(), point_json(owner_pk)),
+            ("value".into(), json!(amount.to_string())),
+            ("epoch".into(), json!(epoch.to_string())),
+        ]);
+        insert_ciphertext_inputs(&mut values, "previous", stored(state, "pending"));
+        run_entry(
+            "mint",
+            values,
+            &owner.identity,
+            &owner.encryption,
+            &[[seed; 32]],
+            None,
+            seed.into(),
+            state,
+        )
+        .map(|result| result.0)
+        .map_err(anyhow::Error::msg)
+    };
+    let mut recorder = proved_call::Recorder::new(dir.clone());
+    let mut sweep = |label: &str, total: u64, state: &ChargedState<Db>| {
+        let mut values = BTreeMap::from([("accountId".into(), bytes(&owner_id))]);
+        insert_ciphertext_inputs(&mut values, "balance", stored(state, "balances"));
+        insert_ciphertext_inputs(&mut values, "pending", stored(state, "pending"));
+        let after = recorder.call("sweep", label, values, &owner, &[], None, state)?;
+        let secret = encryption_scalar(&owner.encryption);
+        assert_eq!(decrypt_small(stored(&after, "balances"), secret, 64), total);
+        assert_eq!(decrypt_small(stored(&after, "pending"), secret, 64), 0);
+        anyhow::Ok(after)
+    };
+    let (registered, _) = run_entry(
+        "registerWithKey",
+        register_inputs(&owner),
+        &owner.identity,
+        &owner.encryption,
+        &[],
+        None,
+        1,
+        &initial_state(&plan),
+    )
+    .map_err(anyhow::Error::msg)?;
+    let first = sweep("first credit", 12, &mint(12, 1, 0x31, &registered)?)?;
+    let second = sweep("credit onto a balance", 17, &mint(5, 2, 0x32, &first)?)?;
+    sweep("nothing pending", 17, &second)?;
+    recorder.save("NOCTIUM_PROVED_SWEEP_FIXTURE")
+}
+
+#[test]
+fn delegated_transfers_match_their_source_calls() -> anyhow::Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_TRANSFER_ARTIFACTS")?);
+    let plan = generated_plan(&dir, "transferFrom");
+    let spender = proved_call::Party {
+        identity: [18; 32],
+        encryption: [8; 32],
+    };
+    let (owner_secret, owner_encryption) = ([17; 32], [7; 32]);
+    let owner_id = account_id(&owner_secret);
+    let spender_id = account_id(&spender.identity);
+    let owner_pk = EmbeddedGroupAffine::generator() * encryption_scalar(&owner_encryption);
+    let spender_pk = EmbeddedGroupAffine::generator() * encryption_scalar(&spender.encryption);
+    let ready = approval_start(
+        &dir,
+        &owner_secret,
+        &spender.identity,
+        &owner_encryption,
+        &spender.encryption,
+    )?;
+    let balance = ciphertext_from_fields(&map_record(&plan, &ready, "balances", &owner_id), 0);
+    let (approved, _) = run_entry(
+        "approve",
+        approve_inputs(&plan, &ready, &owner_id, &spender_id, spender_pk, 7, false),
+        &owner_secret,
+        &owner_encryption,
+        &[[0x51; 32]],
+        Some(balance),
+        5,
+        &ready,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let mut recorder = proved_call::Recorder::new(dir.clone());
+    let mut spend = |label: &str,
+                     (recipient, recipient_pk),
+                     amount: u64,
+                     remaining: u64,
+                     epochs: (u64, u64),
+                     seed: u8,
+                     state: &ChargedState<Db>| {
+        let values = transfer_from_inputs(
+            &plan,
+            state,
+            &owner_id,
+            &spender_id,
+            &recipient,
+            owner_pk,
+            recipient_pk,
+            amount,
+            epochs.0,
+            epochs.1,
+        );
+        let allowance = |state: &ChargedState<Db>| {
+            escrow_ciphertexts(&escrow_record(&plan, state, &owner_id, &spender_id)).0
+        };
+        let seeds = [[seed; 32], [seed + 1; 32]];
+        let after = recorder.call(
+            "transferFrom",
+            label,
+            values,
+            &spender,
+            &seeds,
+            Some(allowance(state)),
+            state,
+        )?;
+        let secret = encryption_scalar(&spender.encryption);
+        assert_eq!(decrypt_small(allowance(&after), secret, 64), remaining);
+        anyhow::Ok(after)
+    };
+    // The spender has no spend counter, credit counter or memo list yet. The mint gave
+    // the owner a credit counter and a memo list.
+    let (to_spender, to_owner) = ((spender_id, spender_pk), (owner_id, owner_pk));
+    let first = spend(
+        "first spend to a new recipient",
+        to_spender,
+        2,
+        5,
+        (1, 1),
+        0x61,
+        &approved,
+    )?;
+    let second = spend(
+        "spend back to the owner",
+        to_owner,
+        1,
+        4,
+        (2, 2),
+        0x63,
+        &first,
+    )?;
+    spend(
+        "remaining allowance",
+        to_spender,
+        4,
+        0,
+        (3, 2),
+        0x65,
+        &second,
+    )?;
+    recorder.save("NOCTIUM_PROVED_TRANSFER_FROM_FIXTURE")
 }

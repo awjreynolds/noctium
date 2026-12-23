@@ -401,9 +401,8 @@ class Replay:
             + ". Every other field is unchanged."
         )
 
-    def check(self, selected):
-        edits = [edit for edit in self.operation["edits"] if selected in (None, edit["id"])]
-        require(edits, f"unknown_edit: {selected}")
+    def check_record(self):
+        """Rebuild every identity from the current sources and compare it with the record."""
         validate(self.record, self.operation)
         trace, result = self.regenerate("baseline", {})
         if isinstance(result, BrokenProof):
@@ -418,6 +417,11 @@ class Replay:
             f"{len(self.record['sourceSha256'])} sources, "
             f"{len(self.record['artifactSha256'])} artifacts"
         )
+
+    def check(self, selected):
+        edits = [edit for edit in self.operation["edits"] if selected in (None, edit["id"])]
+        require(edits, f"unknown_edit: {selected}")
+        self.check_record()
         for edit in edits:
             self.check_edit(edit)
 

@@ -107,11 +107,9 @@ mod staged_upgrade_audit {
         endpoint: &str,
         start_height: u64,
         rows: &[Json],
+        stages: &[ContractEvent],
     ) -> anyhow::Result<()> {
-        use ContractEvent::{Call, Deploy, Maintain};
-
-        let stages = [Deploy, Call, Maintain, Call, Maintain];
-        ensure!(rows.len() == stages.len(), "expected five staged receipts");
+        ensure!(rows.len() == stages.len(), "unexpected staged receipt count");
         let address = rows[0]["contractAddress"]
             .as_str()
             .context("contract address")?;
@@ -141,7 +139,7 @@ mod staged_upgrade_audit {
 
         let mut previous = start_height;
         let mut expected = Vec::new();
-        for (row, event) in rows.iter().zip(stages) {
+        for (row, &event) in rows.iter().zip(stages) {
             let height = row["height"]
                 .as_str()
                 .context("inclusion height")?
@@ -205,7 +203,7 @@ mod staged_upgrade_audit {
                     && seen.finalized_height >= tip_height,
                 "staged receipt differs from cold observation"
             );
-            if event == Maintain {
+            if event == ContractEvent::Maintain {
                 expected.push(MaintenanceInclusion {
                     height,
                     index,

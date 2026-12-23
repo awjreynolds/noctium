@@ -1187,9 +1187,11 @@ impl Node {
         transaction: &BoundTransaction,
     ) -> Result<Option<FinalizedReceipt>> {
         match self.finalized_observation(transaction)? {
-            Observation::Pending => Ok(None),
+            Observation::Pending | Observation::Merged => Ok(None),
             Observation::Finalized(receipt) => Ok(Some(receipt)),
-            Observation::Rejected | Observation::Partial(_) => Err(Error::Replay),
+            Observation::Rejected | Observation::Partial(_) | Observation::Diverged => {
+                Err(Error::Replay)
+            }
         }
     }
     fn finalized_observation(&self, transaction: &BoundTransaction) -> Result<Observation> {
@@ -1273,37 +1275,18 @@ impl Node {
                     })
                     .collect::<Vec<_>>();
                 if matching.is_empty() {
+                    if self.contains_intent(&hashes[offset], extrinsics, transaction)? {
+                        check(found.is_none(), Error::Replay)?;
+                        found = Some(Observation::Merged);
+                    }
                     continue;
                 }
                 check(matching.len() == 1, Error::Replay)?;
                 let index = matching[0];
-                let encoded = self.rpc.call(
-                    "state_getStorage",
-                    json!([
-                        "0x26aa394eea5630e07c48ae0c9558cef780d41e5e16056765bc8461851072c9d7",
-                        format!("0x{}", hashes[offset])
-                    ]),
-                )?;
-                let decoded = self.metadata.events(&hex_bytes(&encoded)?)?;
-                let ValueDef::Composite(rows) = &decoded.value else {
-                    return Err(Error::Metadata);
-                };
+                let decoded = self.block_events(&hashes[offset])?;
                 let mut partial = None;
                 let mut contract = transaction.contract_event_counts();
-                for row in rows.values() {
-                    let (phase_name, phase_fields) =
-                        variant(field(row, "phase").ok_or(Error::Metadata)?)?;
-                    if phase_name != "ApplyExtrinsic"
-                        || phase_fields.values().next().and_then(ScaleValue::as_u128)
-                            != Some(index as u128)
-                    {
-                        continue;
-                    }
-                    let (pallet, nested) = variant(field(row, "event").ok_or(Error::Metadata)?)?;
-                    if pallet != "Midnight" {
-                        continue;
-                    }
-                    let event = nested.values().next().ok_or(Error::Metadata)?;
+                for event in midnight_events(&decoded, index)? {
                     let (name, _) = variant(event)?;
                     if name == "TxRejected" {
                         return Err(Error::Replay);
@@ -1388,7 +1371,11 @@ impl Node {
                 };
                 check(found.is_none(), Error::Replay)?;
                 found = Some(if partial {
-                    let entrypoint = transaction.checkpoint_entrypoint().ok_or(Error::Replay)?;
+                    let Some(entrypoint) = transaction.checkpoint_entrypoint() else {
+                        let failed = transaction.failed_in_part(&receipt);
+                        found = Some(failed.map_err(Error::ReceiptRejected)?);
+                        continue;
+                    };
                     let address = ContractAddress(HashOutput(
                         hex::decode(transaction.contract_address())
                             .map_err(|_| Error::Response)?
@@ -1434,6 +1421,70 @@ impl Node {
         validate_finalized_tip(previous.as_deref(), &final_hash)?;
         Ok(found.unwrap_or(Observation::Pending))
     }
+
+    fn block_events(&self, block_hash: &str) -> Result<ScaleValue<u32>> {
+        let encoded = self.rpc.call(
+            "state_getStorage",
+            json!([
+                "0x26aa394eea5630e07c48ae0c9558cef780d41e5e16056765bc8461851072c9d7",
+                format!("0x{block_hash}")
+            ]),
+        )?;
+        self.metadata.events(&hex_bytes(&encoded)?)
+    }
+
+    /// Find an applied transaction in one block that carries the contract intent in other bytes.
+    fn contains_intent(
+        &self,
+        block_hash: &str,
+        extrinsics: &[Json],
+        transaction: &BoundTransaction,
+    ) -> Result<bool> {
+        for (index, encoded) in extrinsics.iter().enumerate() {
+            let (_, native) = self.transactions(std::slice::from_ref(encoded), None, false)?;
+            let [ReplayTransaction::Native(native)] = native.as_slice() else {
+                continue;
+            };
+            if !transaction.intent_is_in(&native_decode(native)?) {
+                continue;
+            }
+            if took_effect(&self.block_events(block_hash)?, index)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// Whether the ledger applied at least the guaranteed part of an extrinsic's transaction.
+fn took_effect(events: &ScaleValue<u32>, index: usize) -> Result<bool> {
+    for event in midnight_events(events, index)? {
+        if matches!(variant(event)?.0, "TxApplied" | "TxPartialSuccess") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The Midnight pallet's events for one extrinsic of a block.
+fn midnight_events(events: &ScaleValue<u32>, index: usize) -> Result<Vec<&ScaleValue<u32>>> {
+    let ValueDef::Composite(rows) = &events.value else {
+        return Err(Error::Metadata);
+    };
+    let mut found = Vec::new();
+    for row in rows.values() {
+        let (phase_name, phase_fields) = variant(field(row, "phase").ok_or(Error::Metadata)?)?;
+        if phase_name != "ApplyExtrinsic"
+            || phase_fields.values().next().and_then(ScaleValue::as_u128) != Some(index as u128)
+        {
+            continue;
+        }
+        let (pallet, nested) = variant(field(row, "event").ok_or(Error::Metadata)?)?;
+        if pallet == "Midnight" {
+            found.push(nested.values().next().ok_or(Error::Metadata)?);
+        }
+    }
+    Ok(found)
 }
 
 fn validate_parent(previous: Option<&str>, parent: &str) -> Result<()> {
@@ -1517,8 +1568,18 @@ impl crate::client::ChainAdapter for Node {
         &self,
         transaction: &crate::client::BoundTransaction,
     ) -> std::result::Result<crate::client::Observation, crate::client::HostFailure> {
-        self.finalized_observation(transaction)
-            .map_err(|_| crate::client::HostFailure)
+        reported_observation(self.finalized_observation(transaction))
+    }
+}
+
+/// Every receipt check before the primary state has already passed when only that state differs.
+/// The node reads that state at the end of the block, after any later transaction in it.
+fn reported_observation(
+    observed: Result<Observation>,
+) -> std::result::Result<Observation, crate::client::HostFailure> {
+    match observed {
+        Err(Error::ReceiptRejected(ReceiptCheckReason::PrimaryState)) => Ok(Observation::Diverged),
+        observed => observed.map_err(|_| crate::client::HostFailure),
     }
 }
 
@@ -3765,6 +3826,76 @@ mod tests {
     }
 
     #[test]
+    fn only_a_different_primary_state_is_reported_as_divergence() {
+        use ReceiptCheckReason::*;
+        assert!(matches!(
+            reported_observation(Err(Error::ReceiptRejected(PrimaryState))),
+            Ok(Observation::Diverged)
+        ));
+        for reason in [
+            ChainPolicy,
+            ChainIdentity,
+            InclusionHeight,
+            FinalityIdentity,
+            TransactionIdentity,
+            SecondaryState,
+        ] {
+            assert!(reported_observation(Err(Error::ReceiptRejected(reason))).is_err());
+        }
+        assert!(reported_observation(Err(Error::Replay)).is_err());
+        assert!(matches!(
+            reported_observation(Ok(Observation::Pending)),
+            Ok(Observation::Pending)
+        ));
+    }
+
+    /// One event row in the shape that the runtime metadata decodes to.
+    fn event_row(phase: (&str, u128), pallet: &str, name: &str) -> ScaleValue<u32> {
+        let variant = |name: &str, value| {
+            ScaleValue::unnamed_variant(name.to_owned(), [value]).map_context(|()| 0)
+        };
+        let number = ScaleValue::u128(phase.1);
+        let nested = ScaleValue::unnamed_variant(name.to_owned(), []);
+        ScaleValue {
+            value: ValueDef::Composite(Composite::Named(vec![
+                ("phase".into(), variant(phase.0, number)),
+                ("event".into(), variant(pallet, nested)),
+            ])),
+            context: 0,
+        }
+    }
+
+    #[test]
+    fn only_an_applied_transaction_of_the_same_extrinsic_took_effect() {
+        let apply = |index| ("ApplyExtrinsic", index);
+        let events = ScaleValue {
+            value: ValueDef::Composite(Composite::Unnamed(vec![
+                event_row(("Initialization", 4), "Midnight", "TxApplied"),
+                event_row(apply(4), "Midnight", "ContractCall"),
+                event_row(apply(4), "Midnight", "TxApplied"),
+                event_row(apply(5), "Midnight", "TxPartialSuccess"),
+                event_row(apply(6), "Midnight", "TxRejected"),
+                event_row(apply(7), "System", "TxApplied"),
+                event_row(("Initialization", 8), "Midnight", "TxApplied"),
+            ])),
+            context: 0,
+        };
+        let expected = [
+            (3, false),
+            (4, true),
+            (5, true),
+            (6, false),
+            (7, false),
+            (8, false),
+        ];
+        for (index, applied) in expected {
+            assert_eq!(took_effect(&events, index).unwrap(), applied, "{index}");
+        }
+        assert_eq!(midnight_events(&events, 4).unwrap().len(), 2);
+        assert!(took_effect(&ScaleValue::u128(1).map_context(|()| 0), 0).is_err());
+    }
+
+    #[test]
     fn ancestry_and_funding_snapshot_mismatches_fail_closed() {
         assert!(validate_parent(Some("a"), "b").is_err());
         validate_parent(Some("a"), "a").unwrap();
@@ -5485,6 +5616,15 @@ mod tests {
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     impl FundedLedgerTest {
         async fn connect(endpoint: &str, cache: &ProofCache) -> anyhow::Result<Self> {
+            Self::connect_wallet(endpoint, cache, 1).await
+        }
+
+        /// Connect one of the wallets that the development genesis funds.
+        async fn connect_wallet(
+            endpoint: &str,
+            cache: &ProofCache,
+            wallet: u8,
+        ) -> anyhow::Result<Self> {
             let policy = NetworkPolicy {
                 network_id: "undeployed".into(),
                 genesis: DEVELOPMENT_GENESIS.into(),
@@ -5501,7 +5641,7 @@ mod tests {
                 100_000,
             )?;
             let mut local_seed = [0; 32];
-            local_seed[31] = 1;
+            local_seed[31] = wallet;
             node.attach_dust_seed(&local_seed)?;
             let dust = cache.dust().await?;
             let dust_parameters = cache.parameters(dust.k()).await?;

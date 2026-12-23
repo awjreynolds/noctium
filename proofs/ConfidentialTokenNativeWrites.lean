@@ -154,28 +154,39 @@ theorem reset_ran {name : String} {path : List PathKey} {p : Piece}
 /-- Located record fields have the same values in the source and on the host. -/
 private theorem fields_sound (modulus : ctx.modulus = Field.modulus)
     (bound : Bound ctx w Γ env) (hosts : Hosts host w Γ) {values : List LedgerFieldExpr}
-    {names : List String} (found : values.mapM (fieldName Γ) = some names) :
-    ∃ ns : List Nat, ns.length = names.length ∧ (∀ n ∈ ns, n < Field.modulus) ∧
+    {terms : List Term} (found : values.mapM (fieldTerm Γ) = some terms) :
+    ∃ ns : List Nat, ns.length = terms.length ∧ (∀ n ∈ ns, n < Field.modulus) ∧
       values.mapM ((mint_semantics_helper% evalLedgerField) ctx env) =
         .ok (ns.map Value.native) ∧
-      (names.map Term.ref).mapM (fun term => do
+      terms.mapM (fun term => do
         let .native n ← evaluate ctx host term | none
         return scalar n) = some (ns.map scalar) := by
-  induction values generalizing names with
+  induction values generalizing terms with
   | nil => cases found; exact ⟨[], rfl, by simp, rfl, rfl⟩
   | cons head values ih =>
     rw [List.mapM_cons] at found
-    obtain ⟨name, one, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨term, one, found⟩ := Option.bind_eq_some_iff.mp found
     obtain ⟨rest, two, found⟩ := Option.bind_eq_some_iff.mp found
     cases found
     obtain ⟨ns, len, small, source, plan⟩ := ih two
-    unfold fieldName at one
+    unfold fieldTerm at one
     split at one <;> try contradiction
-    rename_i e
+    · rename_i n
+      rw [Option.ite_none_right_eq_some] at one
+      obtain ⟨fits, one⟩ := one
+      cases one
+      refine ⟨n :: ns, by simp [len], List.forall_mem_cons.mpr ⟨fits, small⟩, ?_, ?_⟩
+      · rw [List.mapM_cons, source]
+        mint_unfold_semantics evalLedgerField
+        simp [Expr.eval, canonical_eq, modulus, fits, Bind.bind, Except.bind, pure, Except.pure,
+          Value.pack]
+      · rw [List.mapM_cons, plan]
+        simp [evaluate, ImpactScalarPrimitives.nativeLiteral, modulus, fits]
+    rename_i e _
     obtain ⟨n, ref_, one⟩ := Option.bind_eq_some_iff.mp one
     obtain ⟨⟨ty, rep⟩, look, one⟩ := Option.bind_eq_some_iff.mp one
     split at one <;> cases one
-    rename_i same
+    rename_i same _ _
     cases same
     obtain ⟨n, at_, is, value⟩ := ref_host modulus bound hosts look rfl
     have fine := is.canonical modulus
@@ -188,7 +199,7 @@ private theorem fields_sound (modulus : ctx.modulus = Field.modulus)
       rw [ok]
       simp only [Bind.bind, Except.bind, fine]
       rfl
-    · rw [List.map_cons, List.mapM_cons, value.1, plan]
+    · rw [List.mapM_cons, value.1, plan]
       rfl
 
 theorem write_composite_ran {name : String} {path : List PathKey} {ty : Types.CompositeType}
@@ -214,8 +225,8 @@ theorem write_composite_ran {name : String} {path : List PathKey} {ty : Types.Co
   obtain ⟨ns, size, small, source, plan⟩ :=
     fields_sound ready.modulus ready.bound ready.hosts given
   have pushed : ConfidentialTokenMintImpactExecution.fields ctx host kind
-      (fields.map .ref) = some (ns.map scalar) := by
-    simp only [ConfidentialTokenMintImpactExecution.fields, List.length_map, length,
+      fields = some (ns.map scalar) := by
+    simp only [ConfidentialTokenMintImpactExecution.fields, length,
       beq_self_eq_true, guard, ite_true]
     exact plan
   obtain ⟨_, native⟩ := write_items (reads := reads)
@@ -442,12 +453,12 @@ theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.Composit
   obtain ⟨ns, size, small, source, plan⟩ :=
     fields_sound ready.modulus ready.bound ready.hosts given
   have pushed : ConfidentialTokenMintImpactExecution.fields ctx host .memo
-      (fields.map .ref) = some (ns.map scalar) := by
-    simp only [ConfidentialTokenMintImpactExecution.fields, List.length_map, length,
+      fields = some (ns.map scalar) := by
+    simp only [ConfidentialTokenMintImpactExecution.fields, length,
       beq_self_eq_true, guard, ite_true]
     exact plan
   have items := unguarded_run (ctx := ctx) (host := host)
-    (ops := [.listPushFront i (names.map .ref) .memo (fields.map .ref)])
+    (ops := [.listPushFront i (names.map .ref) .memo fields])
     (cs := [.listPushFront i [k] .memo (ns.map scalar)])
     (by simp only [List.mapM_cons, List.mapM_nil, instantiate, here.plan, pushed,
           Option.bind_eq_bind, Option.bind_some, Option.pure_def]) (start xs reads)

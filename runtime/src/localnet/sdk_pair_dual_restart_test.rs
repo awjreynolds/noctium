@@ -144,7 +144,10 @@ mod dual_pair_restart {
                     ensure!(std::time::Instant::now() < deadline, "dual receipt timeout");
                     std::thread::sleep(Duration::from_millis(500));
                 }
-                Observation::Rejected | Observation::Partial(_) => {
+                Observation::Rejected
+                | Observation::Partial(_)
+                | Observation::Diverged
+                | Observation::Merged => {
                     anyhow::bail!("dual call did not finalize in full")
                 }
             }
