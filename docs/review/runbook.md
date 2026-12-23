@@ -107,6 +107,56 @@ done
 
 The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
 
+## 6. Review one operation from a bundle
+
+**Run after the pack commit by its author. `review` took 70 seconds for the claim and 4 minutes for the mint, on macOS ARM64 without network access.**
+
+One command reviews the public evidence for one operation. It covers the private
+claim and the confidential token mint.
+
+```sh
+python3 -B scripts/proofs/review-operation.py pack claim build/claim-bundle
+python3 -B scripts/proofs/review-operation.py review claim build/claim-bundle
+```
+
+The owner runs `pack`. It compiles the operation and copies three kinds of
+public file: the policy record, the emitted artifacts and the deployment record.
+The reviewer runs `review` in their own checkout of the same commit. `review`
+needs no network after one `lake build`, and a full Git history for the mint.
+On macOS, run it without network access to confirm that:
+
+```sh
+sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+  python3 -B scripts/proofs/review-operation.py review claim build/claim-bundle
+```
+
+For each exported theorem the report prints:
+
+- its file, line, statement, statement digest and axioms;
+- whether it covers the Lean source or the model of the compiled program;
+- the ZKIR and Impact digests of the compiled operation;
+- the deployment evidence, or that it is missing.
+
+The report then lists the admitted inputs, exclusions, assumptions, open
+questions and checks which it did not run.
+
+`review` recompiles the sources and proofs, compares every digest with the policy
+record, and replays the theorems in an empty Lean kernel. It fails on:
+
+| Problem | Message starts with |
+| --- | --- |
+| A theorem statement or other policy field was altered | `behavioural_statement_changed` or `record_source_changed` |
+| The deployment record covers other artifacts | `stale receipt` |
+| The deployment record was edited | `deployment.json fails its evidence check` |
+| An artifact was replaced | the file name |
+| The bundle holds anything outside the public set | the number of unexpected files |
+
+A refused file's contents are never printed. The bundle can omit
+`deployment.json`, and the report then says that deployment evidence is missing.
+
+Both policy records are unapproved candidates. The deployment records come from
+a development network. A pass does not approve either operation.
+
 ## Strict policy reports
 
 **Run with cached reports. The strict policies failed as expected.**

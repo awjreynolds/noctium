@@ -2,7 +2,7 @@
 
 Start here for an outside security or specification review of Noctium. The pack supports issues [#23](https://github.com/awjreynolds/noctium/issues/23), [#102](https://github.com/awjreynolds/noctium/issues/102) and [#104](https://github.com/awjreynolds/noctium/issues/104). It prepares a review. No independent review has taken place, and nothing here approves a release or authorizes a public network deployment.
 
-The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 December 2026. Three later results are described and marked with their own commits: the [`burnFrom` equivalence](evidence-index.md#confidential-token) at `5c4452d0`, the [`approve` and `transfer` equivalences](evidence-index.md#confidential-token) at `e136c24b` and the [Jubjub coordinate controls](specification-questions.md#1-jubjub-coordinate-admission) at `430913a5`. Other later work is not described.
+The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 December 2026. Three later results are described and marked with their own commits: the [`burnFrom` equivalence](evidence-index.md#confidential-token) at `5c4452d0`, the [`approve` and `transfer` equivalences](evidence-index.md#confidential-token) at `e136c24b` and the [Jubjub coordinate controls](specification-questions.md#1-jubjub-coordinate-admission) at `430913a5`. The [bundle review command](runbook.md#6-review-one-operation-from-a-bundle) was also added later. Other later work is not described.
 
 | Read | To find |
 | --- | --- |

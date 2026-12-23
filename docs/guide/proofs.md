@@ -98,6 +98,9 @@ zero-knowledge proof. Those need separate evidence:
   [the assurance boundaries](../designs/architecture.md#assurance-boundaries).
 - **Release audit.** An independent model pin and a fresh-kernel replay are
   described in [proof registration](../development/proof-registration.md).
+- **Offline review.** One [command](../review/runbook.md#6-review-one-operation-from-a-bundle)
+  prints each theorem of an operation with its assumptions, artifact digests and
+  deployment record.
 - **Deployed identity.** The
   [deployment audit](../development/private-claim-deployment-audit.md) joins
   one claim's proofs, keys and local receipts.
