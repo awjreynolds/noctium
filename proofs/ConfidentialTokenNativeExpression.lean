@@ -61,10 +61,10 @@ private def digestOf (steps : List Step) (alignment : List Atom) (inputs : List 
   return ⟨.bytes (.reference hi) (.reference lo),
     row (.persistentHash alignment inputs d) :: row (.bytesIntoNatives d lo hi) :: rows, []⟩
 
-private def recorded (steps : List Step) (form : String → Step) (rows : List Step) :
-    Option Found := do
-  let d ← wire steps form
-  return ⟨.point d, form d :: rows, []⟩
+/-- Decode a point, then compare its coordinates with the operands. -/
+def pointRows (a b : Operand) (d x y : String) : List Step :=
+  [row (.fromCoordinates a b d), row (.intoCoordinates d x y), instr (.equal a (.reference x)),
+    instr (.equal b (.reference y))]
 
 def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
   | 0, _, _, _ => none
@@ -138,7 +138,8 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
       let .field a := p.rep | none
       let .field b := q.rep | none
       let d ← wire steps fun d => row (.fromCoordinates a b d)
-      return ⟨.point d, row (.fromCoordinates a b d) :: (p.rows ++ q.rows), p.bits ++ q.bits⟩
+      let (u, v) ← wires steps fun u v => row (.intoCoordinates d u v)
+      return ⟨.point d, pointRows a b d u v ++ (p.rows ++ q.rows), p.bits ++ q.bits⟩
     | _, .jubjubCoordinate point index => do
       let p ← locate steps fuel Γ point
       let .point a := p.rep | none
@@ -704,6 +705,27 @@ private theorem sound_jubjubNeg (modulus : ctx.modulus = Field.modulus)
     ((good.after ok).imp (fun all => (all _ (wire_mem at_)).2) And.right)
   exact ⟨_, then_ok ok run, ⟨rfl, held.2⟩, fine.cons ⟨valid, held⟩⟩
 
+/-- The comparison rows accept as soon as the decoded point is valid. -/
+theorem pointRows_hold {a b : Operand} {d x y : String}
+    (defined : ∀ step ∈ steps, Defines ctx w step)
+    (one : row (.fromCoordinates a b d) ∈ steps) (two : row (.intoCoordinates d x y) ∈ steps)
+    (decoded : ctx.jubjub.fromCoordinates (a.read w.native).val (b.read w.native).val =
+      .ok (w.point d)) (valid : ValidPoint ctx (w.point d)) :
+    ∀ step ∈ pointRows a b d x y, Holds ctx hash w step := by
+  have here : w.point d = ((a.read w.native).val, (b.read w.native).val) :=
+    defined _ one _ (List.mem_cons_self ..)
+  have limbs := defined _ two
+  have left : w.native x = a.read w.native := by
+    have := limbs (x, _) (List.mem_cons_self ..)
+    rwa [Has, here, scalar_val] at this
+  have right : w.native y = b.read w.native := by
+    have := limbs (y, _) (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+    rwa [Has, here, scalar_val] at this
+  simp only [pointRows, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+    and_true]
+  refine ⟨⟨here, decoded, valid⟩, ⟨valid, ?_⟩, left.symm, right.symm⟩
+  rw [left, right, here]
+
 private theorem sound_jubjubFromCoordinates (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (ih : Sound ctx hash w steps fuel)
     {left right : Expr .native} :
@@ -716,7 +738,8 @@ private theorem sound_jubjubFromCoordinates (modulus : ctx.modulus = Field.modul
   rename_i a rep
   split at found <;> try contradiction
   rename_i b rep'
-  obtain ⟨d, at_, eq⟩ := bind_some found
+  obtain ⟨d, at_, found⟩ := bind_some found
+  obtain ⟨⟨s, t⟩, split, eq⟩ := bind_some found
   cases eq
   rw [Expr.eval] at good ⊢
   obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
@@ -735,8 +758,11 @@ private theorem sound_jubjubFromCoordinates (modulus : ctx.modulus = Field.modul
       obtain ⟨rfl, valid⟩ := (point_ok modulus _ _).mp check
       rw [here, ← law run]
       exact ⟨run, valid⟩
-  exact ⟨_, then_ok ok (then_ok ok' (then_ok held.1 ((point_ok modulus _ _).mpr
-    ⟨rfl, held.2⟩))), ⟨rfl, held.2⟩, (fine.append (rep := .point d) fine').cons ⟨here, held⟩⟩
+  have before := fine.append (rep := .point d) fine'
+  refine ⟨_, then_ok ok (then_ok ok' (then_ok held.1 ((point_ok modulus _ _).mpr
+    ⟨rfl, held.2⟩))), ⟨rfl, held.2⟩, fun step mem => ?_, before.bits⟩
+  exact (List.mem_append.mp mem).elim
+    (pointRows_hold defined (wire_mem at_) (wires_mem split) held.1 held.2 step) (before.rows _)
 
 private theorem sound_jubjubCoordinate (defined : ∀ step ∈ steps, Defines ctx w step)
     (ih : Sound ctx hash w steps fuel) {point : Expr .jubjubPoint} {index : Nat} :

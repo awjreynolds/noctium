@@ -63,9 +63,7 @@ def locateInput (steps : List Step) (name : String) (visibility : Visibility) (t
     let y := "%input_" ++ name ++ "_y"
     let d ← wire steps fun d => row (.fromCoordinates (.reference x) (.reference y) d)
     let (u, v) ← wires steps fun u v => row (.intoCoordinates d u v)
-    return ⟨.point d, [row (.fromCoordinates (.reference x) (.reference y) d),
-      row (.intoCoordinates d u v), instr (.equal (.reference x) (.reference u)),
-      instr (.equal (.reference y) (.reference v))], []⟩
+    return ⟨.point d, pointRows (.reference x) (.reference y) d u v, []⟩
   | .bytes 32 => match visibility with
     | .«public» => do
       let hi := "%input__noctium_bytes32_" ++ name ++ "_high"
@@ -260,13 +258,6 @@ private theorem input_point {f : Found}
   let x := w.native ("%input_" ++ name ++ "_x")
   let y := w.native ("%input_" ++ name ++ "_y")
   have here : w.point d = (x.val, y.val) := defined _ (wire_mem one) _ (List.mem_cons_self ..)
-  have limbs := defined _ (wires_mem two)
-  have left : w.native u = scalar x.val := by
-    have := limbs (u, _) (List.mem_cons_self ..)
-    rwa [Has, here] at this
-  have right : w.native v = scalar y.val := by
-    have := limbs (v, _) (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-    rwa [Has, here] at this
   have decoded : ctx.jubjub.fromCoordinates x.val y.val = .ok (x.val, y.val) ∧
       ValidPoint ctx (x.val, y.val) := by
     rcases good with all | ⟨p, carries⟩
@@ -283,11 +274,8 @@ private theorem input_point {f : Found}
       exact ⟨run, valid⟩
   refine ⟨(x.val, y.val), ⟨⟨decoded.2, decoded.1⟩, by simp [inputWires, encode, scalar_val, x, y]⟩,
     ⟨here, decoded.2⟩, ?_, by simp⟩
-  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-  refine ⟨⟨here, here.symm ▸ decoded⟩, ⟨here.symm ▸ decoded.2, ?_⟩, ?_, ?_⟩
-  · rw [left, right, here, scalar_val, scalar_val]
-  · change x = w.native u; rw [left, scalar_val]
-  · change y = w.native v; rw [right, scalar_val]
+  exact pointRows_hold defined (wire_mem one) (wires_mem two) (here.symm ▸ decoded.1)
+    (here.symm ▸ decoded.2)
 
 private theorem input_public {f : Found}
     (found : locateInput steps name .«public» (.bytes 32) = some f)
