@@ -15,7 +15,7 @@ SUPPORT = {
     "scripts/proofs/SDKPairPending.lean":
         "97f00d91c1f473127da2e6917518865f2d7662d7b9a0499721295b9a7fcac069",
     "runtime/src/control.rs":
-        "60c0d6dd8210711dcfb4ae81752a1cad9f78ccdc2921c16e04b5df3286e9441b",
+        "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
     "runtime/src/aggregates.rs":
         "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
     "scripts/proofs/SDKPairProviderControls.lean":

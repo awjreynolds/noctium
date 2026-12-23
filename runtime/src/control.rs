@@ -7956,15 +7956,43 @@ mod completed_invocation_tests {
         );
     }
 
-    // Recorded confidential-token inputs target the 3.2.1 profile.
     #[cfg(feature = "zkir-321")]
     #[test]
-    fn typed_public_prologue_uses_all_byte_and_curve_projection_reads() {
+    fn typed_public_prologue_uses_packed_bytes_and_curve_projection_reads() {
         let mut plan: serde_json::Value = serde_json::from_str(include_str!(
             "../tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.registerWithKey.impact.json"
         )).unwrap();
         let control: serde_json::Value = serde_json::from_str(include_str!(
             "../tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.registerWithKey.witness.control.json"
+        )).unwrap();
+        let binding: serde_json::Value =
+            serde_json::from_str(control["binding"].as_str().unwrap()).unwrap();
+        let (expected, bytes32_abi) = super::expected_ledger_inputs(&plan).unwrap();
+        assert_eq!(
+            bytes32_abi,
+            [("accountId".into(), super::PublicBytesAbi::PackedFields)].into()
+        );
+        assert_eq!(
+            expected,
+            binding["ledgerInputs"].as_array().unwrap().clone()
+        );
+        assert_eq!(
+            super::public_byte_relation_abis(&binding, &binding["nativeRelation"]).unwrap(),
+            bytes32_abi
+        );
+        plan["reads"][0]["name"] = serde_json::json!("changed_packed_input");
+        assert!(super::expected_ledger_inputs(&plan).is_err());
+    }
+
+    // Artifacts from 67d2e54c, before public bytes were packed into native chunks.
+    #[cfg(feature = "zkir-321")]
+    #[test]
+    fn legacy_public_prologue_uses_all_byte_and_curve_projection_reads() {
+        let mut plan: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/confidential-token-legacy-bytes/321/OpenZeppelinPort.ConfidentialToken.registerWithKey.impact.json"
+        )).unwrap();
+        let control: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/confidential-token-legacy-bytes/321/OpenZeppelinPort.ConfidentialToken.registerWithKey.witness.control.json"
         )).unwrap();
         let binding: serde_json::Value =
             serde_json::from_str(control["binding"].as_str().unwrap()).unwrap();
