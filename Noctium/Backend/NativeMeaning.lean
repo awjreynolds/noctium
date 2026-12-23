@@ -66,6 +66,37 @@ private unsafe def TermArena.intern (term : Term) : StateM TermArena Nat := do
   modify fun arena => {arena with physical := arena.physical.insert address id}
   return id
 
+unsafe def Term.equalFast (left right : Term) : Bool := Id.run do
+  let ((leftId, rightId), _) := (do
+    let leftId ← TermArena.intern left
+    let rightId ← TermArena.intern right
+    pure (leftId, rightId) : StateM TermArena (Nat × Nat)).run {}
+  return leftId == rightId
+
+/- Structural equality is total so acceptance checks have kernel-visible meaning.
+The comparison follows the same constructor, string and list order as derived BEq. -/
+mutual
+def Term.equal : Term → Term → Bool
+  | .constant a, .constant b => a == b
+  | .input a, .input b => a == b
+  | .unary a x, .unary b y => a == b && Term.equal x y
+  | .binary a x y, .binary b z w => a == b && Term.equal x z && Term.equal y w
+  | .select c x y, .select d z w => Term.equal c d && Term.equal x z && Term.equal y w
+  | .hash xs, .hash ys => Term.equalList xs ys
+  | .bytes xs, .bytes ys => Term.equalList xs ys
+  | _, _ => false
+termination_by left right => sizeOf left + sizeOf right
+
+def Term.equalList : List Term → List Term → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => Term.equal x y && Term.equalList xs ys
+  | _, _ => false
+termination_by left right => sizeOf left + sizeOf right
+end
+
+/- This follows `Term.equal` because Lean names shared pattern-match helpers after
+the first definition that needs them. Frozen theorem digests cover those names. -/
+
 /-- Compare at most `fuel` pairs of nodes side by side. This stops at the first
 difference and skips subterms that are the same object. `none` means the terms
 share too little structure to decide within the budget. -/
@@ -89,35 +120,13 @@ private unsafe def Term.equalWithin : Nat → List (Term × Term) → Option Boo
 
 /-- Unequal terms usually differ near the root, so interning both graphs for each
 comparison is wasteful. Interning bounds the cost when the short walk is undecided. -/
-unsafe def Term.equalFast (left right : Term) : Bool := Id.run do
-  if let some decided := Term.equalWithin 256 [(left, right)] then return decided
-  let ((leftId, rightId), _) := (do
-    let leftId ← TermArena.intern left
-    let rightId ← TermArena.intern right
-    pure (leftId, rightId) : StateM TermArena (Nat × Nat)).run {}
-  return leftId == rightId
+private unsafe def Term.equalEarly (left right : Term) : Bool :=
+  match Term.equalWithin 256 [(left, right)] with
+  | some decided => decided
+  | none => Term.equalFast left right
 
-/- Structural equality is total so acceptance checks have kernel-visible meaning.
-The comparison follows the same constructor, string and list order as derived BEq. -/
-mutual
-@[implemented_by Term.equalFast]
-def Term.equal : Term → Term → Bool
-  | .constant a, .constant b => a == b
-  | .input a, .input b => a == b
-  | .unary a x, .unary b y => a == b && Term.equal x y
-  | .binary a x y, .binary b z w => a == b && Term.equal x z && Term.equal y w
-  | .select c x y, .select d z w => Term.equal c d && Term.equal x z && Term.equal y w
-  | .hash xs, .hash ys => Term.equalList xs ys
-  | .bytes xs, .bytes ys => Term.equalList xs ys
-  | _, _ => false
-termination_by left right => sizeOf left + sizeOf right
+attribute [implemented_by Term.equalEarly] Term.equal
 
-def Term.equalList : List Term → List Term → Bool
-  | [], [] => true
-  | x :: xs, y :: ys => Term.equal x y && Term.equalList xs ys
-  | _, _ => false
-termination_by left right => sizeOf left + sizeOf right
-end
 mutual
 theorem Term.equal_iff : (left right : Term) → Term.equal left right = true ↔ left = right
   | .constant a, .constant b => by simp [Term.equal]
