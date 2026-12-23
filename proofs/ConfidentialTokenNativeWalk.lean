@@ -39,16 +39,19 @@ def activity (ctx : EvalContext) (env : EvalEnv) : Option (Expr .bool) → Excep
   | none => .ok Bool.true
   | some condition => condition.eval ctx env
 
+/-- Whether an effect runs. A guard that fails to evaluate stops the interpreter. -/
+def isActive (ctx : EvalContext) (env : EvalEnv) (guard : Option (Expr .bool)) : _root_.Bool :=
+  (activity ctx env guard).toOption.getD Bool.false
+
 /-- Run the source interpreter step by step and record each event. -/
 def observe (ctx : EvalContext) : List (Effect × Option (Expr .bool)) → EvalEnv → LedgerState →
     Except String (EvalEnv × LedgerState × List Event)
   | [], env, state => .ok (env, state, [])
   | (effect, guard) :: rest, env, state => do
-    let active ← activity ctx env guard
     let (after, next) ← advance ctx env state effect guard
     let values := (newNames effect).filterMap fun n => (after.lookup n).map (n, ·)
     let (last, final, log) ← observe ctx rest after next
-    return (last, final, ⟨active, effect, values⟩ :: log)
+    return (last, final, ⟨isActive ctx env guard, effect, values⟩ :: log)
 
 variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
   {env host : EvalEnv} {state : LedgerState} {xs : Ledger} {reads : List Cell}
@@ -688,23 +691,21 @@ private abbrev bound_values (effect : Effect) (after : EvalEnv) : EvalEnv :=
 private theorem observe_cons {effect : Effect} {guard : Option (Expr .bool)}
     {rest : List (Effect × Option (Expr .bool))} {last : EvalEnv} {final : LedgerState}
     {log : List Event} : observe ctx ((effect, guard) :: rest) env state = .ok (last, final, log) ↔
-      ∃ active after next log', activity ctx env guard = .ok active ∧
+      ∃ after next log',
         advance ctx env state effect guard = .ok (after, next) ∧
         observe ctx rest after next = .ok (last, final, log') ∧
-        log = ⟨active, effect, bound_values effect after⟩ :: log' := by
+        log = ⟨isActive ctx env guard, effect, bound_values effect after⟩ :: log' := by
   simp only [observe, Bind.bind, Except.bind]
   constructor
   · intro ran
-    split at ran <;> try contradiction
-    rename_i active value
     split at ran <;> try contradiction
     rename_i after moved
     split at ran <;> try contradiction
     rename_i final others
     cases ran
-    exact ⟨active, _, _, _, value, moved, others, rfl⟩
-  · rintro ⟨active, after, next, log', value, moved, others, rfl⟩
-    simp only [value, moved, others]
+    exact ⟨_, _, _, moved, others, rfl⟩
+  · rintro ⟨after, next, log', moved, others, rfl⟩
+    simp only [moved, others]
     rfl
 
 theorem walk_ran {items : List (Effect × Option (Expr .bool))} {last : Symbols} {q : Piece}
@@ -753,7 +754,7 @@ theorem walk_ran {items : List (Effect × Option (Expr .bool))} {last : Symbols}
         obtain ⟨m, ran, _⟩ := Option.bind_eq_some_iff.mp ran
         exact ⟨all, m, ran⟩
       · rintro ⟨law, _, _, _, ran, wired⟩
-        obtain ⟨_, after, next, log', _, moved, _, rfl⟩ := observe_cons.mp ran
+        obtain ⟨after, next, log', moved, _, rfl⟩ := observe_cons.mp ran
         refine ⟨law, after, next, moved, fun b inside v found => ?_⟩
         refine wired _ List.mem_cons_self (b.1, v) (List.mem_filterMap.mpr ⟨b.1, ?_, ?_⟩)
         · exact names ▸ List.mem_map_of_mem inside
@@ -813,14 +814,14 @@ theorem walk_ran {items : List (Effect × Option (Expr .bool))} {last : Symbols}
         rw [runItems_append, moved] at done
         exact ⟨all, m, done⟩
       · rintro ⟨law, env', final, log, done, wired⟩
-        obtain ⟨_, _, _, log', _, moved, others, rfl⟩ := observe_cons.mp done
+        obtain ⟨_, _, log', moved, others, rfl⟩ := observe_cons.mp done
         cases Except.ok.inj (ran.symm.trans moved)
         exact ⟨law, env', final, log', others, (List.forall_mem_cons.mp wired).2⟩
     obtain ⟨env', final, log, xs'', done, agreed, tape⟩ :=
       ih later bound' outside' encoded' remaining
     obtain ⟨wired, wires⟩ := new_wired made
     refine ⟨env', final, ⟨active, effect, new⟩ :: log, xs'',
-      observe_cons.mpr ⟨active, after, state', log, value, ran, done, by rw [values]⟩,
+      observe_cons.mpr ⟨after, state', log, ran, done, by rw [values, isActive, value]; rfl⟩,
       { encoded := agreed.encoded, bound := agreed.bound
         wired := List.forall_mem_cons.mpr ⟨wired, agreed.wired⟩
         rows := List.forall_mem_append.mpr ⟨rows, agreed.rows⟩

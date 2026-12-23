@@ -25,6 +25,7 @@ def host (w : Witness) (Γ : Symbols) : EvalEnv := Γ.map fun s => (s.1, s.2.2.v
 def compileInputs (steps : List Step) : List Input → Option Piece
   | [] => some {}
   | input :: rest => do
+    guard (hosted input.ty)
     let f ← locateInput steps input.name input.visibility input.ty
     let p ← compileInputs steps rest
     return { binds := (input.name, (input.ty, f.rep)) :: p.binds
@@ -120,6 +121,9 @@ def compileEntry (steps : List Step) (call : Entrypoint) : Option Compiled := do
   let reads ← readNames steps Γ (guarded call)
   guard (inputNames .«public» steps = tapeNames .«public» call.circuit.inputs ++ reads)
   guard (inputNames .«private» steps = tapeNames .«private» call.circuit.inputs)
+  let supplied := call.circuit.inputs.flatMap (fun i => inputWires i.name i.visibility i.ty) ++
+    reads.map Prod.snd
+  guard (supplied.Nodup ∧ ∀ step ∈ steps, ∀ n ∈ outNames step, n ∉ supplied)
   return ⟨symbols, argumentItems call.circuit.inputs ++ e.items, e.tests⟩
 
 end OpenZeppelinPort.ConfidentialTokenNative
