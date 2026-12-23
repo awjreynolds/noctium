@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "suites": {
+    "claim": {
+      "modules": [
+        "proofs.PrivateClaimNativePrivacy"
+      ],
+      "statements": [
+        {
+          "id": "claim-functional",
+          "category": "source-functional",
+          "declaration": "Noctium.PrivateClaimVerification.functional",
+          "propositionSha256": "b301b037b67ad1b729b6543e6c62ff2e633808c7f0aec8cc2f99eb445cb48941",
+          "modelSha256": "01bcff412e9ee9a9c06d9e88d79568b0dde157b710aba08860e6a6b541566c19",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "An accepted claim matched the stored root and campaign, used an unrecorded nullifier and recorded it. Retrying the same call from the resulting state fails. An eligible claim succeeds, and at least one eligible claim exists.",
+          "limits": "Source evaluator only. Canonical inputs. Hash results come from the evaluation context."
+        },
+        {
+          "id": "claim-privacy",
+          "category": "disclosure",
+          "declaration": "Noctium.PrivateClaimVerification.privacy",
+          "propositionSha256": "24f33a3bbdba99e2656672433c1ce7c24498c648433a4c1b15b4c2bad88b2ade",
+          "modelSha256": "d8798d3142d812f9028fbc73451c39ac8a8a6827fb15afa6a37c4ba0732a1c38",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "Two successful claims with the same public inputs, public state and context return the same outputs and final public state, whatever their private inputs.",
+          "limits": "Successful source runs only. Refusals, timing, proof bytes, host traffic and logs are outside the comparison."
+        },
+        {
+          "id": "claim-native-sound",
+          "category": "native-preservation",
+          "declaration": "Noctium.PrivateClaimNativeState.decoded_execution_sound",
+          "propositionSha256": "05eaaee78ac296b95c17e88334263e099d258350919ab915a34b340da6d50e3f",
+          "modelSha256": "c63b9f94f65c4cda2294c41771fc03b9afb57363877e310f5319344ff2c54389",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "If the emitted circuit and Impact plan decode to the reviewed programs and a modeled native run accepts them, the source claim succeeds with the same nullifier output and the same final state.",
+          "limits": "Lean model of the native checker. Hash agreement and both decode results are premises."
+        },
+        {
+          "id": "claim-native-progress",
+          "category": "progress",
+          "declaration": "Noctium.PrivateClaimNativePrivacy.native_progress",
+          "propositionSha256": "5cd4a16a6a5cc410d006c35c13e0ea769b4e58c1700291e64087ef99a6474113",
+          "modelSha256": "fd2847fd412ce8d8d22cffef3343e0597a95d3305c558672d3d4624c330acf3b",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "An eligible claim with an unused nullifier and enough operation and entry budget has an accepted modeled native run.",
+          "limits": "Lean model of the native checker. Says nothing about fees, settlement or a deployed contract."
+        }
+      ],
+      "negatives": [
+        {
+          "id": "claim-weakened",
+          "statement": "claim-functional",
+          "kind": "weakened-conclusion",
+          "proof": "ProofCorpusNegative.Claim.weakened_conclusion",
+          "expected": "wrong_statement",
+          "meaning": "The success guarantee is replaced by True."
+        },
+        {
+          "id": "claim-impossible",
+          "statement": "claim-privacy",
+          "kind": "impossible-premise",
+          "proof": "ProofCorpusNegative.Claim.impossible_premise",
+          "expected": "wrong_statement",
+          "meaning": "The precondition admits no call, so privacy holds without comparing any run."
+        },
+        {
+          "id": "claim-swapped",
+          "statement": "claim-functional",
+          "kind": "swapped-theorem",
+          "proof": "Noctium.PrivateClaimVerification.privacy",
+          "expected": "wrong_statement",
+          "meaning": "The privacy proof is submitted for the functional statement."
+        },
+        {
+          "id": "claim-extra-axiom",
+          "statement": "claim-functional",
+          "kind": "extra-axiom",
+          "proof": "ProofCorpusNegative.Claim.extra_axiom",
+          "expected": "forbidden_axiom: ProofCorpusNegative.Claim.assumed",
+          "meaning": "The exact statement is assumed as a new axiom."
+        },
+        {
+          "id": "claim-sorry",
+          "statement": "claim-privacy",
+          "kind": "sorry",
+          "proof": "ProofCorpusNegative.Claim.unfinished",
+          "expected": "forbidden_axiom: sorryAx",
+          "meaning": "The exact statement is closed with sorry."
+        },
+        {
+          "id": "claim-redefined",
+          "statement": "claim-privacy",
+          "kind": "redefined-statement",
+          "edit": {
+            "file": "proofs/PrivateClaimVerification.lean",
+            "cutBefore": "theorem functional : FunctionalObligation policy",
+            "replace": "  ctx.modulus = Field.modulus ∧ ∃ input, inputs = inputEnvironment input ∧ CanonicalInputs ctx input\n",
+            "with": "  ctx.modulus = Field.modulus ∧ inputs ≠ inputs\n",
+            "append": "theorem privacy : PrivacyObligation policy :=\n  fun _ _ left _ _ _ _ => (left.2.2 rfl).elim\n\nend Noctium.PrivateClaimVerification\n"
+          },
+          "expected": "model_declaration_mismatch: Noctium.PrivateClaimVerification.precondition",
+          "meaning": "The theorem text is unchanged, but the precondition it refers to now admits no call. Only the model digest and the kernel model comparison detect this."
+        }
+      ]
+    },
+    "mint": {
+      "modules": [
+        "proofs.ConfidentialTokenMintOperation",
+        "proofs.ConfidentialTokenMintObserver",
+        "proofs.ConfidentialTokenMintRunFailure"
+      ],
+      "statements": [
+        {
+          "id": "mint-credit",
+          "category": "source-functional",
+          "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit",
+          "propositionSha256": "d544ea87f99e3013760884602ce9916197ee31d2ab1997c1740c0f12c9463f60",
+          "modelSha256": "1f00b9c7639ebb0bfd3d5abc2ca89ecb55292f7f8e3fd631beed2dd9286a2f33",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "A successful mint raises public supply by the minted value without passing the UInt128 cap. The recipient's new pending ciphertext decrypts to the old amount plus the same value, and to no other UInt128 amount.",
+          "limits": "Source evaluator under a Jubjub encryption model. The old pending amount is known and covered by entering supply."
+        },
+        {
+          "id": "mint-supply-disclosure",
+          "category": "disclosure",
+          "declaration": "OpenZeppelinPort.ConfidentialTokenMintObserver.mint_observation_eq_iff",
+          "propositionSha256": "7e98d491583b872d87f9b075f81de91c47282b49c978234280ea63c169fa1c1a",
+          "modelSha256": "3cc092f0954f0087dbb1491285802837fb6d27cc78934dbc3fa129604b1159a0",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "Someone who sees public supply before and after a successful mint learns the entering supply and the exact amount. Two such views agree exactly when both are equal.",
+          "limits": "States a leak, not confidentiality. Covers the totalSupply cell only."
+        },
+        {
+          "id": "mint-overflow-refusal",
+          "category": "failure",
+          "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_supply_overflow",
+          "propositionSha256": "d5f5ecaeba70f9e0c8e9aae04886c36626481e16edfe89f592621e6560a159e7",
+          "modelSha256": "660c1a3d28c71d928694ad3feafa3a762f671fbf6006e92c057af4727cdecae0",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "A mint whose circuit and earlier ledger steps succeed is refused with the unsigned bound error when entering supply plus value exceeds the UInt128 cap.",
+          "limits": "Source evaluator only. Earlier ledger steps are assumed to have succeeded."
+        }
+      ],
+      "negatives": [
+        {
+          "id": "mint-weakened",
+          "statement": "mint-credit",
+          "kind": "weakened-conclusion",
+          "proof": "ProofCorpusNegative.Mint.weakened_conclusion",
+          "expected": "wrong_statement",
+          "meaning": "Only the supply increase remains. The recipient credit is dropped."
+        },
+        {
+          "id": "mint-impossible",
+          "statement": "mint-overflow-refusal",
+          "kind": "impossible-premise",
+          "proof": "ProofCorpusNegative.Mint.impossible_premise",
+          "expected": "wrong_statement",
+          "meaning": "Entering supply is required to be both within and above the cap."
+        },
+        {
+          "id": "mint-swapped",
+          "statement": "mint-credit",
+          "kind": "swapped-theorem",
+          "proof": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success",
+          "expected": "wrong_statement",
+          "meaning": "The operation theorem, which says nothing about decrypted amounts, is submitted for the credit statement."
+        }
+      ]
+    },
+    "escrow": {
+      "modules": [
+        "proofs.EligibilityEscrowLinkedAdequacy"
+      ],
+      "statements": [
+        {
+          "id": "escrow-functional",
+          "category": "composition",
+          "declaration": "Noctium.EligibilityEscrowLinkedFunctional.functional",
+          "propositionSha256": "c91466dfd155e861109e92e2f59cf0a7830923130f99b42cf04caa42c0381ba7",
+          "modelSha256": "2c0eeedab156e258545928d0271033c6ccfa6222e49610b27471f65a07f2834d",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "With the checked registry and vault artifacts, an authorized call spends the registry entry and pays the full locked amount to the registered beneficiary in one step. Any other supplied child leaves both contracts unchanged, and every retry is refused.",
+          "limits": "Linked source model of both contracts. Child authentication and atomic commit belong to the host."
+        },
+        {
+          "id": "escrow-progress",
+          "category": "progress",
+          "declaration": "Noctium.EligibilityEscrowLinkedAdequacy.reviewed_guard_satisfies_both",
+          "propositionSha256": "c0f48a4526a5dda2d5ec3e6d64e1533286c3acbc30631267ecd9f9888c325bb8",
+          "modelSha256": "e6a4a572a90a94155833b39b240185ac9f2274ccd039ec955cf6bd681c9ac4a9",
+          "axioms": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "meaning": "Every call allowed by the reviewed guard pays out, and at least one allowed call exists.",
+          "limits": "Same linked source model. The existing call uses a test hash."
+        }
+      ],
+      "negatives": [
+        {
+          "id": "escrow-weakened",
+          "statement": "escrow-functional",
+          "kind": "weakened-conclusion",
+          "proof": "ProofCorpusNegative.Escrow.weakened_conclusion",
+          "expected": "wrong_statement",
+          "meaning": "Only the success case remains. Refusal, replay and the reachable payout are dropped."
+        },
+        {
+          "id": "escrow-impossible",
+          "statement": "escrow-progress",
+          "kind": "impossible-premise",
+          "proof": "Noctium.EligibilityEscrowLinkedAdequacy.impossible_guard_progress_is_vacuous",
+          "expected": "wrong_statement",
+          "meaning": "The guard requires zero locked funds inside a scope which requires a positive amount."
+        },
+        {
+          "id": "escrow-swapped",
+          "statement": "escrow-functional",
+          "kind": "swapped-theorem",
+          "proof": "Noctium.EligibilityEscrowLinkedFunctional.refusal",
+          "expected": "wrong_statement",
+          "meaning": "The refusal theorem is submitted for the full functional statement."
+        }
+      ]
+    }
+  }
+}
