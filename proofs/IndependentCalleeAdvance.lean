@@ -53,7 +53,7 @@ theorem evalTransientHash_single
   have secretInRange : ¬ ctx.modulus ≤ secret := Nat.not_le_of_gt secretCanonical
   have digestInRange : ¬ ctx.modulus ≤ digest := Nat.not_le_of_gt digestCanonical
   simp [Expr.eval, secretEval, secretInRange, digestInRange, hashAgreement,
-    Types.defaultLimits, List.forIn_cons, Bind.bind, Except.bind,
+    transientHashInputLimit, Types.maxCryptoOperands, List.forIn_cons, Bind.bind, Except.bind,
     Pure.pure, Except.pure]
 
 theorem independentCallee_hash_constraint_accepts
