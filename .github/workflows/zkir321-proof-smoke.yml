@@ -41,6 +41,23 @@ jobs:
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --no-default-features --features zkir-321 \
               --test zkir321_proof_smoke -- --ignored --nocapture
+      - name: Check which Jubjub coordinate pairs each native path admits
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-jubjub.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          export NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS="$scratch/bls_midnight_2p6"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p6 \
+            --output "$NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS"
+          printf '%s  %s\n' \
+            cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df \
+            "$NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS" | sha256sum --check --status
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --no-default-features --features zkir-321 \
+            --test jubjub_coordinate_admission -- --include-ignored \
+            | tee "$scratch/jubjub-coordinates.log"
+          grep -Fq 'test result: ok. 7 passed; 0 failed; 0 ignored;' "$scratch/jubjub-coordinates.log"
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
