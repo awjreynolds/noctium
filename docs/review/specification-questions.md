@@ -6,16 +6,19 @@ The kernel checks a proposition under its assumptions. A reviewer must decide wh
 
 Does the native VM accept exactly the coordinate pairs accepted by the Lean membership predicate?
 
-The [mint proof guide](../development/mint-proof.md#jubjub-points) says a coordinate admission check accepted a changed pair that was expected to fail. It leaves exact correspondence open and does not name the pair. The [native controls](../../scripts/proofs/native/history.rs) assert that `[0, 0]` and `[0, -1]` are rejected. The documents do not explain how the two observations relate.
+No, for one helper outside the circuit. The [coordinate controls](../development/mint-proof.md#coordinate-admission), added at `430913a5`, test 14 pairs on ZKIR revision `7a51b33`:
+
+- **Off-circuit helper.** When `check` runs `from_coordinates`, it recovers the point from y and the lowest bit of x. It ignores the rest of x. For the generator `(x, y)`, it accepts `(x + 2, y)` and stores the generator. It accepts `(x + 1, y)` and stores the generator's negation. The recovered point must still be in the prime-order subgroup. The pairs `[0, 0]` and `[0, -1]` are rejected.
+- **Real proofs.** Verification fails for every tested pair that the helper replaced. The prover builds no proof for the pairs that the helper rejects.
+- **Compiled circuits.** Noctium's compiler reads the point back and compares both coordinates. In the compiled storage circuit, that comparison rejects a changed x in `check`. The test finds the same comparisons in the ConfidentialToken circuits.
+- **Host.** Typed point inputs, Noctium's own construction and stored cells accept only the pairs that the Lean predicate accepts.
+
+The tests found no contract that accepts a wrong pair. They cover selected pairs, not every field value. The mint theorems keep their premises. The coordinate law in `OracleLaws` holds for the tested pairs when membership is `Noctium.Jubjub.pointValid`, and fails if acceptance by the helper defines membership.
 
 Settle:
 
-- which pair was accepted, by which processor revision and instruction
-- whether acceptance concerns a non-curve point, a point outside the prime-order subgroup or an alternate encoding
-- whether circuit constraints, an earlier host check or stored-key validation prevents such a pair from reaching each operation
-- whether any theorem using `OracleLaws` or `MintJubjubModel` needs a stronger premise
-
-Admission of one point does not by itself show that an invalid mint succeeds.
+- whether selected pairs are enough, or the circuit and host checks need a general proof
+- whether any relation written without Noctium's compiler uses `from_coordinates` and trusts `check` alone
 
 ## 2. Hash agreement
 

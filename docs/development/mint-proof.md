@@ -389,7 +389,8 @@ valid inputs, and successful hash calls return 32 bytes. These are laws of
 the evaluation context. Each successful history replay proves these laws
 for its own recorded table and uses the agreement theorem to derive the
 tagged result. The four examples do not establish these laws for arbitrary
-Rust inputs or resolve the [coordinate discrepancy](#jubjub-points).
+Rust inputs. The [coordinate controls](#coordinate-admission) record where
+native admission differs from the model.
 
 [checked_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
 starts from a successful typed execution of the checked mint program.

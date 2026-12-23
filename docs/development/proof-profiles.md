@@ -36,8 +36,12 @@ as its own policy. The exported propositions include the premises below.
 
 The [packed theorem](mint-proof.md#one-accepted-processor-run) uses a Lean
 model of VM execution. The kernel checks its proof under the listed
-premises. The [Rust coordinate question](mint-proof.md#jubjub-points)
-remains open.
+premises. The [coordinate controls](mint-proof.md#coordinate-admission) show
+where the native VM differs from the model. Outside the circuit,
+`from_coordinates` ignores all of x except its lowest bit. Real proofs and
+Noctium's host reject every tested wrong pair, and the compiled storage
+circuit rejects a changed x. The tests found no effect on a contract. Agreement
+with the Rust VM for all inputs is not proved.
 
 From the repository root, use Python 3.11 or newer and the pinned Lean toolchain.
 The local statement export for this revision has SHA-256
