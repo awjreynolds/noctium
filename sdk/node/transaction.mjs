@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { isDeepStrictEqual, types } from "node:util"
 import { isMainThread } from "node:worker_threads"
-import { approvals, interruptible, preparationInterrupted, submitPreparedMaintenance, transactions } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, maintenanceProposal, preparationInterrupted, submitPreparedMaintenance, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 function requireWitnessReply(valid) {
@@ -179,6 +179,42 @@ function nativeDriver({client, localnet, profile, attemptId, contractAddress, ev
 
 export function nativeAttempt(options) {
   return transactions(nativeDriver(options))
+}
+
+/** Propose a change, have the owner sign it outside this process, then open a fresh client.
+ * `authorize` receives the frozen proposal and returns the canonical tagged signature,
+ * or undefined to refuse. The caller keeps `state` unless Rust accepts the signature.
+ *
+ * The signature covers the contract address, updates and counter. It does not cover the
+ * displayed state digests or TTL. The TTL is not an expiry: anyone holding the signature can
+ * reuse it with a new TTL until the counter moves. Cancelling, aborting or denying funding
+ * after signing does not revoke it. */
+export async function authorizeNativeMaintenance({target, state, action, ttl, profile, contractAddress,
+  authorize, clientDescriptor, setup}, signal) {
+  if (isMainThread) throw new SdkError("unavailable_capability")
+  if (signal?.aborted) throw new SdkError("cancelled")
+  if (!Number.isSafeInteger(ttl) || ttl <= 0) throw new SdkError("invalid_value")
+  const body = JSON.stringify({abiVersion: protocolVersions.abiVersion, ttl, action})
+  const request = Buffer.from(body)
+  // The owner sees the action Rust received. The caller's object may change between reads.
+  const requested = JSON.parse(body)
+  const proposal = maintenanceProposal(readWitnessReply(() => target.proposeMaintenance(state, request)),
+    {profile, contractAddress, action: requested.action, ttl: BigInt(requested.ttl)})
+  const signature = await interruptible(signal, async () => {
+    try { return await authorize(proposal) } catch { throw new SdkError("signing_refused") }
+  })
+  if (signal?.aborted) throw new SdkError("cancelled")
+  if (!(signature instanceof Uint8Array) || signature.length === 0) throw new SdkError("signing_refused")
+  const entropy = randomBytes(32)
+  try {
+    return target.startMaintenance(state, request, Buffer.from(signature), clientDescriptor, setup, entropy)
+  } catch { throw new SdkError("signing_refused") }
+  finally { entropy.fill(0) }
+}
+
+/** Fund, approve, submit and commit a client opened by authorizeNativeMaintenance. */
+export function nativeMaintenanceAttempt(options) {
+  return transactions({...nativeDriver({...options, event: "Maintain"}), authorized: true})
 }
 
 // Only submit the signed transaction already journaled by the trusted host.

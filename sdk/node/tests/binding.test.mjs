@@ -120,6 +120,34 @@ test('Node binding keeps native handles and pending replies bound', () => {
           const begin = (target) => Witness.begin(target, state, descriptor, descriptor,
             descriptor, Buffer.from('srs'), Buffer.alloc(32));
           assert.throws(() => begin(target), (error) => error.status === 1);
+          const lock = Buffer.from('{"abiVersion":1,"ttl":1800,"action":{"kind":"lock"}}');
+          const signature = Buffer.from('owner-signature');
+          const setup = Buffer.from('maintenance-setup');
+          const start = (held, request, signed, on = restored, coins = Buffer.alloc(32, 7)) =>
+            on.startMaintenance(held, request, signed, descriptor, setup, coins);
+          const proposal = JSON.parse(restored.proposeMaintenance(state, lock));
+          assert.equal(proposal.ttl, '1800');
+          assert.equal(proposal.locksContract, true);
+          assert.throws(() => target.proposeMaintenance(state, lock), (error) => error.status === 2);
+          assert.throws(() => restored.proposeMaintenance({}, lock), /Expected State/);
+          assert.throws(() => restored.proposeMaintenance(state, descriptor), (error) => error.status === 1);
+          assert.throws(() => start({}, lock, signature), /Expected State/);
+          assert.throws(() => start(state, lock, signature, target), (error) => error.status === 2);
+          assert.throws(() => start(state, lock, setup), (error) => error.status === 4);
+          assert.throws(() => start(state, descriptor, signature), (error) => error.status === 1);
+          assert.throws(() => start(state, lock, signature, restored, Buffer.alloc(31, 7)),
+            (error) => error.status === 1);
+          assert.throws(() => start(state, lock, 'owner-signature'), /signature must be a Buffer/);
+          assert.throws(() => native.maintenancePropose(restored.active(), state.active()), /Wrong number/);
+          assert.throws(() => native.maintenancePropose(restored.active(), state.active(),
+            Buffer.from(new SharedArrayBuffer(lock.length))), /nonshared ArrayBuffer/);
+          const inputs = [lock, signature, descriptor, setup, Buffer.alloc(32, 7)];
+          for (let i = 0; i < inputs.length; i++) {
+            const shared = inputs.with(i, Buffer.from(new SharedArrayBuffer(inputs[i].length)));
+            assert.throws(() => native.maintenanceStart(restored.active(), state.active(), ...shared),
+              /nonshared ArrayBuffer/);
+          }
+          // Every refusal above left the state usable by the witness below.
           const witness = begin(restored);
           try {
             assert.throws(() => state.active(), /closed or consumed/);
@@ -133,6 +161,19 @@ test('Node binding keeps native handles and pending replies bound', () => {
       } finally {
         recovered.close();
       }
+
+      const owner = restored.recoverCall(callId, transactionId, descriptor, recoveryContext);
+      try {
+        owner.advance();
+        const held = owner.takeState();
+        const lock = Buffer.from('{"abiVersion":1,"ttl":1800,"action":{"kind":"lock"}}');
+        const started = restored.startMaintenance(held, lock, Buffer.from('owner-signature'), descriptor,
+          Buffer.from('maintenance-setup'), Buffer.alloc(32, 7));
+        assert.equal(started.active(), 113n);
+        started.close();
+        assert.throws(() => held.active(), /closed or consumed/);
+        assert.throws(() => restored.proposeMaintenance(held, lock), /closed or consumed/);
+      } finally { owner.close(); }
 
       const recoverMaintenance = () => restored.recoverMaintenance(
         maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext);

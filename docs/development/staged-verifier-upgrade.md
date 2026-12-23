@@ -73,3 +73,60 @@ cells. Sealed data and other storage stay fixed. The ordinary call path
 requires a locked contract. A final lock after rotation checks the current
 signer and the complete successor operation set. This development example
 does not establish schema migration or crash recovery during maintenance.
+
+## Propose and submit from Node
+
+`authorizeNativeMaintenance` in the [Node adapter](../../sdk/node/transaction.mjs)
+describes an unsigned verifier replacement or lock drafted from the held state.
+The owner signs the returned bytes in another process. Rust derives the update
+again from that state and accepts only the current authority's signature.
+`nativeMaintenanceAttempt` then funds, approves, checkpoints, submits and commits.
+
+The signature covers only the contract address, the updates and the counter.
+The displayed state digests, prior verifier and TTL are for information. An
+ordinary call can change contract data without moving the counter. A signature
+made before that call still applies after it. The TTL is not an expiry. Anyone
+holding the signature can reuse it with a new TTL until the counter moves.
+Cancelling, aborting or denying funding after signing does not revoke it.
+
+The [checkout run](sdk-staged-upgrade-proposal.json) and the
+[installed SDK run](sdk-staged-upgrade-proposal-installed.json) used separate
+local development ledgers on macOS. In each run a Rust parent kept the owner
+key. A Node worker proposed the replacement, then a second worker proposed the
+lock. The parent signed only when Node's bytes equalled its own derivation.
+Each worker exited after broadcast without the acknowledgement. Recovery
+observed the original transaction and made one private commit per change.
+
+| Refused in both runs | Where |
+| --- | --- |
+| A signature from a foreign key, or the owner's signature over altered bytes | Native start, before the state token is consumed |
+| Funding or signing approval denied | Node driver, with the journal unchanged |
+| The lock's signature against the earlier replacement and counter (`crossedUpdate`) | Native start, during the lock |
+| The spent replacement with its own signature (`spentUpdate`) | Ledger validation of the sealed transaction, during the lock |
+| Another submission of the broadcast attempt | Native recovery handle and the reopened prepared attempt |
+
+The crossed probe changes the action and the counter together. It does not show
+that a signature is tied to contract data, because it is not. The spent
+replacement stops in the SDK's local ledger validation. No run sent an invalid
+update to the node. Localnet funding uses the public
+development genesis seed, which has no authority over the contract.
+
+Each report keeps the signing bytes and the finalized extrinsic. The Python check
+recomputes both hashes and finds the TTL in the extrinsic. The Node check decodes
+the transaction and compares its ID, TTL, counter and signing bytes.
+
+Check the retained records offline with these commands.
+
+```sh
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-node-proposal
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-installed-proposal
+node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-proposal.json
+node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-proposal-installed.json
+```
+
+For a live run, prepare the addon and runtime as in the
+[Node reproduction](big-bang-12-handoff.md#reproduction). Then replace
+`--live-node-recovery` with `--live-node-proposal`. The mode accepts
+`--sdk-archive` and `--sdk-sha256` for an installed package. Use a separate
+`CARGO_TARGET_DIR` when another worktree builds the runtime. Cargo gives both
+worktrees the same output path, so a shared directory can run the wrong binary.

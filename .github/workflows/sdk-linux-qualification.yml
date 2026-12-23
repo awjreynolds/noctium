@@ -47,7 +47,8 @@ jobs:
       - name: Check K7 replay regressions offline
         shell: bash
         run: |
-          node --test sdk/node/tests/node-terminal-acknowledgement.test.mjs \
+          node --test sdk/node/tests/authorized-maintenance.test.mjs \
+            sdk/node/tests/node-terminal-acknowledgement.test.mjs \
             sdk/node/tests/node-staged-witness-refusal.test.mjs \
             sdk/typescript/test/browser-terminal-acknowledgement.test.mjs \
             sdk/typescript/test/replay-redaction.test.mjs

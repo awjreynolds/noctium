@@ -1961,6 +1961,59 @@ mod tests {
         assert_eq!(client, 0);
     }
 
+    #[test]
+    fn maintenance_proposal_abi_checks_the_request_before_any_handle() {
+        let ready = br#"{"abiVersion":1,"ttl":1800,"action":{"kind":"lock"}}"#;
+        let cases: [(&[u8], i32); 7] = [
+            (ready, INVALID_HANDLE),
+            (
+                br#"{"abiVersion":1,"ttl":1800,"action":{"kind":"replaceVerifier","operation":"a"}}"#,
+                INVALID_HANDLE,
+            ),
+            (br#"{"abiVersion":2,"ttl":1800,"action":{"kind":"lock"}}"#, INVALID_ARGUMENT),
+            (br#"{"abiVersion":1,"ttl":1800,"action":{"kind":"rotate"}}"#, INVALID_ARGUMENT),
+            (br#"{"abiVersion":1,"ttl":1800,"action":{"kind":"replaceVerifier"}}"#, INVALID_ARGUMENT),
+            (
+                br#"{"abiVersion":1,"ttl":1800,"action":{"kind":"lock","operation":"a"}}"#,
+                INVALID_ARGUMENT,
+            ),
+            (br#"{"abiVersion":1,"ttl":1800,"action":{"kind":"lock"},"key":"a"}"#, INVALID_ARGUMENT),
+        ];
+        let empty = b"{}";
+        let entropy = [7u8; 32];
+        for (request, status) in cases {
+            let (mut proposal, mut client) = (u64::MAX, u64::MAX);
+            let (proposed, started) = unsafe {
+                (
+                    noctium_native_contract_maintenance_propose(
+                        0,
+                        0,
+                        request.as_ptr(),
+                        request.len(),
+                        &mut proposal,
+                    ),
+                    noctium_client_contract_maintenance_start(
+                        0,
+                        0,
+                        request.as_ptr(),
+                        request.len(),
+                        empty.as_ptr(),
+                        empty.len(),
+                        empty.as_ptr(),
+                        empty.len(),
+                        empty.as_ptr(),
+                        empty.len(),
+                        entropy.as_ptr(),
+                        entropy.len(),
+                        &mut client,
+                    ),
+                )
+            };
+            assert_eq!((proposed, started), (status, status));
+            assert_eq!((proposal, client), (0, 0));
+        }
+    }
+
     #[cfg(feature = "localnet")]
     #[test]
     fn staged_restore_requires_a_canonical_tagged_bootstrap_key() {
@@ -3037,6 +3090,95 @@ pub unsafe extern "C" fn noctium_client_contract_deployment_start(
             target,
             Arc::clone(&target_reservation.target),
             true,
+        )?;
+        unsafe { out_client.write(client_token) };
+        Ok(())
+    })
+}
+
+fn maintenance_request(bytes: &[u8]) -> Result<crate::proof::MaintenanceRequest, i32> {
+    crate::proof::MaintenanceRequest::parse(bytes).map_err(|_| INVALID_ARGUMENT)
+}
+
+/// Describe an unsigned maintenance update for the exact held contract state.
+/// The state token stays with the caller.
+///
+/// # Safety
+/// The request must reference immutable bytes and the output writable memory until return.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_maintenance_propose(
+    target: u64,
+    state: u64,
+    request: *const u8,
+    request_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_result)? };
+        let request = maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
+        let _work = Work::reserve()?;
+        let target = ContractTargetReservation::reserve(target)?;
+        let current = ContractStateReservation::reserve(state)?;
+        let summary = target
+            .target
+            .propose_maintenance(current.current()?, &request)
+            .and_then(|proposal| proposal.summary())
+            .map_err(|_| INVALID_RESPONSE)?;
+        let token = registry(|r| r.result(encoded(summary)?))?;
+        unsafe { out_result.write(token) };
+        Ok(())
+    })
+}
+
+/// Start a maintenance client from the owner's canonical tagged Schnorr signature.
+/// The update is derived again from the held state. A refused signature keeps the token.
+///
+/// # Safety
+/// Every input must reference immutable bytes and the output writable memory until return.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_client_contract_maintenance_start(
+    target: u64,
+    state: u64,
+    request: *const u8,
+    request_len: usize,
+    signature: *const u8,
+    signature_len: usize,
+    client_descriptor: *const u8,
+    client_descriptor_len: usize,
+    setup: *const u8,
+    setup_len: usize,
+    entropy_ptr: *const u8,
+    entropy_len: usize,
+    out_client: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_client)? };
+        let request = maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
+        let signature = unsafe { input(signature, signature_len, 1024)? };
+        let descriptor =
+            unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
+        let setup = unsafe { input(setup, setup_len, MAX_BYTES)? };
+        let mut rng = unsafe { entropy(entropy_ptr, entropy_len)? };
+        let _work = Work::reserve()?;
+        let target_reservation = ContractTargetReservation::reserve(target)?;
+        let mut current = ContractStateReservation::reserve(state)?;
+        let registration = ContractClientRegistration::reserve()?;
+        let client = target_reservation
+            .target
+            .start_authorized_maintenance_client(
+                &mut current.current,
+                &request,
+                signature,
+                descriptor,
+                setup,
+                &mut rng,
+            )
+            .map_err(|_| INVALID_RESPONSE)?;
+        let client_token = registration.commit(
+            client.into_driver(),
+            target,
+            Arc::clone(&target_reservation.target),
+            false,
         )?;
         unsafe { out_client.write(client_token) };
         Ok(())

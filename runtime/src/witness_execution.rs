@@ -907,6 +907,30 @@ impl WitnessContractTarget {
         self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
     }
 
+    /// Start a maintenance client from an owner signature made outside this process.
+    /// The update is derived again from the held state. A signature over another address,
+    /// update or counter is refused and the caller keeps the current token.
+    ///
+    /// The signature does not bind the held state. Calls change contract data without moving
+    /// the counter, so a signature made earlier at the same counter still applies. It does
+    /// not bind the TTL either, and stays usable with a new TTL until the counter moves.
+    pub fn start_authorized_maintenance_client(
+        &self,
+        current_state: &mut Option<CurrentStateContext>,
+        request: &proof::MaintenanceRequest,
+        signature: &[u8],
+        descriptor_json: &[u8],
+        setup_json: &[u8],
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<WitnessClient> {
+        let current = current_state.as_ref().ok_or(Error::State)?;
+        let (intent, binding) = self
+            .propose_maintenance(current, request)
+            .and_then(|proposal| proposal.authorize(signature, rng))
+            .map_err(Error::Proof)?;
+        self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
+    }
+
     fn start_maintenance_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,

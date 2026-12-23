@@ -191,44 +191,7 @@ async fn deploy_with_journal(
     let bound = prepare_staged_transaction(funded, &intent).await?;
     let id =
         artifacts::digest(format!("staged-deployment:{}", bound.contract_address()).as_bytes());
-    let mut runtime = host::Runtime::new(
-        maintenance_context(&id),
-        &BTreeMap::new(),
-        target.contract_address().into(),
-        operation.into(),
-    )?;
-    runtime.execution_finished(true)?;
-    let store = open_maintenance_journal(root)?;
-    let mut attempt = SubmissionAttempt::new(bound.clone(), &id, &mut runtime)?;
-    ensure!(
-        attempt
-            .submit_once(&mut runtime, &funded.node, &store)
-            .await?
-            == Submission::Broadcast,
-        "deployment was not broadcast"
-    );
-    let deadline = Instant::now() + Duration::from_secs(90);
-    let receipt = loop {
-        match attempt
-            .observe_once(&mut runtime, &funded.node, &store)
-            .await?
-        {
-            Some(ObservedReceipt::Full(receipt)) => break receipt,
-            Some(ObservedReceipt::Partial(_)) => anyhow::bail!("partial deployment"),
-            None => {
-                ensure!(Instant::now() < deadline, "deployment receipt timeout");
-                std::thread::sleep(Duration::from_millis(500));
-            }
-        }
-    };
-    ensure!(
-        attempt
-            .commit_private(&mut runtime, &store, 2)
-            .await?
-            .committed
-            && attempt.phase()? == Phase::Committed,
-        "deployment journal commit"
-    );
+    let receipt = finalize_with_journal(funded, &bound, &id, operation, root).await?;
     let state = target
         .deployment_binding(operation)?
         .admit_committed_state(
@@ -240,20 +203,71 @@ async fn deploy_with_journal(
     Ok((state, receipt))
 }
 
-async fn finalize_maintenance_with_restart(
+/// Leave a committed attempt that a separate host can recover from the same journal.
+async fn finalize_with_journal(
+    funded: &FundedLedgerTest,
+    bound: &BoundTransaction,
+    id: &str,
+    operation: &str,
+    root: &Path,
+) -> anyhow::Result<FinalizedReceipt> {
+    let mut runtime = host::Runtime::new(
+        maintenance_context(id),
+        &BTreeMap::new(),
+        bound.contract_address().into(),
+        operation.into(),
+    )?;
+    runtime.execution_finished(true)?;
+    let store = open_maintenance_journal(root)?;
+    let mut attempt = SubmissionAttempt::new(bound.clone(), id, &mut runtime)?;
+    ensure!(
+        attempt
+            .submit_once(&mut runtime, &funded.node, &store)
+            .await?
+            == Submission::Broadcast,
+        "journaled transaction was not broadcast"
+    );
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let receipt = loop {
+        match attempt
+            .observe_once(&mut runtime, &funded.node, &store)
+            .await?
+        {
+            Some(ObservedReceipt::Full(receipt)) => break receipt,
+            Some(ObservedReceipt::Partial(_)) => anyhow::bail!("partial journaled transaction"),
+            None => {
+                ensure!(Instant::now() < deadline, "journaled receipt timeout");
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+    };
+    ensure!(
+        attempt
+            .commit_private(&mut runtime, &store, 2)
+            .await?
+            .committed
+            && attempt.phase()? == Phase::Committed,
+        "journal commit"
+    );
+    Ok(receipt)
+}
+
+/// A broadcast maintenance attempt whose acknowledgement was lost.
+struct LostMaintenance {
+    bound: BoundTransaction,
+    attempt_id: String,
+    identity: crate::client::JournalIdentity,
+    immutable_digest: String,
+    submission_host: &'static str,
+}
+
+async fn submit_and_lose_acknowledgement(
     funded: &FundedLedgerTest,
     maintenance: &ProvedNativeIntent,
     address: &str,
     journal_root: &Path,
-    ttl: u64,
-    rebuild: impl FnOnce() -> anyhow::Result<WitnessContractTarget>,
     node: Option<&Json>,
-) -> anyhow::Result<(
-    CurrentStateContext,
-    FinalizedReceipt,
-    Json,
-    WitnessContractTarget,
-)> {
+) -> anyhow::Result<LostMaintenance> {
     let bound = prepare_staged_transaction(funded, maintenance).await?;
     ensure!(
         bound.event() == ContractEvent::Maintain && bound.contract_address() == address,
@@ -262,8 +276,6 @@ async fn finalize_maintenance_with_restart(
     let attempt_id =
         artifacts::digest(format!("staged-maintenance:{}", bound.transaction_id()).as_bytes());
     let host_context = maintenance_context(&attempt_id);
-    let namespace = host_context.namespace.clone();
-    let context = serde_json::to_vec(&host_context)?;
     let (identity, immutable_digest) = {
         let store = open_maintenance_journal(journal_root)?;
         let mut runtime = host::Runtime::new(
@@ -316,7 +328,39 @@ async fn finalize_maintenance_with_restart(
         );
         "rust"
     };
+    Ok(LostMaintenance {
+        bound,
+        attempt_id,
+        identity,
+        immutable_digest,
+        submission_host,
+    })
+}
 
+async fn finalize_maintenance_with_restart(
+    funded: &FundedLedgerTest,
+    lost: LostMaintenance,
+    address: &str,
+    journal_root: &Path,
+    ttl: u64,
+    rebuild: impl FnOnce() -> anyhow::Result<WitnessContractTarget>,
+    node: Option<&Json>,
+) -> anyhow::Result<(
+    CurrentStateContext,
+    FinalizedReceipt,
+    Json,
+    WitnessContractTarget,
+)> {
+    let LostMaintenance {
+        bound,
+        attempt_id,
+        identity,
+        immutable_digest,
+        submission_host,
+    } = lost;
+    let host_context = maintenance_context(&attempt_id);
+    let namespace = host_context.namespace.clone();
+    let context = serde_json::to_vec(&host_context)?;
     let store = open_maintenance_journal(journal_root)?;
     let deployment_id = artifacts::digest(format!("staged-deployment:{address}").as_bytes());
     let deployment = SubmissionAttempt::recover(&store, &deployment_id).await?;
@@ -403,7 +447,7 @@ async fn finalize_maintenance_with_restart(
     // Lose the process-local observation before CAS. The public client must observe again.
     drop((restored, runtime, store));
     let node_commit = node
-        .map(|config| recover_in_node(config, &receipt, resume_phase))
+        .map(|config| recover_in_node(config, &attempt_id, &receipt, resume_phase))
         .transpose()?;
     let store = open_maintenance_journal(journal_root)?;
     let committed_state = if node_commit.is_none() {

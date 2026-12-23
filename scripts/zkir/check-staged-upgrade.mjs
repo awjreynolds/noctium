@@ -60,4 +60,26 @@ for (const [i, row] of receipts.entries()) {
   const cell = slots[0].asCell();
   assert.equal(ledger.valueToBigInt(cell.value), saved[i], `receipt ${i} saved cell`);
 }
-console.log(JSON.stringify({ ledgerPackageVersion: packageInfo.version, contractAddress: address, checkedReceipts: receipts.length, verifierPins: pins }));
+
+// Decode each finalized maintenance transaction and compare it with what the owner was shown.
+const tag = Buffer.from('midnight:transaction');
+const proposals = report.recoveries?.filter(({ proposal }) => proposal) ?? [];
+if (proposals.length) assert.equal(proposals.length, 2, 'expected two proposals');
+for (const [i, { proposal, extrinsicHex }] of proposals.entries()) {
+  const row = receipts[2 * i + 2];
+  const extrinsic = Buffer.from(extrinsicHex, 'hex');
+  const start = extrinsic.indexOf(tag);
+  assert.ok(start >= 0, `proposal ${i} transaction`);
+  const transaction = ledger.Transaction.deserialize('signature', 'proof', 'binding', extrinsic.subarray(start));
+  assert.equal(transaction.transactionHash(), row.transactionId, `proposal ${i} transaction ID`);
+  const intents = [...transaction.intents.values()].filter(({ actions }) => actions.length);
+  assert.equal(intents.length, 1, `proposal ${i} intents`);
+  const [{ ttl, actions }] = intents;
+  assert.equal(actions.length, 1, `proposal ${i} actions`);
+  assert.ok(actions[0] instanceof ledger.MaintenanceUpdate, `proposal ${i} action`);
+  assert.equal(BigInt(ttl.getTime()), BigInt(proposal.ttl) * 1000n, `proposal ${i} finalized TTL`);
+  assert.equal(actions[0].counter, BigInt(proposal.counter), `proposal ${i} counter`);
+  assert.equal(Buffer.from(actions[0].dataToSign).toString('hex'), proposal.signingBytesHex, `proposal ${i} signing bytes`);
+  assert.equal(sha256(actions[0].dataToSign), proposal.signingBytesSha256, `proposal ${i} signing digest`);
+}
+console.log(JSON.stringify({ checkedProposals: proposals.length, ledgerPackageVersion: packageInfo.version, contractAddress: address, checkedReceipts: receipts.length, verifierPins: pins }));

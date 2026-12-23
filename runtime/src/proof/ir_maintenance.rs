@@ -117,21 +117,7 @@ impl WitnessContractTarget {
             ttl,
             rng,
         )?;
-        Ok((
-            intent,
-            ContractStateBinding {
-                contract_set_identity: self.identity().to_owned(),
-                deployment_identity: self.inner.deployment_identity.clone(),
-                state_schema_sha256: self.inner.state_schema_sha256.clone(),
-                address: self.contract_address().to_owned(),
-                operation: "__noctium_maintenance".into(),
-                context_identity: current.identity.clone(),
-                current_state_sha256: Some(hex::encode(Sha256::digest(&current.state_bytes))),
-                current_state: Some(current.state_bytes.clone()),
-                expected_state: encode(&expected)?,
-                deployment: false,
-            },
-        ))
+        Ok((intent, self.maintenance_binding(current, &expected)?))
     }
 }
 

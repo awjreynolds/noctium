@@ -532,6 +532,32 @@ int32_t noctium_native_contract_maintenance_submit_prepared_checked(
   const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
 
+/* Describe an unsigned maintenance update for the exact held contract state.
+   Request: {"abiVersion":1,"ttl":<seconds>,"action":{"kind":"lock"}} or
+   {"kind":"replaceVerifier","operation":"<name>"}. The public JSON result has
+   the address, counter, state and verifier digests, authority key and the bytes
+   to sign. The signature covers only the address, updates and counter. The state
+   digests, verifier changes and TTL are for information. A call can change the
+   contract data without moving the counter, and the signature still applies.
+   The TTL is not an expiry: a holder can reuse the signature with a new TTL
+   until the counter moves.
+   The state token stays with the caller. */
+int32_t noctium_native_contract_maintenance_propose(
+  uint64_t target,uint64_t state,
+  const uint8_t *request,size_t request_len,uint64_t *out_result);
+
+/* Start a maintenance client from the owner's canonical tagged Schnorr
+   signature over the proposal's signing bytes. Rust derives the update again
+   from the held state. Success consumes the state token. A refused signature
+   leaves the token with the caller. Entropy is 32 fresh bytes. */
+int32_t noctium_client_contract_maintenance_start(
+  uint64_t target,uint64_t state,
+  const uint8_t *request,size_t request_len,
+  const uint8_t *signature,size_t signature_len,
+  const uint8_t *client_descriptor,size_t client_descriptor_len,
+  const uint8_t *setup,size_t setup_len,
+  const uint8_t *entropy,size_t entropy_len,uint64_t *out_client);
+
 /* Phase B: explicit pull/resume SDK60 client extension. Existing phase-A calls
    above keep their original behavior. Only Rust-owned futures/objects survive
    calls. No foreign callback, stack frame or buffer is retained.

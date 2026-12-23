@@ -54,6 +54,50 @@ export interface MaintenanceRecoveryDriver extends RecoveryDriver {
   readonly event: "Maintain"
 }
 
+/** A fresh maintenance attempt whose update already carries the owner's signature. */
+export interface AuthorizedMaintenanceDriver extends RecoveryDriver {
+  readonly event: "Maintain"
+  readonly authorized: true
+  step(command: Command, signal?: Cancellation): Promise<Status>
+  checkpoint(transactionId: string): Promise<void>
+}
+
+type SubmittingDriver = Driver | AuthorizedMaintenanceDriver
+const submits = (driver: SubmittingDriver | MaintenanceRecoveryDriver): driver is SubmittingDriver =>
+  driver.event === "Deploy" || driver.event === "Call" ||
+  (driver.event === "Maintain" && "authorized" in driver && driver.authorized === true)
+
+export type MaintenanceAction =
+  | {readonly kind: "replaceVerifier", readonly operation: string}
+  | {readonly kind: "lock"}
+
+export interface VerifierChange {
+  readonly operation: string
+  readonly priorVerifierSha256: string
+  readonly nextVerifierSha256: string
+}
+
+/** What the owner decides on. The signature covers only signingBytes: the contract
+ * address, the updates and the counter. The state digests, verifier changes and TTL
+ * describe the state held now and are shown for information. An ordinary call can
+ * change contract data without moving the counter, and the signature still applies.
+ * The TTL is not an expiry. Anyone holding the signature can reuse it with a new TTL
+ * until the counter moves. */
+export interface MaintenanceProposal {
+  readonly profile: string
+  readonly contractAddress: string
+  readonly action: MaintenanceAction
+  readonly counter: number
+  readonly ttl: bigint
+  readonly authorityKeyHex: string
+  readonly currentStateSha256: string
+  readonly expectedStateSha256: string
+  readonly verifierChanges: readonly VerifierChange[]
+  readonly locksContract: boolean
+  readonly signingBytes: Uint8Array
+  readonly signingBytesSha256: string
+}
+
 export interface PreparedMaintenanceDriver {
   readonly profile: string
   readonly attemptId: string
@@ -94,14 +138,14 @@ export async function interruptible<T>(signal: Cancellation | undefined, invoke:
 /** Check Rust's pending identity before exposing a decision to the wallet.
  * The transaction ID does not exist until signing and sealing finish. */
 export function approvals(profile: string, attemptId: string, approve: HostProviders["approve"],
-  contractAddress: string, event: FreshEvent) {
+  contractAddress: string, event: Event) {
   const seen = new Set<string>()
-  return async (request: ApprovalRequest & {readonly contractAddress: string, readonly event: FreshEvent},
+  return async (request: ApprovalRequest & {readonly contractAddress: string, readonly event: Event},
     signal?: Cancellation) => {
     const {requestId, capability, operation} = request
     if (!profile || request.profile !== profile || !digest(attemptId) || request.attemptId !== attemptId ||
         !digest(contractAddress) || request.contractAddress !== contractAddress ||
-        (event !== "Call" && event !== "Deploy") || request.event !== event ||
+        (event !== "Call" && event !== "Deploy" && event !== "Maintain") || request.event !== event ||
         typeof requestId !== "string" || !/^[1-9][0-9]{0,19}$/.test(requestId) ||
         BigInt(requestId) >= 1n << 64n || seen.has(requestId) ||
         typeof capability !== "string" || !capability ||
@@ -137,19 +181,78 @@ function receipt(status: Status) {
   return {inclusion, headHeight: data.finalizedHeight, headHash: data.finalizedHash}
 }
 
+const proposalFields = ["abiVersion", "authorityKeyHex", "contractAddress", "counter", "currentStateSha256",
+  "expectedStateSha256", "locksContract", "profile", "signingBytesHex", "signingBytesSha256", "ttl", "verifierChanges"]
+const changeFields = ["nextVerifierSha256", "operation", "priorVerifierSha256"]
+const hasFields = (value: object, fields: readonly string[]) =>
+  Object.keys(value).sort().join() === fields.join()
+const evenHex = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0 && /^(?:[0-9a-f]{2})+$/.test(value)
+
+const object = (value: unknown): value is object => typeof value === "object" && value !== null
+
+/** Copy the action with one read per field, so a later read cannot show another change. */
+function maintenanceAction(value: unknown): MaintenanceAction {
+  if (!object(value) || Array.isArray(value)) return invalid()
+  const action: Record<PropertyKey, unknown> = {...value}
+  const {kind, operation} = action
+  const fields = Reflect.ownKeys(action).length
+  if (kind === "lock" && fields === 1) return Object.freeze({kind})
+  if (kind === "replaceVerifier" && fields === 2 && typeof operation === "string" && operation)
+    return Object.freeze({kind, operation})
+  return invalid()
+}
+
+function verifierChange(value: unknown, operation: string): VerifierChange {
+  if (!object(value)) return invalid()
+  const change = {...value} as VerifierChange
+  if (!hasFields(change, changeFields) || change.operation !== operation ||
+      !digest(change.priorVerifierSha256) || !digest(change.nextVerifierSha256) ||
+      change.priorVerifierSha256 === change.nextVerifierSha256) invalid()
+  return Object.freeze(change)
+}
+
+/** Show the owner only a proposal that matches the requested action, contract and TTL. */
+export function maintenanceProposal(reply: unknown, expected: {profile: string, contractAddress: string,
+  action: MaintenanceAction, ttl: bigint}): MaintenanceProposal {
+  const {profile, contractAddress, ttl} = expected
+  const action = maintenanceAction(expected.action)
+  const locksContract = action.kind === "lock"
+  const data: any = object(reply) ? {...reply} : invalid()
+  if (!hasFields(data, proposalFields) || typeof ttl !== "bigint" ||
+      data.abiVersion !== protocolVersions.abiVersion || !profile || data.profile !== profile ||
+      !digest(contractAddress) || data.contractAddress !== contractAddress || data.ttl !== ttl.toString() ||
+      !Number.isInteger(data.counter) || data.counter < 0 || data.counter >= 0xffff_ffff ||
+      !evenHex(data.authorityKeyHex) || !evenHex(data.signingBytesHex) || !digest(data.signingBytesSha256) ||
+      !digest(data.currentStateSha256) || !digest(data.expectedStateSha256) ||
+      data.currentStateSha256 === data.expectedStateSha256 || data.locksContract !== locksContract ||
+      !Array.isArray(data.verifierChanges)) invalid()
+  const changes: unknown[] = [...data.verifierChanges]
+  if (changes.length !== (locksContract ? 0 : 1)) invalid()
+  const verifierChanges = action.kind === "lock" ? [] :
+    changes.map(change => verifierChange(change, action.operation))
+  const signingBytes = Uint8Array.from(data.signingBytesHex.match(/../g), (byte: string) => parseInt(byte, 16))
+  return Object.freeze({
+    profile, contractAddress, action, counter: data.counter, ttl,
+    authorityKeyHex: data.authorityKeyHex, currentStateSha256: data.currentStateSha256,
+    expectedStateSha256: data.expectedStateSha256, verifierChanges: Object.freeze(verifierChanges),
+    locksContract, signingBytes, signingBytesSha256: data.signingBytesSha256
+  })
+}
+
 interface Recovery {
   recover(transactionId: string, options?: Options): Promise<Receipt>
 }
 
 /** Only submit may select the fresh-attempt path, including for untyped callers. */
-export function transactions(driver: Driver): Recovery & {submit(options?: Options): Promise<Receipt>}
+export function transactions(driver: SubmittingDriver): Recovery & {submit(options?: Options): Promise<Receipt>}
 export function transactions(driver: MaintenanceRecoveryDriver): Recovery
-export function transactions(driver: Driver | MaintenanceRecoveryDriver) {
+export function transactions(driver: SubmittingDriver | MaintenanceRecoveryDriver) {
   async function recover(transactionId: string, options?: Options) {
     if (!digest(transactionId)) invalid()
     return transact(driver, transactionId, options)
   }
-  if (driver.event === "Maintain") return {recover}
+  if (!submits(driver)) return {recover}
   return {submit: (options?: Options) => transact(driver, undefined, options), recover}
 }
 
@@ -184,13 +287,13 @@ export async function submitPreparedMaintenance(driver: PreparedMaintenanceDrive
 }
 
 /** Reload observes the original transaction. Only a fresh attempt issues submit. */
-export function transact(driver: Driver, recoveredId?: string, options?: Options): Promise<Receipt>
-export function transact(driver: Driver | MaintenanceRecoveryDriver, recoveredId: string,
+export function transact(driver: SubmittingDriver, recoveredId?: string, options?: Options): Promise<Receipt>
+export function transact(driver: SubmittingDriver | MaintenanceRecoveryDriver, recoveredId: string,
   options?: Options): Promise<Receipt>
-export async function transact(driver: Driver | MaintenanceRecoveryDriver, recoveredId?: string,
+export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDriver, recoveredId?: string,
   options: Options = {}): Promise<Receipt> {
   const {attemptId, profile, event, contractAddress} = driver
-  const freshDriver = recoveredId === undefined && event !== "Maintain" ? driver : undefined
+  const freshDriver = recoveredId === undefined && submits(driver) ? driver : undefined
   if (!digest(attemptId) || !contractAddress || !profile ||
       (event !== "Deploy" && event !== "Call" && event !== "Maintain") ||
       (recoveredId === undefined ? !freshDriver : !digest(recoveredId))) invalid()
@@ -220,7 +323,7 @@ export async function transact(driver: Driver | MaintenanceRecoveryDriver, recov
       invalid()
     return status
   }
-  async function cancelPrepared(preparedDriver: Driver) {
+  async function cancelPrepared(preparedDriver: SubmittingDriver) {
     try {
       let status = await preparedDriver.step("cancel")
       if (status.status === "cancelled") {

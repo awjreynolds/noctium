@@ -159,6 +159,176 @@ fn applied(
         .unwrap()
 }
 
+fn request(action: Json) -> MaintenanceRequest {
+    let body = serde_json::json!({"abiVersion": 1, "ttl": TTL, "action": action});
+    MaintenanceRequest::parse(&serde_json::to_vec(&body).unwrap()).unwrap()
+}
+
+fn client_inputs(attempt: &str) -> (Vec<u8>, Vec<u8>) {
+    let descriptor = serde_json::json!({
+        "abiVersion": 1,
+        "policy": {
+            "networkId": "local-test", "genesis": "1".repeat(64), "specVersion": 2_001_100,
+            "transactionVersion": 4, "profile": crate::profile::NAME, "maxDust": "1"
+        },
+        "capabilities": {
+            "chain": "chain", "funding": "wallet", "signing": "signer", "journal": "store"
+        }
+    });
+    let setup = serde_json::json!({"stages": [], "hostContext": {
+        "protocolVersion": 1, "namespace": "test", "baseRevision": "r0",
+        "attemptId": attempt, "capabilities": [{
+            "id": "store", "namespace": "test", "keyPrefix": "maintenance/",
+            "operations": [host::CAS]
+        }], "operations": [], "providers": [], "commitCapability": "store"
+    }});
+    (
+        serde_json::to_vec(&descriptor).unwrap(),
+        serde_json::to_vec(&setup).unwrap(),
+    )
+}
+
+/// Propose without a key, sign only the published bytes, and refuse every other authorization.
+fn authorized_change(
+    target: &WitnessContractTarget,
+    current: &CurrentStateContext,
+    action: Json,
+    owner: &SigningKey,
+    foreign: &SigningKey,
+    rng: &mut StdRng,
+) -> (NativeIntent, ContractStateBinding) {
+    let locks = action["kind"] == "lock";
+    let request = request(action);
+    let proposal = target.propose_maintenance(current, &request).unwrap();
+    let summary = proposal.summary().unwrap();
+    let message = hex::decode(summary["signingBytesHex"].as_str().unwrap()).unwrap();
+    let signed =
+        |key: &SigningKey, bytes: &[u8], rng: &mut StdRng| encode(&key.sign(rng, bytes)).unwrap();
+    let signature = signed(owner, &message, rng);
+    let (intent, binding) = proposal.authorize(&signature, rng).unwrap();
+
+    // The summary describes the update that would actually be submitted.
+    let update = signed_update(&intent);
+    let digest = |bytes: &[u8]| Json::from(artifacts::digest(bytes));
+    assert_eq!(update.data_to_sign(), message);
+    assert_eq!(summary["signingBytesSha256"], digest(&message));
+    assert_eq!(summary["contractAddress"], target.contract_address());
+    assert_eq!(summary["counter"], update.counter);
+    assert_eq!(summary["ttl"], TTL.to_string());
+    assert_eq!(summary["profile"], crate::profile::NAME);
+    assert_eq!(summary["locksContract"], locks);
+    assert_eq!(
+        summary["authorityKeyHex"],
+        hex::encode(encode(&owner.verifying_key()).unwrap())
+    );
+    assert_eq!(summary["currentStateSha256"], digest(&current.state_bytes));
+    assert_eq!(
+        summary["expectedStateSha256"],
+        digest(binding.expected_state())
+    );
+    let verifier = |state: &ContractState<Db>| {
+        let operation = state.operations.get(&entry(UPDATE)).unwrap();
+        digest(&encode(operation.v3.as_ref().unwrap()).unwrap())
+    };
+    let changes = if locks {
+        serde_json::json!([])
+    } else {
+        serde_json::json!([{
+            "operation": UPDATE,
+            "priorVerifierSha256": verifier(&current.state),
+            "nextVerifierSha256": verifier(&target.inner.ready_state),
+        }])
+    };
+    assert_eq!(summary["verifierChanges"], changes);
+
+    let mut other = update.clone();
+    other.counter += 1;
+    let mut trailing = signature.clone();
+    trailing.push(0);
+    let refused = [
+        signed(foreign, &message, rng),
+        signed(owner, &other.data_to_sign(), rng),
+        trailing,
+        signature[..signature.len() - 1].to_vec(),
+        Vec::new(),
+    ];
+    let (descriptor, setup) = client_inputs(&"a".repeat(64));
+    let mut held = Some(copied(current));
+    for signature in refused {
+        assert!(proposal.authorize(&signature, rng).is_err());
+        assert!(
+            target
+                .start_authorized_maintenance_client(
+                    &mut held,
+                    &request,
+                    &signature,
+                    &descriptor,
+                    &setup,
+                    rng,
+                )
+                .is_err()
+        );
+        assert!(
+            held.is_some(),
+            "a refused signature must keep the state token"
+        );
+    }
+    // The counter moved after signing, so the same signature no longer applies.
+    let mut advanced = copied(current);
+    advanced.state.maintenance_authority.counter += 1;
+    advanced.state_bytes = encode(&advanced.state).unwrap();
+    let mut advanced = Some(advanced);
+    assert!(
+        target
+            .start_authorized_maintenance_client(
+                &mut advanced,
+                &request,
+                &signature,
+                &descriptor,
+                &setup,
+                rng,
+            )
+            .is_err()
+    );
+    assert!(advanced.is_some());
+    if locks {
+        // Rust can still draft this lock, so only the counter in the signature refuses it.
+        let moved = target
+            .propose_maintenance(advanced.as_ref().unwrap(), &request)
+            .unwrap();
+        assert_ne!(moved.signing_bytes(), message);
+        assert!(moved.authorize(&signature, rng).is_err());
+    }
+    target
+        .start_authorized_maintenance_client(
+            &mut held,
+            &request,
+            &signature,
+            &descriptor,
+            &setup,
+            rng,
+        )
+        .unwrap();
+    assert!(
+        held.is_none(),
+        "an accepted signature consumes the state token"
+    );
+    (intent, binding)
+}
+
+fn copied(current: &CurrentStateContext) -> CurrentStateContext {
+    CurrentStateContext {
+        chain_identity: current.chain_identity.clone(),
+        contract_set_identity: current.contract_set_identity.clone(),
+        deployment_identity: current.deployment_identity.clone(),
+        state_schema_sha256: current.state_schema_sha256.clone(),
+        address: current.address.clone(),
+        identity: current.identity.clone(),
+        state_bytes: current.state_bytes.clone(),
+        state: current.state.clone(),
+    }
+}
+
 fn rejects_changed_signature(
     ledger: &LedgerState<Db>,
     update: MaintenanceUpdate<Db>,
@@ -526,6 +696,9 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
         &BTreeMap::from([("saved".into(), Json::from("256"))]),
     )
     .unwrap();
+    let replacement = request(serde_json::json!({"kind": "replaceVerifier", "operation": UPDATE}));
+    let early = target.propose_maintenance(&initial, &replacement).unwrap();
+    let early_signature = encode(&owner.sign(&mut rng, &early.signing_bytes())).unwrap();
     let mut current = Some(initial);
     for (bundle, wrong, value) in [(&prior, &next, "14"), (&next, &prior, "15")] {
         assert!(
@@ -638,9 +811,26 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
             let mut drift = called.state.clone();
             drift.maintenance_authority.counter += 1;
             assert!(!target.inner.matches_staged_state(&drift, UPDATE, false));
-            let change = target
-                .prepare_verifier_key_replacement(&called, UPDATE, &owner, TTL, &mut rng)
-                .unwrap();
+            // The finalized call changed the data at counter 0. The ledger still accepts a
+            // replacement signed before that call, and keeps the newer data.
+            let later = target.propose_maintenance(&called, &replacement).unwrap();
+            assert_eq!(later.signing_bytes(), early.signing_bytes());
+            let (before, after) = (early.summary().unwrap(), later.summary().unwrap());
+            assert_eq!(before["verifierChanges"], after["verifierChanges"]);
+            for field in ["currentStateSha256", "expectedStateSha256"] {
+                assert_ne!(before[field], after[field]);
+            }
+            let reused = later.authorize(&early_signature, &mut rng).unwrap();
+            let reused = applied(&mut ledger.clone(), &called, reused, &owner);
+            assert_eq!(reused.state.data, expected("14"));
+            let change = authorized_change(
+                &target,
+                &called,
+                serde_json::json!({"kind": "replaceVerifier", "operation": UPDATE}),
+                &owner,
+                &foreign,
+                &mut rng,
+            );
             let upgraded = applied(&mut ledger, &called, change, &owner);
             assert_eq!(upgraded.state.data, expected("14"));
             let admits = |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
@@ -694,10 +884,20 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
             assert!(retired.state.maintenance_authority.committee.is_empty());
             assert_eq!(retired.state.data, expected("15"));
             assert!(op.context_matches(&retired));
-            let lock = target
-                .prepare_installation(&called, &[], &owner, true, TTL, &mut rng)
-                .unwrap();
+            let lock = authorized_change(
+                &target,
+                &called,
+                serde_json::json!({"kind": "lock"}),
+                &owner,
+                &foreign,
+                &mut rng,
+            );
             let locked = applied(&mut ledger, &called, lock, &owner);
+            assert!(
+                target
+                    .propose_maintenance(&locked, &request(serde_json::json!({"kind": "lock"})))
+                    .is_err()
+            );
             assert!(locked.state.maintenance_authority.committee.is_empty());
             assert_eq!(locked.state.data, expected("15"));
             assert!(op.context_matches(&locked));

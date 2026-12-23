@@ -280,6 +280,27 @@ static napi_value open_checked_client(napi_env env, napi_callback_info info) {
                     descriptor.data, descriptor.length, context.data, context.length, &client);
   return code ? status_error(env, code) : bigint(env, client);
 }
+static napi_value maintenance_propose(napi_env env, napi_callback_info info) {
+  napi_value values[3]; uint64_t target, state, token = 0; Bytes request;
+  if (!args(env, info, 3, values) || !handle(env, values[0], &target) ||
+      !handle(env, values[1], &state) || !bytes(env, values[2], &request)) return nullptr;
+  auto fn = SYM(noctium_native_contract_maintenance_propose); if (!fn) return nullptr;
+  int32_t code = fn(target, state, request.data, request.length, &token);
+  return code ? status_error(env, code) : take_result(env, token, false);
+}
+static napi_value maintenance_start(napi_env env, napi_callback_info info) {
+  napi_value values[7]; uint64_t target, state, client = 0;
+  Bytes request, signature, descriptor, setup, coins;
+  if (!args(env, info, 7, values) || !handle(env, values[0], &target) ||
+      !handle(env, values[1], &state) || !bytes(env, values[2], &request) ||
+      !bytes(env, values[3], &signature) || !bytes(env, values[4], &descriptor) ||
+      !bytes(env, values[5], &setup) || !bytes(env, values[6], &coins)) return nullptr;
+  auto fn = SYM(noctium_client_contract_maintenance_start); if (!fn) return nullptr;
+  int32_t code = fn(target, state, request.data, request.length, signature.data, signature.length,
+                    descriptor.data, descriptor.length, setup.data, setup.length,
+                    coins.data, coins.length, &client);
+  return code ? status_error(env, code) : bigint(env, client);
+}
 static napi_value witness_begin(napi_env env, napi_callback_info info) {
   napi_value values[7]; uint64_t target, state, witness = 0;
   Bytes descriptor, inputs, context, srs, coins;
@@ -491,6 +512,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("maintenanceRecover", open_checked_client<CheckedClientOperation::RecoverMaintenance>),
     EXPORT("maintenanceSubmitPrepared",
            open_checked_client<CheckedClientOperation::SubmitPreparedMaintenance>),
+    EXPORT("maintenancePropose", maintenance_propose), EXPORT("maintenanceStart", maintenance_start),
     EXPORT("stateTake", state_take), EXPORT("stateFree", state_free),
     EXPORT("witnessBegin", witness_begin), EXPORT("witnessAdvance", witness_advance),
     EXPORT("witnessPrivateRequest", witness_private_request),

@@ -14,8 +14,6 @@ jobs:
   native-proof:
     name: Native 3.2.1 keygen and proof binding
     runs-on: ubuntu-24.04
-    # A cold runner needed 57 minutes to reach constructor conformance,
-    # before scalar replay, escrow and guarded reads.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -59,26 +57,15 @@ jobs:
           lake build noctium
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
           tests/typescript-bindings.sh --native-constructor
-      - name: Replay SDK proof roles and check retained cross-host evidence offline
+      - name: Check SDK clients, recovery and retained cross-host evidence
         run: |
           set -euo pipefail
           scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-evidence.XXXXXX")
           trap 'rm -rf "$scratch"' EXIT
-          export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$scratch/bls_midnight_2p7"
-          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
-            https://srs.midnight.network/midnight-srs-2p7 --output "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
-          printf '%s  %s\n' \
-            e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d \
-            "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" | sha256sum --check --status
-          export NOCTIUM_PAIR_CALLER_PROOF_SRS="$scratch/bls_midnight_2p8"
-          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
-            https://srs.midnight.network/midnight-srs-2p8 --output "$NOCTIUM_PAIR_CALLER_PROOF_SRS"
-          printf '%s  %s\n' \
-            909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
-            "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
           npm test --prefix sdk/typescript
           mkdir -p build/experiments
-          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs
+          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs \
+            sdk/node/tests/authorized-maintenance.test.mjs
           python3 -B tests/test_mint_sequence.py
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
             --no-default-features --features localnet,zkir-321 \
@@ -92,10 +79,13 @@ jobs:
             prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase \
             prepared_maintenance_driver_dispatches_at_most_one_broadcast \
             maintenance_submit_prepared_checked_clears_output_on_error \
+            maintenance_proposal_abi_checks_the_request_before_any_handle \
+            maintenance_authorization_needs_the_owners_exact_signature \
+            maintenance_signature_binds_the_counter_but_not_the_state_or_ttl \
             staged_restore_requires_a_canonical_tagged_bootstrap_key \
             insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
             | tee "$scratch/maintenance-recovery.log"
-          grep -Fq 'test result: ok. 13 passed;' "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 16 passed;' "$scratch/maintenance-recovery.log"
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
             --no-default-features --features localnet,zkir-321 --example confidential_token_localnet \
             | tee "$scratch/token-recovery.log"
@@ -131,16 +121,6 @@ jobs:
             --no-default-features --features localnet,zkir-321 "$delayed" -- --exact --color never \
             | tee "$scratch/delayed.log"
           grep -Fxq "test $delayed ... ok" "$scratch/delayed.log"
-          bash scripts/proofs/check-sdk-approval.sh
-          export NOCTIUM_SDK_BOUNDARY_REPORT="$scratch/sdk-boundaries.json"
-          bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
-          bash scripts/proofs/replay-journal-lifecycle.sh
-          bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
-          python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
-          python3 -B sdk/typescript/test/check-replay-evidence.py --retained
-          python3 -B sdk/typescript/test/check-k7-hosts.py "$scratch/report"
-          npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
-          node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
       - name: Verify standalone escrow release against decoded Impact and ZKIR
         run: |
           lake build Noctium.Cli Noctium.Frontend Noctium.Verification \
@@ -175,3 +155,60 @@ jobs:
             "$scratch/artifacts/Issue43GuardedReads.update.impact.json" \
             "$scratch/artifacts/Issue43GuardedReads.update.zkir" \
             "$scratch/statement.json"
+  sdk-proof-roles:
+    name: Replay SDK proof roles and scalar evidence
+    runs-on: ubuntu-24.04
+    # Together with the job above, this passed the 120-minute limit on a slow runner.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build the compiler, SDK and Rust dependencies
+        run: |
+          lake build noctium
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          npm test --prefix sdk/typescript
+          cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
+          mkdir -p build/experiments
+      - name: Replay SDK proof roles and check their reports
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-proof-roles.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$scratch/bls_midnight_2p7"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p7 --output "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+          printf '%s  %s\n' \
+            e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d \
+            "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" | sha256sum --check --status
+          export NOCTIUM_PAIR_CALLER_PROOF_SRS="$scratch/bls_midnight_2p8"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p8 --output "$NOCTIUM_PAIR_CALLER_PROOF_SRS"
+          printf '%s  %s\n' \
+            909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
+            "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
+          bash scripts/proofs/check-sdk-approval.sh
+          export NOCTIUM_SDK_BOUNDARY_REPORT="$scratch/sdk-boundaries.json"
+          bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
+          bash scripts/proofs/replay-journal-lifecycle.sh
+          bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
+          python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
+          python3 -B sdk/typescript/test/check-replay-evidence.py --retained
+          python3 -B sdk/typescript/test/check-k7-hosts.py "$scratch/report"
+          npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
+          node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
