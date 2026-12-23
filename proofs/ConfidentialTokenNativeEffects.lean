@@ -136,13 +136,17 @@ def compile (steps : List Step) (Γ : Symbols) : Effect × Option (Expr .bool) �
     guard (instr (.assert a) ∈ steps)
     return { rows := instr (.assert a) :: f.rows, bits := f.bits
              tests := [← testOf (← scope Γ) condition] }
-  | (effect, none) => effectPiece steps Γ effect
+  | (effect, none) => do
+    let p ← effectPiece steps Γ effect
+    guard (p.tests = [])
+    return p
   | (effect, some condition) => do
     let f ← locate steps fuel Γ condition
     let .field g := f.rep | none
     let t ← termOf (← scope Γ) condition
     let p ← effectPiece steps Γ effect
-    guard (p.rows = [] ∧ p.bits = [] ∧ ∀ b ∈ p.binds, b.2.1 = .native)
+    guard (p.rows = [] ∧ p.bits = [] ∧ p.tests = [] ∧ (∀ b ∈ p.binds, b.2.1 = .native) ∧
+      ∀ item ∈ p.items, item.guard = none)
     let zeros ← p.binds.mapM fun b => zeroRows steps g ("%input_" ++ b.1)
     return { p with
       items := p.items.map fun item => { item with guard := some t }

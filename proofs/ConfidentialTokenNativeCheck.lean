@@ -76,12 +76,17 @@ def guardWire (steps : List Step) (Γ : Symbols) : Option (Expr .bool) → Optio
     let .field (.reference g) := (← locate steps fuel Γ condition).rep | none
     return some g
 
+/-- Only an effect that binds names needs a guard wire. -/
+def tapeGuard (steps : List Step) (Γ : Symbols) (binds : Symbols)
+    (condition : Option (Expr .bool)) : Option (Option String) :=
+  if binds = [] then some none else guardWire steps Γ condition
+
 def readNames (steps : List Step) : Symbols → List (Effect × Option (Expr .bool)) →
     Option (List (Option String × String))
   | _, [] => some []
   | Γ, item :: rest => do
     let p ← compile steps Γ item
-    let g ← if p.binds.isEmpty then some none else guardWire steps Γ item.2
+    let g ← tapeGuard steps Γ p.binds item.2
     let names ← readNames steps (p.binds ++ Γ) rest
     return p.binds.map (fun b => (g, "%input_" ++ b.1)) ++ names
 

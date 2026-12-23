@@ -545,7 +545,7 @@ theorem counter_ran {name d : String} {path : List PathKey} {p : Piece}
 private def recordEnv (destinations : List (String × Ty)) (ns : List Nat) : EvalEnv :=
   destinations.zipWith (fun d n => (d.1, .native n)) ns
 
-private abbrev recordBinds (destinations : List (String × Ty)) : Symbols :=
+abbrev recordBinds (destinations : List (String × Ty)) : Symbols :=
   destinations.map fun d => (d.1, (.native, .field (.reference ("%input_" ++ d.1))))
 
 private abbrev recordWires (w : Witness) (destinations : List (String × Ty)) : List Scalar :=
