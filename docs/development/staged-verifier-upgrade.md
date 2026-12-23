@@ -130,3 +130,48 @@ For a live run, prepare the addon and runtime as in the
 `--sdk-archive` and `--sdk-sha256` for an installed package. Use a separate
 `CARGO_TARGET_DIR` when another worktree builds the runtime. Cargo gives both
 worktrees the same output path, so a shared directory can run the wrong binary.
+
+## Propose and submit from a browser
+
+`authorizeBrowserMaintenance` and `browserMaintenanceAttempt` in the
+[browser adapter](../../sdk/web/transaction.mjs) use the same shared driver and
+the same Rust checks as Node. The signature has the same limits described above.
+See the [web README](../../sdk/web/README.md#propose-maintenance-for-an-outside-owner)
+for the interface.
+
+The Chrome check needs a fresh local ledger. A Rust process keeps the owner key
+and makes the deployment and both calls. For the replacement and then the lock,
+Chrome performs these steps.
+
+1. A worker loads the finalized deployment and calls into IndexedDB, restores
+   the staged contract and reads the current state from the finalized call.
+2. The worker sends the signing bytes out of the browser. Rust signs only when
+   they equal its own derivation.
+3. The worker funds, approves, checkpoints and broadcasts. The page ends it
+   before it handles the acknowledgement.
+4. A fresh worker recovers from `Submitted`, observes finality and makes one
+   private commit.
+5. Another fresh worker replays the finished change without a private commit.
+
+The refused probes are the same as in Node. Denied approvals must leave no trace
+in the journal. The page also checks that its main thread cannot propose or
+submit. The test server counts broadcasts and requires one per change. Rust then
+reads the exported journal record, compares the finalized transaction with its
+own derivation and checks both recoveries against the chain.
+
+The Linux SDK qualification runs this check after its other ledger replays and
+fails if any part of it fails. No browser run has been recorded yet. To run the
+same stage, use the work directory from that workflow with `CHROME` set.
+
+```sh
+bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"
+```
+
+The script builds the K6 bundles, checks which staged descriptors WASM accepts and
+prints the report. Save the JSON and check it
+again without a ledger.
+
+```sh
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-browser-report REPORT
+node scripts/zkir/check-staged-upgrade.mjs REPORT
+```

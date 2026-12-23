@@ -5,6 +5,7 @@ from itertools import combinations
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import signal
 import shutil
@@ -115,24 +116,29 @@ def validate_recovery(report, *, node=False):
     return rows
 
 
+def validate_observation(entry, row, phase, count):
+    """Match one host's recovery with the finalized inclusion."""
+    fields = AUDIT["FIELDS"] | {"contractStateBytes", "resumePhase", "casRequests"}
+    require(type(entry) is dict and set(entry) == fields and type(entry["contractStateBytes"]) is int,
+            "recovery receipt fields")
+    require(entry["resumePhase"] == phase and type(entry["casRequests"]) is int
+            and entry["casRequests"] == count, "private commit")
+    AUDIT["validate_row"]({k: entry[k] for k in AUDIT["FIELDS"]}, "Maintain", row["contractStateSha256"])
+    require(all(entry[k] == row[k] for k in fields - {"finalizedHeight", "finalizedHash", "resumePhase", "casRequests"}),
+            "recovery inclusion")
+
+
 def validate_node_recovery(report):
     require(type(report) is dict and "nodeRecoveries" in report, "missing Node recovery")
     rows = validate_recovery({key: value for key, value in report.items() if key != "nodeRecoveries"}, node=True)
     observed = report["nodeRecoveries"]
     require(type(observed) is list and len(observed) == 2, "Node recovery count")
-    fields = AUDIT["FIELDS"] | {"contractStateBytes", "resumePhase", "casRequests"}
     for pair, row, recovery in zip(observed, (rows[2], rows[4]), report["recoveries"], strict=True):
         require(type(pair) is dict and set(pair) == {"accepted", "terminal"}, "Node phases")
         for key, phase, count, tip in (("accepted", recovery["publicClientResumePhase"], 1, row),
                                        ("terminal", "Committed", 0, rows[-1])):
             entry = pair[key]
-            require(type(entry) is dict and set(entry) == fields and type(entry["contractStateBytes"]) is int,
-                    "Node receipt fields")
-            require(entry["resumePhase"] == phase and type(entry["casRequests"]) is int
-                    and entry["casRequests"] == count, "Node private commit")
-            AUDIT["validate_row"]({k: entry[k] for k in AUDIT["FIELDS"]}, "Maintain", row["contractStateSha256"])
-            require(all(entry[k] == row[k] for k in fields - {"finalizedHeight", "finalizedHash", "resumePhase", "casRequests"}),
-                    "Node inclusion")
+            validate_observation(entry, row, phase, count)
             require(int(entry["finalizedHeight"]) >= int(tip["finalizedHeight"])
                     and (entry["finalizedHeight"] != tip["finalizedHeight"]
                          or entry["finalizedHash"] == tip["finalizedHash"]), "Node head")
@@ -140,11 +146,16 @@ def validate_node_recovery(report):
     observations = [observed[0]["accepted"], observed[1]["accepted"],
                     observed[0]["terminal"], observed[1]["terminal"]]
     require(int(observations[0]["finalizedHeight"]) < int(rows[3]["height"]), "Node commit order")
-    for left, right in zip(observations, observations[1:]):
-        require(int(left["finalizedHeight"]) <= int(right["finalizedHeight"])
-                and (left["finalizedHeight"] != right["finalizedHeight"]
-                     or left["finalizedHash"] == right["finalizedHash"]), "Node replay order")
+    require(heads_advance(observations), "Node replay order")
     return rows
+
+
+def heads_advance(observations):
+    """A finalized head never moves back, and one height has one block."""
+    return all(int(left["finalizedHeight"]) <= int(right["finalizedHeight"])
+               and (left["finalizedHeight"] != right["finalizedHeight"]
+                    or left["finalizedHash"] == right["finalizedHash"])
+               for left, right in zip(observations, observations[1:]))
 
 
 def file_digest(path):
@@ -152,7 +163,7 @@ def file_digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def install_node_sdk(work, source, pin, env):
+def install_sdk(work, source, pin):
     archive = work / "sdk.tgz"
     shutil.copyfile(source, archive)
     require(file_digest(archive) == pin, "SDK archive pin")
@@ -167,16 +178,52 @@ def install_node_sdk(work, source, pin, env):
         shutil.copyfile(package / name, work / name)
     subprocess.run([sys.executable, "-B", str(ROOT / "sdk/typescript/test/check-replay-package.py"),
                     str(work), str(archive)], cwd=ROOT, check=True, stdout=sys.stderr, timeout=120)
+    return package
+
+
+def install_node_sdk(work, source, pin, env):
+    package = install_sdk(work, source, pin)
     env["NOCTIUM_STAGED_NODE_PACKAGE"] = str(package)
     env["NOCTIUM_REPLAY_ADDON"] = str(package / "node/noctium_node.node")
     return installed_identity(work, env)
 
 
-def installed_identity(work, env):
+def archive_identity(work):
     archive = work / "sdk.tgz"
-    return {"archiveSha256": file_digest(archive),
-            "nativeRuntimeSha256": file_digest(Path(env["NOCTIUM_REPLAY_RUNTIME"])),
-            "files": ARCHIVE["verify_archive"](work, archive)}
+    return {"archiveSha256": file_digest(archive), "files": ARCHIVE["verify_archive"](work, archive)}
+
+
+def installed_identity(work, env):
+    return archive_identity(work) | {"nativeRuntimeSha256": file_digest(Path(env["NOCTIUM_REPLAY_RUNTIME"]))}
+
+
+def prepare_browser_site(work, bundles, source, pin):
+    """Serve the installed SDK's browser files, the scenario and the public K6 bundles."""
+    install_sdk(work, source, pin)
+    site, tools, tests = work / "web", ROOT / "sdk/typescript/node_modules/.bin", ROOT / "sdk/web/tests"
+    subprocess.run([str(tools / "esbuild"), "node_modules/@noctium/sdk/web/transaction.mjs", "--bundle",
+                    "--format=esm", "--platform=browser", "--outfile=web/transaction.mjs"],
+                   cwd=work, check=True, stdout=sys.stderr, timeout=120)
+    for name in ("maintenance.html", "maintenance-replay.mjs", "browser-localnet.ts"):
+        shutil.copyfile(tests / name, site / name)
+    subprocess.run([str(tools / "tsc"), "--strict", "--target", "ES2022", "--module", "ES2022",
+                    "--moduleResolution", "bundler", "--lib", "ES2022,ESNext.Disposable,WebWorker",
+                    str(site / "browser-localnet.ts")], cwd=work, check=True, stdout=sys.stderr, timeout=120)
+    for name in PINS:
+        shutil.copytree(bundles / name, site / "bundles" / name)
+    return site
+
+
+def prepare_browser_host(work, bundles, source, pin, chrome):
+    """Return the paths the Rust parent gives to the browser runner."""
+    site = prepare_browser_site(work, bundles, source, pin)
+    example = "browser_localnet_provider"
+    subprocess.run(["cargo", "+1.100.0", "build", "--locked", "--offline", "--manifest-path", "runtime/Cargo.toml",
+                    "--no-default-features", "--features", "localnet,zkir-321", "--example", example],
+                   cwd=ROOT, check=True, stdout=sys.stderr, timeout=1200)
+    provider = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug/examples" / example
+    return {"site": str(site), "provider": str(provider), "parameters": str(work / "params"),
+            "chrome": str(chrome)}
 
 
 def validate_installed_recovery(report):
@@ -248,6 +295,12 @@ def validate_proposal(report, *, installed=False):
         {key: value for key, value in entry.items() if key not in ("proposal", "extrinsicHex")}
         for entry in entries
     ]}, node=True, installed=installed)
+    validate_changes(rows, entries)
+    return rows
+
+
+def validate_changes(rows, entries):
+    """Match the replacement and the lock with the states and extrinsics around them."""
     replacement = {"operation": OPERATION, "priorVerifierSha256": VERIFIERS["prior"],
                    "nextVerifierSha256": VERIFIERS["replacement"]}
     stages = (
@@ -280,10 +333,42 @@ def validate_proposal(report, *, installed=False):
     first, second = proposals
     require(first["authorityKeyHex"] == second["authorityKeyHex"] and first["ttl"] == second["ttl"]
             and first["signingBytesSha256"] != second["signingBytesSha256"], "proposal sequence")
+
+
+def validate_browser_proposal(report):
+    """Require both changes to be proposed, broadcast once and recovered by the installed browser SDK."""
+    scope = {"start", "genesis", "releaseCredit", "pins", "receipts"}
+    require(type(report) is dict and set(report) == scope | {"recoveries", "installedSdk"}, "browser evidence")
+    identity = report["installedSdk"]
+    require(type(identity) is dict and set(identity) == {"archiveSha256", "files"}
+            and is_digest(identity["archiveSha256"]), "installed SDK fields")
+    ARCHIVE["validate_archive_pins"](identity["files"])
+    rows = validate({key: report[key] for key in scope})
+    entries = report["recoveries"]
+    require(type(entries) is list and len(entries) == 2, "browser recovery count")
+    observations = []
+    for entry, row in zip(entries, (rows[2], rows[4]), strict=True):
+        expected = {"transactionId": row["transactionId"], "deploymentTransactionId": rows[0]["transactionId"],
+                    "submissionHost": "browser", "submissions": 1}
+        require(type(entry) is dict and set(entry) == set(expected) | {
+            "chrome", "proposal", "extrinsicHex", "accepted", "terminal"}, "browser recovery fields")
+        require(all(type(entry[k]) is type(v) and entry[k] == v for k, v in expected.items()), "browser submission")
+        require(type(entry["chrome"]) is str and re.fullmatch(r"[1-9][0-9]*(\.[0-9]+){0,3}", entry["chrome"]),
+                "browser version")
+        # The first fresh worker starts from the lost acknowledgement. The second repeats a settled change.
+        validate_observation(entry["accepted"], row, "Submitted", 1)
+        validate_observation(entry["terminal"], row, "Committed", 0)
+        # Rust reads the inclusion from the chain after both workers.
+        pair = [entry["accepted"], entry["terminal"], row]
+        require(heads_advance(pair), "browser head")
+        observations.extend(pair)
+    require(heads_advance(observations), "browser replay order")
+    require(entries[0]["chrome"] == entries[1]["chrome"], "browser version")
+    validate_changes(rows, entries)
     return rows
 
 
-def run(bundles, work, *, restart=False, node=False, propose=False, archive=None, archive_pin=None):
+def run(bundles, work, *, restart=False, node=False, propose=False, archive=None, archive_pin=None, chrome=None):
     case = RECOVERY_CASE if restart else CASE
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
@@ -297,7 +382,13 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
     env.pop("NOCTIUM_STAGED_UPGRADE_NODE_REPLAY", None)
     env.pop("NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL", None)
     env.pop("NOCTIUM_STAGED_NODE_PACKAGE", None)
-    if archive is not None:
+    env.pop("NOCTIUM_STAGED_UPGRADE_BROWSER", None)
+    if chrome is not None:
+        require(restart and propose and not node and archive is not None, "a browser proposal needs an SDK archive")
+        env["NOCTIUM_STAGED_UPGRADE_BROWSER"] = json.dumps(
+            prepare_browser_host(work, bundles, archive, archive_pin, chrome))
+        identity = archive_identity(work)
+    elif archive is not None:
         require(node and env.get("NOCTIUM_REPLAY_RUNTIME") and Path(env["NOCTIUM_REPLAY_RUNTIME"]).is_absolute()
                 and Path(env["NOCTIUM_REPLAY_RUNTIME"]).is_file(), "native runtime")
         identity = install_node_sdk(work, archive, archive_pin, env)
@@ -305,7 +396,7 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
         require(restart and all(env.get(name) and Path(env[name]).is_absolute() and Path(env[name]).is_file()
                                 for name in ("NOCTIUM_REPLAY_ADDON", "NOCTIUM_REPLAY_RUNTIME")), "native libraries")
         env["NOCTIUM_STAGED_UPGRADE_NODE_REPLAY"] = "1"
-    if propose:
+    if propose and chrome is None:
         require(node, "a proposal needs the Node host")
         env["NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL"] = "1"
         checkout = checkout_identity(env)
@@ -330,16 +421,23 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
         if propose:
             for entry, extrinsic in zip(report["recoveries"], maintenance_extrinsics(report["receipts"]), strict=True):
                 entry["extrinsicHex"] = extrinsic
-            rows = validate_proposal(report | {"checkoutSdk": checkout})
+            rows = validate_browser_proposal(report | {"installedSdk": identity}) if chrome is not None \
+                else validate_proposal(report | {"checkoutSdk": checkout})
         else:
             rows = validate_submission(report, node=node) if restart else validate(report)
-        if node:
+        if node or chrome is not None:
             tip, _ = AUDIT["finalized_tip"]()
-            for entry in (item for pair in report["nodeRecoveries"] for item in pair.values()):
+            pairs = report["nodeRecoveries"] if node else report["recoveries"]
+            for entry in (pair[phase] for pair in pairs for phase in ("accepted", "terminal")):
                 height = int(entry["finalizedHeight"])
                 require(height <= tip and AUDIT["rpc"]("chain_getBlockHash", [height]) == "0x" + entry["finalizedHash"],
-                        "Node finalized head")
+                        "finalized head")
         COUNTER["check_chain"](rows, start)
+    if chrome is not None:
+        require(archive_identity(work) == identity, "installed SDK changed during replay")
+        report["installedSdk"] = identity
+        validate_browser_proposal(report)
+        return report
     if propose:
         require(checkout_identity(env) == checkout, "native libraries changed during replay")
         if archive is None:
@@ -368,6 +466,7 @@ def main():
     modes.add_argument("--live", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-node-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-node-proposal", type=Path, metavar="BUNDLE_PARENT")
+    modes.add_argument("--live-browser-proposal", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--check", action="store_true")
     modes.add_argument("--check-prepared-submission", action="store_true")
@@ -376,12 +475,19 @@ def main():
     modes.add_argument("--check-installed-recovery", action="store_true")
     modes.add_argument("--check-node-recovery", action="store_true")
     modes.add_argument("--check-recovery", action="store_true")
+    modes.add_argument("--check-browser-report", type=Path, metavar="REPORT")
     parser.add_argument("--sdk-archive", type=Path)
     parser.add_argument("--sdk-sha256")
+    parser.add_argument("--chrome", type=Path)
     args = parser.parse_args()
+    if (args.live_browser_proposal is None) != (args.chrome is None):
+        parser.error("--live-browser-proposal and --chrome require each other")
+    if args.live_browser_proposal is not None and args.sdk_archive is None:
+        parser.error("--live-browser-proposal requires --sdk-archive")
     if args.sdk_archive is not None or args.sdk_sha256 is not None:
-        if not ((args.live_node_recovery or args.live_node_proposal) and args.sdk_archive and args.sdk_sha256):
-            parser.error("--sdk-archive and --sdk-sha256 require each other and a live Node mode")
+        if not ((args.live_node_recovery or args.live_node_proposal or args.live_browser_proposal)
+                and args.sdk_archive and args.sdk_sha256):
+            parser.error("--sdk-archive and --sdk-sha256 require each other and a live SDK mode")
     if args.check_prepared_submission:
         result = check_record(PREPARED_RECORD.read_bytes(), PREPARED_PIN,
                               lambda report: validate_submission(report, node=True, installed=True))
@@ -396,15 +502,19 @@ def main():
         result = check_record(NODE_RECORD.read_bytes(), NODE_PIN, validate_node_recovery)
     elif args.check_recovery:
         result = check_record(RECOVERY_RECORD.read_bytes(), RECOVERY_PIN, validate_recovery)
+    elif args.check_browser_report is not None:
+        raw = args.check_browser_report.read_bytes()
+        result = check_record(raw, hashlib.sha256(raw).hexdigest(), validate_browser_proposal)
     elif args.check:
         result = check_record(RECORD.read_bytes(), PIN, validate)
     else:
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments", prefix="upgrade.") as directory:
-            propose = args.live_node_proposal is not None
-            bundles = args.live_node_proposal or args.live_node_recovery or args.live_recovery or args.live
+            node = args.live_node_proposal or args.live_node_recovery
+            propose = args.live_node_proposal or args.live_browser_proposal
+            bundles = node or propose or args.live_recovery or args.live
             result = run(bundles.resolve(strict=True), Path(directory), restart=args.live is None,
-                         node=propose or args.live_node_recovery is not None, propose=propose, archive=args.sdk_archive,
-                         archive_pin=args.sdk_sha256)
+                         node=node is not None, propose=propose is not None, archive=args.sdk_archive,
+                         archive_pin=args.sdk_sha256, chrome=args.chrome and args.chrome.resolve(strict=True))
     print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 
 

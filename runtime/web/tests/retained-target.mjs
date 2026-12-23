@@ -142,5 +142,16 @@ test("a fresh retained WASM target cannot recover a client before deployment", (
   try {
     const descriptor = readFileSync(join(fixture, "client.json"))
     assert.throws(() => target.recoverClient("b".repeat(64), descriptor, encode({})), invalidState)
+    assert.throws(() => target.recoverMaintenance("b".repeat(64), descriptor, encode({})), invalidState)
+  } finally { target.free() }
+})
+
+test("a JavaScript object cannot propose or start WASM maintenance", () => {
+  const target = openTarget()
+  const forged = Object.create(BrowserContractState.prototype)
+  const request = encode({abiVersion: 1, ttl: k7.ttl, action: {kind: "lock"}})
+  try {
+    assert.throws(() => target.proposeMaintenance(forged, request))
+    assert.throws(() => target.startMaintenance(forged, request, new Uint8Array(64), encode({}), encode({})))
   } finally { target.free() }
 })

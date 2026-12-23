@@ -1,13 +1,13 @@
 use js_sys::{Array, Function, Promise, Uint8Array};
 use noctium_runtime::{
     artifacts::{self, ContractBundleSet, VerifiedBundle},
-    browser_transport::{MAX_REPLY_BYTES, decode_reply},
+    browser_transport::{MAX_REPLY_BYTES, decode_bootstrap_key, decode_reply},
     client::{
         CasReceipt, HostFailure, JournalStore, RecoveryRecord, StoreAcknowledgement, StoredRecord,
         SubmissionAttempt,
     },
     control_ffi as ffi, profile,
-    proof::{CurrentStateContext, WitnessContractTarget},
+    proof::{CurrentStateContext, MaintenanceRequest, WitnessContractTarget},
     witness_execution::{Error, WitnessClient, WitnessClientReply, WitnessExecution},
 };
 use serde::Deserialize;
@@ -16,7 +16,7 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::{
     MAX_BYTES,
-    client::{BrowserClient, MAX_DESCRIPTOR, MAX_RECOVERY_CONTEXT},
+    client::{BrowserClient, MAX_DESCRIPTOR, MAX_RECOVERY_CONTEXT, json},
     input,
     proved::{
         AuthenticatedWitness, decode_begin, execution_failure, fresh_rng, trusted_parameters,
@@ -24,6 +24,7 @@ use crate::{
 };
 
 pub(crate) const MAX_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_SIGNATURE: usize = 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -38,6 +39,16 @@ struct ContractTargetDescriptor {
     profile: String,
     ttl: u64,
     operations: Vec<OperationBundle>,
+    staged_verifier: Option<StagedVerifier>,
+}
+
+/// The verifier a staged deployment starts with. Its bundle follows the operations in
+/// the manifest and payload arrays.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StagedVerifier {
+    prior: OperationBundle,
+    bootstrap_key_hex: String,
 }
 
 #[derive(Deserialize)]
@@ -161,8 +172,12 @@ impl BrowserContractTarget {
         operation_payloads: &Array,
         state: &Uint8Array,
     ) -> Result<BrowserContractTarget, JsValue> {
-        let (target, _) =
-            Self::authenticated_target(descriptor, manifests, operation_payloads, state)?;
+        let begin = Self::target_descriptor(descriptor)?;
+        // Staged deployments are created elsewhere. This constructor opens fresh ones only.
+        if begin.staged_verifier.is_some() {
+            return Err(JsValue::from(ffi::INVALID_ARGUMENT));
+        }
+        let target = Self::authenticated_target(&begin, manifests, operation_payloads, state)?;
         Ok(Self {
             target,
             deployment_started: false,
@@ -173,6 +188,8 @@ impl BrowserContractTarget {
     /// The checkpoint contains public attempt, transaction and contract identifiers only.
     /// The load callback receives the attempt ID and returns a fresh `journal.load.v1`
     /// response buffer. Ownership of that buffer transfers to this method.
+    /// For a staged deployment the descriptor names the prior verifier and the public
+    /// bootstrap key, and the prior bundle follows the operations in both arrays.
     #[wasm_bindgen(js_name = restoreDeployment)]
     pub async fn restore_deployment(
         descriptor: Uint8Array,
@@ -189,8 +206,8 @@ impl BrowserContractTarget {
         checkpoint.validate()?;
         let client_descriptor = input(&client_descriptor, MAX_DESCRIPTOR)?;
         WitnessClient::validate_descriptor(&client_descriptor).map_err(execution_failure)?;
-        let (target, ttl) =
-            Self::authenticated_target(&descriptor, &manifests, &operation_payloads, &state)?;
+        let begin = Self::target_descriptor(&descriptor)?;
+        let target = Self::authenticated_target(&begin, &manifests, &operation_payloads, &state)?;
         let attempt = SubmissionAttempt::recover(&DeploymentJournal(load), &checkpoint.attempt_id)
             .await
             .map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
@@ -203,7 +220,7 @@ impl BrowserContractTarget {
             return Err(JsValue::from(ffi::INVALID_RESPONSE));
         }
         let target = target
-            .restore_deployment(&attempt, ttl, &mut fresh_rng()?)
+            .restore_deployment(&attempt, begin.ttl, &mut fresh_rng()?)
             .map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
         Ok(Self {
             target,
@@ -219,17 +236,70 @@ impl BrowserContractTarget {
         descriptor: &Uint8Array,
         context: &Uint8Array,
     ) -> Result<BrowserClient, JsValue> {
-        if !self.deployment_started {
-            return Err(JsValue::from(ffi::INVALID_STATE));
-        }
-        let descriptor = input(descriptor, MAX_DESCRIPTOR)?;
-        let context = input(context, MAX_RECOVERY_CONTEXT)?;
-        let mut client = self
+        self.recover(descriptor, context, |target, descriptor, context| {
+            target.recover_client_via_service(transaction_id, descriptor, context)
+        })
+    }
+
+    /// Reload the exact saved maintenance transaction to observe and commit it.
+    /// The recovered client cannot submit.
+    #[wasm_bindgen(js_name = recoverMaintenance)]
+    pub fn recover_maintenance(
+        &self,
+        transaction_id: &str,
+        descriptor: &Uint8Array,
+        context: &Uint8Array,
+    ) -> Result<BrowserClient, JsValue> {
+        self.recover(descriptor, context, |target, descriptor, context| {
+            target.recover_maintenance_client_via_service(transaction_id, descriptor, context)
+        })
+    }
+
+    /// Describe an unsigned maintenance update for the held contract state.
+    /// The state stays with the caller.
+    #[wasm_bindgen(js_name = proposeMaintenance)]
+    pub fn propose_maintenance(
+        &self,
+        state: &BrowserContractState,
+        request: &Uint8Array,
+    ) -> Result<Uint8Array, JsValue> {
+        let current = self.maintained(&state.0)?;
+        let request = maintenance_request(request)?;
+        let summary = self
             .target
-            .recover_client_via_service(transaction_id, &descriptor, &context)
-            .map_err(execution_failure)?;
-        client.poll().map_err(|_| JsValue::from(ffi::INVALID_STATE))?;
-        Ok(BrowserClient(client))
+            .propose_maintenance(current, &request)
+            .and_then(|proposal| proposal.summary())
+            .map_err(|error| execution_failure(Error::Proof(error)))?;
+        json(&summary, MAX_BYTES)
+    }
+
+    /// Start a maintenance client from the owner's canonical tagged Schnorr signature.
+    /// The update is derived again from the held state. A refused signature keeps the state.
+    #[wasm_bindgen(js_name = startMaintenance)]
+    pub fn start_maintenance(
+        &self,
+        state: &mut BrowserContractState,
+        request: &Uint8Array,
+        signature: &Uint8Array,
+        descriptor: &Uint8Array,
+        setup: &Uint8Array,
+    ) -> Result<BrowserClient, JsValue> {
+        self.maintained(&state.0)?;
+        let request = maintenance_request(request)?;
+        let signature = input(signature, MAX_SIGNATURE)?;
+        let descriptor = input(descriptor, MAX_DESCRIPTOR)?;
+        let setup = input(setup, MAX_BYTES)?;
+        self.target
+            .start_authorized_maintenance_client(
+                &mut state.0,
+                &request,
+                &signature,
+                &descriptor,
+                &setup,
+                &mut fresh_rng()?,
+            )
+            .map(BrowserClient)
+            .map_err(execution_failure)
     }
 
     #[wasm_bindgen(js_name = contractAddress)]
@@ -296,13 +366,41 @@ impl BrowserContractTarget {
     }
 }
 
+fn maintenance_request(request: &Uint8Array) -> Result<MaintenanceRequest, JsValue> {
+    MaintenanceRequest::parse(&input(request, MAX_DESCRIPTOR)?)
+        .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))
+}
+
 impl BrowserContractTarget {
-    fn authenticated_target(
+    fn recover(
+        &self,
         descriptor: &Uint8Array,
-        manifests: &Array,
-        operation_payloads: &Array,
-        state: &Uint8Array,
-    ) -> Result<(WitnessContractTarget, u64), JsValue> {
+        context: &Uint8Array,
+        open: impl FnOnce(&WitnessContractTarget, &[u8], &[u8]) -> Result<WitnessClient, Error>,
+    ) -> Result<BrowserClient, JsValue> {
+        if !self.deployment_started {
+            return Err(JsValue::from(ffi::INVALID_STATE));
+        }
+        let descriptor = input(descriptor, MAX_DESCRIPTOR)?;
+        let context = input(context, MAX_RECOVERY_CONTEXT)?;
+        let mut client = open(&self.target, &descriptor, &context).map_err(execution_failure)?;
+        client
+            .poll()
+            .map_err(|_| JsValue::from(ffi::INVALID_STATE))?;
+        Ok(BrowserClient(client))
+    }
+
+    fn maintained<'a>(
+        &self,
+        state: &'a Option<CurrentStateContext>,
+    ) -> Result<&'a CurrentStateContext, JsValue> {
+        state
+            .as_ref()
+            .filter(|_| self.deployment_started)
+            .ok_or_else(|| JsValue::from(ffi::INVALID_STATE))
+    }
+
+    fn target_descriptor(descriptor: &Uint8Array) -> Result<ContractTargetDescriptor, JsValue> {
         let begin: ContractTargetDescriptor =
             serde_json::from_slice(&input(descriptor, MAX_DESCRIPTOR)?)
                 .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
@@ -311,16 +409,34 @@ impl BrowserContractTarget {
             || begin.ttl == 0
             || begin.operations.is_empty()
             || begin.operations.len() > artifacts::MAX_ENTRIES
-            || begin.operations.len() != manifests.length() as usize
-            || begin.operations.len() != operation_payloads.length() as usize
+        {
+            return Err(JsValue::from(ffi::INVALID_ARGUMENT));
+        }
+        Ok(begin)
+    }
+
+    fn authenticated_target(
+        begin: &ContractTargetDescriptor,
+        manifests: &Array,
+        operation_payloads: &Array,
+        state: &Uint8Array,
+    ) -> Result<WitnessContractTarget, JsValue> {
+        let staged = begin.staged_verifier.as_ref();
+        let pins: Vec<_> = begin
+            .operations
+            .iter()
+            .chain(staged.map(|staged| &staged.prior))
+            .collect();
+        if pins.len() != manifests.length() as usize
+            || pins.len() != operation_payloads.length() as usize
         {
             return Err(JsValue::from(ffi::INVALID_ARGUMENT));
         }
 
         let mut remaining = MAX_BUNDLE_BYTES;
-        let mut bundles = Vec::with_capacity(begin.operations.len());
+        let mut bundles = Vec::with_capacity(pins.len());
         let invalid = |_| JsValue::from(ffi::INVALID_ARGUMENT);
-        for (index, operation) in begin.operations.iter().enumerate() {
+        for (index, pin) in pins.iter().enumerate() {
             let manifest = manifests.get(index as u32).dyn_into().map_err(invalid)?;
             let payloads = operation_payloads
                 .get(index as u32)
@@ -329,7 +445,7 @@ impl BrowserContractTarget {
             let bundle = verify_browser_bundle(
                 &manifest,
                 &payloads,
-                &operation.trusted_manifest_sha256,
+                &pin.trusted_manifest_sha256,
                 remaining,
             )?;
             // Bundle verification already checked the sum against the remaining budget.
@@ -341,12 +457,21 @@ impl BrowserContractTarget {
                 .sum::<u64>();
             bundles.push(bundle);
         }
+        let prior = bundles.split_off(begin.operations.len()).pop();
         let bundles = ContractBundleSet::new(bundles).map_err(artifact_error)?;
         let state = input(state, MAX_BYTES)?;
-        let target =
-            WitnessContractTarget::from_state_config(bundles, &state, begin.ttl, &mut fresh_rng()?)
-                .map_err(|error| execution_failure(Error::Proof(error)))?;
-        Ok((target, begin.ttl))
+        let mut rng = fresh_rng()?;
+        match (staged, prior) {
+            (Some(staged), Some(prior)) => {
+                let key = decode_bootstrap_key(&staged.bootstrap_key_hex)
+                    .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
+                WitnessContractTarget::from_staged_verifier_replacement_config(
+                    bundles, &prior, &state, key, begin.ttl, &mut rng,
+                )
+            }
+            _ => WitnessContractTarget::from_state_config(bundles, &state, begin.ttl, &mut rng),
+        }
+        .map_err(|error| execution_failure(Error::Proof(error)))
     }
 }
 

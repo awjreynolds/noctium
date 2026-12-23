@@ -21,6 +21,7 @@ fn finalized_calls_survive_staged_replacement_and_lock() -> anyhow::Result<()> {
 include!("staged_upgrade_restart.rs");
 include!("staged_upgrade_audit.rs");
 include!("staged_upgrade_node.rs");
+include!("staged_upgrade_browser.rs");
 
 #[test]
 #[ignore = "requires pinned K6 bundles and a fresh disposable development node"]
@@ -97,6 +98,20 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             !proposes || node.is_some(),
             "a Node proposal needs the Node replay"
         );
+        let browser = match (&restart, env::var_os("NOCTIUM_STAGED_UPGRADE_BROWSER")) {
+            (Some((journal, _)), Some(host)) if node.is_none() => Some(BrowserHost::new(
+                &host
+                    .into_string()
+                    .map_err(|_| anyhow::anyhow!("browser host"))?,
+                journal,
+                ttl,
+                owner.verifying_key(),
+                &deploy,
+                &funded.node.policy,
+            )?),
+            (_, None) => None,
+            _ => anyhow::bail!("a browser proposal needs a journal and no Node replay"),
+        };
         let mut receipts = vec![deploy];
         let mut recoveries = Vec::new();
         let mut attempts = Vec::new();
@@ -123,7 +138,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 format!("staged-call:{}:{value}", target.contract_address()).as_bytes(),
             );
             let (bound, call) = match &restart {
-                Some((journal, _)) if proposes => {
+                Some((journal, _)) if proposes || browser.is_some() => {
                     let bound = prepare_staged_transaction(&funded, proved.native()).await?;
                     let call =
                         finalize_with_journal(&funded, &bound, &call_id, OP, journal).await?;
@@ -156,17 +171,36 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 &draft,
                 &funded.node.sync()?.state.parameters,
             )?;
-            let (successor, receipt) = if let Some((journal, _)) = &restart {
+            let action = if lock {
+                json!({"kind": "lock"})
+            } else {
+                json!({"kind": "replaceVerifier", "operation": OP})
+            };
+            let (successor, receipt) = if let Some(host) = &browser {
+                let request = HostProposal {
+                    call: node_call(&call_id, bound.transaction_id()),
+                    action,
+                    draft: &draft,
+                    expected_state: binding.expected_state(),
+                    spent: spent.take(),
+                };
+                let (receipt, evidence, used) =
+                    maintain_in_browser(host, &funded, request, &owner).await?;
+                spent = Some(used);
+                recoveries.push(evidence);
+                let admitted = binding.admit_committed_state(
+                    &receipt.contract_state,
+                    binding.expected_state(),
+                    &receipt.finalized_hash,
+                    false,
+                )?;
+                (admitted, receipt)
+            } else if let Some((journal, _)) = &restart {
                 let address = target.contract_address().to_owned();
                 drop((op, target));
                 let (lost, proposal) = match &node {
                     Some(config) if proposes => {
-                        let action = if lock {
-                            json!({"kind": "lock"})
-                        } else {
-                            json!({"kind": "replaceVerifier", "operation": OP})
-                        };
-                        let request = NodeProposal {
+                        let request = HostProposal {
                             call: node_call(&call_id, bound.transaction_id()),
                             action,
                             draft: &draft,

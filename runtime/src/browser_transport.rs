@@ -15,6 +15,7 @@ const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
 const MAX_CONTRACT_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 const MAX_LEDGER_STATE: usize = 32 * 1024 * 1024;
 const MAX_BLOCK_CONTEXT: usize = 4096;
+const MAX_BOOTSTRAP_KEY: usize = 1024;
 const MAX_RECORD: usize = 32 * 1024 * 1024;
 pub const MAX_REPLY_BYTES: usize = 2 * MAX_RECORD + 1024 * 1024;
 
@@ -63,6 +64,12 @@ fn write_tagged<T: Serializable + Tagged>(value: &T, max: usize) -> Result<Strin
         return Err(Error::ResourceLimit);
     }
     Ok(hex::encode(bytes))
+}
+
+/// Read the public key fixed at staged deployment, as canonical lowercase hex of its
+/// tagged encoding.
+pub fn decode_bootstrap_key(key_hex: &str) -> Result<base_crypto::schnorr::VerifyingKey> {
+    read_tagged(key_hex, MAX_BOOTSTRAP_KEY)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -237,4 +244,30 @@ pub fn decode_reply(input: &[u8]) -> Result<WitnessClientReply> {
         }),
         Reply::Failure => WitnessClientReply::Failure,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_bootstrap_key;
+    use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn browser_staged_restore_requires_a_canonical_tagged_bootstrap_key() {
+        let key = base_crypto::schnorr::SigningKey::sample(&mut StdRng::seed_from_u64(1));
+        let key = key.verifying_key();
+        let mut tagged = Vec::new();
+        serialize::tagged_serialize(&key, &mut tagged).unwrap();
+        let encoded = hex::encode(&tagged);
+        assert!(decode_bootstrap_key(&encoded).unwrap() == key);
+        for (label, refused) in [
+            ("uppercase", encoded.to_ascii_uppercase()),
+            ("trailing byte", format!("{encoded}00")),
+            ("truncated", encoded[..encoded.len() - 2].to_owned()),
+            ("untagged", hex::encode(&tagged[tagged.len() - 32..])),
+            ("empty", String::new()),
+            ("oversized", "0".repeat(4096)),
+        ] {
+            assert!(decode_bootstrap_key(&refused).is_err(), "{label}");
+        }
+    }
 }

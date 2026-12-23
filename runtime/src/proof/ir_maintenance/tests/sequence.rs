@@ -316,6 +316,105 @@ fn authorized_change(
     (intent, binding)
 }
 
+/// A host without a local store reloads one maintenance attempt through its journal service.
+/// Only the checkpointed maintenance transaction opens, and it can never be submitted again.
+fn recovers_through_the_journal_service(
+    target: &WitnessContractTarget,
+    (intent, binding): &(NativeIntent, ContractStateBinding),
+) {
+    use crate::witness_execution::{
+        WitnessClient, WitnessClientCommand as Command, WitnessClientReply,
+    };
+    let proved =
+        crate::native_client::prove_maintenance(intent, &ledger::structure::INITIAL_PARAMETERS)
+            .unwrap();
+    let sealed = funding::one_intent("local-test", funding::CONTRACT_SEGMENT, proved)
+        .seal(StdRng::seed_from_u64(15));
+    let attempt_id = "a".repeat(64);
+    let (descriptor, setup) = client_inputs(&attempt_id);
+    let setup: Json = serde_json::from_slice(&setup).unwrap();
+    let mut runtime = host::Runtime::new(
+        serde_json::from_value(setup["hostContext"].clone()).unwrap(),
+        &BTreeMap::new(),
+        target.contract_address().into(),
+        "__noctium_maintenance".into(),
+    )
+    .unwrap();
+    runtime.execution_finished(true).unwrap();
+    let context = serde_json::to_vec(&setup["hostContext"]).unwrap();
+    let policy = NetworkPolicy {
+        network_id: "local-test".into(),
+        genesis: "1".repeat(64),
+        spec_version: 2_001_100,
+        transaction_version: 4,
+        profile: crate::profile::NAME.into(),
+        max_dust: 1,
+    };
+    let bound = client::PublicTransactionReference::from_bytes(
+        policy,
+        &encode(&sealed).unwrap(),
+        20,
+        binding.expected_state(),
+    )
+    .unwrap()
+    .bound_view();
+    let transaction_id = bound.transaction_id().to_owned();
+    let attempt = client::SubmissionAttempt::new(bound, &attempt_id, &mut runtime).unwrap();
+    // A host that lost the acknowledgement holds the record in its submitted phase.
+    let mut record: Json =
+        serde_json::from_slice(&attempt.record().private_bytes().unwrap()).unwrap();
+    assert_eq!(record["phase"], "Prepared");
+    record["phase"] = "Submitted".into();
+    let record = serde_json::to_vec(&record).unwrap();
+    let load = |mut opened: WitnessClient| {
+        opened.poll().unwrap();
+        let request = opened.request().unwrap().unwrap();
+        assert_eq!(request.metadata["operation"], "journal.load.v1");
+        assert_eq!(request.private_payload(), Some(attempt_id.as_bytes()));
+        opened
+            .complete(
+                request.id,
+                WitnessClientReply::Loaded(client::StoredRecord {
+                    private_bytes: record.clone().into(),
+                    revision: 2,
+                }),
+            )
+            .unwrap();
+        let status = opened.poll().unwrap();
+        assert!(opened.request().unwrap().is_none());
+        (opened, status)
+    };
+    let recover =
+        |id: &str| target.recover_maintenance_client_via_service(id, &descriptor, &context);
+    assert!(recover(&transaction_id.to_uppercase()).is_err());
+    assert!(
+        target
+            .recover_maintenance_client_via_service(&transaction_id, b"{}", &context)
+            .is_err()
+    );
+    let crossed = recover(&"0".repeat(64)).unwrap();
+    let as_call = target
+        .recover_client_via_service(&transaction_id, &descriptor, &context)
+        .unwrap();
+    for opened in [crossed, as_call] {
+        let (_, status) = load(opened);
+        assert_eq!(status["error"], client::Error::Identity.to_string());
+        assert!(status["transactionId"].is_null());
+    }
+    let (mut recovered, status) = load(recover(&transaction_id).unwrap());
+    assert_eq!(status["status"], "step_done");
+    assert_eq!(status["phase"], "Submitted");
+    assert_eq!(status["event"], "Maintain");
+    assert_eq!(status["transactionId"], transaction_id);
+    for command in [Command::Prepare, Command::Submit, Command::Cancel] {
+        assert!(recovered.command(command).is_err());
+        assert!(recovered.request().unwrap().is_none());
+    }
+    recovered.command(Command::Observe).unwrap();
+    let request = recovered.request().unwrap().unwrap();
+    assert_eq!(request.metadata["operation"], "chain.observe.v1");
+}
+
 fn copied(current: &CurrentStateContext) -> CurrentStateContext {
     CurrentStateContext {
         chain_identity: current.chain_identity.clone(),
@@ -831,6 +930,7 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                 &foreign,
                 &mut rng,
             );
+            recovers_through_the_journal_service(&target, &change);
             let upgraded = applied(&mut ledger, &called, change, &owner);
             assert_eq!(upgraded.state.data, expected("14"));
             let admits = |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
@@ -892,6 +992,7 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                 &foreign,
                 &mut rng,
             );
+            recovers_through_the_journal_service(&target, &lock);
             let locked = applied(&mut ledger, &called, lock, &owner);
             assert!(
                 target

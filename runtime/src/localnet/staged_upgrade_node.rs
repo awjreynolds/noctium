@@ -146,8 +146,8 @@ fn recover_in_node(
     Ok(report)
 }
 
-/// One maintenance change for Node to propose from a finalized call's state.
-struct NodeProposal<'a> {
+/// One maintenance change for a JavaScript host to propose from a finalized call's state.
+struct HostProposal<'a> {
     call: Json,
     action: Json,
     draft: &'a crate::assembly::NativeIntent,
@@ -178,27 +178,26 @@ where
     }
 }
 
-/// Drive the Node proposal. This process holds the owner key and signs only when
-/// Node's bytes equal the update it derived independently.
-fn exchange_node_proposal(
+/// Drive a proposal in another host. This process holds the owner key and signs only
+/// when the host's bytes equal the update it derived independently.
+fn exchange_proposal(
+    mut command: process::Command,
     config: &Json,
     expected: &[u8],
     owner: &base_crypto::schnorr::SigningKey,
-) -> anyhow::Result<(Json, String)> {
+) -> anyhow::Result<(Json, String, process::ExitStatus)> {
     use std::io::{BufRead, BufReader, Write};
     let mut secret = Vec::new();
     serialize::Serializable::serialize(owner, &mut secret)?;
     let secret = hex::encode(secret);
     let config = serde_json::to_string(config)?;
-    ensure!(!config.contains(&secret), "owner key in Node config");
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/node/tests/staged-maintenance-proposal.mjs");
-    let mut child = node_command(&script)
+    ensure!(!config.contains(&secret), "owner key in host config");
+    let mut child = command
         .stdin(process::Stdio::piped())
         .stdout(process::Stdio::piped())
         .spawn()?;
-    let mut input = child.stdin.take().context("Node stdin")?;
-    let mut output = BufReader::new(child.stdout.take().context("Node stdout")?);
+    let mut input = child.stdin.take().context("host stdin")?;
+    let mut output = BufReader::new(child.stdout.take().context("host stdout")?);
     let mut exchange = || -> anyhow::Result<(Json, String)> {
         writeln!(input, "{config}")?;
         let mut rng = StdRng::from_entropy();
@@ -206,14 +205,14 @@ fn exchange_node_proposal(
         let mut altered = expected.to_vec();
         *altered.last_mut().context("signing bytes")? ^= 1;
         let mut accepted = String::new();
-        // Node must refuse the first two signatures and ask again with the state intact.
+        // The host must refuse the first two signatures and ask again with the state intact.
         for (signer, message) in [(&foreign, expected), (owner, &altered), (owner, expected)] {
             let mut line = String::new();
             output.read_line(&mut line)?;
-            let request: Json = serde_json::from_str(&line).context("Node signing request")?;
+            let request: Json = serde_json::from_str(&line).context("host signing request")?;
             ensure!(
                 request == json!({"signingBytesHex": hex::encode(expected)}),
-                "Node proposed a different maintenance update"
+                "host proposed a different maintenance update"
             );
             let mut signature = Vec::new();
             serialize::tagged_serialize(&signer.sign(&mut rng, message), &mut signature)?;
@@ -222,29 +221,25 @@ fn exchange_node_proposal(
         }
         let mut line = String::new();
         output.read_line(&mut line)?;
-        ensure!(!line.contains(&secret), "owner key in Node report");
+        ensure!(!line.contains(&secret), "owner key in host report");
         Ok((
-            serde_json::from_str(&line).context("Node proposal report")?,
+            serde_json::from_str(&line).context("host proposal report")?,
             accepted,
         ))
     };
     let exchanged = exchange();
-    // Closing stdin releases a Node host that still waits for a signature.
+    // Closing stdin releases a host that still waits for a signature.
     drop(input);
     let status = child.wait()?;
-    let exchanged = exchanged?;
-    ensure!(
-        status.code() == Some(LOST_MAINTENANCE_ACK),
-        "Node proposal did not exit at the acknowledgement boundary ({status})"
-    );
-    Ok(exchanged)
+    let (report, signature) = exchanged?;
+    Ok((report, signature, status))
 }
 
 /// Node proposes, funds, approves, checkpoints and broadcasts one change.
 /// Returns the lost attempt, public proposal evidence and the spent proposal.
 async fn propose_maintenance_in_node(
     base: &Json,
-    proposal: NodeProposal<'_>,
+    proposal: HostProposal<'_>,
     owner: &base_crypto::schnorr::SigningKey,
     journal_root: &Path,
     ttl: u64,
@@ -266,7 +261,14 @@ async fn propose_maintenance_in_node(
     network["parameterSource"] = json!("https://srs.midnight.network/");
     network["dustSrsSha256"] =
         json!("d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803");
-    let (report, signature) = exchange_node_proposal(&config, &expected, owner)?;
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../sdk/node/tests/staged-maintenance-proposal.mjs");
+    let (report, signature, status) =
+        exchange_proposal(node_command(&script), &config, &expected, owner)?;
+    ensure!(
+        status.code() == Some(LOST_MAINTENANCE_ACK),
+        "Node proposal did not exit at the acknowledgement boundary ({status})"
+    );
 
     let store = open_maintenance_journal(journal_root)?;
     let attempt = SubmissionAttempt::recover(&store, &attempt_id).await?;

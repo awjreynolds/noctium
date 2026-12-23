@@ -23,7 +23,7 @@ jobs:
   sdk-qualification:
     name: Rebuild and qualify the SDK on Node and Chrome
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
     env:
       LAKE_ARTIFACT_CACHE: 'false'
       LAKE_RESTORE_ARTIFACTS: 'false'
@@ -50,6 +50,7 @@ jobs:
           node --test sdk/node/tests/authorized-maintenance.test.mjs \
             sdk/node/tests/node-terminal-acknowledgement.test.mjs \
             sdk/node/tests/node-staged-witness-refusal.test.mjs \
+            sdk/typescript/test/browser-authorized-maintenance.test.mjs \
             sdk/typescript/test/browser-terminal-acknowledgement.test.mjs \
             sdk/typescript/test/replay-redaction.test.mjs
           python3 -B sdk/typescript/test/check-replay-evidence.py --retained
@@ -61,6 +62,7 @@ jobs:
           python3 -B tests/test_native_k7_retained.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_qualification_stages.py
+          python3 -B tests/test_staged_upgrade.py
           python3 -B tests/test_k7_host_receipt_inventory.py
           python3 -B tests/test_sdk_named_readback.py
           python3 -B tests/test_sdk_readback_set.py
@@ -309,6 +311,9 @@ jobs:
           name: scalar-builder-linux
           path: ${{ runner.temp }}/scalar-builder-linux.json
           if-no-files-found: error
+      - name: Replace and lock a verifier from Chrome on a fresh development ledger
+        shell: bash
+        run: bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"
       - name: Remove qualification scratch files
         if: always()
         shell: bash
