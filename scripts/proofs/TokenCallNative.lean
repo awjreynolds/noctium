@@ -10,6 +10,7 @@ namespace TokenCallNative
 open Lean (Json fromJson? toJson)
 open Noctium Noctium.Verification OpenZeppelinPort ConfidentialTokenNative
 open ConfidentialTokenMintImpactMachine
+open ConfidentialTokenMintImpactExecution (evaluate)
 open ConfidentialTokenMintNativeMeaning (Witness)
 open ConfidentialTokenMintCreditCompleteness (high low)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
@@ -127,9 +128,8 @@ def argument (arguments : Json) (input : Input) : Check (String × Value) := do
 def observed (groups : List Group) : List (List Nat) × List (Option Nat) :=
   ((groups.filter (·.skip.isNone)).map (·.fields.map Fin.val), groups.map (·.skip))
 
-/-- The wires behind the host values that the plan reads. -/
-def planWires (s : Subject) : List (String × _root_.Bool) :=
-  let used := (s.plan.tests.flatMap (·.refs) ++ s.plan.items.flatMap (·.refs)).eraseDups
+/-- The wires behind these host values. -/
+def wiresOf (s : Subject) (used : List String) : List (String × _root_.Bool) :=
   let wires := s.compiled.symbols.flatMap fun (name, _, rep) => if !used.contains name then []
     else match rep with
       | .field (.reference n) => [(n, Bool.false)]
@@ -140,6 +140,9 @@ def planWires (s : Subject) : List (String × _root_.Bool) :=
       | _ => []
   wires.eraseDups
 
+def planWires (s : Subject) : List (String × _root_.Bool) :=
+  wiresOf s (s.plan.tests.flatMap (·.refs) ++ s.plan.items.flatMap (·.refs))
+
 def changed (w : Witness) (name : String) (isPoint : _root_.Bool) : Witness :=
   if isPoint then
     let q := ((w.point name).1 + 1, (w.point name).2)
@@ -147,6 +150,16 @@ def changed (w : Witness) (name : String) (isPoint : _root_.Bool) : Witness :=
   else
     let v := NativeRelation.scalar ((w.native name).val + 1)
     { w with native := fun n => if n == name then v else w.native n }
+
+/-- Each host condition holds, and it alone fails when one of its values changes. Two addresses
+that must differ are made equal. -/
+def refutable (s : Subject) (ctx : EvalContext) (w : Witness) (t : Test) : _root_.Bool :=
+  let view := hostView w s.call s.compiled
+  t.passes ctx view && match t with
+    | .distinct (.ref a) b => !t.passes ctx
+      (view.map fun (n, v) => (n, if n == a then (evaluate ctx view b).getD v else v))
+    | _ => (wiresOf s t.refs).any fun (n, isPoint) =>
+      !t.passes ctx (hostView (changed w n isPoint) s.call s.compiled)
 
 def sameMachine (a b : Machine) : _root_.Bool :=
   a.reads == b.reads && a.stack.map (·.strong) == b.stack.map (·.strong) &&
@@ -188,6 +201,7 @@ def runCase (s : Subject) (generator : Nat × Nat) (raw : Json) : Check (List St
     | some reached => sameMachine reached last
     | none => Bool.false
   demand (reaches w) "the plan reaches another state"
+  demand (s.plan.tests.all (refutable s ctx w)) "a host condition cannot fail"
   let active ← (← (← raw.getObjVal? "activeGroups").getArr?).toList.mapM fields
   let skips ← raw.getObjValAs? (List (Option Nat)) "skips"
   let groups := circuitGroups w s.steps
@@ -217,6 +231,8 @@ and the circuit. `sourceState` compares the slot names. -/
 def unread : List String := ["state", "constructor", "circuit"]
 
 def refusePlans (s : Subject) (raw : Json) : Check Nat := do
+  demand (agrees s.call s.compiled (← decodePlan s.call.name s.caller raw))
+    "refused the emitted plan"
   let mut count := 0
   for (name, part) in (← raw.getObj?).toList do
     if unread.contains name then continue
@@ -262,6 +278,7 @@ def changedImpacts (s : Subject) : List (String × List Step) :=
         (s!"another Impact row {i}", s.steps.set i (instr (.impact g inputs)))
 
 def refuseCircuits (s : Subject) (circuits : List (String × List Step)) : Check Nat := do
+  demand (admits s s.steps) "refused the emitted circuit"
   let results := circuits.map fun (label, steps) =>
     (label, Task.spawn fun _ => admits s steps)
   for (label, accepted) in results do demand (!accepted.get) s!"accepted a circuit with {label}"
