@@ -768,6 +768,27 @@ impl WitnessContractTarget {
         context_json: &[u8],
     ) -> Result<WitnessClient> {
         let scope = RecoveryScope::call(Some(transaction_id)).map_err(Error::Client)?;
+        self.recover_scope_via_service(scope, descriptor_json, context_json)
+    }
+
+    /// Recover a checkpointed maintenance transaction through the client's trusted journal
+    /// service. The client only reloads, observes finality and commits.
+    pub fn recover_maintenance_client_via_service(
+        &self,
+        transaction_id: &str,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+    ) -> Result<WitnessClient> {
+        let scope = RecoveryScope::maintenance(transaction_id).map_err(Error::Client)?;
+        self.recover_scope_via_service(scope, descriptor_json, context_json)
+    }
+
+    fn recover_scope_via_service(
+        &self,
+        scope: RecoveryScope,
+        descriptor_json: &[u8],
+        context_json: &[u8],
+    ) -> Result<WitnessClient> {
         let descriptor: Descriptor =
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
         let driver = Driver::recover_with_target(descriptor, context_json, self, scope, None)
