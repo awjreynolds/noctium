@@ -996,7 +996,7 @@ An empty list leaves every gate open.
 
 | Gate | Basis | Rule |
 | --- | --- | --- |
-| `policy-review` | `outside-review` | An accepted statement by an independent outside reviewer. The owner cannot sign it. The [agent reviews](#independent-development-policy-reviews) disclaim release sign-off, so the checker rejects them. |
+| `policy-review` | `outside-review` | An accepted statement by an independent outside reviewer. The owner cannot sign it. The [agent reviews](#agent-reviews-of-the-development-policies) disclaim release sign-off, so the checker rejects them. |
 | `processor` | `kernel-proof`, `owner-trust-decision` | Lean proofs for the stated domain with no axioms beyond the reviewed three, or an accepted decision by the owner. Bounded comparison runs have no basis here. |
 | `host` | `host-runs` | A report from Node and one from Chrome. Each names the operation, host, genesis, verifier key and host source that ran. |
 | `deployment` | `finalized-receipts` | At least one settled receipt report that this coverage run already validated for the same operation |
