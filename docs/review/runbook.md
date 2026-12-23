@@ -1,0 +1,183 @@
+# Reproduction runbook
+
+Run steps in order from the repository root. "Run" means the pack's author, a coding agent, ran the step at `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` on 22 December 2026 using macOS ARM64, Python 3.15.1 and Node 24.14.1. These results are not independent. A reviewer should repeat them in a separate environment and record the results in the [review record](findings-template.md#review-record).
+
+## Prerequisites
+
+| Checks | Requirements |
+| --- | --- |
+| Offline records | Full Git history, Python 3.11 or later, Node 24 |
+| Lean proofs | Lean 4.35.0 and `leanexport`, as described in [proof registration](../development/proof-registration.md) |
+| Native checks | Rust 1.100.0, a C toolchain, locked Cargo dependencies and the [native ZKIR toolchain](../development/native-toolchain.md) |
+| Proof generation | Public parameter files with separately trusted digests |
+| Ledger runs | Docker with the pinned images from the [localnet guide](../../scripts/localnet/README.md) |
+
+Python uses `-B` to avoid cache files. A shallow clone fails checks that read historical commits.
+
+Obtain expected digests from the owner through a separate authenticated channel for a release review. The digests in this repository detect accidental changes, but someone able to replace both a record and its digest can defeat that check.
+
+## 1. Identify the source
+
+**Run. Passed in under 2 seconds.**
+
+```sh
+git rev-parse HEAD
+shasum -a 256 profiles/midnight-ledger-9-zkir-3.2.1-target.json
+python3 -B scripts/check-branding.py
+```
+
+Compare the commit, profile and operation source digests with [scope](scope.md). The branding script checks tracked files for retired project names. It is not a security check.
+
+## 2. Check private-claim records
+
+**Run. Passed in under 1 second in total.**
+
+```sh
+python3 -B tests/check-private-claim-current.py
+python3 -B tests/check-private-claim-restored.py
+python3 -B tests/test_private_claim_ledger_review.py
+bash tests/check-private-claim-retained-receipts.sh
+```
+
+Expected results:
+
+- 14 changed current records and 18 changed restored records reject.
+- Restored audits report heights 60, 81 and 102.
+- Ten ledger-review tests pass.
+- The receipt check reports nine addresses, 18 receipts and suffix digest `3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68`. It reports `proofsReverified` as false.
+
+## 3. Check mint records
+
+**Run. Passed in about 2 seconds in total.**
+
+```sh
+python3 -B scripts/proofs/check-funded-mint-evidence-join.py
+python3 -B scripts/proofs/check-confidential-token-mint-case.py
+python3 -B scripts/proofs/check-funded-mint-settled-release.py \
+  docs/development/mint-settled-release-public.txt \
+  --sha256 276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112
+```
+
+The case checker reads 80 files. Expect status `pending_exact_head_replay`, `sameHeadConformance` false and `releaseApproved` false. Exit code 0 means the records agree with each other. It does not mean the current commit has a complete mint replay.
+
+## 4. Check escrow records
+
+**Run. Passed in under 1 second.**
+
+```sh
+python3 -B scripts/proofs/compare-funded-escrow-receipts.py \
+  --historical docs/development/eligibility-escrow-funded-receipt.json \
+  --fresh docs/development/eligibility-escrow-funded-4ed93393.json \
+  --fresh-sha256 06ca3df63838b32be5bda42d0d05178e53b5ed6d8ba17154e4ed7ebbcb3930a9
+python3 -B tests/test_compare_funded_escrow_receipts.py
+```
+
+Expect `independentLedgerVerification` false.
+
+## 5. Check SDK and maintenance records
+
+**Run. Passed in about 2 seconds, plus package installation.**
+
+```sh
+python3 -B -m unittest discover -s tests -p test_sdk_policy_reviews.py
+python3 -B tests/test_sdk_initializer_finality.py
+python3 -B tests/test_sdk_inspection_finality.py
+python3 -B sdk/typescript/test/replay_browser_inspect.py --check
+python3 -B sdk/typescript/test/replay_pair_hosts.py --check
+python3 -B sdk/typescript/test/replay_pair_hosts.py --check-named
+for mode in check check-recovery check-node-recovery check-installed-recovery check-prepared-submission; do
+  python3 -B scripts/proofs/replay-staged-upgrade.py "--$mode"
+done
+python3 -B tests/test_staged_upgrade.py
+npm ci --prefix scripts/zkir --ignore-scripts
+for record in docs/development/sdk-staged-upgrade*.json; do
+  node scripts/zkir/check-staged-upgrade.mjs "$record"
+done
+```
+
+`npm ci` downloads two locked packages. The other commands work offline.
+
+| Record | Expected SHA-256 |
+| --- | --- |
+| Browser inspection | `964e0d2432d216ae3b1d8a30db2f992b9c02bdeaa57071635770420da304a9a8` |
+| Pair hosts | `16939e0a2f3063bbef61184b3a558e471582a4883778474be4ec1e1c83a2ae40` |
+| Named pair hosts | `12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8` |
+| Node maintenance recovery | `eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92` |
+| Prepared maintenance submission | `667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f` |
+
+The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
+
+## Strict policy reports
+
+**Run with cached reports. The strict policies failed as expected.**
+
+The input reports are not in Git and were not regenerated for this pack. The owner must supply them with trusted digests, or the reviewer must generate them. The [proof profile guide](../development/proof-profiles.md#generate-reports) gives the build commands.
+
+Set `private_report`, `bounded_report` and `sdk_report` to those directories. Start with an empty output directory in `results`.
+
+```sh
+for policy in source-v1 strict-v1; do
+  python3 -B scripts/proofs/review-foundation-records.py --policy "$policy" \
+    --record "PrivateClaim.claim=$private_report" \
+    --record "BoundedScalars.apply=$bounded_report" \
+    --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json \
+    --private-claim-ledger-sha256 099c7b0d32636b918cc5c17fbdbffedcf2687bb03291555d4013c264e419e781 \
+    > "$results/foundation-$policy.json"
+  echo "$policy: $?"
+done
+for policy in sdk-development-v1 sdk-strict-v1; do
+  python3 -B scripts/proofs/sdk-operation-coverage.py --policy "$policy" "$sdk_report" \
+    > "$results/$policy.json"
+  echo "$policy: $?"
+done
+```
+
+| Policy | Expected exit | Findings |
+| --- | ---: | --- |
+| `source-v1` | 0 | None within its limited source policy |
+| `strict-v1` | 1 | 18. For each operation: `elaboration`, `native-soundness`, `native-completeness`, `abi-witness`, `deployed-identity`, `foundation/source-elaboration`, `native-semantics`, `deployment-identity`, `independent-review` |
+| `sdk-development-v1` | 0 | None within its development policy |
+| `sdk-strict-v1` | 1 | 24. Policy review, processor, host and deployment for each of six operations |
+
+A finding may remain open where a related theorem exists, because the report has not accepted that evidence for the required role.
+
+## Checks that did not pass
+
+| Command | Result on this commit |
+| --- | --- |
+| `python3 -B scripts/check-native-220.py` | **Run. Failed.** Reports "matrix or native target changed". The pinned matrix digest differs from the current [capability matrix](../compatibility/compact-feature-matrix.json). |
+| `python3 -B sdk/typescript/test/test_replay_graph.py` | **Run. One error in nine tests.** The local TypeScript compiler was not installed. This gives no result on the evidence. |
+
+## Heavier checks
+
+None of these was run for this pack.
+
+| Order | Check | Recorded time | Expected result |
+| ---: | --- | --- | --- |
+| 6 | `lake build`, then [private-claim source replay](../development/private-claim-source-replay-measurement.md) | About 78 s for the first report and 30 s for data replay, with a warm cache | Historical pins are in the guide. The current source needs a new measurement. |
+| 7 | [BoundedScalars profile](../development/proof-profiles.md#verified-boundedscalars-snapshot) | 448 s serial or 210 s parallel, on a 48 GiB Mac. Cache effects are included. | Four historical output digests are in the guide |
+| 8 | [Mint proof and artifact checks](../development/mint-proof.md#offline-verification) | Not recorded there | Emitted digests in the next table. The verifier rejects changed public fields. |
+| 9 | [Jubjub point controls](../development/mint-proof.md#jubjub-points) and [coordinate admission](../development/mint-proof.md#coordinate-admission), the second added at `430913a5` | Not recorded | Seven admission tests pass and match the [coordinate table](../development/mint-proof.md#coordinate-admission) |
+| 10 | [Clean ScalarWitness build](../development/sdk-clean-build.md) | See the guide's stage table | Matches the reviewed edition, using about 2 GiB |
+| 11 | [Linux SDK qualification](../development/typescript-sdk-replay.md#linux-qualification-results) | Retained runs took 2 h 1 min 34 s and 1 h 29 min 28 s | `ScalarWitness.claim` only |
+| 12 | [Clean mint localnet replay](../development/mint-proof.md#clean-local-network-replay) and [escrow replay](../development/eligibility-escrow.md#atomic-pair-evidence) | Not recorded as a full duration here | New finalized receipts for the frozen commit |
+
+The [mint case record](../development/confidential-token-mint-case.json) and [native test](../../scripts/proofs/native/mint.rs) pin these emitted artifacts:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Impact plan | `665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0` |
+| ZKIR | `b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e` |
+| Witness plan | `ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd` |
+| Host control | `1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052` |
+
+Do not use a public network. Localnet identities are public test data.
+
+## Reviewer-only checks
+
+These need a person outside the implementation team and have not been performed:
+
+1. Build the frozen commit on separate hardware and compare artifact digests.
+2. Replay rollback, malformed interface and profile migration cases for [issue #102](https://github.com/awjreynolds/noctium/issues/102).
+3. Change a policy and observer, then confirm the earlier approval cannot be reused for [issue #104](https://github.com/awjreynolds/noctium/issues/104).
+4. Answer the [specification questions](specification-questions.md).

@@ -46,6 +46,32 @@ The replay used AVD `noctium-api35-arm64`, serial `emulator-5554`, emulator
 These are synthetic public snapshots for SDK qualification. They do not
 establish chain provenance or a finalized transaction.
 
+## Current-main run, 2026-12-22
+
+The Set checks passed again at `28361bcc` through the
+[combined replay](android-1598-qualification.md#current-main-run-2026-12-22).
+This run includes the later shared-binding and scalar-read changes to
+`runtime/src/collection_ffi.rs`. The Rust transition test passed 1/1 and
+reproduced the empty, inserted, duplicate and removed states. The emulator
+read the same members and returned status 1 for the truncated snapshot,
+changed digest and changed plan. The source, plan, snapshot, emulator
+executable and AVD digests match the table above.
+
+The wrong-profile case in that run also returned status 1, but did not
+isolate the profile check. It passed the `populated` variable with the
+`inserted` digest. Both names refer to `populated.state`, so the digest did
+match. The test never showed that the re-encoded plan was otherwise valid.
+The [refusal rerun](android-1598-qualification.md#refusal-rerun-2026-12-22) at `0889b1d8` passes the matching snapshot and first accepts the
+re-encoded plan with its original profile. Changing the target name, the
+profile name or both then returned status 1. Removing the native profile
+check in a temporary build made the smoke test fail.
+
+| Output | `28361bcc` | `0889b1d8` |
+| --- | --- | --- |
+| AAR | `b5a4e3aa72a953f6613a3d10abe74a034be3f803b1c4edff0cace06bd5679d71` | `0e48d582d1dd3816d15fec1caad1a0796e4b20c897d5e79d9209873df191a1d5` |
+| Collections APK | `a98b76e70b9e6d14e7a823489ebed92b86eb061f79b118a1b3b23fdc30b8eab8` | `992e2484ebdbdd110b7b94822c5d2f0e19946c8e584454c581e2f4baa8e7aa93` |
+| JNI library | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` | `8234b63415243e67359901f939b84a3a5722ed0cd85e92427345f050b1b73c91` |
+
 ## Replay
 
 Run the shared local collections replay. It checks the source-generated plan

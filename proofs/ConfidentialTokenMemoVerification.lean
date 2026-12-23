@@ -270,7 +270,9 @@ theorem entrypoint_success_from_checked_steps
     (outputs finalEnv : EvalEnv) (next : LedgerState)
     (disclosureIsOk : (Disclosure.entrypoint selected).isOk = Bool.true)
     (circuitResult : selected.circuit.run ctx env = .ok outputs)
-    (effectsResult : runEffectsWithGuardsAndEnv ctx selected.effects selected.effectGuards
+    (effectsResult : runEffectsWithGuardsAndEnv
+      {ctx with pagedBindings := selected.pagedBindings, pagedBindingsV2 := selected.pagedBindingsV2}
+      selected.effects selected.effectGuards
       (outputs ++ env) ({state with
         unshieldedInputs := []
         unshieldedOutputs := []
@@ -384,7 +386,9 @@ theorem effects_failure_propagates
     (outputs : EvalEnv) (message : String)
     (disclosureIsOk : (Disclosure.entrypoint selected).isOk = Bool.true)
     (circuitResult : selected.circuit.run ctx env = .ok outputs)
-    (effectsFailure : runEffectsWithGuardsAndEnv ctx selected.effects selected.effectGuards
+    (effectsFailure : runEffectsWithGuardsAndEnv
+      {ctx with pagedBindings := selected.pagedBindings, pagedBindingsV2 := selected.pagedBindingsV2}
+      selected.effects selected.effectGuards
       (outputs ++ env) ({state with
         unshieldedInputs := []
         unshieldedOutputs := []

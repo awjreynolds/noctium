@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTERS = {
     "compact": ("docs/compatibility/compact-feature-matrix.json", "features"),
     "zkir": ("docs/compatibility/zkir-feature-matrix.json", "entries"),
+    "composition": ("docs/compatibility/zkir-compositions.json", "rows"),
 }
 SAMPLE_LIMIT = 6
 
@@ -71,6 +72,40 @@ def zkir_snapshot(row, snapshot):
     return result
 
 
+def composition_summary(row):
+    """Count the combinations behind each verdict and list the distinct diagnostics."""
+    admitted, refused, diagnostics = {}, 0, []
+    for outcome in row["outcomes"]:
+        combinations = sum(len(types) or 1 for types in outcome["combinations"].values())
+        count = combinations * len(outcome["contexts"])
+        if outcome["verdict"] == "refused":
+            refused += count
+            if outcome["diagnostic"] not in diagnostics:
+                diagnostics.append(outcome["diagnostic"])
+            continue
+        proof = outcome.get("proof")
+        label = f"reverse {proof['reverse']}, forward {proof['forward']}" if proof else "declared"
+        admitted[label] = admitted.get(label, 0) + count
+    return {
+        "id": row["id"],
+        "admitted": admitted,
+        "refused": refused,
+        "diagnostics": diagnostics[:SAMPLE_LIMIT],
+        "diagnosticCount": len(diagnostics),
+    }
+
+
+def composition_details(matrix, row):
+    """Attach the claims and diagnostic owners that a full row refers to."""
+    claims = {name for outcome in row["outcomes"] for name in outcome.get("claims", [])}
+    messages = {outcome.get("diagnostic") for outcome in row["outcomes"]}
+    return {
+        "row": row,
+        "claims": [claim for claim in matrix["claims"] if claim["id"] in claims],
+        "diagnostics": [item for item in matrix["diagnostics"] if item["message"] in messages],
+    }
+
+
 def query(register, capability_id, full):
     source_path, row_key = REGISTERS[register]
     matrix = json.loads((ROOT / source_path).read_text(encoding="utf-8"))
@@ -88,6 +123,9 @@ def query(register, capability_id, full):
             "compactSourceCommit": matrix["baseline"]["sourceCommit"],
             "row": row if full else compact_summary(row),
         }
+    if register == "composition":
+        details = composition_details(matrix, row) if full else {"row": composition_summary(row)}
+        return {"sourcePath": source_path, "launchAdmitted": matrix["launchAdmitted"], **details}
     return {
         "sourcePath": source_path,
         "zkirRevision": matrix["target"]["zkirRevision"],

@@ -1,0 +1,158 @@
+{
+  "tests/BalancedUintProductInvalid.lean": {
+    "errors": [
+      "unsigned type exceeds target maximum",
+      "entrypoint requires a registered Noctium circuit"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/ComputedByteWindowInvalid.lean": {
+    "errors": [
+      "byte slice bounds must satisfy"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/Curve25519ScalarArithmeticMixed.lean": {
+    "errors": [
+      "foreignAdd requires matching curve and role"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/EmptyLoopReturnInvalid.lean": {
+    "errors": [
+      "unexpected token 'return'; expected 'end'",
+      "Invalid `end`: There is no current scope to end",
+      "Invalid `end`: There is no current scope to end",
+      "unexpected token 'output'; expected command",
+      "Invalid `end`: There is no current scope to end"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/EndVectorSliceInvalid.lean": {
+    "errors": [
+      "slice requires start \u2264 stop \u2264 sequence length"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/EnumOrdinalBoundaryInvalid.lean": {
+    "errors": [
+      "wire codec requires a byte length from 2 through 1024"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/FixedByteSliceEmptyInvalid.lean": {
+    "errors": [
+      "byte slice bounds must satisfy"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/FixedBytesCodecPaddingInvalid.lean": {
+    "errors": [
+      "deserialize requires at least 33 bytes"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/GenericSpecializationReversedInvalid.lean": {
+    "errors": [
+      "finite range start exceeds its stop"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/HelperShadowInvalid.lean": {
+    "errors": [
+      "helper 'measure' is hidden by a value binding"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/NamedFoldOverloadsInvalid.lean": {
+    "errors": [
+      "no compatible helper overload 'step'"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/NamedMapOverloadsInvalid.lean": {
+    "errors": [
+      "no compatible helper overload 'selected'"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/NativeBytesConcatInvalid.lean": {
+    "errors": [
+      "Noctium expression type mismatch"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/NestedGenericForwardingInvalid.lean": {
+    "errors": [
+      "specialization kind mismatch for 'U'"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/NominalUIntEqualityInvalid.lean": {
+    "errors": [
+      "eq nominal UInt operands must have the same nominal type"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/OrdinaryTupleInputsInvalid.lean": {
+    "errors": [
+      "tuple index 2 is out of bounds"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/ReadableConditionalFieldInvalid.lean": {
+    "errors": [
+      "mixed Field and UInt conditional arms require an explicit Field cast",
+      "mixed Field and UInt conditional arms require an explicit Field cast"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/TwoByteUintCodecInvalid.lean": {
+    "errors": [
+      "serialize requires a byte length from 2 through 1024"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/TypedHelperOverloadsInvalid.lean": {
+    "errors": [
+      "ambiguous helper overload 'selected'"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/TypedOctetCastInvalid.lean": {
+    "errors": [
+      "packBytes element requires an unsigned type within UInt8"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/Utf8ByteDestinationTooNarrow.lean": {
+    "errors": [
+      "Noctium expression type mismatch"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/Utf8ByteLiteralTooNarrow.lean": {
+    "errors": [
+      "byte string literal exceeds its declared length 1"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/ZeroOnlyUintMultiplyInvalid.lean": {
+    "errors": [
+      "unsigned type exceeds target maximum"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/ZeroWidthByteToField.lean": {
+    "errors": [
+      "fromBytesChecked requires at least one byte"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/ZeroWidthFieldToByte.lean": {
+    "errors": [
+      "toBytes requires a byte width from 1 through 1024"
+    ],
+    "reason": "The compiler must reject this source."
+  }
+}

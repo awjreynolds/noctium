@@ -36,8 +36,12 @@ as its own policy. The exported propositions include the premises below.
 
 The [packed theorem](mint-proof.md#one-accepted-processor-run) uses a Lean
 model of VM execution. The kernel checks its proof under the listed
-premises. The [Rust coordinate question](mint-proof.md#jubjub-points)
-remains open.
+premises. The [coordinate controls](mint-proof.md#coordinate-admission) show
+where the native VM differs from the model. Outside the circuit,
+`from_coordinates` ignores all of x except its lowest bit. Real proofs and
+Noctium's host reject every tested wrong pair, and the compiled storage
+circuit rejects a changed x. The tests found no effect on a contract. Agreement
+with the Rust VM for all inputs is not proved.
 
 From the repository root, use Python 3.11 or newer and the pinned Lean toolchain.
 The local statement export for this revision has SHA-256
@@ -483,7 +487,7 @@ The [source model](../../proofs/SDKScalarPolicy.lean) selects entrypoint zero
 of TypedWitness.ScalarWitness. The export includes both name projections so
 the kernel identifies the contract and entrypoint. The checker rejects an
 unresolved subject. The two model SHA-256 values are development pins.
-The [independent development review](sdk-scalar-policy-review.json) records
+The [agent development review](sdk-scalar-policy-review.json) records
 the exact scope at revision `ae0e66e0`. A separate agent checked the source
 and native models, all 22 WitnessSource artifacts, the 12 K7 payloads and
 the two historical host projections. The checker requires the reviewed

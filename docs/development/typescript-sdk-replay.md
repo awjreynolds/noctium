@@ -97,7 +97,10 @@ ledger and recovered after a dropped acknowledgement on another.
 | [Big Bang 11](big-bang-11-handoff.md) | `4d48d5bf` | [Node and Chrome](https://github.com/awjreynolds/noctium/actions/runs/50648863712) | 2 h 1 min 34 s |
 | [Big Bang 12](big-bang-12-handoff.md) | `26ec4aef` | [Node and Chrome](https://github.com/awjreynolds/noctium/actions/runs/50648926520) | 1 h 29 min 28 s |
 
-These results cover `ScalarWitness.claim`. See the separate
+Before the transactions, each job replayed the Lean proofs and coverage
+checks for all six operations under `sdk-development-v1`. The submitted
+transactions cover `ScalarWitness.claim` only. The other five operations
+have no Linux transaction run. See the separate
 [maintenance replay](big-bang-12-handoff.md#prepared-maintenance-submission)
 for the Rust and Node upgrade tests. The strict policy still lists 24
 open checks across six operations.
@@ -132,7 +135,8 @@ ledger evidence. The job still regenerates the proofs and starts fresh
 ledgers. Each worker must pass recovery, receipt and height checks before
 the chain and Rust audit. A failed Node check stops the run before Chrome
 starts. The final audit still compares all four ledger histories.
-Hosted end-to-end verification remains outstanding.
+Both [20 December runs](#linux-qualification-results) completed this
+workflow from build to final audit.
 
 From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute K7
 fixture directory containing the pinned bundle, web/srs and web/client.json.

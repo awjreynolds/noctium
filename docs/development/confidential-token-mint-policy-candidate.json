@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 1,
+  "status": "unapproved candidate",
+  "operation": "OpenZeppelinPort.ConfidentialToken.mint",
+  "independentPolicyReviewVerified": false,
+  "releaseApproved": false,
+  "scope": {
+    "operation": {
+      "name": "OpenZeppelinPort.ConfidentialToken.mint",
+      "circuit": "OpenZeppelinPort.creditPending",
+      "inputs": [
+        {
+          "name": "recipient",
+          "type": "Bytes32",
+          "visibility": "private"
+        },
+        {
+          "name": "value",
+          "type": "UInt 128",
+          "visibility": "private"
+        },
+        {
+          "name": "recipientPk",
+          "type": "JubjubPoint",
+          "visibility": "public"
+        },
+        {
+          "name": "previousC1X",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "previousC1Y",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "previousC2X",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "previousC2Y",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "epoch",
+          "type": "UInt 64",
+          "visibility": "public"
+        },
+        {
+          "name": "freshSeed",
+          "type": "Bytes32",
+          "visibility": "private witness reply"
+        }
+      ],
+      "result": [
+        {
+          "name": "nextC1X",
+          "type": "Native"
+        },
+        {
+          "name": "nextC1Y",
+          "type": "Native"
+        },
+        {
+          "name": "nextC2X",
+          "type": "Native"
+        },
+        {
+          "name": "nextC2Y",
+          "type": "Native"
+        },
+        {
+          "name": "memoX",
+          "type": "Native"
+        },
+        {
+          "name": "memoY",
+          "type": "Native"
+        },
+        {
+          "name": "memoAmount",
+          "type": "Native"
+        }
+      ]
+    },
+    "intendedBehaviour": "Create value for a registered recipient. Public supply and the recipient's encrypted pending balance rise by the same amount in one call.",
+    "admittedInputs": [
+      "evaluation modulus equals the source field modulus",
+      "entering totalSupply is a UInt128",
+      "recipient is 32 bytes and value is a UInt128",
+      "for the decryption result: the recipient key belongs to the stated secret, the entering pending ciphertext decrypts to the old amount and entering supply covers that amount",
+      "for the memo and epoch result: the memos and creditEpochs map roots exist, with optional recipient entries"
+    ],
+    "enabledWhen": [
+      "the contract is initialized and the recipient is registered",
+      "recipient is nonzero and both derived scalars are nonzero",
+      "supplied key, pending ciphertext and next credit epoch match the ledger",
+      "supply plus value fits UInt128"
+    ],
+    "initialConditions": [
+      "none stated: the cited theorems start from any entering state which meets the admitted inputs"
+    ],
+    "allowedTransitions": [
+      {
+        "when": "an admitted call succeeds",
+        "result": "totalSupply rises by value within UInt128, pending[recipient] decrypts to the old amount plus value, one memo is prepended and the recipient credit epoch advances by one"
+      }
+    ],
+    "refusedTransitions": [
+      {
+        "when": "circuit and earlier ledger steps succeed but supply plus value exceeds UInt128",
+        "result": "error: scalar conversion exceeds unsigned bound"
+      },
+      {
+        "when": "initialization, registration, key, pending ciphertext or epoch check fails",
+        "result": "the source call returns an error and yields no successor state"
+      }
+    ],
+    "replay": {
+      "when": "the same inputs are retried after success",
+      "result": "refused in the fixed call trace. mint_history_success implies it for every mint, because a successful call requires an epoch one above the stored value. No cited theorem states the refusal directly."
+    },
+    "frame": {
+      "changed": [
+        "totalSupply",
+        "pending[recipient]",
+        "memos[recipient]",
+        "creditEpochs[recipient]"
+      ],
+      "unchanged": [
+        "every other account in those maps",
+        "encryptionKeys",
+        "balances",
+        "escrow",
+        "escrowSpendEpochs",
+        "initialized",
+        "name",
+        "symbol",
+        "decimals"
+      ]
+    },
+    "reachability": {
+      "universal": "none cited in this record",
+      "example": "a concrete source mint of one unit reaches the exact supply cap under test arithmetic"
+    },
+    "observers": {
+      "supply": {
+        "audience": "anyone reading public supply before and after one successful mint",
+        "fields": [
+          "entering totalSupply",
+          "final totalSupply"
+        ],
+        "authorizedRelease": "entering supply and the exact minted amount",
+        "privacy": "none for the amount: equal views mean equal supplies and equal amounts"
+      },
+      "decision": {
+        "audience": "anyone who sees whether a mint succeeded and its selected release",
+        "fields": [
+          "success bit",
+          "recipient address",
+          "whether memo and epoch entries already existed"
+        ],
+        "authorizedRelease": "all listed fields on success, only the success bit on refusal",
+        "privacy": "equal decisions and equal releases give equal views. Private value can still change the success bit."
+      }
+    },
+    "exclusions": [
+      "caller authority",
+      "full public transcript, outputs and memo ciphertext",
+      "timing, fees, proof bytes and host traffic",
+      "seed freshness and secrecy",
+      "recovery by a real wallet",
+      "settlement and deployed contract identity"
+    ]
+  },
+  "assumptions": [
+    "Lean kernel and the listed axioms",
+    "the Lean source evaluator matches the intended language meaning",
+    "the Jubjub model's group laws, encoding and generator hold for the native curve",
+    "SHA-256 and derived scalars behave as the encryption scheme requires, which no cited theorem proves",
+    "the wallet supplies a fresh secret seed",
+    "the compiled Rust processor matches the Lean processor model",
+    "the proof system is sound and zero knowledge",
+    "authenticated ledger state and atomic settlement"
+  ],
+  "openQuestions": [
+    "Who may mint? The public source has no caller-authority check: any caller able to satisfy the listed checks can create supply. A deployment needs a separate rule or a changed contract.",
+    "Is the evidence for Jubjub coordinate admission enough? One native helper outside the circuit ignores most of x. Real proofs, Noctium's host and the compiled storage circuit rejected every wrong pair tested, but agreement with the model's membership rule for all inputs is not proved.",
+    "Is a zero-value mint intended? The source does not refuse one.",
+    "Is publishing the exact minted amount through totalSupply accepted? The value input is private, but the supply change reveals it.",
+    "Is it accepted that a private value can change the public success bit through the supply cap?"
+  ],
+  "evidence": {
+    "modules": [
+      "proofs.ConfidentialTokenMintWitness",
+      "proofs.ConfidentialTokenMintObserver",
+      "proofs.ConfidentialTokenMintRunFailure",
+      "proofs.ConfidentialTokenMintFailureRelease"
+    ],
+    "roots": [
+      {
+        "channel": "mint.source",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success",
+        "kind": "universal",
+        "propositionSha256": "b47a87d63f91848f156a83d43df9a6906699754e9fa252628aaf698d98110304",
+        "modelSha256": "6efc65f8f58b9207a78a7031603709757280b2e049d01be382b349a1a608e255",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.source",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit",
+        "kind": "universal",
+        "propositionSha256": "d544ea87f99e3013760884602ce9916197ee31d2ab1997c1740c0f12c9463f60",
+        "modelSha256": "1f00b9c7639ebb0bfd3d5abc2ca89ecb55292f7f8e3fd631beed2dd9286a2f33",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.source",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_history_success",
+        "kind": "universal",
+        "propositionSha256": "9902ddf68376c560e313ee3d95b26323f3a904e07c175f980e51f9f4eda086e0",
+        "modelSha256": "dad3a762218ce21ff356c3affd571314bd6f561c951b65d4fd85ec5047be586a",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.source",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_supply_overflow",
+        "kind": "universal",
+        "propositionSha256": "d5f5ecaeba70f9e0c8e9aae04886c36626481e16edfe89f592621e6560a159e7",
+        "modelSha256": "660c1a3d28c71d928694ad3feafa3a762f671fbf6006e92c057af4727cdecae0",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.source",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintRunExamples.mint_recipient_credit_witness",
+        "kind": "example",
+        "propositionSha256": "bd0802c29784aa54fd204b09a644107f2c4ed74fa3dbd3133a0bc4297c1db209",
+        "modelSha256": "141aebe0046709a0c87bbe8b91a9df14ae27a4ab91b3f4bc70588183b6d63d6f",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.supply",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintObserver.mint_observation_eq_iff",
+        "kind": "universal",
+        "propositionSha256": "7e98d491583b872d87f9b075f81de91c47282b49c978234280ea63c169fa1c1a",
+        "modelSha256": "3cc092f0954f0087dbb1491285802837fb6d27cc78934dbc3fa129604b1159a0",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.decision",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintFailureRelease.two_run",
+        "kind": "universal",
+        "propositionSha256": "b34e40b8cd94765902431f80e2346a0531abad37bb1dd975393d20493f365c70",
+        "modelSha256": "639323bb1dd9e21b2dec48dfdbcf38145c768ceaf8e415347766ae91f1054484",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.decision",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintFailureRelease.private_value_decision_leak",
+        "kind": "example",
+        "propositionSha256": "0b93f4959e7bff28fa49c8a7dd3653393eb1eceec36a1b4ab97e8be6ec47c7d6",
+        "modelSha256": "a808547fd7904065ef1d7dcbc61be767b5cc982e2b1eca953304628f59ba2732",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.decision",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintFailureRelease.refusal_hides_reason",
+        "kind": "example",
+        "propositionSha256": "5c5e7ff85203d383b6524228935d49b1c046ba4ae204957748861eb378f0d1b4",
+        "modelSha256": "440716fabbcc5319e8a5ac698302a61a1e2bb7e49582389ae68018c844c5a671",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      }
+    ],
+    "separateChecks": [
+      {
+        "command": "bash scripts/proofs/replay-mint-proof-profile.sh --trusted-model-sha256 DIGEST NEW_DIR",
+        "covers": "modeled processor credit and the exact emitted files. Needs a reviewed model digest."
+      },
+      {
+        "command": "bash scripts/proofs/replay-mint-native-release.sh",
+        "covers": "decision observer against the modeled native public fields"
+      }
+    ]
+  },
+  "sourceSha256": {
+    "proofs/ConfidentialTokenMintWitness.lean": "49e713a181d515dd097a1af84868cb28679738203b29150bc70bfd380a999388",
+    "proofs/ConfidentialTokenMintOperation.lean": "fa1058a2f29740395dbfea93068de37ad63eb0a94fbcff0fdb730269f1c927ae",
+    "proofs/ConfidentialTokenMintDecryption.lean": "0cd2c550b169515d7026147307d37b99a03647a55a54771d26e5bed1bf7bcdc3",
+    "proofs/ConfidentialTokenMintCircuit.lean": "26e1dc919b1303a5deb7aa2ec9f2b0d1c23ddd0d52c09a9b986a2de2b7038720",
+    "proofs/ConfidentialTokenMintSupply.lean": "385386a6e498a3fd2712a48237eaebe160ac1d1832afc73d78bccd0637389f9b",
+    "examples/openzeppelin/ConfidentialToken.lean": "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
+    "proofs/ConfidentialTokenMintRun.lean": "c336c7510f5adae85fdaa57573a74b721dd4ee91f5c7fc7a8b968f93ae00adc6",
+    "proofs/ConfidentialTokenMintEffects.lean": "0dc866b88e23a90b7218a3800445cd2788e17ddfb239ef4d6f0d048d9a70ce26",
+    "proofs/ConfidentialTokenMintGuarded.lean": "7f98a23ba69cae2a60c0d7150a70b2d0cede3cc64d141da9138329bbdd45fa4c",
+    "proofs/ConfidentialTokenMintFrame.lean": "fd3ac7044db78dfaec7b516d6fd840598fde74c91cc24ad573f67e44011a38ed",
+    "proofs/ConfidentialTokenMintInputs.lean": "40810187bba8be9b6b9490a0b239fdf33de00656071a7c3bb5ae4ab066f6fc2c",
+    "proofs/ConfidentialTokenMintPending.lean": "35960b0e9c2ea4d7e140c71c333863fe7ec6d02beed609cca144f13d40995c0d",
+    "proofs/ConfidentialTokenMintAccountFrame.lean": "a02003515da3b9063a3a94284f32746424fe699468b49fee961f4d73981df5dd",
+    "proofs/ConfidentialTokenMintRunExamples.lean": "ffa6b6441bf9e3a0cc3f6655494fa194c901b467d3e6a5f91ce87a47783edbf8",
+    "proofs/ConfidentialTokenMintObserver.lean": "c508a78176e7acd2d8c78b7bfa30d37f7a0a9de886082faf375c90ca24a428f2",
+    "proofs/ConfidentialTokenMintRunFailure.lean": "85f2aa85c1d198b1807e615eebc3fb575486c4265c5cd326a4ce63fa04ee24b8",
+    "proofs/ConfidentialTokenMintFailureRelease.lean": "5d444956f71a30fa8592a8a820e1a15034ef785a7892f1fca197a32f37203d6b",
+    "proofs/ConfidentialTokenMintRelease.lean": "bebce0dce71cef62fa02a411fa4fa4c3ea481fc6af6e9b2b9577d3517f80d738",
+    "proofs/ConfidentialTokenMintPreservation.lean": "d55158bdbcc7630b518dfa7e668d4cec4ce67be3f8ce31ab0e01129d6bb9a987",
+    "proofs/ConfidentialTokenMintGroupAgreement.lean": "f1eb556600237d114a3b1e1e602a5c3ee4e0584a659de5ddbd0ad5b649ac9b2c",
+    "proofs/ConfidentialTokenMintPlanEvaluation.lean": "e1a016cdfe97f9f024a16a03ba6e211dec0e2838147fbf1eaaa36e3f225203b7",
+    "proofs/ConfidentialTokenMintMachineTrace.lean": "2f20bd4f56ef871404d136d5fe80eb252dce965b9059c1c117362d814ae26699",
+    "proofs/ConfidentialTokenMintImpactMachine.lean": "631528102c12ab471b0762dcb4bf3ee06d11161e0cb20ee9c17bada3d35c418a",
+    "proofs/ConfidentialTokenMintCandidate.lean": "3f45fbf19e8936a0c16396848852443c0e0385c10da0d2649aba3784802f6939",
+    "proofs/ConfidentialTokenMintAssignment.lean": "e629c70ad5163fe876d52d7313b78ce2bb71def371a2dbd35cbfeb76f6a98268",
+    "proofs/ConfidentialTokenMintNativeMeaning.lean": "cb928f15993c3abd1c5708b44082004ab3905ce92a0e08b4815ab87c3769a89d",
+    "proofs/ConfidentialTokenMintRelation.lean": "47b1b50f7ff6df50f31601286f1ca3afdf41507bc87380b837a637050557be1b",
+    "proofs/ConfidentialTokenMintNativeSupply.lean": "07c31aebaf1d1bae6b7e93ff2131cc4671b1080ae081260871e1d3184f97dcdf",
+    "proofs/ConfidentialTokenMintNativeReads.lean": "33e363b51416bd62693237e2954152dda019950999d83ffc062d43d6d59bef5d",
+    "proofs/ConfidentialTokenMintImpactPlan.lean": "bffcb9562b4cdc0bbe051c15970773d781ec71bd36f7b40d6b796cd2991a484c",
+    "proofs/ConfidentialTokenMintImpactExecution.lean": "73d3ccebd5e7c154ba5d665da92a189e3d6c871fcbccbd27b8190dcf5f92de30",
+    "proofs/ConfidentialTokenMintTranscript.lean": "eab2dad5bfecdb3967c3ad17fa5b4359682003e065d6df0f78463599e2d5c751",
+    "proofs/ConfidentialTokenMintNativeBalance.lean": "4dc2f1baad7dec8bd283273aa28cba4152611a5e33ff7f061830e82fefd4d3e2",
+    "proofs/ConfidentialTokenMintNativeCredit.lean": "a9858143b86c2ae2983d6817ed4b9de16ba803f4747cc47522bd9cf1da6bd35d",
+    "proofs/ConfidentialTokenMintNativeGuards.lean": "325f5aa0eac929744c4db19d0fdffd23532cf6b1d0365ef69d74841949c66ef3",
+    "proofs/ConfidentialTokenMintNativeMemo.lean": "5ad475876d30dcb05b7ed6309c974d7a306280be687f36c76f0d863b063ca733",
+    "proofs/ConfidentialTokenMintNativeSeed.lean": "d086df6a7440810335775bc09f609a08bb9d6d99b58adab72e93d9e60ca14c13",
+    "proofs/ConfidentialTokenMintImpactGroups.lean": "2928ace824f6659362b1c68d1d53d3d1ecfbb22b2e6d33c5ef8c2c05e90c44b2",
+    "proofs/ConfidentialTokenMintPostEncoding.lean": "03002221c36e6af8c1affd1a713646367d59c547e900527e453428fa7883c1dd",
+    "proofs/ConfidentialTokenMintUpdates.lean": "abe5b1e08db6482b65a5375e04f8110e6d0c4192e73e5fdaada800a5a1badd7c",
+    "proofs/ConfidentialTokenMintOutputAgreement.lean": "e1070bbd8be5030d34cffd8b3a7c8d2d933be88a0f0da1992bd51b12a49d6005",
+    "proofs/ConfidentialTokenMintMemoConstruction.lean": "e505560ee7b2816382dcc2874944c145d53b6b4a82233a2399cd9d8836236cec",
+    "proofs/ConfidentialTokenMintBalanceConstruction.lean": "b72f4e20d4044a4722d7088edcf53d9b59dc7b974e3474578b163f6761ba6c43",
+    "proofs/ConfidentialTokenMintSourceInputs.lean": "8b48719e1f683b8f54bc415a1a32bc1fea6da69225fa2c125ce567eba5256a9e",
+    "proofs/ConfidentialTokenMintSourceConstraints.lean": "80f26def8d69f4343a39d092979e8bc641371cbee3d5d6dfaf5e6a9c1f131b52",
+    "proofs/ConfidentialTokenMintHistory.lean": "f5c77ad398aa2aea8cd4e54af98261a8838973f94768938f43b5618ee1d253c4",
+    "proofs/ConfidentialTokenMintMemo.lean": "1c3f50d6693fe6e72bb76937e6b5b09cb1b3a7fa4e3d29577917c135fb5ecb0a",
+    "proofs/ConfidentialTokenMintRootEncoding.lean": "97c3465df923414b6a9761b010a2e4d0bd47dc4170019c3e9e76a77e2c0d0d68",
+    "proofs/ConfidentialTokenMintCompleteness.lean": "e93a7721be3b330078dc58998e63d8eddb0fc18c27d404a74b347b960fbe388c",
+    "proofs/ConfidentialTokenMintMemoRows.lean": "a9e5a9876c0bb3e553632ed03631c75291a465470897ec9b4b8f14afd7194a4a",
+    "proofs/ConfidentialTokenMintMemoCompleteness.lean": "b36b200c65ef1a8cd8c1ae23ad02d07fa764357b51c69b9705f69f1fb2853c70",
+    "proofs/ConfidentialTokenMintMemoTrace.lean": "05d7c2966a56cc76c5610124bf9ace67796b3866a69f974e94d8d70b49c8c767",
+    "proofs/ConfidentialTokenMintCreditCompleteness.lean": "4af7d60b73d2b8902d9d1fdeff6cfd16655f3b598f9753540071e07336ace846",
+    "proofs/ConfidentialTokenMintSeedCompleteness.lean": "8611755b25c42ae3604a7e7afcb1baf3810b79c6509edd0eed5513f20803c87c",
+    "proofs/ConfidentialTokenMintInputCompleteness.lean": "1610435dd3d2e1061ccba819d1ae1f051dba5f2ff2b757339f2cf666ea545007",
+    "proofs/ConfidentialTokenMintOracles.lean": "38ec4f3e7b68e41d990df7743acd78089392396b1a3a4da5db088f9467585045",
+    "proofs/ConfidentialTokenMintInstall.lean": "94283752cfd93fdb247daff4fc5b0cd87e9e38cf18c57f066cac9d4115ee6621",
+    "proofs/ConfidentialTokenMintGuardCompleteness.lean": "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
+    "proofs/ConfidentialTokenMintPrefixConstruction.lean": "9ca646a2b7204d26175e2cc91a7afe534ee56a4c19c4b50ae201b1a250e627dc",
+    "proofs/ConfidentialTokenMintSoundness.lean": "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
+    "proofs/ConfidentialTokenMintLayout.lean": "f793afb536597c9ebbfadbd4357d15507eb251bc8f92b7ec9f3223ec6a81c0c5",
+    "proofs/ConfidentialTokenMintMachineLaws.lean": "7d55f1d573297ed13b04a27c6b214610bcd81af089f422f8b55cf0459d8c8a03"
+  },
+  "artifactSha256": {
+    "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
+    "OpenZeppelinPort.ConfidentialToken.mint.zkir": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+    "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53"
+  },
+  "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+}

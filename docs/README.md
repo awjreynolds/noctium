@@ -8,6 +8,7 @@ Write a contract, prove its specified behavior in Lean, and compile for Midnight
 
 | Your task | Start here |
 | --- | --- |
+| Follow one path from checkout to a local claim | [Contract author guide](guide/README.md) |
 | Write and compile a contract | [Current private claim example](../examples/NoctiumPrivateClaim.lean), [example guide](../examples/README.md), [bounded scalars](../examples/BoundedScalars.lean), [named helpers](development/named-helpers.md), [compile-time generics](development/generics.md) |
 | Understand private and public data | [Scalar disclosure](development/disclosure.md), [structured host control](development/structured-control.md), [private-state lifecycle](designs/private-state-lifecycle.md) |
 | Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence](development/big-bang-11-handoff.md#current-local-evidence) |
@@ -17,6 +18,7 @@ Write a contract, prove its specified behavior in Lean, and compile for Midnight
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |
 | Track Midnight's upcoming contract features | [Roadmap and pinned ledger capabilities](research/midnight-roadmap.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
+| Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |
 | Review compilation and trust | [Layered guarantees](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
 | Review scope and contribute | [Capability goal](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
 | Compare Noctium and Compact | [ZKIR v3 inventory and witness targets](compatibility/comparison.md), [OpenZeppelin benchmark](development/oz-compile-performance.md) |
@@ -49,7 +51,7 @@ These layers establish different properties. Contract theorems describe intended
 | Generic scalar lowering | [Qualified soundness and source completeness](research/generic-scalar-preservation.md), exact two-role checks and independent model pin |
 | Broader compiler preservation | Open [assurance work](https://github.com/awjreynolds/noctium/issues/21), including frontend, other native primitives and general ledger preservation |
 
-The [assurance report](development/assurance.md) documents the proved pruning pass and external boundaries. The [proof audit chain research](research/lean-proof-audit-chain.md) explains the required release chain. Claim-specific proofs do not establish correctness for every source program.
+The [November assurance report](development/assurance.md) records the proved pruning pass and the boundaries at that date. The [proof audit chain research](research/lean-proof-audit-chain.md) explains the required release chain. Claim-specific proofs do not establish correctness for every source program.
 
 ## Language and capability references
 
@@ -82,7 +84,7 @@ The [assurance report](development/assurance.md) documents the proved pruning pa
 - [Portable runtime design](designs/portable-runtime.md) and the [host/runtime boundary](research/noctium-portable-runtime-boundary.md).
 - [Typed source witnesses](development/typed-witnesses.md), including canonical composite calls, source-staged reads, public witness artifacts and the consuming native proof/client handoff.
 - [Compiler optimisation strategy](research/compiler-optimisation-strategy.md), a primary-source review of Lean compilation, explicit artifact targets, ZKIR constraints and plan size.
-- [ZKIR capability research](research/zkir-v3-full-coverage.md), [native inventory](compatibility/zkir-feature-matrix.json) and [ledger capability research](research/midnight-ledger9-capabilities.md). The [raw native guard experiment](research/native-guard-prerequisites.md) records verified prerequisites, with source guard support still gated.
+- [ZKIR capability research](research/zkir-v3-full-coverage.md), [native inventory](compatibility/zkir-feature-matrix.json), [composition inventory](compatibility/compositions.md) and [ledger capability research](research/midnight-ledger9-capabilities.md). The [raw native guard experiment](research/native-guard-prerequisites.md) records verified prerequisites, with source guard support still gated.
 - [Compact comparison baseline](research/compact-equivalence-baseline.md). Inventory entries are not a completion percentage.
 - [Glossary](../GLOSSARY.md) for the distinctions between circuits, Impact execution, target profiles and ledger state.
 

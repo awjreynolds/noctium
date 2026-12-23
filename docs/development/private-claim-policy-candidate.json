@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "status": "unapproved candidate",
+  "operation": "PrivateClaim.claim",
+  "independentPolicyReviewVerified": false,
+  "releaseApproved": false,
+  "scope": {
+    "operation": {
+      "name": "PrivateClaim.claim",
+      "circuit": "claimRelation",
+      "inputs": [
+        {
+          "name": "root",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "campaign",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "suppliedNullifier",
+          "type": "Native",
+          "visibility": "public"
+        },
+        {
+          "name": "secret",
+          "type": "Native",
+          "visibility": "private"
+        },
+        {
+          "name": "sibling0",
+          "type": "Native",
+          "visibility": "private"
+        },
+        {
+          "name": "sibling1",
+          "type": "Native",
+          "visibility": "private"
+        },
+        {
+          "name": "direction0",
+          "type": "Bool",
+          "visibility": "private"
+        },
+        {
+          "name": "direction1",
+          "type": "Bool",
+          "visibility": "private"
+        }
+      ],
+      "result": [
+        {
+          "name": "nullifier",
+          "type": "Native"
+        }
+      ]
+    },
+    "intendedBehaviour": "A holder of a secret under the accepted two-level Merkle root claims once per campaign. The claim records a public nullifier so the same call cannot succeed again.",
+    "admittedInputs": [
+      "evaluation modulus equals the source field modulus",
+      "every Native input is below the modulus",
+      "stored root and campaign are below the modulus",
+      "recorded nullifiers are distinct, below the modulus and marked true",
+      "no premise assumes a valid path, a matching root or campaign, or an unused nullifier"
+    ],
+    "enabledWhen": [
+      "the leaf, both path hashes and the nullifier hash evaluate to the supplied root and nullifier",
+      "stored root and campaign equal the public inputs",
+      "the nullifier is unrecorded"
+    ],
+    "initialConditions": [
+      "root and campaign are configured and the spent map is empty"
+    ],
+    "allowedTransitions": [
+      {
+        "when": "an admitted call succeeds",
+        "result": "the root and nullifier relations hold, stored root and campaign equal the public inputs, the nullifier was unrecorded, the output is the nullifier and the spent map gains exactly that nullifier"
+      }
+    ],
+    "refusedTransitions": [
+      {
+        "when": "the path or nullifier relation, stored root, stored campaign or unused nullifier check fails",
+        "result": "the source call returns an error and yields no successor state"
+      }
+    ],
+    "replay": {
+      "when": "the same call is retried from the resulting state",
+      "result": "error: state map key already present"
+    },
+    "frame": {
+      "changed": [
+        "spent"
+      ],
+      "unchanged": [
+        "acceptedRoot",
+        "campaignId"
+      ]
+    },
+    "reachability": {
+      "universal": "every enabled call succeeds",
+      "example": "the zero-hash fixture has an enabled call from an initial state"
+    },
+    "observers": {
+      "source": {
+        "audience": "anyone reading a successful call and public state",
+        "fields": [
+          "public inputs",
+          "nullifier output",
+          "final public state"
+        ],
+        "authorizedRelease": "none beyond the declared public inputs",
+        "privacy": "two successful admitted calls with equal public inputs, state and context give the same outcome"
+      },
+      "nativeTranscript": {
+        "audience": "anyone reading the modeled public transcript of an accepted call",
+        "fields": [
+          "public inputs",
+          "reads",
+          "Impact operations and activity",
+          "statement",
+          "final state"
+        ],
+        "authorizedRelease": "none beyond the declared public inputs",
+        "privacy": "two accepted modeled runs with equal public inputs, entering state and host context give the same observation"
+      }
+    },
+    "exclusions": [
+      "refused calls and their diagnostics",
+      "termination, timing and resource use",
+      "proof bytes",
+      "host provider traffic and logs",
+      "fees, submission and settlement",
+      "linking a nullifier to a claimant by guessing the secret",
+      "deployed contract identity"
+    ]
+  },
+  "assumptions": [
+    "Lean kernel and the listed axioms",
+    "the Lean source evaluator matches the intended language meaning",
+    "the evaluation context's Poseidon results agree with the native hash",
+    "the hash resists collisions and preimages, which no cited theorem proves",
+    "the emitted JSON files decode to the reviewed native program and plan, checked separately from the cited theorems",
+    "the Lean model of the ZKIR checker and Impact VM matches the pinned native implementation",
+    "the proof system is sound and zero knowledge",
+    "authenticated ledger state and atomic settlement"
+  ],
+  "openQuestions": [
+    "Should one secret be able to claim in several campaigns? The nullifier covers the secret and campaign, so the source allows it.",
+    "Must the tree depth stay at two? The example fixes two levels as a workload choice.",
+    "Who sets or replaces the accepted root and campaign? The operation only reads them.",
+    "May a claim be submitted on behalf of the holder? The source binds no recipient or caller, so anyone with the witness can submit it."
+  ],
+  "evidence": {
+    "modules": [
+      "proofs.PrivateClaimNativePrivacy"
+    ],
+    "roots": [
+      {
+        "channel": "claim.source",
+        "declaration": "Noctium.PrivateClaimVerification.functional",
+        "kind": "universal",
+        "propositionSha256": "b301b037b67ad1b729b6543e6c62ff2e633808c7f0aec8cc2f99eb445cb48941",
+        "modelSha256": "01bcff412e9ee9a9c06d9e88d79568b0dde157b710aba08860e6a6b541566c19",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "claim.source",
+        "declaration": "Noctium.PrivateClaimVerification.privacy",
+        "kind": "universal",
+        "propositionSha256": "24f33a3bbdba99e2656672433c1ce7c24498c648433a4c1b15b4c2bad88b2ade",
+        "modelSha256": "d8798d3142d812f9028fbc73451c39ac8a8a6827fb15afa6a37c4ba0732a1c38",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "claim.native-model",
+        "declaration": "Noctium.PrivateClaimNativeState.decoded_execution_sound",
+        "kind": "universal",
+        "propositionSha256": "05eaaee78ac296b95c17e88334263e099d258350919ab915a34b340da6d50e3f",
+        "modelSha256": "c63b9f94f65c4cda2294c41771fc03b9afb57363877e310f5319344ff2c54389",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "claim.native-model",
+        "declaration": "Noctium.PrivateClaimNativePrivacy.native_progress",
+        "kind": "universal",
+        "propositionSha256": "5cd4a16a6a5cc410d006c35c13e0ea769b4e58c1700291e64087ef99a6474113",
+        "modelSha256": "fd2847fd412ce8d8d22cffef3343e0597a95d3305c558672d3d4624c330acf3b",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "claim.native-transcript",
+        "declaration": "Noctium.PrivateClaimNativePrivacy.decoded_bound_privacy",
+        "kind": "universal",
+        "propositionSha256": "6e72241db0633438d3e396e5c39dfc4d5744760ec2abadd584d3d31e5daea904",
+        "modelSha256": "593964a887372c8212ed03ef912d3f1cb338e39bbfc5c632465df15006a47dd1",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "claim.native-transcript",
+        "declaration": "Noctium.PrivateClaimNativePrivacy.different_private_fixture_pair",
+        "kind": "example",
+        "propositionSha256": "14183f7e6b7338ba615930df6f76f2bf6b9bc3fec7d38ee784efb9f909ae5654",
+        "modelSha256": "cb26205685b001c7d217bf7b798e369201169eed51833e2a246e69df5235dbe0",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      }
+    ],
+    "separateChecks": [
+      {
+        "command": "python3 scripts/proofs/check-private-claim-audit.py --report --check-negatives",
+        "covers": "source roles against the pinned policy model"
+      },
+      {
+        "command": "python3 scripts/proofs/check-private-claim-replay.py",
+        "covers": "two fixed calls through the source and pinned native checker"
+      }
+    ]
+  },
+  "sourceSha256": {
+    "proofs/PrivateClaimNativePrivacy.lean": "00e51bd66ff9fe8e1f0136bdafde418ab44eb62aa7e4654572e92f5886c9c703",
+    "proofs/PrivateClaimNativeState.lean": "6637c2ee5d0e2684b73814383ecfc138e1f92f64c9e5e23d1632fb3044da844b",
+    "proofs/PrivateClaimLowering.lean": "713c381801642a2e820466fa400bf35ee3e8d4d093943fbc7a025335eb361ae7",
+    "proofs/PrivateClaim.lean": "625d6846f3c3075dbe6d5e0c5c0f33601ded817705d21fa45726ecdc599e5a76",
+    "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
+    "proofs/PrivateClaimVerification.lean": "1be046b059b168b3e28896240aa636a19bcd6fc9c7f29164062a2e07a363f7e8"
+  },
+  "artifactSha256": {
+    "PrivateClaim.claim.impact.json": "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c",
+    "PrivateClaim.claim.zkir": "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e",
+    "noctium.json": "e33208e7c23d9446cf1db66c69e6329f5296ab8afcac5fac555f054956a66f51"
+  },
+  "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+}

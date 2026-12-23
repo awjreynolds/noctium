@@ -284,15 +284,62 @@ the insertion model keeps the second coordinate and the checker rejects
 the instruction. The mint decoder requires distinct output names.
 
 The pinned VM tests cover identity, inverses, zero and nonzero exponents
-and 40 changed output coordinates. A separate coordinate admission check
-accepted a changed input pair expected to fail. The exact correspondence
-between VM admission and the model's membership predicate remains open.
-No conclusion about acceptance of a whole mint follows from admission
-alone. Run the controls with
+and 40 changed output coordinates. Run them with
 
 ```bash
 python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_point_controls -- --ignored --exact --nocapture
+```
+
+#### Coordinate admission
+
+The native `check` accepts some pairs that the Lean predicate
+`Noctium.Jubjub.pointValid` rejects. On ZKIR revision `7a51b33` with
+`midnight-circuits` 7.3.0, `from_coordinates` recovers the point from y and
+the lowest bit of x. It ignores the rest of x and stores the recovered
+point. For the generator `(x, y)`, the pair `(x + 2, y)` stores the
+generator and `(x + 1, y)` stores its negation. An earlier version of this
+page reported such an acceptance without recording the pair or revision.
+
+A verified proof still requires exact coordinates. The circuit constrains
+both inputs to equal the constructed point, and proofs for changed pairs
+fail verification. Noctium's compiler also reads each constructed point
+back and compares both coordinates, so `check` rejects changed pairs in
+compiled contracts.
+
+| Pair | `from_coordinates` in `check` | Verified proof | Typed point input, Noctium host and stored cell | Lean |
+| --- | --- | --- | --- | --- |
+| Subgroup point or identity | Accept | Accept | Accept | True |
+| Wrong x for the y of a non-identity subgroup point | **Accept, store the recovered point** | Reject | Reject | False |
+| Even nonzero x, y = 1 | **Accept, store the identity** | Reject | Reject | False |
+| Odd x, y = 1 | Reject | No proof | Reject | False |
+| Off the curve, other rows excluded | Reject | No proof | Reject | False |
+| Order 2, 4 or 8, or a subgroup point plus order 2 | Reject | No proof | Reject | False |
+
+"No proof" means the pinned prover stops at the same check before it builds
+a proof. For these rows the circuit's own rejection rests on reading its
+constraints: it proves the point is eight times a point on the curve.
+
+Compressed encodings follow separate decoders. The ledger byte decoder and
+the `from_bytes` instruction reject an unreduced y and an identity with
+its sign bit set. The upstream ledger library's typed value decoder has the
+same tolerance for a changed x as `from_coordinates`. Noctium's host does
+not use it to admit contract inputs or stored cells.
+
+The Lean model describes admission by exact membership, so it does not
+describe an isolated `from_coordinates` in `check`. The mint theorems keep
+their premises. For every tested pair, the coordinate law in `OracleLaws`
+holds when the context uses `Noctium.Jubjub.pointValid`. It fails if VM
+acceptance alone defines membership. The history replay avoids this by requiring the
+returned pair to match the request.
+
+Run the controls with
+
+```bash
+NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS=/path/to/bls_midnight_2p6 \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 \
+  --test jubjub_coordinate_admission -- --include-ignored
 ```
 
 ### Hash inputs and digest fields
@@ -342,7 +389,8 @@ valid inputs, and successful hash calls return 32 bytes. These are laws of
 the evaluation context. Each successful history replay proves these laws
 for its own recorded table and uses the agreement theorem to derive the
 tagged result. The four examples do not establish these laws for arbitrary
-Rust inputs or resolve the [coordinate discrepancy](#jubjub-points).
+Rust inputs. The [coordinate controls](#coordinate-admission) record where
+native admission differs from the model.
 
 [checked_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
 starts from a successful typed execution of the checked mint program.

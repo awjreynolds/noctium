@@ -1,4 +1,4 @@
-import { approvals, interruptible, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
+import { approvals, interruptible, maintenanceProposal, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -6,7 +6,7 @@ const encode = value => new TextEncoder().encode(JSON.stringify(value))
 
 // The worker owns the BrowserClient. The journal stays on the application's origin.
 // Rust decodes and checks each service reply against the pending request.
-export function browserAttempt({client, profile, attemptId, contractAddress, event,
+function browserDriver({client, profile, attemptId, contractAddress, event,
   approve, checkpoint, journal, provider, dropSubmitAcknowledgement = false}) {
   const decide = approvals(profile, attemptId, approve, contractAddress, event)
   let dropped = false
@@ -102,7 +102,54 @@ export function browserAttempt({client, profile, attemptId, contractAddress, eve
       finally { context.fill(0) }
     }
   }
-  return transactions(driver)
+  return driver
+}
+
+export function browserAttempt(options) {
+  return transactions(browserDriver(options))
+}
+
+function requireWorker() {
+  if (typeof WorkerGlobalScope !== "function" || !(globalThis instanceof WorkerGlobalScope))
+    throw new SdkError("unavailable_capability")
+}
+
+/** Propose a change, have the owner sign it outside this worker, then open a fresh client.
+ * `authorize` receives the frozen proposal and returns the canonical tagged signature,
+ * or undefined to refuse. The caller keeps `state` unless Rust accepts the signature.
+ *
+ * The signature covers the contract address, updates and counter. It does not cover the
+ * displayed state digests or TTL. The TTL is not an expiry: anyone holding the signature can
+ * reuse it with a new TTL until the counter moves. Cancelling, aborting or denying funding
+ * after signing does not revoke it. */
+export async function authorizeBrowserMaintenance({target, state, action, ttl, profile, contractAddress,
+  authorize, clientDescriptor, setup}, signal) {
+  requireWorker()
+  if (signal?.aborted) throw new SdkError("cancelled")
+  if (!Number.isSafeInteger(ttl) || ttl <= 0) throw new SdkError("invalid_value")
+  const body = JSON.stringify({abiVersion: protocolVersions.abiVersion, ttl, action})
+  const request = new TextEncoder().encode(body)
+  // The owner sees the action Rust received. The caller's object may change between reads.
+  const requested = JSON.parse(body)
+  let reply
+  try { reply = target.proposeMaintenance(state, request) }
+  catch { throw new SdkError("invalid_reply") }
+  const proposal = maintenanceProposal(decodeWitnessReply(reply),
+    {profile, contractAddress, action: requested.action, ttl: BigInt(requested.ttl)})
+  const signature = await interruptible(signal, async () => {
+    try { return await authorize(proposal) } catch { throw new SdkError("signing_refused") }
+  })
+  if (signal?.aborted) throw new SdkError("cancelled")
+  if (!(signature instanceof Uint8Array) || signature.length === 0) throw new SdkError("signing_refused")
+  // Rust derives the update again, checks this signature and draws its own entropy.
+  try { return target.startMaintenance(state, request, signature, clientDescriptor, setup) }
+  catch { throw new SdkError("signing_refused") }
+}
+
+/** Fund, approve, submit and commit a client opened by authorizeBrowserMaintenance. */
+export function browserMaintenanceAttempt(options) {
+  requireWorker()
+  return transactions({...browserDriver({...options, event: "Maintain"}), authorized: true})
 }
 
 const witnessDecoder = new TextDecoder("utf-8", {fatal: true})

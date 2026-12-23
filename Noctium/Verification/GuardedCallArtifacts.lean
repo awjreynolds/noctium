@@ -319,7 +319,7 @@ private theorem guarded_effect_availability_of_empty_paged_bindings
 /-- The checked return requirements evaluate in the actual final source
 environment. The typed complete frame supplies the interpretation used by
 the expected artifact, while the effect proof transports it to source. -/
-private theorem expected_returns_after_checked_call
+theorem expected_returns_after_checked_call
     (state : List StateDecl) (sourceEntry : Entrypoint)
     (expected : Native.Expected) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)

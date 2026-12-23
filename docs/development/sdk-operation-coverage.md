@@ -951,11 +951,11 @@ Offline checks trust the original nodes for finality and the retained runs
 for key generation. They do not establish current canonical blocks, public
 network identity or the deployment release gate.
 
-## Independent development policy reviews
+## Agent reviews of the development policies
 
-[Six source reviews](sdk-policy-reviews.json) cover the inputs, success
+[Six source reviews](sdk-policy-reviews.json), each by a separate agent, cover the inputs, success
 conditions, observer and exclusions for each operation at revision
-`22a96a09`. Each reviewer examined a separate operation. The coverage
+`22a96a09`. No human or outside review is recorded. The coverage
 checker verifies the review file, exact profile, functional and privacy
 declarations and supporting files. The existing profile verifier checks
 the source and proof provenance. A changed review or supporting file
@@ -974,6 +974,45 @@ The reviews do not authorize a release. Run the focused checks with
 `python3 -B -m unittest discover -s tests -p test_sdk_policy_reviews.py`
 and the full CLI checks with
 `python3 -B tests/check-sdk-operation-coverage.py "$report"`.
+
+## Gate records
+
+Each proof profile lists its open gates as fixed text. A
+[gate record](sdk-gate-records.json) can close one of those gates for one
+operation without changing the pinned profile.
+[sdk-gate-records.py](../../scripts/proofs/sdk-gate-records.py) pins the file
+by SHA-256 and rejects the whole coverage run when any record is invalid.
+An empty list leaves every gate open.
+
+| Field | Content |
+| --- | --- |
+| `operation`, `gate` | One open gate of one operation. A second record for the same pair is an error. |
+| `requirement` | The exact repair text from the current profile |
+| `basis` | The kind of evidence. Each gate accepts only the kinds below. |
+| `scope` | `{"network": "localnet"}`, plus `hosts` for a host record. Policy and processor records use `domain`. |
+| `claim`, `excludes` | What the evidence shows and what it leaves out. Both appear in the report. |
+| `identity` | Source, registry, target, proof profile and verifier key digests plus the ledger genesis. Host records add `hostSourceSha256`. All must equal the current values. |
+| `evidence` | Repository paths with SHA-256 digests |
+
+| Gate | Basis | Rule |
+| --- | --- | --- |
+| `policy-review` | `outside-review` | An accepted statement by an independent outside reviewer. The owner cannot sign it. The [agent reviews](#agent-reviews-of-the-development-policies) disclaim release sign-off, so the checker rejects them. |
+| `processor` | `kernel-proof`, `owner-trust-decision` | Lean proofs for the stated domain with no axioms beyond the reviewed three, or an accepted decision by the owner. Bounded comparison runs have no basis here. |
+| `host` | `host-runs` | A report from Node and one from Chrome. Each names the operation, host, genesis, verifier key and host source that ran. |
+| `deployment` | `finalized-receipts` | At least one settled receipt report that this coverage run already validated for the same operation |
+
+The checker reads a statement but cannot confirm who signed it or replay the
+Lean source it names. The reviewer who changes the record file and its pin
+must do both.
+
+A closed gate leaves the strict findings. The report lists it under scoped
+gate records and strict mode prints it to stderr with its scope and
+exclusions. `releaseApproved` stays false. A localnet record makes no claim
+about a public network or a release. `verify-proof-profile.py` ignores gate
+records, so its `--require-gate` option still reports the gate as missing.
+
+Run `python3 -B -m unittest discover -s tests -p test_sdk_gate_records.py`
+for the rejection cases.
 
 ## Read the findings
 

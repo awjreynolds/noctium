@@ -1,6 +1,6 @@
 # Native acceptance for the fixed 220 capabilities
 
-[Roadmap](https://github.com/awjreynolds/noctium/issues/1365) · [Acceptance table](native-220.json) · [Wider release goals](GOAL.md)
+[Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) · [Acceptance table](native-220.json) · [Wider release goals](GOAL.md)
 
 ## Scope and evidence
 

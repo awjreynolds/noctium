@@ -128,7 +128,7 @@ Noctium keeps contract authoring, typed IR, reference semantics and native lower
 | Lean authoring and compiler | [Architecture and boundaries](docs/designs/architecture.md), [example contracts](examples/README.md) and the matching [language implementation guide](docs/README.md#language-and-capability-references) |
 | Runtime, SDKs and private state | [Portable runtime](docs/designs/portable-runtime.md), [private-state lifecycle](docs/designs/private-state-lifecycle.md) and [native client](docs/development/native-client.md) |
 | Proof and release evidence | [Proof chain and reproduction](docs/README.md#follow-the-proof-chain), [proof registration](docs/development/proof-registration.md) and [native deployment audit](docs/development/private-claim-deployment-audit.md) |
-| Compiler proof and native conformance | [Current proof queue](https://github.com/awjreynolds/noctium/issues/1365), [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
+| Compiler proof and native conformance | [Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
 
 If a behavior or boundary is unspecified, capture the decision and proposed acceptance check in a linked Wayfinder issue. Once agreed, record the design in `docs/designs/` when later tickets will depend on it. Link the implementation issue and its focused evidence back to the design.
 
@@ -181,9 +181,12 @@ Use an exact feature or entity ID from your issue or the relevant implementation
 ```sh
 python3 scripts/query-capability.py compact C-ADT-COUNTER-INCREMENT
 python3 scripts/query-capability.py zkir ZKIR-OP-ENCODE
+python3 scripts/query-capability.py composition effect.writeCell
 ```
 
 Add `--full` for the row's acceptance details and evidence paths. The ZKIR view includes the later source snapshot alongside the historical audit row. Registration records a source route. Qualification still depends on the evidence for the exact profile and scope.
+
+The `composition` view shows which operation, type and control-flow combinations the compiler admits, with their proof status or diagnostic. After a compiler change, run `python3 scripts/check-compositions.py`. The [composition guide](docs/compatibility/compositions.md) explains how to update the inventory.
 
 ## Focused local fixture generation
 

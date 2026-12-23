@@ -616,9 +616,24 @@ The same intermediate state rejects a request for 4. Changing only the
 second burn's plaintext witness from 3 to the original 5 fails the native
 circuit check.
 
-These checks use synthetic keys. Compiler preservation for transfer,
-approval and both burns, proof generation and settlement require separate
-evidence.
+These histories use synthetic keys and the native circuit checker. They
+generate no zero-knowledge proofs and submit no transactions. Two other kinds
+of evidence cover the same operations.
+
+- **Proofs and finalized calls.** The
+  [18 November localnet scenario](#native-host-and-staged-installation) proved
+  and finalized one call each to `transfer`, `approve`, `burn` and `burnFrom`.
+  It qualifies the compiler and source revisions in its
+  [receipt record](../../tests/confidential-token-localnet-evidence.json).
+- **Correspondence between source and circuit.** Lean theorems compare source
+  calls with the decoded circuit and ledger plan. Coverage differs by operation.
+
+| Operation | Correspondence theorem | Still open |
+| --- | --- | --- |
+| `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean), in both directions, for checked artifact bytes, an encoded snapshot and stated curve coordinates | Agreement with the native Rust implementation |
+| `burnFrom` | [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean), in both directions, for checked artifact bytes, an encoded entering ledger and the Midnight field modulus. No curve or hash law is assumed. | Agreement with the native Rust implementation. The [wire map](#delegated-burn-equivalence) is written by hand. |
+| `transfer` | [`iff_source`](../../proofs/ConfidentialTokenTransferNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [approval and transfer equivalence](#approval-and-transfer-equivalence). |
+| `approve` | [`iff_source`](../../proofs/ConfidentialTokenApproveNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [approval and transfer equivalence](#approval-and-transfer-equivalence). |
 
 ## Composed mint
 
@@ -661,6 +676,22 @@ NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   --no-default-features --features zkir-321 --test confidential_token \
   confidential_token_mint_binds_recipient_and_amount_across_calls -- --ignored --exact
 ```
+
+### Saved circuits for the Rust tests
+
+The Rust tests embed the relations, Impact plans and witness controls in
+[`confidential-token/321`](../../runtime/tests/fixtures/confidential-token/321).
+Build `noctium`, then compare them with fresh compiler output:
+
+```sh
+python3 -B scripts/check-confidential-token-fixtures.py
+```
+
+After a reviewed source or compiler change, run it with `--write` and rerun
+the token tests. The two files in
+[`confidential-token-legacy-bytes`](../../runtime/tests/fixtures/confidential-token-legacy-bytes/321)
+date from `67d2e54c`. They cover the host's support for one Impact input per
+public byte, which the compiler no longer emits.
 
 ### Offline proofs for one linked intent
 
@@ -1054,9 +1085,9 @@ remain separate obligations. The following positions start at zero.
 | Private | 65 | Private balance input |
 
 The replay rejects an extra declaration, reordered public keys, reordered
-private bytes, changed balance visibility and a renamed counter. Proving
-the complete witness relation, deriving the private balance, points and
-mask, and verifying the full ledger encoder remain open.
+private bytes, changed balance visibility and a renamed counter. The
+[equivalence theorem](#delegated-burn-equivalence) covers the complete
+witness relation and the ledger encoder.
 
 ### Delegated burn ledger execution
 
@@ -1226,7 +1257,7 @@ the nested map in slot 8. Missing entries start at one. A wrong cell type,
 an absent root or an overflowing successor fails. The supplied request
 must equal the previous value plus one. Twelve counter cases and six
 supply cases exercise these rules. The proof starts from the modeled
-ledger vector. Relating the entire vector to the source ledger stays open.
+ledger vector. The source encoder below builds that vector from a source ledger.
 
 The [record constructor](../../proofs/ConfidentialTokenBurnFromRecordInputs.lean)
 populates the owner key, spender key, four input ciphertext points and all
@@ -1268,6 +1299,8 @@ assignment satisfies the full circuit exactly when the debit fits the private
 balance and public supply and the requested counter equals the prior counter
 plus one. An absent counter starts at zero. Preparation checks both spender
 openings, so this equivalence says nothing about inputs rejected earlier.
+[`Forward.prepared`](../../proofs/ConfidentialTokenBurnFromForward.lean) shows
+that preparation succeeds whenever the matching source call does.
 
 With the Jubjub model, a matching owner secret and agreement of the incoming
 copies, `debit` proves both output ciphertexts open to the remaining balance
@@ -1329,8 +1362,82 @@ The [counter rejection proof](../../proofs/ConfidentialTokenBurnFromArtifactRetr
 does not assume a successful source call. Given a stored counter and a
 read resolving to the same spender, the modeled guard rejects stale or
 skipped values. An exhausted counter prevents a successful read. These
-rejections hold for arbitrary supplied outputs. They do not establish
-general soundness for arbitrary satisfying circuit assignments.
+rejections hold for arbitrary supplied outputs. The equivalence below
+covers arbitrary satisfying circuit assignments.
+
+### Delegated burn equivalence
+
+[`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean) relates native
+acceptance to the source call in both directions. It has four premises:
+
+- the ZKIR bytes pass `CurveCircuit.check`
+- the Impact bytes pass `ImpactBytes.check`
+- the entering source ledger encodes to the modeled roots
+- the evaluation context uses the Midnight field modulus
+
+For any hash function in the circuit relation, public and private input
+tapes, prior read trace and final machine, these two statements are equivalent:
+
+- **Native.** The ZKIR bytes decode, some assignment satisfies every row with
+  those tapes, and the decoded plan reaches that machine from the encoded ledger.
+- **Source.** Some typed arguments and spend counter have a successful ledger
+  read, those tapes and a successful `burnFrom` call. The read checks the caller
+  identity, both registered keys and the stored points. The next ledger encodes,
+  and the final machine holds that encoding and the call's read trace.
+
+[`native_to_source`](../../proofs/ConfidentialTokenBurnFromSoundness.lean)
+gives more detail for one satisfying assignment and accepted plan. It
+recovers the arguments and shows that witness preparation for them succeeds
+and rebuilds the same assignment. It also gives the exact source outputs.
+[`Forward.checked_execution`](../../proofs/ConfidentialTokenBurnFromForward.lean)
+goes the other way. Unlike the successor theorem above, it derives successful
+preparation from the source call.
+
+Neither direction assumes a law of the hash or curve oracles. Both sides use
+the same evaluation context, so agreement between those oracles and the native
+primitives stays open. The debit theorems above still need the Jubjub model.
+
+The plan names its operands and the circuit numbers its wires. The map between
+them, [`Recover.wires`](../../proofs/ConfidentialTokenBurnFromRecoverLedger.lean),
+is written by hand and is part of what the theorem says. Nothing derives it from
+the compiler or the artifacts. Two checks support it:
+
+- `Exact.wires_built` proves that a constructed witness yields the operands of
+  its typed arguments and ledger snapshot.
+- The [native comparison](#delegated-burn-native-comparison) runs the plan from
+  these wires in four cases and reaches the source successor each time. Changing
+  any one of 26 wires that the plan compares makes the plan reject.
+
+### Approval and transfer equivalence
+
+One [generic theorem](../../proofs/ConfidentialTokenNativeExact.lean) covers any
+entrypoint whose emitted bytes pass its `check`. [`approve`](../../proofs/ConfidentialTokenApproveNative.lean)
+and [`transfer`](../../proofs/ConfidentialTokenTransferNative.lean) are instances. The check
+decodes the circuit and plan, finds the wires of each source expression and compares
+the result with the source entrypoint. No wire map is written by hand.
+
+`iff_source` has four premises:
+
+- the bytes pass `check`
+- the entering source ledger encodes to 12 native slots
+- the evaluation context uses the Midnight field modulus
+- decoding affine coordinates, when it succeeds, returns those coordinates
+
+The direction from native to source needs only the first two. No hash law is
+assumed. The source side also requires each point argument to decode to itself.
+Both directions cover the input tapes, final ledger, observed cells and returned caller.
+
+The replay compares four approvals and three transfers with the native runtime.
+It rejects changed plans, changed Impact rows and circuits with a row removed. In
+each circuit, 12 rows can be removed without rejection. They repeat equality checks
+that other rows already make.
+
+`check` runs as compiled Lean on fresh bytes, so its result is not a kernel theorem.
+The plan's `state`, `constructor` and `circuit` sections are not decoded. The Impact
+machine is a model without gas, caching or serialization.
+
+This checkout has no theorem connecting the source of `registerWithKey`, `sweep`
+or `transferFrom` to its emitted circuit and plan.
 
 ### Delegated burn native comparison
 

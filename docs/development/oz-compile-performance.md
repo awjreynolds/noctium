@@ -1,5 +1,9 @@
 # OpenZeppelin confidential-token compilation benchmark
 
+This page keeps measurements from several revisions. For the current token
+sizes, verifier keys and proof coverage of each rewrite, see
+[ZKIR optimization readiness](zkir-optimization-readiness.md).
+
 The latest November 19 development benchmark measured **3.69 s for Noctium** and **0.285 s for Compact 0.36.1**. Noctium used a prebuilt compiler and native Lean library from a development worktree based on `cedb6ef`, including uncommitted compiler changes. The [machine-readable sample](oz-compile-performance.json) records the revision, source and executable hashes.
 
 The builds use different contract interfaces, state paths and artifact sets. Noctium ran with range deduplication and emitted ledger and witness artifacts with zero SDK bindings. Compact ran with `--skip-zk`. Both excluded key generation and proving.

@@ -111,6 +111,19 @@ def check_source(identity, *, module_quotation):
                 "different module quotation source inventory")
 
 
+def emit_fixtures(work, env):
+    """Build the compiler in work/source and emit both SDK fixtures with their registry."""
+    source = work / "source"
+    command(["lake", "build", "noctium", "Noctium.Verification.ExportAudit",
+             "Noctium.Verification.GenericStateExportAudit", "Noctium.Verification.NativeRelationJson",
+             "Noctium.Verification.ImpactScheduleComparison", "Noctium.Verification.ScalarCircuit",
+             "Noctium.Verification.SourceEffects"], source, env)
+    command([".lake/build/bin/noctium", "compile", "tests/WitnessSource.lean", "--target", TARGET,
+             "--emit", "ledger", "--emit", "witness", "--emit", "control", "--bindings", "typescript",
+             "--output", work / "first"], source, env)
+    command(["bash", "scripts/proofs/check-sdk-inventory.sh", work, work / "first"], source, env)
+
+
 def cold_lean(work, *, module_quotation=False):
     require(__debug__, "run with Python assertions enabled")
     require(not any(work.iterdir()), "cold build requires an empty working directory")
@@ -122,14 +135,7 @@ def cold_lean(work, *, module_quotation=False):
     env = environment(work)
     require(not (source / ".lake").exists() and not Path(env["LAKE_CACHE_DIR"]).exists(),
             "cold build requires an empty Lake cache")
-    command(["lake", "build", "noctium", "Noctium.Verification.ExportAudit",
-             "Noctium.Verification.GenericStateExportAudit", "Noctium.Verification.NativeRelationJson",
-             "Noctium.Verification.ImpactScheduleComparison", "Noctium.Verification.ScalarCircuit",
-             "Noctium.Verification.SourceEffects"], source, env)
-    command([".lake/build/bin/noctium", "compile", "tests/WitnessSource.lean", "--target", TARGET,
-             "--emit", "ledger", "--emit", "witness", "--emit", "control", "--bindings", "typescript",
-             "--output", work / "first"], source, env)
-    command(["bash", "scripts/proofs/check-sdk-inventory.sh", work, work / "first"], source, env)
+    emit_fixtures(work, env)
     verify_inventory((work / "sdk-registry.json").read_bytes(), work / "first", work / "ctor")
     return identity
 

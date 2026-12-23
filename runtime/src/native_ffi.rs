@@ -1983,32 +1983,41 @@ mod tests {
         let entropy = [7u8; 32];
         for (request, status) in cases {
             let (mut proposal, mut client) = (u64::MAX, u64::MAX);
-            let (proposed, started) = unsafe {
-                (
-                    noctium_native_contract_maintenance_propose(
-                        0,
-                        0,
-                        request.as_ptr(),
-                        request.len(),
-                        &mut proposal,
-                    ),
-                    noctium_client_contract_maintenance_start(
-                        0,
-                        0,
-                        request.as_ptr(),
-                        request.len(),
-                        empty.as_ptr(),
-                        empty.len(),
-                        empty.as_ptr(),
-                        empty.len(),
-                        empty.as_ptr(),
-                        empty.len(),
-                        entropy.as_ptr(),
-                        entropy.len(),
-                        &mut client,
-                    ),
-                )
+            // Tests share the runtime's two work slots, so wait while others hold them.
+            let settled = |call: &mut dyn FnMut() -> i32| {
+                loop {
+                    match call() {
+                        LIMIT => std::thread::yield_now(),
+                        status => break status,
+                    }
+                }
             };
+            let proposed = settled(&mut || unsafe {
+                noctium_native_contract_maintenance_propose(
+                    0,
+                    0,
+                    request.as_ptr(),
+                    request.len(),
+                    &mut proposal,
+                )
+            });
+            let started = settled(&mut || unsafe {
+                noctium_client_contract_maintenance_start(
+                    0,
+                    0,
+                    request.as_ptr(),
+                    request.len(),
+                    empty.as_ptr(),
+                    empty.len(),
+                    empty.as_ptr(),
+                    empty.len(),
+                    empty.as_ptr(),
+                    empty.len(),
+                    entropy.as_ptr(),
+                    entropy.len(),
+                    &mut client,
+                )
+            });
             assert_eq!((proposed, started), (status, status));
             assert_eq!((proposal, client), (0, 0));
         }

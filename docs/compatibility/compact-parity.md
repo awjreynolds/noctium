@@ -1,6 +1,6 @@
 # Archived Compact parity plan
 
-This plan records the earlier pinned comparison strategy. The user retired Compact-only delivery work on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The active queue is the [compiler-proof plan](https://github.com/awjreynolds/noctium/issues/1365), with release gates in [#94](https://github.com/awjreynolds/noctium/issues/94). Existing fixtures and observations remain available when a specific Noctium discrepancy needs an external oracle.
+This plan records the earlier pinned comparison strategy. The user retired Compact-only delivery work on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) owns current priorities and release gates. Existing fixtures and observations remain available when a specific Noctium discrepancy needs an external oracle.
 
 The former plan compared each supported Compact capability with Noctium's observable behavior. The [Compact register](compact-feature-matrix.json) retains case IDs, source references and recorded evidence. The instructions below document that retired method. They do not define current acceptance or ready work.
 

@@ -6,9 +6,17 @@ regenerate the K7 verifier from the pinned circuit, check the installed
 verifier bytes and reconstruct the complete deploy and call states. Both
 canonical encodings must match the retained Ledger 9 bytes.
 
-## Status on 18 December 2026
+## Status on 22 December 2026
 
-The Linux comparison has no passing result. The first attempt lost its
+The same Rust test passed on GitHub-hosted Ubuntu x86-64 on 20 December.
+[Run 50648926520](https://github.com/awjreynolds/noctium/actions/runs/50648926520)
+on `26ec4aef` compiled the ScalarWitness fixture on the runner, regenerated
+the K7 verifier and reconstructed both ledger states. The run checked them
+against the pinned digests and retained no separate output record. A later run
+is compared with macOS in the [two-builder comparison](sdk-scalar-builders.md).
+
+The offline ARM64 container replay described below still has no passing
+result. The first attempt lost its
 compiler process during the runtime build. The shared development node also
 ran out of memory. We stopped the second attempt to free the builder. The
 third run used the lower limits below. The memory guard stopped the build
@@ -18,7 +26,8 @@ the container, writable storage and staging directory.
 Offline Cargo metadata resolved 339 packages for Linux ARM64. On macOS,
 the existing ARM64 test executable accepted the staged inputs and rejected
 both altered inputs with the expected errors. The transcript parser rejected
-15 mutations. These checks give no Linux key or state reproduction credit.
+15 mutations. These offline checks give no ARM64 Linux key or state
+reproduction credit.
 
 ## Prerequisites
 

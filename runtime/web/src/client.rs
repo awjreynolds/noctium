@@ -22,7 +22,7 @@ fn bytes(value: &[u8], limit: usize) -> Result<Uint8Array, JsValue> {
     Ok(Uint8Array::from(value))
 }
 
-fn json(value: &impl Serialize, limit: usize) -> Result<Uint8Array, JsValue> {
+pub(crate) fn json(value: &impl Serialize, limit: usize) -> Result<Uint8Array, JsValue> {
     let encoded =
         Zeroizing::new(serde_json::to_vec(value).map_err(|_| JsValue::from(ffi::INTERNAL))?);
     bytes(&encoded, limit)

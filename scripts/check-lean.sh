@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 # Build every library module before checking standalone test imports.
 python3 - <<'PY'
 from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import os
 import platform
@@ -14,33 +15,11 @@ import tempfile
 modules = sorted(".".join(path.with_suffix("").parts) for path in Path("Noctium").rglob("*.lean"))
 subprocess.run(["lake", "build", "Noctium", "noctium", *modules], check=True)
 
-# These sources must fail elaboration for the stated reason.
+# These sources must fail elaboration with the listed errors.
 rejections = {
-    "BalancedUintProductInvalid": "unsigned type exceeds target maximum",
-    "ComputedByteWindowInvalid": "byte slice bounds must satisfy",
-    "Curve25519ScalarArithmeticMixed": "foreignAdd requires matching curve and role",
-    "EmptyLoopReturnInvalid": "unexpected token 'return'; expected 'end'",
-    "EndVectorSliceInvalid": "slice requires start ≤ stop ≤ sequence length",
-    "EnumOrdinalBoundaryInvalid": "wire codec requires a byte length from 2 through 1024",
-    "FixedByteSliceEmptyInvalid": "byte slice bounds must satisfy",
-    "FixedBytesCodecPaddingInvalid": "deserialize requires at least 33 bytes",
-    "GenericSpecializationReversedInvalid": "finite range start exceeds its stop",
-    "HelperShadowInvalid": "helper 'measure' is hidden by a value binding",
-    "NamedFoldOverloadsInvalid": "no compatible helper overload 'step'",
-    "NamedMapOverloadsInvalid": "no compatible helper overload 'selected'",
-    "NativeBytesConcatInvalid": "Noctium expression type mismatch",
-    "NestedGenericForwardingInvalid": "specialization kind mismatch for 'U'",
-    "NominalUIntEqualityInvalid": "eq nominal UInt operands must have the same nominal type",
-    "OrdinaryTupleInputsInvalid": "tuple index 2 is out of bounds",
-    "ReadableConditionalFieldInvalid": "mixed Field and UInt conditional arms require an explicit Field cast",
-    "TwoByteUintCodecInvalid": "serialize requires a byte length from 2 through 1024",
-    "TypedHelperOverloadsInvalid": "ambiguous helper overload 'selected'",
-    "TypedOctetCastInvalid": "packBytes element requires an unsigned type within UInt8",
-    "Utf8ByteDestinationTooNarrow": "Noctium expression type mismatch",
-    "Utf8ByteLiteralTooNarrow": "byte string literal exceeds its declared length 1",
-    "ZeroOnlyUintMultiplyInvalid": "unsigned type exceeds target maximum",
-    "ZeroWidthByteToField": "fromBytesChecked requires at least one byte",
-    "ZeroWidthFieldToByte": "toBytes requires a byte width from 1 through 1024",
+    Path(name).stem: entry["errors"]
+    for name, entry in json.loads(Path("tests/lean-expected-failures.json").read_text()).items()
+    if name.startswith("tests/")
 }
 
 sources = set(Path("tests").glob("*.lean"))
@@ -87,10 +66,9 @@ with tempfile.TemporaryDirectory(dir="build/experiments") as scratch:
             subprocess.run([*lean, source], check=True)
             return
         result = subprocess.run([*lean, source], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        count = 2 if source.stem == "ReadableConditionalFieldInvalid" else 1
         errors = [line for line in result.stdout.splitlines() if "error:" in line]
-        if result.returncode != 1 or sum(expected in line for line in errors) != count:
-            raise SystemExit(f"{source}: expected {count} rejection(s) containing {expected!r}\n{result.stdout}")
+        if result.returncode != 1 or len(errors) != len(expected) or not all(map(str.__contains__, errors, expected)):
+            raise SystemExit(f"{source}: expected these errors in order: {expected}\n{result.stdout}")
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(check, sorted(sources)))

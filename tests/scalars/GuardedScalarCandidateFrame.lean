@@ -359,6 +359,16 @@ private theorem checked_map_segments (enabled : _root_.Bool) :
       assignment canonical_inputs
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state fixtureEntry plan plan_accepted effects_admitted
+  have noPagedMapWrites : GenericStateCheckedReadTrace.MapWriteItemsDisjoint
+      fixtureEntry.pagedBindings fixtureEntry.effects.zipIdx := by
+    have noPages : fixtureEntry.pagedBindings = [] := by with_unfolding_all rfl
+    rw [noPages]
+    change GenericStateCheckedReadTrace.MapWriteTargetsDisjoint []
+      (fixtureEntry.effects.zipIdx.map Prod.fst)
+    rw [List.zipIdx_map_fst]
+    intro item inside
+    cases item <;> simp [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
+      GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have evaluated : GuardedPlanExecution.evalPlan context env plan = .ok (guardedMapOps enabled) := by
     cases enabled <;> with_unfolding_all rfl
   have noAssertions : plan.guards = [] := by with_unfolding_all rfl
@@ -367,10 +377,10 @@ private theorem checked_map_segments (enabled : _root_.Bool) :
   have checked : NativeState.run (guardedMapOps enabled) ⟨[.vector mapSlots], []⟩ =
       some (mapFinal enabled) := by
     cases enabled <;> with_unfolding_all rfl
-  obtain ⟨_, _, chunks, _, segments, reads, _, _, compiled, _, effectsEvaluated, _, _, trace⟩ :=
+  obtain ⟨_, _, chunks, _, segments, reads, _, _, _, compiled, _, effectsEvaluated, _, _, trace⟩ :=
     GuardedPlanTrace.lower_checked_effect_chunks state fixtureEntry plan context env
       (guardedMapOps enabled) mapSlots (mapFinal enabled) plan_accepted scope
-      compatible evaluated assertions checked
+      noPagedMapWrites compatible evaluated assertions checked
   refine ⟨segments, reads, trace, ?_⟩
   cases compiled with
   | @cons _ _ _ _ _ _ chunk _ _ _ tail =>
