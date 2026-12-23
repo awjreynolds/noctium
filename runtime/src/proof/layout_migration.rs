@@ -41,6 +41,19 @@ pub enum LayoutStage {
     Retired,
 }
 
+/// What became of a host's latest attempt. This says nothing about who wrote the current cells.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AttemptOutcome {
+    /// It finalized with the state that it predicted, and its private commit has an outcome.
+    Accepted,
+    /// It finalized, but the host cannot accept it. Its effect may be in the cells: another
+    /// transaction changed the contract before it or later in the same block, its intent landed
+    /// inside another transaction, or its update failed. Repeating it can apply the effect twice.
+    Included,
+    /// It expired and no finalized transaction contains it, so it can never have an effect.
+    Absent,
+}
+
 /// Two versions of one contract and the entrypoint that converts between their cells.
 /// All three share the version 1 deployment and its address.
 pub struct LayoutMigration {
@@ -317,10 +330,10 @@ impl LayoutMigration {
     /// Use this when another caller's transaction landed before or between this host's own ones,
     /// so that no attempt of this host predicts the state. The state comes only from the chain
     /// adapter's finalized snapshot. `latest` is the last attempt that this host journaled for the
-    /// contract and did not cancel. It is at least the deployment. It must be settled: its private
-    /// commit has an outcome, it finalized with a state that it did not predict, or it is absent
-    /// from the chain after its time to live. Otherwise the result is [`Error::UnresolvedAttempt`].
-    /// This neither submits `latest` nor changes its journal record.
+    /// contract and did not cancel. It is at least the deployment. It must be settled, and the
+    /// [`AttemptOutcome`] says how. Repeat its effect only after [`AttemptOutcome::Absent`].
+    /// The result is [`Error::UnresolvedAttempt`] while it can still land or needs its private
+    /// commit. This neither submits `latest` nor changes its journal record.
     ///
     /// The token says which data the contract holds. It does not say who wrote it. Read
     /// [`Self::cells`] before signing a proposal for it.
@@ -328,7 +341,7 @@ impl LayoutMigration {
         &self,
         chain: &impl ChainAdapter,
         latest: &SubmissionAttempt,
-    ) -> Result<CurrentStateContext> {
+    ) -> Result<(CurrentStateContext, AttemptOutcome)> {
         let transaction = latest.transaction();
         if transaction.contract_address() != self.contract_address() {
             return Err(Error::BindingMismatch);
@@ -337,7 +350,7 @@ impl LayoutMigration {
         snapshot
             .validate(transaction.policy())
             .map_err(|_| Error::BindingMismatch)?;
-        check_settled(chain, latest, &snapshot).await?;
+        let outcome = settled_outcome(chain, latest, &snapshot).await?;
         let state = snapshot
             .state
             .index(parse_contract_address(self.contract_address())?)
@@ -348,7 +361,7 @@ impl LayoutMigration {
                 .map_err(|_| Error::BindingMismatch)?;
         let context = fitting.finalized_state(&encode(&state)?, &checkpoint, &snapshot.chain)?;
         self.advance(snapshot.height)?;
-        Ok(context)
+        Ok((context, outcome))
     }
 
     /// Finalized heights only move forward for one host.
@@ -508,11 +521,11 @@ impl LayoutMigration {
 ///
 /// The snapshot's replay protection names every intent it contains until that intent expires, and
 /// the ledger refuses an expired one. A snapshot from before a committed attempt is refused too.
-async fn check_settled(
+async fn settled_outcome(
     chain: &impl ChainAdapter,
     attempt: &SubmissionAttempt,
     snapshot: &Snapshot,
-) -> Result<()> {
+) -> Result<AttemptOutcome> {
     let transaction = attempt.transaction();
     let sealed: SealedTransaction = decode(transaction.bytes())?;
     let Transaction::Standard(sealed) = &sealed else {
@@ -529,19 +542,20 @@ async fn check_settled(
     };
     // A conflicted attempt lost its private commit to another writer and has nothing left to do.
     if [Phase::Committed, Phase::Conflicted].contains(&attempt.record().phase()) {
-        return Ok(());
+        return Ok(AttemptOutcome::Accepted);
     }
     match chain
         .observe(&transaction)
         .await
         .map_err(|_| Error::Service)?
     {
-        Observation::Diverged => Ok(()),
-        Observation::Pending | Observation::Rejected if !contained => Ok(()),
-        Observation::Pending
-        | Observation::Rejected
-        | Observation::Finalized(_)
-        | Observation::Partial(_) => Err(Error::UnresolvedAttempt),
+        Observation::Diverged | Observation::Merged | Observation::Partial(_) => {
+            Ok(AttemptOutcome::Included)
+        }
+        Observation::Pending | Observation::Rejected if !contained => Ok(AttemptOutcome::Absent),
+        Observation::Pending | Observation::Rejected | Observation::Finalized(_) => {
+            Err(Error::UnresolvedAttempt)
+        }
     }
 }
 

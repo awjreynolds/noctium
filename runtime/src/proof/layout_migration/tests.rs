@@ -176,10 +176,14 @@ impl Deployed {
         let verified = unsealed(proved)
             .well_formed(&self.ledger, strictness(), now)
             .map_err(Refused::Malformed)?;
-        self.include(&verified)
+        assert_eq!(self.include(&verified)?, Landed::Whole);
+        Ok(())
     }
 
-    fn include(&mut self, verified: &VerifiedTransaction<Db>) -> std::result::Result<(), Refused> {
+    fn include(
+        &mut self,
+        verified: &VerifiedTransaction<Db>,
+    ) -> std::result::Result<Landed, Refused> {
         let context = TransactionContext {
             ref_state: self.ledger.clone(),
             block_context: BlockContext::default(),
@@ -188,10 +192,14 @@ impl Deployed {
         match self.ledger.apply(verified, &context) {
             (after, TransactionResult::Success(_)) => {
                 self.ledger = after;
-                Ok(())
+                Ok(Landed::Whole)
+            }
+            // The guaranteed part stays on the ledger, including the replay protection.
+            (after, TransactionResult::PartialSuccess(..)) => {
+                self.ledger = after;
+                Ok(Landed::InPart)
             }
             (_, TransactionResult::Failure(error)) => Err(Refused::Invalid(error)),
-            (_, other) => panic!("unexpected partial result {other:?}"),
         }
     }
 
@@ -216,6 +224,12 @@ impl Deployed {
         let proposal = self.migration.propose_upgrade(&stored, TTL).unwrap();
         self.maintain(proposal)
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Landed {
+    Whole,
+    InPart,
 }
 
 #[derive(Debug)]

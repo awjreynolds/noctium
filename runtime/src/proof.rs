@@ -49,7 +49,7 @@ mod maintenance_proposal;
 mod staged_calls;
 #[cfg(all(test, feature = "localnet"))]
 pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
-pub use layout_migration::{LayoutMigration, LayoutStage};
+pub use layout_migration::{AttemptOutcome, LayoutMigration, LayoutStage};
 pub use maintenance_proposal::{MaintenanceAction, MaintenanceProposal, MaintenanceRequest};
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
