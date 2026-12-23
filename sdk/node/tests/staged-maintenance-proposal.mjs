@@ -151,13 +151,14 @@ async function propose(input, askOwner) {
 
     if (spent) {
       const old = {...request, action: spent.action};
-      stage = 'refuse_stale_state';
+      // The current signature covers this change, not the earlier update at the earlier counter.
+      stage = 'refuse_crossed_update';
       const stale = await calledState(spent.call);
       const probe = probeSetup(setup, attemptId);
       await assert.rejects(authorizeNativeMaintenance({...old, state: stale, setup: probe.setup, authorize: reuse}),
         refusal);
       stale.active();
-      refusals.push('staleState');
+      refusals.push('crossedUpdate');
       // The old signature still matches the old state. Ledger validation of the sealed
       // transaction against the current chain state must refuse the repeated update.
       stage = 'refuse_spent_update';
@@ -174,6 +175,7 @@ async function propose(input, askOwner) {
     state = await calledState(call);
     client = own(await authorizeNativeMaintenance({...request, state, setup: json(setup), authorize: reuse}));
     const {signingBytes, contractAddress: _, ...facts} = proposal;
+    const signingBytesHex = Buffer.from(signingBytes).toString('hex');
     const approvals = [];
     stage = 'submit';
     let transactionId;
@@ -186,7 +188,7 @@ async function propose(input, askOwner) {
         assert.ok(transactionId, 'broadcast before checkpoint');
         client.resolveWithDroppedSubmitAcknowledgement(pending, host);
         parentPort.postMessage({report: {attemptId, transactionId,
-          proposal: {...facts, ttl: String(ttl), approvals, refusals}}});
+          proposal: {...facts, signingBytesHex, ttl: String(ttl), approvals, refusals}}});
         process.exit(LOST_ACK_EXIT);
       },
     };

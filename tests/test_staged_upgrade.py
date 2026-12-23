@@ -156,26 +156,7 @@ class StagedUpgradeTests(unittest.TestCase):
                 entry["submissionHost"] = host
 
     def proposal_report(self):
-        # Synthetic proposals isolate the validator. The state bytes supply the real authority key.
-        report = self.node_report()
-        key = b"midnight:signature-verifying-key[v1]:".hex() + self.receipts[1]["contractStateHex"][-68:-4]
-        change = {"operation": "updateValue", "priorVerifierSha256": REPLAY["VERIFIERS"]["prior"],
-                  "nextVerifierSha256": REPLAY["VERIFIERS"]["replacement"]}
-        for counter, entry in enumerate(report["recoveries"]):
-            before, after = self.receipts[2 * counter + 1], self.receipts[2 * counter + 2]
-            entry["submissionHost"] = "node"
-            entry["proposal"] = {
-                "profile": "midnight-ledger-9-zkir-3.2.1", "counter": counter, "ttl": "1800",
-                "action": {"kind": "lock"} if counter else {"kind": "replaceVerifier", "operation": "updateValue"},
-                "authorityKeyHex": key, "verifierChanges": [] if counter else [change],
-                "currentStateSha256": before["contractStateSha256"],
-                "expectedStateSha256": after["contractStateSha256"],
-                "signingBytesSha256": str(counter + 1) * 64,
-                "approvals": ["funding.native.v1", "approval.sign.v1"],
-                "refusals": ["foreignSigner", "alteredBytes", "fundingApproval", "signingApproval"]
-                            + (["staleState", "spentUpdate"] if counter else []),
-            }
-        return report
+        return json.loads(REPLAY["PROPOSAL_RECORD"].read_bytes())
 
     def test_retained_proposal_runs_are_independent(self):
         addresses, transactions = set(), set()
@@ -190,14 +171,16 @@ class StagedUpgradeTests(unittest.TestCase):
 
     def test_proposal_binds_both_changes_to_their_states(self):
         verify = REPLAY["validate_proposal"]
-        self.assertEqual(verify(self.proposal_report()), self.receipts)
+        receipts = self.proposal_report()["receipts"]
+        self.assertEqual(verify(self.proposal_report()), receipts)
         for i in range(2):
             for field, value in (
                 ("profile", "other"), ("counter", i + 1), ("counter", bool(i)), ("counter", float(i)),
                 ("action", {"kind": "rotate"}), ("verifierChanges", [{}]),
-                ("currentStateSha256", self.receipts[0]["contractStateSha256"]),
-                ("expectedStateSha256", self.receipts[2 * i + 1]["contractStateSha256"]),
+                ("currentStateSha256", receipts[0]["contractStateSha256"]),
+                ("expectedStateSha256", receipts[2 * i + 1]["contractStateSha256"]),
                 ("approvals", ["approval.sign.v1"]), ("approvals", []),
+                ("locksContract", not i), ("locksContract", i),
             ):
                 report = self.proposal_report()
                 report["recoveries"][i]["proposal"][field] = value
@@ -221,7 +204,9 @@ class StagedUpgradeTests(unittest.TestCase):
                 ("authorityKeyHex", key.upper(), "proposal authority"),
                 ("authorityKeyHex", key[-64:], "proposal authority"),
                 ("ttl", 1800, "proposal ttl"), ("ttl", "01800", "proposal ttl"), ("ttl", "0", "proposal ttl"),
-                ("signingBytesSha256", "A" * 64, "signing digest"), ("signingBytesSha256", None, "signing digest"),
+                ("ttl", "1800", "finalized ttl"), ("signingBytesSha256", "0" * 64, "signing digest"),
+                ("signingBytesSha256", None, "signing digest"), ("signingBytesHex", None, "signing bytes"),
+                ("signingBytesHex", "00", "signing bytes"),
                 ("signatureHex", "00", "proposal fields"),
             ):
                 report = self.proposal_report()
@@ -229,12 +214,53 @@ class StagedUpgradeTests(unittest.TestCase):
                 with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(ValueError, label):
                     REPLAY["validate_proposal"](report)
 
-    def test_proposals_are_distinct_and_share_one_owner_and_ttl(self):
-        for field, value in (("signingBytesSha256", "1" * 64), ("ttl", "1801")):
+    def test_proposal_matches_the_finalized_ttl_and_signing_bytes(self):
+        verify = REPLAY["validate_proposal"]
+        for i in range(2):
             report = self.proposal_report()
-            report["recoveries"][1]["proposal"][field] = value
-            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "proposal sequence"):
-                REPLAY["validate_proposal"](report)
+            for entry in report["recoveries"]:
+                entry["proposal"]["ttl"] = str(int(entry["proposal"]["ttl"]) + 1)
+            with self.subTest(i=i), self.assertRaisesRegex(ValueError, "finalized ttl"):
+                verify(report)
+            report = self.proposal_report()
+            proposal = report["recoveries"][i]["proposal"]
+            flipped = proposal["signingBytesHex"][:-1] + ("1" if proposal["signingBytesHex"][-1] == "0" else "0")
+            proposal["signingBytesHex"] = flipped
+            with self.subTest(i=i), self.assertRaisesRegex(ValueError, "signing digest"):
+                verify(report)
+            other = self.proposal_report()["recoveries"][1 - i]["extrinsicHex"]
+            for value in (other, "", "0", "zz", None, 7):
+                report = self.proposal_report()
+                report["recoveries"][i]["extrinsicHex"] = value
+                with self.subTest(i=i, value=str(value)[:8]), self.assertRaisesRegex(
+                        ValueError, "maintenance extrinsic"):
+                    verify(report)
+
+    def test_proposals_are_distinct_and_share_one_owner(self):
+        report = self.proposal_report()
+        first, second = (entry["proposal"] for entry in report["recoveries"])
+        for field in ("signingBytesHex", "signingBytesSha256"):
+            second[field] = first[field]
+        with self.assertRaisesRegex(ValueError, "proposal sequence"):
+            REPLAY["validate_proposal"](report)
+
+    def test_checkout_run_records_its_native_libraries(self):
+        verify = REPLAY["validate_proposal"]
+        identity = self.proposal_report()["checkoutSdk"]
+        for change in ({"addonSha256": "A" * 64}, {"nativeRuntimeSha256": None}, {"extra": "1" * 64}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "checkout SDK"):
+                verify(self.proposal_report() | {"checkoutSdk": identity | change})
+        report = self.proposal_report()
+        del report["checkoutSdk"]
+        with self.assertRaisesRegex(ValueError, "checkout SDK"):
+            verify(report)
+        with tempfile.TemporaryDirectory() as directory:
+            paths = {name: Path(directory) / name for name in ("NOCTIUM_REPLAY_ADDON", "NOCTIUM_REPLAY_RUNTIME")}
+            for name, path in paths.items():
+                path.write_text(name)
+            self.assertEqual(REPLAY["checkout_identity"]({name: str(path) for name, path in paths.items()}), {
+                "addonSha256": hashlib.sha256(b"NOCTIUM_REPLAY_ADDON").hexdigest(),
+                "nativeRuntimeSha256": hashlib.sha256(b"NOCTIUM_REPLAY_RUNTIME").hexdigest()})
 
     def test_proposal_evidence_keeps_the_recovery_checks(self):
         verify = REPLAY["validate_proposal"]
@@ -263,8 +289,10 @@ class StagedUpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing installed SDK"):
             verify(self.proposal_report(), installed=True)
         # Prepared submissions keep their own evidence shape.
+        report = self.proposal_report()
+        del report["checkoutSdk"]
         with self.assertRaisesRegex(ValueError, "maintenance recovery"):
-            REPLAY["validate_submission"](self.proposal_report(), node=True)
+            REPLAY["validate_submission"](report, node=True)
 
     def test_node_recovery_matches_both_inclusions(self):
         report = self.node_report()

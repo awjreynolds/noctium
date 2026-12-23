@@ -31,9 +31,9 @@ EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
 PREPARED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-prepared.json"
 PREPARED_PIN = "667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f"
 PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal.json"
-PROPOSAL_PIN = "17addb22aa80832f7fe855f8628ad6bbaa930b2bd17c2e0190f4399c0d470467"
+PROPOSAL_PIN = "c399608d468a60dedd578fa8a80f458c55154fa4eec1fc69665bf34e3c8bf917"
 INSTALLED_PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal-installed.json"
-INSTALLED_PROPOSAL_PIN = "8b3855c76abbb8c921cd4ad0a25c7a99e200a489d3bf6abdd40f1857c7eaeb26"
+INSTALLED_PROPOSAL_PIN = "e1617248517aa7020972a6243c2917a31f031b8d7312c480beeb35875e343529"
 INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
 INSTALLED_PIN = "4fc03869d8aa784679aa68420cfc6d5087bcf6ea99de19708522caca4244740b"
 NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
@@ -51,10 +51,12 @@ VERIFIERS = {
     "replacement": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88",
 }
 REFUSALS = ["foreignSigner", "alteredBytes", "fundingApproval", "signingApproval"]
-STALE_REFUSALS = ["staleState", "spentUpdate"]
+LOCK_REFUSALS = ["crossedUpdate", "spentUpdate"]
 KEY_TAG = b"midnight:signature-verifying-key[v1]:".hex()
+SIGNING_TAG = b"midnight:contract-maintenance-update-signing-envelope[v3]:".hex()
 PROPOSAL_FIELDS = {"profile", "action", "counter", "ttl", "authorityKeyHex", "currentStateSha256",
-                   "expectedStateSha256", "verifierChanges", "signingBytesSha256", "approvals", "refusals"}
+                   "expectedStateSha256", "verifierChanges", "locksContract", "signingBytesHex", "signingBytesSha256",
+                   "approvals", "refusals"}
 
 
 def require(ok, label):
@@ -204,37 +206,75 @@ def validate_submission(report, *, node, installed=False):
     return validate_node_recovery(normalized) if node else validate_recovery(normalized)
 
 
+def checkout_identity(env):
+    return {"addonSha256": file_digest(Path(env["NOCTIUM_REPLAY_ADDON"])),
+            "nativeRuntimeSha256": file_digest(Path(env["NOCTIUM_REPLAY_RUNTIME"]))}
+
+
+def maintenance_extrinsics(rows):
+    """Read the finalized extrinsic of each maintenance change from the chain."""
+    extrinsics = []
+    for row in rows:
+        if row["event"] == "Maintain":
+            block = AUDIT["rpc"]("chain_getBlock", ["0x" + row["blockHash"]])["block"]
+            extrinsics.append(AUDIT["binary"](block["extrinsics"][row["extrinsicIndex"]]).hex())
+    return extrinsics
+
+
+def check_extrinsic(value, row, ttl):
+    """The receipt's hash authenticates these bytes. The WASM checker decodes the whole update."""
+    require(type(value) is str and value == value.lower() and len(value) % 2 == 0, "maintenance extrinsic")
+    try:
+        raw = bytes.fromhex(value)
+    except ValueError:
+        raise ValueError("staged upgrade: maintenance extrinsic") from None
+    require(hashlib.blake2b(raw, digest_size=32).hexdigest() == row["extrinsicHash"], "maintenance extrinsic")
+    # The maintenance and fee intents each carry the TTL as a prefix and four little-endian bytes.
+    require(2**30 <= ttl < 2**32 and raw.count(b"\x03" + ttl.to_bytes(4, "little")) == 2, "finalized ttl")
+
+
 def validate_proposal(report, *, installed=False):
     """Bind each Node proposal to the finalized states before and after its change."""
+    if not installed:
+        identity = report.get("checkoutSdk") if type(report) is dict else None
+        require(type(identity) is dict and set(identity) == {"addonSha256", "nativeRuntimeSha256"}
+                and all(map(is_digest, identity.values())), "checkout SDK")
+        report = {key: value for key, value in report.items() if key != "checkoutSdk"}
     require(type(report) is dict and type(report.get("recoveries")) is list, "proposal evidence")
     entries = report["recoveries"]
-    require(len(entries) == 2 and all(type(entry) is dict and "proposal" in entry for entry in entries),
-            "missing proposal")
+    require(len(entries) == 2 and all(type(entry) is dict and {"proposal", "extrinsicHex"} <= set(entry)
+                                      for entry in entries), "missing proposal")
     rows = validate_submission(report | {"recoveries": [
-        {key: value for key, value in entry.items() if key != "proposal"} for entry in entries
+        {key: value for key, value in entry.items() if key not in ("proposal", "extrinsicHex")}
+        for entry in entries
     ]}, node=True, installed=installed)
     replacement = {"operation": OPERATION, "priorVerifierSha256": VERIFIERS["prior"],
                    "nextVerifierSha256": VERIFIERS["replacement"]}
     stages = (
         ({"kind": "replaceVerifier", "operation": OPERATION}, [replacement], REFUSALS),
-        ({"kind": "lock"}, [], REFUSALS + STALE_REFUSALS),
+        ({"kind": "lock"}, [], REFUSALS + LOCK_REFUSALS),
     )
     proposals = [entry["proposal"] for entry in entries]
-    for counter, (proposal, (action, changes, refusals)) in enumerate(zip(proposals, stages, strict=True)):
+    for counter, (entry, proposal, (action, changes, refusals)) in enumerate(
+            zip(entries, proposals, stages, strict=True)):
         require(type(proposal) is dict and set(proposal) == PROPOSAL_FIELDS, "proposal fields")
         before, after = rows[2 * counter + 1], rows[2 * counter + 2]
         expected = {
             "profile": PROFILE, "action": action, "counter": counter, "verifierChanges": changes,
+            "locksContract": action["kind"] == "lock",
             "currentStateSha256": before["contractStateSha256"],
             "expectedStateSha256": after["contractStateSha256"],
             "approvals": ["funding.native.v1", "approval.sign.v1"], "refusals": refusals,
         }
-        require(type(proposal["counter"]) is int
+        require(type(proposal["counter"]) is int and type(proposal["locksContract"]) is bool
                 and all(proposal[key] == value for key, value in expected.items()), "proposal subject")
-        ttl, digest = proposal["ttl"], proposal["signingBytesSha256"]
+        ttl, message = proposal["ttl"], proposal["signingBytesHex"]
         require(type(ttl) is str and ttl.isascii() and ttl.isdecimal() and ttl == str(int(ttl)) and int(ttl) > 0,
                 "proposal ttl")
-        require(is_digest(digest), "signing digest")
+        check_extrinsic(entry["extrinsicHex"], after, int(ttl))
+        require(type(message) is str and message.startswith(SIGNING_TAG + before["contractAddress"])
+                and message == message.lower(), "signing bytes")
+        require(hashlib.sha256(bytes.fromhex(message)).hexdigest() == proposal["signingBytesSha256"], "signing digest")
         # An unlocked state ends with its only key, the threshold and the counter.
         require(proposal["authorityKeyHex"] == KEY_TAG + before["contractStateHex"][-68:-4], "proposal authority")
     first, second = proposals
@@ -268,6 +308,7 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
     if propose:
         require(node, "a proposal needs the Node host")
         env["NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL"] = "1"
+        checkout = checkout_identity(env)
     subprocess.run([*CARGO, case, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
     with COUNTER["CHAIN"]["disposable_node"]("noctium-upgrade-", separate_relay_bridge=True) as endpoint:
         start = AUDIT["capture_start"](endpoint)
@@ -287,7 +328,9 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
             data = {"receipts": data}
         report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False, **data}
         if propose:
-            rows = validate_proposal(report)
+            for entry, extrinsic in zip(report["recoveries"], maintenance_extrinsics(report["receipts"]), strict=True):
+                entry["extrinsicHex"] = extrinsic
+            rows = validate_proposal(report | {"checkoutSdk": checkout})
         else:
             rows = validate_submission(report, node=node) if restart else validate(report)
         if node:
@@ -297,6 +340,10 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
                 require(height <= tip and AUDIT["rpc"]("chain_getBlockHash", [height]) == "0x" + entry["finalizedHash"],
                         "Node finalized head")
         COUNTER["check_chain"](rows, start)
+    if propose:
+        require(checkout_identity(env) == checkout, "native libraries changed during replay")
+        if archive is None:
+            report["checkoutSdk"] = checkout
     if archive is not None:
         require(installed_identity(work, env) == identity, "installed SDK changed during replay")
         report["installedSdk"] = identity
