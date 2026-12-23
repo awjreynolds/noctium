@@ -595,7 +595,8 @@ private theorem new_wired {binds : Symbols} {new : EvalEnv} (fresh : New ctx w b
       exact congrArg (· :: _) wired
 
 theorem lookup_of_mem {β : Type} {binds : List (String × β)}
-    (distinct : (binds.map Prod.fst).Nodup) {b : String × β} (inside : b ∈ binds) : binds.lookup b.1 = some b.2 := by
+    (distinct : (binds.map Prod.fst).Nodup) {b : String × β}
+    (inside : b ∈ binds) : binds.lookup b.1 = some b.2 := by
   induction binds with
   | nil => cases inside
   | cons c cs ih =>

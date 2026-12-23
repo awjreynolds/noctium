@@ -129,7 +129,8 @@ private theorem canonical_bare {ty : Ty} (v : ty.Denote) :
       (mint_semantics_helper% canonical) ctx ty v := by
   rw [canonical_eq, canonical_eq]
 
-private theorem holds_bare (step : Step) : Holds (bare ctx) hash w step = Holds ctx hash w step := by
+private theorem holds_bare (step : Step) :
+    Holds (bare ctx) hash w step = Holds ctx hash w step := by
   rfl
 
 private theorem constraints_bare (conditions : List (Expr .bool)) :
@@ -347,8 +348,8 @@ theorem to_accepted (checked : check call caller circuit impact = Bool.true)
       (presented input inside) modulus (typed input inside)
   obtain ⟨defined, supplied, wired⟩ := assign_supplies compiled offered seen
   obtain ⟨made', final', next', log', successor', both⟩ := call_ran (ctx := bare ctx)
-    (hash := hash) (state := entering state) (xs := xs) (prior := prior) compiled modulus ⟨rfl, rfl⟩ defined supplied (undeclared names) encoded
-    (.inr ⟨law, (constraints_bare _).trans constraints, made, final, next, log,
+    (hash := hash) (state := entering state) (xs := xs) (prior := prior) compiled modulus
+    ⟨rfl, rfl⟩ defined supplied (undeclared names) encoded (.inr ⟨law, (constraints_bare _).trans constraints, made, final, next, log,
       (evaluated_bare _).trans produced, seen, wired⟩)
   cases Except.ok.inj (((evaluated_bare _).trans produced).symm.trans both.outputs)
   cases Except.ok.inj (seen.symm.trans both.effects)

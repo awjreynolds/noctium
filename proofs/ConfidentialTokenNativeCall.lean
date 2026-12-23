@@ -87,7 +87,8 @@ private theorem arguments_run {environment : EvalEnv} (modulus : ctx.modulus = F
         rw [at_]
         unfold hosted at kind
         split at kind <;> try contradiction
-        · refine bind_run value rfl rfl ?_ ?_ reads <;> first | exact fun _ => rfl | exact fun m => single m _
+        · refine bind_run value rfl rfl ?_ ?_ reads <;>
+            first | exact fun _ => rfl | exact fun m => single m _
         · simp [runItems, Value.pack]
         · rename_i maximum
           have fine := is.canonical modulus
@@ -98,8 +99,10 @@ private theorem arguments_run {environment : EvalEnv} (modulus : ctx.modulus = F
             simp [Value.pack, ImpactScalarPrimitives.cast, guard, modulus,
               ImpactScalarPrimitives.canonical, ImpactScalarPrimitives.scalarNumber?,
               ImpactScalarPrimitives.nativeLiteral, fine]
-          refine bind_run number rfl rfl ?_ ?_ reads <;> first | exact fun _ => rfl | exact fun m => single m _
-        · refine bind_run value rfl rfl ?_ ?_ reads <;> first | exact fun _ => rfl | exact fun m => single m _
+          refine bind_run number rfl rfl ?_ ?_ reads <;>
+            first | exact fun _ => rfl | exact fun m => single m _
+        · refine bind_run value rfl rfl ?_ ?_ reads <;>
+            first | exact fun _ => rfl | exact fun m => single m _
         · have first : evaluate ctx environment (.coordinate 0 (.ref name)) =
               some (.native v.1) := by rw [evaluate, value]; rfl
           have second : evaluate ctx environment (.coordinate 1 (.ref name)) =
@@ -109,7 +112,8 @@ private theorem arguments_run {environment : EvalEnv} (modulus : ctx.modulus = F
               runItems ctx environment [⟨none, .base (.push Bool.false .field t)⟩,
                 ⟨none, .base (.popeq .field t)⟩] (start xs reads) =
                   some (start xs (reads ++ [fieldCell n])) := by
-            refine bind_run value rfl rfl ?_ ?_ reads <;> first | exact fun _ => rfl | exact fun m => single m _
+            refine bind_run value rfl rfl ?_ ?_ reads <;>
+              first | exact fun _ => rfl | exact fun m => single m _
           refine (runItems_append [_, _] [_, _] _).trans ?_
           rw [both reads _ first, Option.bind_some, both _ _ second, List.append_assoc]
           rfl
