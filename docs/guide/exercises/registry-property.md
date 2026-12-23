@@ -27,8 +27,8 @@ operation, and you may use them.
 ## 3. Diagnose a failed obligation
 
 `frozenPolicy` is a colleague's proposal for the same operation. The existing
-proof does not fit it. Load the search path as [described](README.md#commands),
-then ask why:
+proof does not fit it. Run `compile`, load the search path as
+[described](README.md#commands), then ask why:
 
 ```sh
 noctium proof check RegistryProperty EligibilityRegistry.authorize \
@@ -39,7 +39,7 @@ noctium proof scaffold RegistryProperty EligibilityRegistry.authorize \
 ```
 
 The first command must fail. Its output prints two propositions. The second
-command prints the obligation with one goal per clause. Find the clause which is
+command prints the obligation with one bullet per clause. Find the clause which is
 false. In your record, name it, describe a call which breaks it, and say which
 part of the output helped. Then prove `frozen_refuted`.
 

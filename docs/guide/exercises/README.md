@@ -62,6 +62,8 @@ eval "$(python3 -B tests/exercises/exercise.py env claim-property build/my-exerc
 cd build/my-exercise
 ```
 
+The `exercise.py` commands still run from the repository root.
+
 You may add imports, definitions and lemmas. Keep the supplied names and
 statements. If a fixed statement seems wrong, stop and tell the organiser.
 
@@ -91,7 +93,7 @@ attempt.
 | `outcome`, `stopReason` | `completed`, or `stopped` with the reason |
 | `organiserHints` | How many hints were given |
 | `engineeringMinutes` | Time from opening the exercise page to the last check, without breaks |
-| `coldCheckSeconds` | `start` plus `check` in a new directory of a fresh clone |
+| `coldCheckSeconds` | `start` plus `check` in a fresh clone which has never been built. This includes building the compiler |
 | `incrementalCheckSeconds` | `compile` with your proof file's name after one small edit |
 | `coldReplayPassed` | The organiser's replay, described below |
 | `diagnosis` | For the two property exercises, the false clause and why |

@@ -311,6 +311,7 @@ def main():
         if command == "compile":
             sub.add_argument("module", nargs="?", metavar="file")
     args = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     module = [args.module] if getattr(args, "module", None) else []
     try:
         COMMANDS[args.command][0](args.exercise, args.directory.resolve(), *module)
