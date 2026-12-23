@@ -9,6 +9,7 @@ Write a contract, prove its specified behavior in Lean, and compile for Midnight
 | Your task | Start here |
 | --- | --- |
 | Follow one path from checkout to a local claim | [Contract author guide](guide/README.md) |
+| Practise a proof, or run an outside author session | [Proof exercises](guide/exercises/README.md) |
 | Write and compile a contract | [Current private claim example](../examples/NoctiumPrivateClaim.lean), [example guide](../examples/README.md), [bounded scalars](../examples/BoundedScalars.lean), [named helpers](development/named-helpers.md), [compile-time generics](development/generics.md) |
 | Understand private and public data | [Scalar disclosure](development/disclosure.md), [structured host control](development/structured-control.md), [private-state lifecycle](designs/private-state-lifecycle.md) |
 | Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence](development/big-bang-11-handoff.md#current-local-evidence) |
