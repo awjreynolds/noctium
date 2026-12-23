@@ -197,49 +197,6 @@ def planOperations (sourceEntry : Entrypoint) (plan : Impact.Plan) (ctx : EvalCo
     (plan.reads.drop (Impact.publicInputReadCount sourceEntry.circuit.inputs)) assignment
   GenericStateOps.evalPlan ctx ((outputs ++ values) ++ reads) plan
 
-/-- A checked plan run supplies the evaluated operations that `sound` reads. -/
-private theorem Certified.evaluated_of_checked
-    (cert : Certified state sourceEntry bytes shipped baseline call baselineCall rows plan)
-    {ctx : EvalContext} {values : EvalEnv} {assignment : NativeRelation.Assignment}
-    {slots : List Slot} {final : Machine}
-    (canonical : CanonicalInputs sourceEntry.circuit values assignment)
-    (checked : GenericStateCheckedSchedule.CheckedPlan
-      {ctx with
-        pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings
-        pagedBindingsV2 := (Passes.pruneEntrypoint sourceEntry).pagedBindingsV2}
-      (Passes.pruneEntrypoint sourceEntry) plan values assignment slots final) :
-    ∃ native, planOperations sourceEntry plan ctx values assignment = .ok native ∧
-      NativeState.run native (GenericStateEncoding.initial slots) = some final := by
-  let ep := Passes.pruneEntrypoint sourceEntry
-  have guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition := by
-    intro condition inside
-    simpa using List.all_eq_true.mp cert.alwaysActive (some condition) inside
-  have admitted := ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan cert.planAccepted
-    (ScalarCellPublicFields.canonical_inputs_scalar_compatible sourceEntry.circuit values
-      assignment canonical) cert.effects guardScope
-  have unguarded := GuardedPlanActivity.lower_operationGuards_all_none state ep plan
-    cert.planAccepted (ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep
-      plan cert.planAccepted cert.effects) cert.alwaysActive
-  unfold GenericStateCheckedSchedule.CheckedPlan
-    GuardedScalarCandidateState.runCheckedCandidates at checked
-  simp only [ShippedEntrypoint.circuit_run_bindings,
-    GuardedPlanExecution.evalPlan_eq_scalar_of_unguarded _ _ plan unguarded,
-    GenericStateAcceptedSoundness.evalPlan_pagedBindings ctx _ _ _ plan admitted] at checked
-  obtain ⟨outputs, ran, candidates, decoded, native, evaluated, final⟩ := by
-    simpa only [Option.bind_eq_bind, Option.bind_eq_some_iff] using checked
-  have source : sourceEntry.circuit.run ctx values = .ok outputs := by
-    rw [← Passes.pruneCircuit_run]
-    exact ok_of_toOption ran
-  have reads := ok_of_toOption decoded
-  refine ⟨native, ?_, final⟩
-  unfold planOperations
-  rw [(circuit_run_steps ctx sourceEntry.circuit values outputs source).2]
-  change (GenericStateInputValues.decodeReads _ assignment >>= _) = _
-  rw [show GenericStateInputValues.decodeReads (plan.reads.drop
-    (Impact.publicInputReadCount sourceEntry.circuit.inputs)) assignment = .ok candidates
-      from reads]
-  exact ok_of_toOption evaluated
-
 /-- An accepted execution of the certified bytes is a source execution. -/
 theorem Certified.sound
     (cert : Certified state sourceEntry bytes shipped baseline call baselineCall rows plan)
@@ -253,143 +210,120 @@ theorem Certified.sound
     (evaluated : planOperations sourceEntry plan ctx values assignment = .ok native)
     (checked : NativeState.run native (GenericStateEncoding.initial slots) = some final) :
     ∃ outputs returned next nextSlots finalReads,
+      sourceEntry.circuit.run ctx values = .ok outputs ∧
       sourceEntry.run ctx values initial = .ok (outputs ++ returned, next) ∧
       GenericStateEncoding.encodeState state next = some nextSlots ∧
       final = ⟨[.vector nextSlots], finalReads⟩ ∧
       call.body.returns assignment =
         returned.map (fun binding => scalar (valueNumber binding.2)) := by
-  obtain ⟨outputs, returned, next, nextSlots, finalReads, source, encoded, layout, _, _, _, _,
-    returns⟩ :=
+  obtain ⟨outputs, returned, next, nextSlots, finalReads, circuit, source, encoded, layout, _, _, _,
+    _, returns⟩ :=
     ShippedEntrypoint.shipped_entrypoint_run_sound state sourceEntry shipped call ctx hash
       implementation values assignment streams publicGroups admittedInputs cert.circuitScope
       cert.effects cert.alwaysActive cert.returnScope cert.lowered cert.decoded rows
       cert.rowsParsed cert.profile satisfies initial slots admittedState plan cert.planAccepted
       cert.scalarSchema native final evaluated checked
-  exact ⟨outputs, returned, next, nextSlots, finalReads, source, encoded, layout, returns⟩
+  exact ⟨outputs, returned, next, nextSlots, finalReads, circuit, source, encoded, layout, returns⟩
 
-/-- With every group active, the payloads that the relation publishes are the
-interpreted source groups. -/
-private theorem active_payloads (hash : Hash) (assignment : NativeRelation.Assignment)
-    (expected : Native.Expected)
-    (active : expected.groupGuards = List.replicate expected.groups.length (.constant 1)) :
-    ∀ (count ordinal : Nat) (published native : List (List Scalar)),
-      ordinal + count = expected.groups.length →
-      (expected.groups.drop ordinal).map (List.map (interpret hash assignment)) =
-        native.map (List.map some) →
-      RangeDedupAcceptedArray.expectedImpactPayloadsFrom hash assignment expected ordinal count =
-        some published →
-      published = native := by
-  intro count
-  induction count with
-  | zero =>
-    intro ordinal published native range meaning observed
-    have done : ordinal = expected.groups.length := by omega
-    simp only [RangeDedupAcceptedArray.expectedImpactPayloadsFrom, Option.some.injEq] at observed
-    simp only [done, List.drop_length, List.map_nil] at meaning
-    rw [← observed, List.map_eq_nil_iff.mp meaning.symm]
-  | succ count ih =>
-    intro ordinal published native range meaning observed
-    have inside : ordinal < expected.groups.length := by omega
-    rw [List.drop_eq_getElem_cons inside] at meaning
-    cases native with
-    | nil => exact absurd (by simpa using meaning) (Nat.not_le.mpr inside)
-    | cons first later =>
-      simp only [List.map_cons, List.cons.injEq] at meaning
-      have selected : ScalarValidationOutputMeaning.sourceImpactGuard expected
-          {groupCount := ordinal} = some (.constant 1) := by
-        simp [ScalarValidationOutputMeaning.sourceImpactGuard, active, inside]
-      have payload : expected.groups[ordinal].mapM (interpret hash assignment) = some first := by
-        have mapped := congrArg (List.mapM id) meaning.1
-        simp only [List.mapM_map, Function.comp_def, id_eq] at mapped
-        exact mapped.trans (by simpa using List.mapM_pure (m := Option) (l := first) (f := id))
-      simp only [RangeDedupAcceptedArray.expectedImpactPayloadsFrom,
-        RangeDedupAcceptedArray.expectedImpactObservationAt, selected,
-        List.getElem?_eq_getElem inside, Option.bind_eq_bind, Option.bind_some,
-        Option.bind_eq_some_iff] at observed
-      obtain ⟨observation, seen, rest, tail, shape⟩ := observed
-      simp [GuardedImpactObservation.sourceObservation, payload, interpret,
-        GuardedImpactObservation.observeImpact] at seen
-      cases Option.some.inj shape
-      rw [ih (ordinal + 1) rest later (by omega) meaning.2 tail, ← seen]
+/-- The values a source call returns, as the field elements the relation
+publishes. `Entrypoint.run` lists the circuit outputs first. -/
+def returnedValues (sourceEntry : Entrypoint) (result : EvalEnv) : List Scalar :=
+  (result.drop sourceEntry.circuit.outputs.length).map fun binding =>
+    scalar (valueNumber binding.2)
+
+private theorem returnedValues_append {ctx : EvalContext} {values outputs returned : EvalEnv}
+    (circuit : sourceEntry.circuit.run ctx values = .ok outputs) :
+    returnedValues sourceEntry (outputs ++ returned) =
+      returned.map (fun binding => scalar (valueNumber binding.2)) := by
+  have length := congrArg List.length (ScalarWitnessConstruction.evalOutputs_names ctx values
+    sourceEntry.circuit.outputs outputs
+    (circuit_run_steps ctx sourceEntry.circuit values outputs circuit).2)
+  simp only [List.length_map] at length
+  simp [returnedValues, ← length]
 
 /-- One accepted ledger call over the certified bytes. A single assignment
 carries the source inputs, names the VM operations and satisfies the shipped
-relation for the public groups of those operations. The operations run from
-`slots` to `nextSlots`. No clause runs the source or checks its conditions. -/
+relation for the public groups of those operations. The relation publishes
+`returned`, and the operations run from `slots` to `nextSlots`. No clause runs
+the source or checks its conditions. -/
 def Accepted (sourceEntry : Entrypoint) (call : ScalarCall) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (values : EvalEnv)
-    (slots nextSlots : List Slot) : Prop :=
+    (slots nextSlots : List Slot) (returned : List Scalar) : Prop :=
   ∃ assignment streams operations finalReads,
     CanonicalInputs sourceEntry.circuit values assignment ∧
     planOperations sourceEntry plan ctx values assignment = .ok operations ∧
     CircuitSatisfies hash call.body streams assignment (NativeState.groups operations) ∧
+    call.body.returns assignment = returned ∧
     NativeState.run operations (GenericStateEncoding.initial slots) =
       some ⟨[.vector nextSlots], finalReads⟩
 
-/-- For an entrypoint without returns, the shipped bytes accept a call from
-`slots` to `nextSlots` exactly when the source runs to that successor. -/
+/-- The certified bytes accept a call from `slots` to `nextSlots` that returns
+`returned` exactly when the source runs to that successor with those values.
+
+`cert` holds the facts about the program and its bytes that `check` decides.
+`implementation` says the relation and the source use the same hash.
+`admittedInputs` says some assignment carries `values` within their declared
+types, and `admittedState` that `slots` encodes the initial source state. -/
 theorem Certified.accepted_iff
     (cert : Certified state sourceEntry bytes shipped baseline call baselineCall rows plan)
-    (noReturns : sourceEntry.returns = [])
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (inputs : NativeRelation.Assignment)
-    (initial : LedgerState) (slots nextSlots : List Slot)
+    (initial : LedgerState) (slots nextSlots : List Slot) (returned : List Scalar)
     (admittedInputs : CanonicalInputs sourceEntry.circuit values inputs)
     (admittedState : GenericStateEncoding.AdmittedState state initial slots) :
-    Accepted sourceEntry call plan ctx hash values slots nextSlots ↔
+    Accepted sourceEntry call plan ctx hash values slots nextSlots returned ↔
       ∃ result next, sourceEntry.run ctx values initial = .ok (result, next) ∧
-        GenericStateEncoding.encodeState state next = some nextSlots := by
+        GenericStateEncoding.encodeState state next = some nextSlots ∧
+        returned = returnedValues sourceEntry result := by
   constructor
-  · rintro ⟨assignment, streams, native, finalReads, canonical, evaluated, satisfies, ran⟩
-    obtain ⟨outputs, returned, next, finalSlots, reads, source, encoded, layout, _⟩ :=
+  · rintro ⟨assignment, streams, native, finalReads, canonical, evaluated, satisfies, rfl, ran⟩
+    obtain ⟨outputs, carried, next, finalSlots, reads, circuit, source, encoded, layout, returns⟩ :=
       cert.sound ctx hash implementation values assignment streams _ initial slots native _
         canonical admittedState satisfies evaluated ran
     injection layout with stack _
     injection stack with root _
     injection root with same
-    exact ⟨_, next, source, same ▸ encoded⟩
-  · rintro ⟨result, next, source, encoded⟩
+    exact ⟨_, next, source, same ▸ encoded, returns.trans (returnedValues_append circuit).symm⟩
+  · rintro ⟨result, next, source, encoded, rfl⟩
     obtain ⟨_, _, _, _, assignment, operations, finalSlots, finalReads, streams, _, _, _, _,
-      canonical, _, satisfies, _, checked, finalEncoded⟩ :=
+      canonical, _, satisfies, ran, _, evaluated, finalEncoded⟩ :=
       ShippedEntrypoint.shipped_entrypoint_run_complete state sourceEntry baseline shipped
         baselineCall call ctx hash implementation values result inputs initial next slots
-        admittedInputs admittedState cert.circuitScope cert.effects cert.alwaysActive noReturns
-        plan cert.planAccepted cert.rewritesOff cert.baselineDecoded cert.baselineProfile
-        cert.lowered cert.decoded source
+        admittedInputs admittedState cert.circuitScope cert.effects cert.alwaysActive
+        cert.returnScope plan cert.planAccepted cert.rewritesOff cert.baselineDecoded
+        cert.baselineProfile cert.activeGroups cert.lowered cert.decoded source
     cases Option.some.inj (finalEncoded.symm.trans encoded)
-    obtain ⟨native, evaluated, ran⟩ := cert.evaluated_of_checked canonical checked
-    obtain ⟨_, _, _, _, _, _, _, _, expected, schedule, published, groups, _⟩ :=
-      ShippedEntrypoint.shipped_entrypoint_run_sound state sourceEntry shipped call ctx hash
-        implementation values assignment streams _ canonical cert.circuitScope
-        cert.effects cert.alwaysActive cert.returnScope cert.lowered cert.decoded rows
-        cert.rowsParsed cert.profile satisfies initial slots admittedState plan cert.planAccepted
-        cert.scalarSchema native _ evaluated ran
-    have same : NativeState.groups operations = NativeState.groups native :=
-      active_payloads hash assignment expected (cert.activeGroups expected schedule) _ 0 _ _
-        (Nat.zero_add _) (by simpa using groups) published
-    exact ⟨assignment, streams, native, finalReads, canonical, evaluated, same ▸ satisfies, ran⟩
+    obtain ⟨_, _, _, _, _, circuit, same, _, _, returns⟩ :=
+      cert.sound ctx hash implementation values assignment streams _ initial slots operations _
+        canonical admittedState satisfies evaluated ran
+    cases Except.ok.inj (same.symm.trans source)
+    exact ⟨assignment, streams, operations, finalReads, canonical, evaluated, satisfies,
+      returns.trans (returnedValues_append circuit).symm, ran⟩
 
 /-- Bytes that pass the check decode to one call whose accepted executions are
-exactly the source executions, for every input, state and hash agreement. -/
+exactly the source executions, returned values included. The only premise on
+the program is `accepted`, the result of the executable check. The quantified
+premises say that the hash agrees with the source context, that the inputs are
+canonical and that `slots` encodes the initial state. -/
 theorem checked_bytes_accepted_iff
-    (accepted : check state sourceEntry bytes = _root_.Bool.true)
-    (noReturns : sourceEntry.returns = []) :
+    (accepted : check state sourceEntry bytes = _root_.Bool.true) :
     ∃ call plan,
       Impact.lower state (Passes.pruneEntrypoint sourceEntry) = .ok plan ∧
       decodeScalarCallBytes bytes = .ok call ∧
       ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
         ∀ (values : EvalEnv) (inputs : NativeRelation.Assignment) (initial : LedgerState)
-          (slots nextSlots : List Slot),
+          (slots nextSlots : List Slot) (returned : List Scalar),
           CanonicalInputs sourceEntry.circuit values inputs →
           GenericStateEncoding.AdmittedState state initial slots →
-          (Accepted sourceEntry call plan ctx hash values slots nextSlots ↔
+          (Accepted sourceEntry call plan ctx hash values slots nextSlots returned ↔
             ∃ result next, sourceEntry.run ctx values initial = .ok (result, next) ∧
-              GenericStateEncoding.encodeState state next = some nextSlots) := by
+              GenericStateEncoding.encodeState state next = some nextSlots ∧
+              returned = returnedValues sourceEntry result) := by
   obtain ⟨_, _, call, _, _, plan, cert⟩ := check_sound accepted
   exact ⟨call, plan, cert.planAccepted, cert.parsed,
-    fun ctx hash implementation values inputs initial slots nextSlots admittedInputs
-      admittedState => cert.accepted_iff noReturns ctx hash implementation values inputs initial
-        slots nextSlots admittedInputs admittedState⟩
+    fun ctx hash implementation values inputs initial slots nextSlots returned admittedInputs
+      admittedState => cert.accepted_iff ctx hash implementation values inputs initial slots
+        nextSlots returned admittedInputs admittedState⟩
 
 /-- Decide the premises of the standalone theorems for one relation file. -/
 def checkCircuit (circuit : Circuit) (bytes : ArtifactBytes.Bytes) : _root_.Bool :=

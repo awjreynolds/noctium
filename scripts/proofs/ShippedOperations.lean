@@ -18,7 +18,7 @@ def Pinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
     decodeScalarCallBytes bytes = .ok call ∧
     ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
       ∀ (values : EvalEnv) (inputs : Assignment) (initial : LedgerState)
-        (slots next : List NativeState.Slot),
+        (slots next : List NativeState.Slot) (returned : List Scalar),
         CanonicalInputs operation.source.circuit values inputs →
         GenericStateEncoding.AdmittedState operation.state initial slots →
         ((∃ assignment streams operations finalReads,
@@ -29,10 +29,13 @@ def Pinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
                 (Impact.publicInputReadCount operation.source.circuit.inputs)) assignment
               GenericStateOps.evalPlan ctx ((outputs ++ values) ++ reads) plan) = .ok operations ∧
             CircuitSatisfies hash call.body streams assignment (NativeState.groups operations) ∧
+            call.body.returns assignment = returned ∧
             NativeState.run operations (GenericStateEncoding.initial slots) =
               some ⟨[.vector next], finalReads⟩) ↔
           ∃ result after, operation.source.run ctx values initial = .ok (result, after) ∧
-            GenericStateEncoding.encodeState operation.state after = some next)
+            GenericStateEncoding.encodeState operation.state after = some next ∧
+            returned = (result.drop operation.source.circuit.outputs.length).map
+              fun binding => scalar (valueNumber binding.2))
 
 section Statements
 
@@ -54,6 +57,32 @@ theorem supply_add
       _root_.Bool.true) :
     Pinned supplyAdd bytes :=
   supply_add_exact accepted
+
+theorem transcript_apply
+    (accepted : check ScalarCellTranscript.state transcriptApply.source bytes =
+      _root_.Bool.true) :
+    Pinned transcriptApply bytes :=
+  transcript_apply_exact accepted
+
+/-- One call that returns 65505 and nothing else, and one that is refused. -/
+theorem transcript_returns
+    (accepted : check ScalarCellTranscript.state transcriptApply.source bytes =
+      _root_.Bool.true) :
+    ∃ call plan,
+      Impact.lower transcriptApply.state (Passes.pruneEntrypoint transcriptApply.source) =
+        .ok plan ∧
+      decodeScalarCallBytes bytes = .ok call ∧
+      ∀ hash,
+        let takes (delta after : Nat) (returned : List Scalar) :=
+          ShippedCertificate.Accepted transcriptApply.source call plan (context hash) hash
+            [("delta", .uint 255 delta)] [.cell (NativeState.field (scalar 65500))]
+            [.cell (NativeState.field (scalar after))] returned
+        takes 5 65505 [scalar 65505] ∧
+        (∀ after returned, takes 5 after returned → returned = [scalar 65505]) ∧
+        ∀ after returned, ¬ takes 255 after returned := by
+  obtain ⟨call, plan, planned, parsed, decided⟩ := transcript_apply_decides accepted
+  exact ⟨call, plan, planned, parsed, fun hash => ⟨(decided hash).1,
+    fun _ _ execution => ((decided hash).2.1 _ _ execution).2, fun _ _ => (decided hash).2.2 _ _⟩⟩
 
 theorem bounded_circuit (accepted : checkCircuit boundedRelation bytes = _root_.Bool.true) :
     ∃ relation, (ArtifactBytes.parse bytes).bind NativeRelationJson.decode = .ok relation ∧
@@ -79,7 +108,7 @@ theorem relation_iff {state : List StateDecl} {source : Entrypoint} {baseline sh
       Satisfies hash after.body streams assignment groups returns :=
   ShippedRewrites.shipped_entrypoint_relation_iff rewritesOff lowered beforeDecoded afterDecoded
 
-/-- Soundness also covers entrypoints with returns, which the relation publishes. -/
+/-- Soundness for any public groups, not only those of the named operations. -/
 theorem returns_sound {state : List StateDecl} {source : Entrypoint} {shipped baseline : Json}
     {call baselineCall : NativeRelationJson.ScalarCall} {rows : Array Json} {plan : Impact.Plan}
     (cert : ShippedCertificate.Certified state source bytes shipped baseline call baselineCall
@@ -94,6 +123,7 @@ theorem returns_sound {state : List StateDecl} {source : Entrypoint} {shipped ba
     (evaluated : ShippedCertificate.planOperations source plan ctx values assignment = .ok native)
     (ran : NativeState.run native (GenericStateEncoding.initial slots) = some final) :
     ∃ outputs returned next nextSlots finalReads,
+      source.circuit.run ctx values = .ok outputs ∧
       source.run ctx values initial = .ok (outputs ++ returned, next) ∧
       GenericStateEncoding.encodeState state next = some nextSlots ∧
       final = ⟨[.vector nextSlots], finalReads⟩ ∧
@@ -113,8 +143,9 @@ run_cmd do
       ``ShippedCertificate.check_sound, ``ShippedCertificate.checkCircuit_sound,
       ``ShippedCertificate.checked_bytes_accepted_iff,
       ``ShippedCertificate.checked_circuit_accepted_iff, ``bounded_apply, ``counter_advance,
-      ``supply_add, ``bounded_circuit, ``relation_iff, ``returns_sound,
-      ``bounded_apply_decides, ``supply_add_decides] do
+      ``supply_add, ``transcript_apply, ``transcript_returns, ``bounded_circuit,
+      ``relation_iff, ``returns_sound, ``bounded_apply_decides, ``supply_add_decides,
+      ``transcript_apply_decides] do
     for used in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
@@ -132,6 +163,28 @@ private def dropLast (json : Json) (opcode : String) : Except String Json := do
     (row.1.getObjValAs? String "op").toOption == some opcode
   let some (_, index) := matching.getLast? | throw s!"no {opcode} row to remove"
   pure (.obj (fields.insert "instructions" (.arr (rows.eraseIdx! index))))
+
+/-- The file with the values of its output row replaced by `values`. -/
+private def withReturns (json : Json) (values : List String) : Except String Json := do
+  let fields ← json.getObj?
+  let rows ← rowsOf json
+  let some index := rows.findIdx? fun row =>
+      (row.getObjValAs? String "op").toOption == some "output"
+    | throw "no output row"
+  let row ← rows[index]!.getObj?
+  let row := Json.obj (row.insert "vals" (toJson values))
+  pure (.obj (fields.insert "instructions" (.arr (rows.set! index row))))
+
+/-- Require rejection of files that return another value, or none. -/
+private def replayReturns (name : String) (operation : Operation) (path : System.FilePath)
+    (other : String) : IO Unit := do
+  let shipped ← IO.ofExcept (ArtifactBytes.parse (← IO.FS.readBinFile path).data.toList)
+  for values in [[other], []] do
+    let altered := fileBytes (← IO.ofExcept (withReturns shipped values))
+    unless (decodeScalarCallBytes altered).isOk do
+      throw (IO.userError s!"{name}: altered return no longer decodes")
+    if check operation.state operation.source altered then
+      throw (IO.userError s!"{name}: accepted returned values {values}")
 
 /-- Check one file, then require rejection without its last range check,
 without its last assertion, and with the rewrites switched off. -/
@@ -176,12 +229,16 @@ def replay (directory : System.FilePath) : IO Unit := do
     (directory / "NoctiumExamples.PrivateStateCounter.advance.zkir") _root_.Bool.true
   replayOperation "PublicSupply.addSupply" supplyAdd
     (directory / "OpenZeppelinPort.PublicSupply.addSupply.zkir") _root_.Bool.false
+  let transcript := directory / "ScalarCellTranscript.apply.zkir"
+  replayOperation "ScalarCellTranscript.apply" transcriptApply transcript _root_.Bool.false
+  replayReturns "ScalarCellTranscript.apply" transcriptApply transcript "%input_before"
   let baseline ← IO.ofExcept ((Zkir.lowerCircuit boundedRelation).mapError (·.message))
   replayFile "boundedRelation" (directory / "boundedRelation.zkir") _root_.Bool.true baseline
     (checkCircuit boundedRelation)
     (fun bytes => ((ArtifactBytes.parse bytes).bind NativeRelationJson.decode).isOk)
   replayCounterSource
-  IO.println "Shipped operations passed. Removed checks and removed assertions rejected."
+  IO.println ("Shipped operations passed. Removed checks, removed assertions and altered " ++
+    "returns rejected.")
 
 end Noctium.ShippedOperationsReplay
 

@@ -112,22 +112,17 @@ private theorem effect_type_binding_mem_post_public_metadata
       simp [readMetadata, nameEq, typeEq]
   | _ => simp [effectTypeBindings] at bindingMember
 
-/-- A source return frame uses the actual guarded validation chain and actual
-post-public read descriptors. Generated absence reads remain in the plan's
-type environment, while the source validator's returned bindings agree by
-name and type wherever the source validator introduced them. -/
-theorem lower_guarded_return_type_frame
-    (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
-    (hash : Hash) (assignment : Assignment) (aliases : AliasEnvironment)
-    (complete : EvalEnv) (finalTypes : TypeEnv)
+/-- Every type that source validation leaves in scope after the effects is the
+type the compiled plan declares for that name. -/
+theorem final_types_in_plan
+    (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan) (finalTypes : TypeEnv)
     (accepted : Impact.lower state ep = .ok plan)
     (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
     (scope : GuardedScalarReadEffects ep.effectGuards ep.effects.zipIdx)
     (validated : GuardValidatedEffects state ep (initialEffectTypeEnv ep)
-      ep.effects.zipIdx finalTypes)
-    (planFrame : TypedEnvironment hash assignment aliases complete
-      (plan.typeEnvironment ep)) :
-    TypedEnvironment hash assignment aliases complete finalTypes := by
+      ep.effects.zipIdx finalTypes) :
+    ∀ name ty, finalTypes.lookup name = some ty →
+      (plan.typeEnvironment ep).lookup name = some ty := by
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
   let metadata := reads.map readMetadata
   have readAdmission := ScalarGuardedReadAdmission.lower_read_admission
@@ -152,27 +147,43 @@ theorem lower_guarded_return_type_frame
   have sourceTypeShape := sourceValidated.type_environment_shape
   have bindingMember := effect_type_binding_mem_post_public_metadata
     state ep plan accepted scope
-  have lookupAgreement : ∀ name ty, finalTypes.lookup name = some ty →
-      (plan.typeEnvironment ep).lookup name = some ty := by
-    intro name ty lookup
-    rw [sourceTypeShape, List.lookup_append] at lookup
-    cases initialLookup : (initialEffectTypeEnv ep).lookup name with
-    | some initialTy =>
-        simp [initialLookup] at lookup
-        have sameTy : initialTy = ty := lookup
-        subst ty
-        simp [planTypeShape, List.lookup_append, initialLookup]
-    | none =>
-        simp [initialLookup] at lookup
-        have sourceMember : (name, ty) ∈ ep.effects.flatMap effectTypeBindings := by
-          exact lookup_mem lookup
-        have metadataMember : (name, ty) ∈ metadata := by
-          simpa only [metadata, reads] using bindingMember (name, ty) sourceMember
-        have metadataLookup := lookup_of_mem_pairwise metadataDistinct metadataMember
-        simp [planTypeShape, List.lookup_append, initialLookup, metadataLookup]
+  intro name ty lookup
+  rw [sourceTypeShape, List.lookup_append] at lookup
+  cases initialLookup : (initialEffectTypeEnv ep).lookup name with
+  | some initialTy =>
+      simp [initialLookup] at lookup
+      have sameTy : initialTy = ty := lookup
+      subst ty
+      simp [planTypeShape, List.lookup_append, initialLookup]
+  | none =>
+      simp [initialLookup] at lookup
+      have sourceMember : (name, ty) ∈ ep.effects.flatMap effectTypeBindings := by
+        exact lookup_mem lookup
+      have metadataMember : (name, ty) ∈ metadata := by
+        simpa only [metadata, reads] using bindingMember (name, ty) sourceMember
+      have metadataLookup := lookup_of_mem_pairwise metadataDistinct metadataMember
+      simp [planTypeShape, List.lookup_append, initialLookup, metadataLookup]
+
+/-- A source return frame uses the actual guarded validation chain and actual
+post-public read descriptors. Generated absence reads remain in the plan's
+type environment, while the source validator's returned bindings agree by
+name and type wherever the source validator introduced them. -/
+theorem lower_guarded_return_type_frame
+    (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
+    (hash : Hash) (assignment : Assignment) (aliases : AliasEnvironment)
+    (complete : EvalEnv) (finalTypes : TypeEnv)
+    (accepted : Impact.lower state ep = .ok plan)
+    (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
+    (scope : GuardedScalarReadEffects ep.effectGuards ep.effects.zipIdx)
+    (validated : GuardValidatedEffects state ep (initialEffectTypeEnv ep)
+      ep.effects.zipIdx finalTypes)
+    (planFrame : TypedEnvironment hash assignment aliases complete
+      (plan.typeEnvironment ep)) :
+    TypedEnvironment hash assignment aliases complete finalTypes := by
   constructor
   · exact planFrame.aliases
   · intro name ty typed
-    exact planFrame.complete name ty (lookupAgreement name ty typed)
+    exact planFrame.complete name ty
+      (final_types_in_plan state ep plan finalTypes accepted effects scope validated name ty typed)
 
 end Noctium.Verification.GuardedReturnTypeFrame
