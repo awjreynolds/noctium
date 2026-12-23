@@ -22,6 +22,7 @@ include!("staged_upgrade_restart.rs");
 include!("staged_upgrade_audit.rs");
 include!("staged_upgrade_node.rs");
 include!("staged_upgrade_browser.rs");
+include!("layout_migration_test.rs");
 
 #[test]
 #[ignore = "requires pinned K6 bundles and a fresh disposable development node"]
@@ -29,6 +30,23 @@ fn recovers_replacement_and_lock_after_broadcast() -> anyhow::Result<()> {
     let journal = PathBuf::from(env::var("NOCTIUM_STAGED_UPGRADE_JOURNAL")?);
     let start = env::var("NOCTIUM_STAGED_UPGRADE_START")?.parse()?;
     run_staged_upgrade(Some((journal, start)))
+}
+
+fn public_receipt(row: &FinalizedReceipt) -> Json {
+    json!({
+        "contractAddress": row.contract_address,
+        "event": row.event,
+        "height": row.height.to_string(),
+        "blockHash": row.block_hash,
+        "finalizedHeight": row.finalized_height.to_string(),
+        "finalizedHash": row.finalized_hash,
+        "transactionId": row.transaction_id,
+        "extrinsicIndex": row.extrinsic_index,
+        "extrinsicHash": row.extrinsic_hash,
+        "contractStateBytes": row.contract_state.len(),
+        "contractStateSha256": artifacts::digest(&row.contract_state),
+        "contractStateHex": hex::encode(&row.contract_state),
+    })
 }
 
 fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
@@ -283,13 +301,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 .context_matches(current.as_ref().unwrap()),
             "locked call route"
         );
-        let public: Vec<_> = receipts.iter().map(|row| json!({
-            "contractAddress":row.contract_address,"event":row.event,"height":row.height.to_string(),
-            "blockHash":row.block_hash,"finalizedHeight":row.finalized_height.to_string(),
-            "finalizedHash":row.finalized_hash,"transactionId":row.transaction_id,"extrinsicIndex":row.extrinsic_index,
-            "extrinsicHash":row.extrinsic_hash,"contractStateBytes":row.contract_state.len(),
-            "contractStateSha256":artifacts::digest(&row.contract_state),"contractStateHex":hex::encode(&row.contract_state)
-        })).collect();
+        let public: Vec<_> = receipts.iter().map(public_receipt).collect();
         let file = std::fs::OpenOptions::new()
             .create_new(true)
             .write(true)
@@ -316,7 +328,18 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 }
                 report["nodeRecoveries"] = json!(recovered);
             }
-            staged_upgrade_audit::audit_staged_upgrade(&endpoint, start, &public)?;
+            staged_upgrade_audit::audit_staged_upgrade(
+                &endpoint,
+                start,
+                &public,
+                &[
+                    ContractEvent::Deploy,
+                    ContractEvent::Call,
+                    ContractEvent::Maintain,
+                    ContractEvent::Call,
+                    ContractEvent::Maintain,
+                ],
+            )?;
             serde_json::to_writer(file, &report)?;
         } else {
             serde_json::to_writer(file, &public)?;

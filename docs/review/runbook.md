@@ -93,6 +93,9 @@ npm ci --prefix scripts/zkir --ignore-scripts
 for record in docs/development/sdk-staged-upgrade*.json; do
   node scripts/zkir/check-staged-upgrade.mjs "$record"
 done
+python3 -B scripts/proofs/replay-layout-migration.py --check
+python3 -B tests/test_layout_migration.py
+node scripts/zkir/check-layout-migration.mjs docs/development/sdk-layout-migration.json
 ```
 
 `npm ci` downloads two locked packages. The other commands work offline.
@@ -104,6 +107,7 @@ done
 | Named pair hosts | `12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8` |
 | Node maintenance recovery | `eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92` |
 | Prepared maintenance submission | `667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f` |
+| Layout migration | `0213bd2c054d97911d173b143d1cd3396433497b12263357952a8154e9d2a28e` |
 
 The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
 
