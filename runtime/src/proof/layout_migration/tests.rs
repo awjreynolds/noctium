@@ -1,7 +1,8 @@
 use super::super::ir_maintenance::tests::{apply, strictness, transaction};
 use super::*;
 use crate::{artifacts, client, funding, host};
-use base_crypto::{schnorr::SigningKey, time::Timestamp};
+use base_crypto::{hash::HashOutput, schnorr::SigningKey, time::Timestamp};
+use coin_structure::coin::{TokenType, UnshieldedTokenType};
 use futures::executor::block_on;
 use ledger::{
     error::{MalformedTransaction, TransactionInvalid},
@@ -461,7 +462,13 @@ fn finalized_data_decides_which_bundle_a_host_may_use() {
 
     // The verifiers alone never decide the layout, not even before and after the upgrade.
     let mut early = with_cells("300", "512");
-    early.state.operations = deployed.migration.prior.inner.ready_state.operations.clone();
+    early.state.operations = deployed
+        .migration
+        .prior
+        .inner
+        .ready_state
+        .operations
+        .clone();
     early.state.maintenance_authority.counter = 0;
     assert_eq!(stage(&early).err(), Some(Error::LayoutMismatch));
     let mut done = copied(&upgraded);
@@ -477,6 +484,11 @@ fn finalized_data_decides_which_bundle_a_host_may_use() {
     incomplete.state.operations = operations.remove(&entry("migrate"));
     assert_eq!(stage(&incomplete).err(), Some(Error::BindingMismatch));
 
+    let mut funded = copied(&upgraded);
+    let token = TokenType::Unshielded(UnshieldedTokenType(HashOutput([1; 32])));
+    funded.state.balance = funded.state.balance.insert(token, 1);
+    assert_eq!(stage(&funded).err(), Some(Error::BindingMismatch));
+
     // A target of another deployment is not part of this migration at all.
     let (other, _) = Deployed::new(1604);
     let unrelated = other.target(&other.migration.step, "migrate");
@@ -487,15 +499,32 @@ fn finalized_data_decides_which_bundle_a_host_may_use() {
 
 #[test]
 #[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+fn a_call_whose_result_fits_no_version_keeps_the_state_token() {
+    let (mut deployed, initial) = Deployed::new(1609);
+    let upgraded = deployed.at_upgraded(initial);
+    let migrate = deployed.target(&deployed.migration.step, "migrate");
+    let wide = plan(&deployed.migration.step).unwrap();
+    // Version 2 now expects 513, so the 512 that `migrate` writes would strand the contract.
+    let next = Arc::get_mut(&mut deployed.migration.next.inner).unwrap();
+    let cells = inputs(&[("sum", "0"), ("layout", "513")]);
+    next.ready_state.data = crate::create_state(&wide, &cells).unwrap();
+    let mut token = Some(upgraded);
+    let refused = deployed.prepare(&migrate, &mut token, &[]);
+    assert_eq!(refused.err(), Some(Error::LayoutMismatch));
+    assert!(token.is_some(), "the call was never prepared for proving");
+}
+
+#[test]
+#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
 fn refuses_versions_that_one_state_could_fit() {
     let mut rng = StdRng::seed_from_u64(1605);
     let owner = SigningKey::sample(&mut rng).verifying_key();
     let next = || bundles(&["next-increase", "next-total"]);
-    let mut build = |prior: ContractBundleSet, step: &[&str], config: &[u8]| {
+    let mut build = |prior: ContractBundleSet, step: &[&str], next, config: &[u8]| {
         LayoutMigration::new(
             prior,
             bundles(step),
-            next(),
+            next,
             config,
             owner.clone(),
             TTL,
@@ -505,16 +534,30 @@ fn refuses_versions_that_one_state_could_fit() {
     };
     let empty = br#"{"state":{}}"#;
     assert_eq!(
-        build(next(), &["migration-migrate"], empty),
+        build(next(), &["migration-migrate"], next(), empty),
         Some(Error::LayoutMismatch),
         "the sealed number is readable by the earlier version too"
     );
     let prior = ["prior-store", "prior-total"];
     assert_eq!(
-        build(bundles(&prior), &prior, START),
-        Some(Error::BindingMismatch)
+        build(bundles(&prior), &prior, next(), START),
+        Some(Error::BindingMismatch),
+        "version 2 already has one of the entrypoints"
     );
-    assert_eq!(build(bundles(&prior), &["migration-migrate"], START), None);
+    assert_eq!(
+        build(bundles(&prior), &["migration-migrate"], next(), START),
+        None
+    );
+
+    // Two entrypoints that version 2 lacks could run in either order.
+    let mut double = versions(owner, &mut rng);
+    double.next = std::mem::replace(
+        &mut double.step,
+        WitnessContractTarget {
+            inner: double.prior.inner.clone(),
+        },
+    );
+    assert_eq!(double.check_versions(), Err(Error::BindingMismatch));
 }
 
 struct Stored(Vec<u8>);
@@ -552,6 +595,7 @@ fn journaled(
     state: &[u8],
     operation: &str,
     phase: &str,
+    commit: bool,
 ) -> SubmissionAttempt {
     let id = "a".repeat(64);
     let policy = NetworkPolicy {
@@ -584,7 +628,7 @@ fn journaled(
     let mut record: Json =
         serde_json::from_slice(&attempt.record().private_bytes().unwrap()).unwrap();
     record["phase"] = phase.into();
-    if phase == "Committed" {
+    if commit {
         record["cas"] = serde_json::json!({
             "identity": record["identity"], "revision": "r1", "committed": true
         });
@@ -639,6 +683,7 @@ fn a_new_process_finishes_a_migration_interrupted_after_the_upgrade() {
         &deployed.state_bytes(),
         "store",
         "Committed",
+        true,
     );
 
     let store = deployed.target(&deployed.migration.prior, "store");
@@ -672,8 +717,8 @@ fn a_new_process_finishes_a_migration_interrupted_after_the_upgrade() {
         restored.contract_address(),
         deployed.migration.contract_address()
     );
-    let submitted = journaled(&upgrade, &state, MAINTENANCE, "Submitted");
-    let committed = journaled(&upgrade, &state, MAINTENANCE, "Committed");
+    let submitted = journaled(&upgrade, &state, MAINTENANCE, "Submitted", false);
+    let committed = journaled(&upgrade, &state, MAINTENANCE, "Committed", true);
     let receipt = finalized(&committed);
     assert!(
         restored.admit(&committed, &receipt).is_err(),
@@ -686,14 +731,26 @@ fn a_new_process_finishes_a_migration_interrupted_after_the_upgrade() {
         restored.contract_address(),
         deployed.migration.contract_address()
     );
-    assert!(
-        restored.admit(&submitted, &receipt).is_err(),
-        "the private commit is missing"
-    );
+    // A commit receipt in a journal that never reached the committed phase is not enough.
+    let inconsistent = journaled(&upgrade, &state, MAINTENANCE, "Accepted", true);
+    for early in [&submitted, &inconsistent] {
+        let refused = restored.admit(early, &receipt);
+        assert_eq!(refused.err(), Some(Error::BindingMismatch));
+    }
     let mut later = receipt.clone();
     later.contract_state[0] ^= 1;
     assert!(restored.admit(&committed, &later).is_err());
-    let crossed = journaled(&upgrade, &state, "migrate", "Committed");
+    let mut unrelated = receipt.clone();
+    unrelated.transaction_id = "5".repeat(64);
+    let mut elsewhere = receipt.clone();
+    elsewhere.contract_address = "6".repeat(64);
+    let mut unfinalized = receipt.clone();
+    unfinalized.finalized_height = receipt.height - 1;
+    for wrong in [unrelated, elsewhere, unfinalized] {
+        let refused = restored.admit(&committed, &wrong);
+        assert_eq!(refused.err(), Some(Error::BindingMismatch));
+    }
+    let crossed = journaled(&upgrade, &state, "migrate", "Committed", true);
     assert!(restored.admit(&crossed, &receipt).is_err());
 
     let current = restored.admit(&committed, &receipt).unwrap();

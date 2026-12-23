@@ -88,8 +88,8 @@ def run_unit(bundles):
     """Exercise every refusal with real proofs on an in-memory ledger."""
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     result = cargo_test(UNIT, environment(bundles, cache / "build/verified-params/ledger-9-zkir-321"))
-    require(result.returncode == 0 and "4 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
-    return {"liveLedgerRun": False, "unitTests": 4}
+    require(result.returncode == 0 and "5 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
+    return {"liveLedgerRun": False, "unitTests": 5}
 
 
 def run_live(bundles, work):
