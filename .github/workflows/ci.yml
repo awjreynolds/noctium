@@ -56,6 +56,7 @@ jobs:
           done
           git --no-replace-objects --no-lazy-fetch cat-file -e "$revision^{commit}"
           python3 -B tests/test_foundation_opcode_matrix.py
+          python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_native_workload_evidence.py
       - name: Check retained staged upgrade receipts and bundle validation
         run: |
@@ -163,6 +164,12 @@ jobs:
         run: bash scripts/check-source.sh source-target-compatibility
       - name: Check the contract author guide examples
         run: python3 -B tests/test_guide_examples.py
+      - name: Replay the frozen theorem corpus and claim policy record
+        env:
+          NOCTIUM_PROOF_JOBS: 2
+        run: |
+          python3 -B tests/proof-corpus/corpus.py
+          python3 -B tests/operation-policy/edits.py claim
       - name: Check source contract examples
         run: |
           lake env lean examples/PrivateClaim.lean

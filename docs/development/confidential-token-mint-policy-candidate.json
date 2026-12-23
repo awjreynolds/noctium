@@ -188,7 +188,7 @@
   ],
   "openQuestions": [
     "Who may mint? The public source has no caller-authority check: any caller able to satisfy the listed checks can create supply. A deployment needs a separate rule or a changed contract.",
-    "Which Jubjub coordinates does native execution admit? A separate control accepted a changed coordinate pair expected to fail. Its match with the model's membership rule is unresolved and under separate investigation.",
+    "Is the evidence for Jubjub coordinate admission enough? One native helper outside the circuit ignores most of x. Real proofs, Noctium's host and the compiled storage circuit rejected every wrong pair tested, but agreement with the model's membership rule for all inputs is not proved.",
     "Is a zero-value mint intended? The source does not refuse one.",
     "Is publishing the exact minted amount through totalSupply accepted? The value input is private, but the supply change reveals it.",
     "Is it accepted that a private value can change the public success bit through the supply cap?"

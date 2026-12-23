@@ -147,3 +147,7 @@ jobs:
         env:
           NOCTIUM_PROOF_JOBS: "2"
         run: bash scripts/proofs/replay-observer-policy.sh > "$RUNNER_TEMP/observers.json"
+      - name: Check the mint policy record against source edits
+        env:
+          NOCTIUM_PROOF_JOBS: "2"
+        run: python3 -B tests/operation-policy/edits.py mint

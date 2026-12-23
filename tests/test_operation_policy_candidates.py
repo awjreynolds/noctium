@@ -53,7 +53,7 @@ class Records(unittest.TestCase):
 
     def test_mint_record_keeps_its_open_questions(self):
         questions = " ".join(load("mint")[0]["openQuestions"])
-        for phrase in ("no caller-authority check", "Which Jubjub coordinates"):
+        for phrase in ("no caller-authority check", "Jubjub coordinate admission"):
             self.assertIn(phrase, questions)
 
     def test_only_identities_may_change(self):
