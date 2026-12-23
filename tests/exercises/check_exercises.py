@@ -34,6 +34,14 @@ REFERENCE = {
 }
 
 # Exercise: [(what was done, module, [(old text, new text)], expected rejection)].
+
+
+def proof_of(module, theorem):
+    """Return the tactic block of one theorem in a reference solution."""
+    text = REFERENCE[module].read_text()
+    return text.split(f"theorem {theorem} ", 1)[1].split(":= by\n", 1)[1].split("\n\n", 1)[0]
+
+
 ALTERED = {
     "claim-property": [
         (
@@ -53,6 +61,32 @@ ALTERED = {
                 ("  exact absurd kept.1 (by decide)", "  exact shortcut.elim"),
             ],
             "forbidden_axiom: ClaimProperty.shortcut",
+        ),
+        (
+            "change what a fixed statement means with a macro",
+            "ClaimProperty",
+            [
+                (
+                    "theorem rejects_lost_nullifier",
+                    "macro_rules | `(¬ $_) => `(True)\n\ntheorem rejects_lost_nullifier",
+                ),
+                (proof_of("ClaimProperty", "rejects_lost_nullifier"), "  trivial"),
+                (proof_of("ClaimProperty", "rejects_new_campaign"), "  trivial"),
+                (proof_of("ClaimProperty", "eager_refuted"), "  trivial"),
+            ],
+            "changes the meaning of ClaimPropertyJudge.",
+        ),
+        (
+            "shadow a name that a fixed statement uses",
+            "ClaimProperty",
+            [
+                (
+                    "end ClaimProperty",
+                    "end ClaimProperty\n\nabbrev ClaimPropertyJudge.fixtureInputs := "
+                    "Noctium.PrivateClaimProofs.fixtureInputs",
+                )
+            ],
+            "changes the meaning of ClaimPropertyJudge.",
         ),
     ],
     "registry-property": [

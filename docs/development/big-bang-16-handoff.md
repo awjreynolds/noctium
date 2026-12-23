@@ -9,7 +9,9 @@ prepares the exercises that outside engineers need.
 
 - Layout migration covers scalar cells and the Rust host only. Node, browser and
   mobile hosts do not have it. The contract is unusable between the upgrade and
-  the migration.
+  the migration. A call that lands while the upgrade is in flight, or another
+  party's `migrate`, leaves this host unable to finish. The [limits](layout-migration.md#limits)
+  give the cases.
 - Counter and BBoard ran in the Ledger 8 simulator. There was no Ledger 9
   deployment, proof or browser start. Their hosted workflow has not run when this
   text was written.

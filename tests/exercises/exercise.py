@@ -39,6 +39,8 @@ require = CORPUS["require"]
 PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 NOCTIUM = ROOT / ".lake/build/bin/noctium"
 SOURCE_EFFECTS = "Noctium.Verification.SourceEffects"
+# The empty-kernel replay imports this module.
+REPLAY = "Noctium.Verification.GenericStateExportAudit"
 
 # `files` compile in this order. `given` files must stay as supplied. `proofs` files hold the
 # fixed statements. `operations` are the arguments of `noctium proof check`.
@@ -86,6 +88,7 @@ EXERCISES = {
         "contracts": ["Booth", "Quota"],
     },
 }
+AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 SORRY = "declaration uses `sorry`"
 HOLE = re.compile(r"\n  (?:sorry|True)$")
 
@@ -109,7 +112,7 @@ def start(name, work):
     require(not work.exists(), f"{work} already exists")
     work.mkdir(parents=True)
     began = time.monotonic()
-    lake("build", "noctium", "Noctium.Verification", *exercise.get("libraries", []))
+    lake("build", "noctium", "Noctium.Verification", REPLAY, *exercise.get("libraries", []))
     support = work / "support"
     support.mkdir()
     if modules := exercise.get("support"):
@@ -211,19 +214,24 @@ def judge_source(module, text):
     """Restate the starting file with its own definitions, and fill each hole from the submission.
 
     Lean then rejects a submission whose statements or fixed definitions differ. The
-    second result lists the theorems which the caller must check for axioms.
+    second result lists the theorems which the caller must check for axioms. The third
+    lists the definitions which the participant writes.
     """
     judge = f"{module}Judge"
     text = text.replace(f"namespace {module}\n", f"namespace {judge}\n", 1)
     text = text.removesuffix(f"\nend {module}\n")
-    parts = [f"import {module}"]
+    parts, holes = [f"import {module}"], []
     for part in re.split(r"\n(?=(?:theorem|def|abbrev) )|\n\n", text):
         part = part.rstrip()
         if found := re.search(r"^(theorem|def|abbrev) (\w+)", part, re.M):
-            part = restate(module, part, *found.groups())
+            kind, name = found.groups()
+            if kind != "theorem" and HOLE.search(part):
+                holes.append(f"{judge}.{name}")
+            part = restate(module, part, kind, name)
         parts.append(part)
     source = "\n\n".join([*parts, f"end {judge}"]) + "\n"
-    return source, [f"{judge}.{name}" for name in re.findall(r"^theorem (\w+)", source, re.M)]
+    theorems = [f"{judge}.{name}" for name in re.findall(r"^theorem (\w+)", source, re.M)]
+    return source, theorems, holes
 
 
 def compile_judge(scratch, module, source, env):
@@ -239,15 +247,51 @@ def compile_judge(scratch, module, source, env):
         ) from None
 
 
+def fingerprint(judges, holes, env):
+    """Read the compiled judge modules without loading any syntax from the submission."""
+    script = str(HERE / "Fingerprint.lean")
+    output = run(["lean", "--run", script, json.dumps(judges), json.dumps(holes)], env)
+    return {row[0]: row[1:] for row in json.loads(output)}
+
+
+def check_meaning(name, scratch, sources, holes, env):
+    """Require the fixed statements to mean what they mean against the starting files.
+
+    A macro, instance or shadowing name in a submission could change how Lean reads the
+    judge source. The compiled statements would then differ from the ones built here.
+    """
+    expected = scratch / "expected"
+    expected.mkdir()
+    expected_env = CORPUS["with_path"](expected, env)
+    for module in EXERCISES[name]["files"]:
+        shutil.copy(START[module], expected)
+        run(
+            ["lean", "--root", ".", "-o", f"{module}.olean", f"{module}.lean"],
+            expected_env,
+            cwd=expected,
+        )
+    for judge, source in sources.items():
+        CORPUS["compile_module"](expected, judge, source, expected_env)
+    fixed = fingerprint(list(sources), holes, expected_env)
+    submitted = fingerprint(list(sources), holes, env)
+    changed = sorted(
+        key for key in fixed.keys() | submitted if fixed.get(key) != submitted.get(key)
+    )
+    require(not changed, f"the submission changes the meaning of {', '.join(changed)}")
+
+
 def check_statements(name, work, scratch, env):
     """Check every fixed statement and its axioms, then replay the proofs in an empty kernel."""
     env = CORPUS["with_path"](scratch, env)
-    judges, theorems = [], []
+    sources, theorems, holes = {}, [], []
     for module in EXERCISES[name]["proofs"]:
-        source, names = judge_source(module, START[module].read_text())
+        source, names, filled = judge_source(module, START[module].read_text())
         compile_judge(scratch, module, source, env)
-        judges.append(f"{module}Judge")
+        sources[f"{module}Judge"] = source
         theorems.extend(names)
+        holes.extend(filled)
+    check_meaning(name, scratch, sources, holes, env)
+    judges = list(sources)
     # `freeze` also refuses a proof which rests on `sorry` or any other extra axiom.
     CORPUS["freeze"](scratch, judges, theorems, env)
     model = scratch / "model.ndjson"
@@ -256,6 +300,8 @@ def check_statements(name, work, scratch, env):
     rows = CORPUS["replay"](scratch, model, judges, [(item, item) for item in theorems], env)
     errors = [row["error"] for row in rows if "error" in row]
     require(not errors, f"the empty kernel rejected a proof: {'; '.join(errors)}")
+    extra = sorted({axiom for row in rows for axiom in row["axioms"]} - AXIOMS)
+    require(not extra, f"a proof rests on {', '.join(extra)}")
     print(f"{len(theorems)} fixed statements hold and replay in an empty kernel")
 
 

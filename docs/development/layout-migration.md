@@ -134,13 +134,22 @@ node scripts/zkir/check-layout-migration.mjs "$work/report.json"
   constructor takes no arguments.
 - The ledger enforces none of these layout rules. Another host can ignore the
   stage check. Only the range and layout checks in the entrypoints stop it then.
-- Anyone may call `migrate` once it is installed. This is safe here because it takes
-  no inputs. A migration with inputs would need its own access check.
+- Anyone may call `migrate` once it is installed. It takes no inputs, so another
+  caller cannot change the result. A migration with inputs would need its own
+  access check. But the owner's host has no attempt of its own to admit if someone
+  else's `migrate` or a later version 2 call lands first. That host can then
+  neither continue nor retire the contract, and the authority stays unlocked.
 - The contract is unusable between the upgrade and the migration. The owner cannot
   return to version 1 through this interface.
-- A call that lands between the owner's signature and the upgrade changes the
-  finalized state. The upgrade still applies on the ledger, but the recorded
-  prediction no longer matches and this host does not admit that receipt.
+- A call that lands after the upgrade transaction is prepared and before it
+  finalizes changes the state that the host predicted. The ledger still applies the
+  upgrade, but the host refuses the receipt. It also refuses to propose the upgrade
+  again. No other route gives it a state token, so this host can never migrate or
+  retire that contract. A call that lands after signing but before preparation is
+  harmless.
+- Admitting an older committed attempt again gives a token for that block's stage.
+  A call built on it passes the host's stage check. State preparation or the
+  ledger must refuse it.
 - The owner is one key and must stay the same until retirement. The interface is
   Rust only. Node, browser and mobile hosts do not have it.
 - The run is development evidence on one local macOS host. It is not public

@@ -9,6 +9,7 @@ place.
 | `start/` | The files each participant receives. They compile with `sorry` |
 | `reference/` | One solution per exercise, checked by the command below |
 | `exercise.py` | The participant command |
+| `Fingerprint.lean` | Prints what the compiled statements say |
 | `check_exercises.py` | Accepts each reference, refuses the starting files and altered work |
 | `results.py`, `test_results.py` | The session record checker and its tests |
 
@@ -20,6 +21,11 @@ python3 -B tests/exercises/test_results.py
 `exercise.py` restates every starting file with its own definitions and asks
 Lean to fill each hole from the submission. A changed statement or fixed
 definition then fails to compile, even if the submitted file is consistent.
+
+A submission could also use a macro, an instance or a shadowing name to change how
+Lean reads the fixed text. `exercise.py` therefore compiles that text a second time
+against the untouched starting files. `Fingerprint.lean` compares both compiled
+results without loading any syntax from the submission.
 
 ## Before a session
 

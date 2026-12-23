@@ -31,6 +31,7 @@ Use Node 24, npm 11, Python 3 and Git. Run from the repository root.
 
 ```sh
 lake build noctium
+mkdir -p build/experiments
 bash sdk/midnight/check.sh --record build/experiments/midnight-apps
 python3 -B sdk/midnight/evidence.py check \
   --replay build/experiments/midnight-apps/evidence.json
