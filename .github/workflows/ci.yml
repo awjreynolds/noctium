@@ -90,6 +90,56 @@ jobs:
         run: python3 -B -m unittest discover -s sdk/android/tests -p 'test_check_*.py'
       - name: Check that SDK gates close only with pinned records
         run: python3 -B tests/test_sdk_gate_records.py
+  assurance:
+    name: Theorem corpus, saved circuits and unreferenced Lean files
+    if: github.event_name == 'workflow_dispatch'
+    needs: quick
+    runs-on: ubuntu-24.04
+    # The Lean job already used 54 of its 75 minutes, so these checks run beside it.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Build the compiler
+        run: lake build noctium Noctium.Compiler
+      - name: Replay the default-build source correspondence
+        run: |
+          bash scripts/proofs/replay-shipped-operations.sh
+          lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
+      - name: Check the value reuse and byte packing theorems
+        run: |
+          lake build Noctium.Verification.Reuse{Compiled,Coordinates,Fingerprint,Leaves,Packing}
+          for test in ReuseExact ReuseCoordinates ReusePacking ReuseLeaves; do
+            lake env lean "tests/$test.lean"
+          done
+      - name: Check the admitted composition inventory
+        run: |
+          mapfile -t modules < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
+          lake build "${modules[@]}"
+          python3 -B scripts/check-compositions.py
+      - name: Check saved confidential-token circuits
+        run: python3 -B scripts/check-confidential-token-fixtures.py
+      - name: Check the contract author guide examples
+        run: python3 -B tests/test_guide_examples.py
+      - name: Replay the frozen theorem corpus and claim policy record
+        env:
+          NOCTIUM_PROOF_JOBS: 2
+        run: |
+          python3 -B tests/proof-corpus/corpus.py
+          python3 -B tests/operation-policy/edits.py claim
+      - name: Compile the Lean files that no other step runs
+        run: |
+          python3 -B -m unittest tests/test_unrun_lean.py
+          python3 -B scripts/check-unrun-lean.py
   lean:
     name: Lean compiler and contract examples
     if: github.event_name == 'workflow_dispatch'
@@ -179,31 +229,6 @@ jobs:
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
         run: bash scripts/check-source.sh source-target-compatibility
-      - name: Replay the default-build source correspondence
-        run: |
-          bash scripts/proofs/replay-shipped-operations.sh
-          lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
-      - name: Check the value reuse and byte packing theorems
-        run: |
-          lake build Noctium.Verification.Reuse{Compiled,Coordinates,Fingerprint,Leaves,Packing}
-          for test in ReuseExact ReuseCoordinates ReusePacking ReuseLeaves; do
-            lake env lean "tests/$test.lean"
-          done
-      - name: Check the admitted composition inventory
-        run: |
-          mapfile -t modules < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
-          lake build "${modules[@]}"
-          python3 -B scripts/check-compositions.py
-      - name: Check saved confidential-token circuits
-        run: python3 -B scripts/check-confidential-token-fixtures.py
-      - name: Check the contract author guide examples
-        run: python3 -B tests/test_guide_examples.py
-      - name: Replay the frozen theorem corpus and claim policy record
-        env:
-          NOCTIUM_PROOF_JOBS: 2
-        run: |
-          python3 -B tests/proof-corpus/corpus.py
-          python3 -B tests/operation-policy/edits.py claim
       - name: Check source contract examples
         run: |
           lake env lean examples/PrivateClaim.lean

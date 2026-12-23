@@ -1,20 +1,4 @@
 {
-  "proofs/ConfidentialTokenMemoVerification.lean": {
-    "errors": [
-      "Tactic `rewrite` failed",
-      "Tactic `rewrite` failed"
-    ],
-    "reason": "entrypoint_success_from_checked_steps and effects_failure_propagates are false as stated. They run the effects in a context that Entrypoint.run now replaces with the entrypoint's own paged bindings."
-  },
-  "proofs/IndependentCalleeAdvance.lean": {
-    "errors": [
-      "Tactic `rfl` failed",
-      "Tactic `rfl` failed",
-      "Tactic `rfl` failed",
-      "unsolved goals"
-    ],
-    "reason": "advance_effects_success, advance_entry_effects_success and independentCallee_advance_admissible_success are false as stated. A context whose paged bindings include the balance cell makes the write fail."
-  },
   "tests/BalancedUintProductInvalid.lean": {
     "errors": [
       "unsigned type exceeds target maximum",

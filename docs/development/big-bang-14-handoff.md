@@ -35,6 +35,22 @@ the material an outside reviewer needs.
 | Browser | A browser worker opens a staged contract, proposes maintenance and recovers it. | [Upgrade guide](staged-verifier-upgrade.md) |
 | Guide and review | Contract authors have a guide with compiled examples. Outside reviewers have a scope, runbook and evidence index. | [Guide](../guide/README.md), [review pack](../review/README.md) |
 
+Term comparison now stops at the first difference. Compiling
+`tests/SignaturePayloads.lean` fell from 62 to 6 seconds on the development
+Mac, with the same emitted bytes.
+
+Five theorems were false as stated because no check compiled their files:
+
+- In `ConfidentialTokenMemoVerification.lean`, two theorems ran effects with the
+  caller's paged bindings. `Entrypoint.run` uses the entrypoint's own, and the
+  premise now says so.
+- In `IndependentCalleeAdvance.lean`, three theorems now require a context
+  without paged bindings.
+
+`scripts/check-unrun-lean.py` compiles every test and proof file that no other
+script or workflow names. Some files are named only by scripts that no workflow
+runs, so CI still does not compile those.
+
 ## Checks added to hosted workflows
 
 The pull-request check covers the diff and retained records. It now includes the
@@ -43,7 +59,7 @@ the workflows below by hand.
 
 | Workflow | Added checks |
 | --- | --- |
-| Compiler and contract examples | Theorem corpus, policy edits, saved token circuits, compositions, guarded trace proof, shipped replay and rewrite proofs |
+| Compiler and contract examples | A second job with the theorem corpus, policy edits, saved token circuits, compositions, guarded trace proof, shipped replay, rewrite proofs and unreferenced Lean files |
 | Foundation source evidence | Token call equivalences, in their own job |
 | Native proof smoke | Runtime library tests, saved token circuits and Jubjub coordinate admission |
 | Linux SDK qualification | Browser maintenance in Chrome |
@@ -66,6 +82,8 @@ complete tally was kept.
 | Browser maintenance | 39 | Two staged-descriptor bugs hidden by an unrelated K7 failure, and three others |
 | Token `burnFrom` | 13 | A hard-coded escrow flag, now caught by changing each compared wire in turn |
 | Token `approve` and `transfer` | Not tallied | A host condition that was always true |
+| Term comparison | 7 | None |
+| Unreferenced Lean file check | 18 | Warning text could satisfy an expected error |
 | Theorem corpus, policy records and value reuse | Not tallied | None recorded |
 
 The reuse run was repeated one bug at a time after overlapping batches spoiled
