@@ -1002,7 +1002,8 @@ private theorem sound_eq (defined : ∀ step ∈ steps, Defines ctx w step)
 
 private theorem joined_sound (ih : Sound ctx hash w steps fuel) {values : List (Expr (.bytes 32))}
     {parts : List Found} (found : values.mapM (locate steps fuel Γ) = some parts)
-    {inputs bits : List Operand} {rows : List Step} (join : joined parts = some (inputs, rows, bits))
+    {inputs bits : List Operand} {rows : List Step}
+    (join : joined parts = some (inputs, rows, bits))
     (bound : Bound ctx w Γ env) (good : Good ctx hash w steps (values.mapM (·.eval ctx env))) :
     ∃ xs, values.mapM (·.eval ctx env) = .ok xs ∧
       preimage (List.replicate values.length .bytes32) (inputs.map (·.read w.native)) =
