@@ -1,8 +1,12 @@
 """Offline checks for the retained staged verifier upgrade receipts."""
+from contextlib import redirect_stdout
 import hashlib
+import io
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -275,7 +279,7 @@ class StagedUpgradeTests(unittest.TestCase):
                 verify(report)
             report = self.proposal_report()
             report["nodeRecoveries"][i]["accepted"]["casRequests"] = 2
-            with self.assertRaisesRegex(ValueError, "Node private commit"):
+            with self.assertRaisesRegex(ValueError, "private commit"):
                 verify(report)
             report = self.proposal_report()
             del report["recoveries"][i]["proposal"]
@@ -293,6 +297,166 @@ class StagedUpgradeTests(unittest.TestCase):
         del report["checkoutSdk"]
         with self.assertRaisesRegex(ValueError, "maintenance recovery"):
             REPLAY["validate_submission"](report, node=True)
+
+    def browser_report(self):
+        # The retained Node proposals supply real states, signing bytes and extrinsics.
+        # Only the browser fields are synthetic. This is not evidence of a browser run.
+        report = json.loads(REPLAY["INSTALLED_PROPOSAL_RECORD"].read_bytes())
+        rows, entries = report["receipts"], []
+        fields = REPLAY["AUDIT"]["FIELDS"] | {"contractStateBytes"}
+        for i, old in zip((2, 4), report["recoveries"], strict=True):
+            seen = {key: rows[i][key] for key in fields}
+            entries.append({
+                "transactionId": rows[i]["transactionId"], "deploymentTransactionId": rows[0]["transactionId"],
+                "submissionHost": "browser", "submissions": 1, "chrome": "141.0.7390.54",
+                "proposal": old["proposal"], "extrinsicHex": old["extrinsicHex"],
+                "accepted": dict(seen, resumePhase="Submitted", casRequests=1),
+                "terminal": dict(seen, resumePhase="Committed", casRequests=0),
+            })
+        files = report["installedSdk"]["files"]
+        return {key: report[key] for key in ("start", "genesis", "releaseCredit", "pins", "receipts")} | {
+            "recoveries": entries, "installedSdk": {"archiveSha256": "2" * 64, "files": files}}
+
+    def test_browser_proposal_requires_one_broadcast_and_two_fresh_recoveries(self):
+        verify = REPLAY["validate_browser_proposal"]
+        self.assertEqual(verify(self.browser_report()), self.browser_report()["receipts"])
+        for i in range(2):
+            for field, value, label in (
+                ("submissionHost", "node", "browser submission"), ("submissions", 0, "browser submission"),
+                ("submissions", 2, "browser submission"), ("submissions", True, "browser submission"),
+                ("transactionId", "a" * 64, "browser submission"),
+                ("deploymentTransactionId", "a" * 64, "browser submission"),
+                ("chrome", "", "browser version"), ("chrome", None, "browser version"),
+                ("chrome", "1.2.3.4", "browser version"),
+                ("chrome", "0.0.0.0", "browser version"), ("ownerKeyHex", "00", "browser recovery fields"),
+            ):
+                report = self.browser_report()
+                report["recoveries"][i][field] = value
+                with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(ValueError, label):
+                    verify(report)
+            for phase, field, value, label in (
+                ("accepted", "resumePhase", "Committed", "private commit"),
+                ("accepted", "resumePhase", "AwaitingCas", "private commit"),
+                ("accepted", "casRequests", 0, "private commit"), ("accepted", "casRequests", True, "private commit"),
+                ("terminal", "resumePhase", "Submitted", "private commit"),
+                ("terminal", "casRequests", 1, "private commit"),
+                ("terminal", "extrinsicIndex", 9, "recovery inclusion"),
+                ("accepted", "contractStateBytes", 1, "recovery inclusion"),
+                ("accepted", "attemptId", "a" * 64, "recovery receipt fields"),
+            ):
+                report = self.browser_report()
+                report["recoveries"][i][phase][field] = value
+                with self.subTest(i=i, phase=phase, field=field), self.assertRaisesRegex(ValueError, label):
+                    verify(report)
+
+    def test_browser_heads_never_move_back(self):
+        for i in range(2):
+            report = self.browser_report()
+            entry = report["recoveries"][i]["accepted"]
+            entry.update(finalizedHeight=str(int(entry["finalizedHeight"]) + 1), finalizedHash="b" * 64)
+            with self.subTest(i=i), self.assertRaisesRegex(ValueError, "browser head"):
+                REPLAY["validate_browser_proposal"](report)
+
+    def test_browser_proposal_keeps_the_change_and_scope_checks(self):
+        verify = REPLAY["validate_browser_proposal"]
+        for i in range(2):
+            refusals = self.browser_report()["recoveries"][i]["proposal"]["refusals"]
+            for skipped in refusals:
+                report = self.browser_report()
+                report["recoveries"][i]["proposal"]["refusals"].remove(skipped)
+                with self.subTest(i=i, skipped=skipped), self.assertRaisesRegex(ValueError, "proposal subject"):
+                    verify(report)
+            report = self.browser_report()
+            report["recoveries"][i]["extrinsicHex"] = report["recoveries"][1 - i]["extrinsicHex"]
+            with self.assertRaisesRegex(ValueError, "maintenance extrinsic"):
+                verify(report)
+        report = self.browser_report()
+        for bad in (report["recoveries"][:1], [], None):
+            with self.subTest(entries=bad), self.assertRaisesRegex(ValueError, "browser recovery count"):
+                verify(report | {"recoveries": bad})
+        identity = report["installedSdk"]
+        for change in ({"archiveSha256": "A" * 64}, {"files": {}}, {"nativeRuntimeSha256": "1" * 64}):
+            with self.subTest(change=list(change)), self.assertRaises(ValueError):
+                verify(report | {"installedSdk": identity | change})
+        for extra in ({"nodeRecoveries": []}, {"checkoutSdk": {}}):
+            with self.subTest(extra=list(extra)), self.assertRaisesRegex(ValueError, "browser evidence"):
+                verify(report | extra)
+        with self.assertRaisesRegex(ValueError, "scope"):
+            verify(report | {"releaseCredit": True})
+
+    def test_downloaded_browser_report_can_be_checked_offline(self):
+        script = ROOT / "scripts/proofs/replay-staged-upgrade.py"
+        report = self.browser_report()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            command = [sys.executable, "-B", str(script), "--check-browser-report", str(path)]
+            raw = json.dumps(report)
+            path.write_text(raw)
+            result = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+            self.assertEqual(result["recordSha256"], hashlib.sha256(raw.encode()).hexdigest())
+            self.assertIs(result["liveLedgerRun"], False)
+            report["recoveries"][1]["submissions"] = 2
+            path.write_text(json.dumps(report))
+            self.assertNotEqual(subprocess.run(command, check=False, capture_output=True).returncode, 0)
+
+    def browser_runner(self):
+        directory = ROOT / "sdk/web/tests"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            return runpy.run_path(str(directory / "run-maintenance.py"))
+
+    def test_browser_runner_counts_broadcasts_and_hides_failure_details(self):
+        runner = self.browser_runner()
+        agent = "Mozilla/5.0 HeadlessChrome/141.0.0.0 Safari/537.36"
+        self.assertEqual(runner["report"]({"proposal": {}}, agent, 1),
+                         {"proposal": {}, "submissions": 1, "chrome": "141.0.0.0"})
+        # The page cannot supply its own count or version.
+        self.assertEqual(runner["report"]({"submissions": 1, "chrome": "9"}, agent, 2),
+                         {"submissions": 2, "chrome": "141.0.0.0"})
+        for result, name in (({"error": "submit"}, "submit"), ({"error": "secret 00ff"}, "page"),
+                             ({"error": None}, "page"), ({}, "agent")):
+            with self.subTest(result=result), self.assertRaisesRegex(
+                    SystemExit, f"^browser_maintenance_{name}_failed$"):
+                runner["report"](result, "Node.js/24", 1)
+
+        class Provider:
+            stdin, stdout = io.BytesIO(), io.BytesIO(b"{}\n" * 4)
+
+        relay = runner["Relay"](Provider)
+        for operation in ("chain.snapshot.v1", "chain.submit.v1", "chain.observe.v1", "chain.submit.v1"):
+            relay.reply("/provider", json.dumps({"operation": operation}).encode(), agent)
+        self.assertEqual(relay.submissions, 2)
+        with self.assertRaisesRegex(ValueError, "invalid provider response"):
+            relay.reply("/provider", b"{}", agent)
+
+    def test_browser_runner_relays_only_signing_bytes_and_signatures(self):
+        relay = self.browser_runner()["Relay"](None)
+        sign = lambda body: relay.reply("/sign", body, "")
+        output = io.StringIO()
+        with patch.object(sys, "stdin", io.StringIO("abcd\n\nnot hex\n")), redirect_stdout(output):
+            self.assertEqual(json.loads(sign(b'{"signingBytesHex":"0a"}')), {"signatureHex": "abcd"})
+            for label in ("empty reply", "malformed reply", "closed input"):
+                with self.subTest(label=label), self.assertRaisesRegex(ValueError, "missing owner signature"):
+                    sign(b'{"signingBytesHex":"0a"}')
+            for body in (b'{"signingBytesHex":""}', b'{"signingBytesHex":"0A"}', b'{"signingBytesHex":"0a","key":1}',
+                         b'{"signingBytesHex":"0a","signingBytesHex":"0b"}', b'[]'):
+                with self.subTest(body=body), self.assertRaises(ValueError):
+                    sign(body)
+        self.assertEqual(output.getvalue(), '{"signingBytesHex": "0a"}\n' * 4)
+
+    def test_live_browser_mode_needs_chrome_and_a_pinned_archive(self):
+        script = str(ROOT / "scripts/proofs/replay-staged-upgrade.py")
+        bundles, archive = ["--live-browser-proposal", "."], ["--sdk-archive", ".", "--sdk-sha256", "0"]
+        for arguments, message in (
+            (bundles + archive, "require each other"),
+            (["--live", ".", "--chrome", "."], "require each other"),
+            (bundles + ["--chrome", "."], "requires --sdk-archive"),
+            (bundles + ["--chrome", ".", "--sdk-archive", "."], "require each other"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run([sys.executable, "-B", script, *arguments],
+                                        check=False, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
 
     def test_node_recovery_matches_both_inclusions(self):
         report = self.node_report()
@@ -320,11 +484,11 @@ class StagedUpgradeTests(unittest.TestCase):
             for count in invalid:
                 report = self.node_report()
                 report["nodeRecoveries"][0][phase]["casRequests"] = count
-                with self.subTest(phase=phase, count=count), self.assertRaisesRegex(ValueError, "Node private commit"):
+                with self.subTest(phase=phase, count=count), self.assertRaisesRegex(ValueError, "private commit"):
                     REPLAY["validate_node_recovery"](report)
         report = self.node_report()
         report["nodeRecoveries"][1]["accepted"]["resumePhase"] = "Committed"
-        with self.assertRaisesRegex(ValueError, "Node private commit"):
+        with self.assertRaisesRegex(ValueError, "private commit"):
             REPLAY["validate_node_recovery"](report)
 
     def test_node_recovery_requires_finality_after_lock(self):
