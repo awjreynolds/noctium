@@ -97,9 +97,10 @@ jobs:
             maintenance_authorization_needs_the_owners_exact_signature \
             maintenance_signature_binds_the_counter_but_not_the_state_or_ttl \
             staged_restore_requires_a_canonical_tagged_bootstrap_key \
+            browser_staged_restore_requires_a_canonical_tagged_bootstrap_key \
             insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
             | tee "$scratch/maintenance-recovery.log"
-          grep -Fq 'test result: ok. 16 passed;' "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 17 passed;' "$scratch/maintenance-recovery.log"
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
             --no-default-features --features localnet,zkir-321 --example confidential_token_localnet \
             | tee "$scratch/token-recovery.log"

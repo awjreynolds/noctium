@@ -40,6 +40,66 @@ class QualificationStages(unittest.TestCase):
                     r"^          NOCTIUM_SDK_POLICY: \$\{\{ inputs\.policy \}\}$",
                 )
 
+    def test_workflow_requires_browser_maintenance_after_the_ledger_replay(self):
+        workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
+        steps = workflow.split("\n      - ")
+
+        def step_with(command):
+            found = [i for i, step in enumerate(steps)
+                     if any(line.strip().removeprefix("run: ") == command for line in step.splitlines())]
+            self.assertEqual(len(found), 1, command)
+            return found[0]
+
+        live = step_with('bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"')
+        self.assertGreater(live, step_with(f'python3 -B {SDK}/localnet.py "$SDK_WORK/replay"'))
+        self.assertNotRegex(steps[live], r"(?m)^        (?:if|continue-on-error):")
+        self.assertNotIn("||", steps[live])
+
+    def test_browser_maintenance_stops_at_the_first_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            script = root / "sdk/web/tests/qualify-maintenance.sh"
+            work = root / "work"
+
+            def write(path, body):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("#!/usr/bin/env bash\nset -eu\n" + body + "\n")
+                path.chmod(0o700)
+
+            script.parent.mkdir(parents=True)
+            shutil.copy2(ROOT / "sdk/web/tests/qualify-maintenance.sh", script)
+            write(root / "scripts/noctium-dev-env.sh", f'export NOCTIUM_CHECKOUT="{root}"')
+            write(root / "scripts/proofs/build-verifier-maintenance-bundles.sh",
+                  'echo bundles >> trace; [[ $FAIL != bundles ]]')
+            write(work / "package/sdk.tgz", "package")
+            write(work / "public-parameters/dust/10/spend.prover", "")
+            write(work / "public-parameters/bls_midnight_2p13", "")
+            write(work / "zkir/bin/zkir", "")
+            for name in ("cargo", "npm"):
+                write(root / "bin" / name, ":")
+            write(root / "bin/curl", 'echo parameter >> parameters; for last; do :; done; touch "$last"')
+            write(root / "bin/python3", '''
+if [[ $1 == -c ]]; then echo pinned; exit; fi
+[[ "$*" == *"--live-browser-proposal "* && "$*" == *" --sdk-sha256 pinned "* && "$*" == *" --chrome chrome" ]]
+echo live >> trace
+[[ $FAIL != live ]]
+echo browser-report''')
+            write(root / "bin/node", '''
+grep -qx browser-report "$2"
+echo reader >> trace
+[[ $FAIL != reader ]]''')
+            stages = ("bundles", "live", "reader")
+            for fail in (*stages, "none"):
+                with self.subTest(fail=fail):
+                    for path in (root / "trace", root / "parameters"):
+                        path.unlink(missing_ok=True)
+                    result = subprocess.run(["bash", script, work], check=False, capture_output=True, text=True, env=dict(
+                        os.environ, FAIL=fail, CHROME="chrome", PATH=f"{root / 'bin'}:{os.environ['PATH']}"))
+                    reached = stages if fail == "none" else stages[:stages.index(fail) + 1]
+                    self.assertEqual(tuple((root / "trace").read_text().split()), reached, result.stderr)
+                    self.assertEqual(result.returncode == 0, fail == "none")
+                    self.assertEqual("browser-report" in result.stdout, fail == "none")
+
     def test_only_a_checked_archive_reaches_the_ledger(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
