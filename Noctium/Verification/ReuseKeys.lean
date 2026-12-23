@@ -161,9 +161,10 @@ def position (key : Zkir.ExpressionKey) : Nat :=
   if family key.1 ∈ ["poseidon_permutation_v1", "encode_foreign", "encode_bytes32", "encode_bytes"]
   then key.2.2.getD 0 else 0
 
-/-- Two families cover a short group of rows instead of one. -/
+/-- Three families cover a short group of rows instead of one. -/
 def compound (key : Zkir.ExpressionKey) : _root_.Bool :=
-  family key.1 == "native_to_bool" || family key.1 == "typed_bool"
+  family key.1 == "native_to_bool" || family key.1 == "typed_bool" ||
+    family key.1 == "from_coordinates_jubjub"
 
 section Rows
 

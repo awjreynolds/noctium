@@ -94,6 +94,49 @@ private theorem keeps_pointChecks (x y point : String) :
   unfold pointChecks
   keep
 
+private theorem coordinates_recorded (point : String) (state : LowerState) :
+    (point, ((lowerPointCoordinates point).run state).1) ∈
+      ((lowerPointCoordinates point).run state).2.pointCoordinates := by
+  cases hit : state.pointCoordinates.lookup point with
+  | some outputs =>
+    have run : (lowerPointCoordinates point).run state = (outputs, state) := by
+      simp [lowerPointCoordinates, hit]
+      rfl
+    rw [run]
+    exact ScalarValidationMeaning.lookup_member hit
+  | none =>
+    simp [lowerPointCoordinates, hit, fresh, emit, StateT.run_get]
+    exact List.mem_cons_self
+
+/-- The checks leave the coordinate row and both equalities in the output. -/
+private theorem pointChecks_rows (x y point : String) {state : LowerState}
+    (traced : Traced layout state) (below : Below state.next point) :
+    ∃ actualX actualY, Named actualX ∧ Named actualY ∧
+      ∀ raw ∈ [instruction "into_coordinates" [("point", toJson point),
+          ("outputs", toJson [actualX, actualY])],
+        instruction "constrain_eq" [("a", toJson x), ("b", toJson actualX)],
+        instruction "constrain_eq" [("a", toJson y), ("b", toJson actualY)]],
+        raw ∈ ((pointChecks x y point).run state).2.instructions.toList := by
+  have opened := keeps_coordinates (clean := True) (layout := layout) point
+  unfold Keeps at opened
+  obtain ⟨after, _, _⟩ := opened state traced (.inr trivial) (by simpa using below)
+  have entry := coordinates_recorded point state
+  have row := after.coordinates _ _ _ entry
+  have names := after.coordinateNames _ _ _ entry
+  refine ⟨_, _, names.1.named, names.2.named, fun raw member => ?_⟩
+  have rows : ((pointChecks x y point).run state).2.instructions =
+      ((((lowerPointCoordinates point).run state).2.instructions.push (instruction "constrain_eq"
+        [("a", toJson x), ("b", toJson ((lowerPointCoordinates point).run state).1.1)])).push
+          (instruction "constrain_eq" [("a", toJson y),
+            ("b", toJson ((lowerPointCoordinates point).run state).1.2)])) := rfl
+  rw [rows]
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl
+  · simp only [Array.toList_push, List.mem_append]
+    exact .inl (.inl row)
+  · simp
+  · simp
+
 @[keep_rule] theorem keeps_pointFromCoordinates (x y : String) :
     Keeps clean layout [x, y] (lowerPointFromCoordinates x y) := by
   have checks := fun point =>
@@ -144,12 +187,11 @@ private theorem keeps_pointChecks (x y point : String) :
         · exact (below _ (by simp)).mono middleGrows.next
         · exact (below _ (by simp)).mono middleGrows.next
         · exact pointNamed.below)
-    have single := single_key (key := key) (stem := "from_coordinates_jubjub")
-      (by show family "from_coordinates_jubjub" = _; decide) (by decide)
     have justified : Justified layout final key point := by
-      refine .row single.1 (outs := [point]) (by rw [jubjubPoint_row]; exact instruction_real _ _)
-        (fun _ member => List.mem_singleton.mp member ▸ pointNamed.named)
-        (by simp [single.2]) (finalGrows.member ?_)
+      obtain ⟨actualX, actualY, xNamed, yNamed, rows⟩ :=
+        pointChecks_rows x y point middleTraced pointNamed.below
+      refine .jubjubPoint xNamed yNamed (finalGrows.member ?_) (rows _ (by simp))
+        (rows _ (by simp)) (rows _ (by simp))
       rw [jubjubPoint_row]
       simp [middle, raw]
     have remembered := Traced.remember finalTraced justified (pointNamed.mono finalGrows.next)

@@ -20,8 +20,9 @@ theorem instruction_real (op : String) (fields : List (String × Json)) :
   intro equal
   cases equal
 
-/-- The rows that produced one cached output. Bool conversion and Bool gates
-cover a short group, every other key covers one row read back from the key. -/
+/-- The rows that produced one cached output. Bool conversions, Bool gates and
+Jubjub reconstructions cover a short group, every other key covers one row read
+back from the key. A reconstruction keeps the two checks of its coordinates. -/
 inductive Justified (layout : String → Json) (state : LowerState) :
     Zkir.ExpressionKey → String → Prop
   | row {key : Zkir.ExpressionKey} {outs : List String} {out : String}
@@ -43,6 +44,17 @@ inductive Justified (layout : String → Json) (state : LowerState) :
       (emitted : keyRow layout ("encode_byte", [result], none) [out] ∈
         state.instructions.toList) :
       Justified layout state ("typed_bool:" ++ opcode, [left, right], none) out
+  | jubjubPoint {x y actualX actualY out : String} (xNamed : Named actualX)
+      (yNamed : Named actualY)
+      (rebuilt : keyRow layout ("from_coordinates_jubjub", [x, y], none) [out] ∈
+        state.instructions.toList)
+      (opened : instruction "into_coordinates" [("point", toJson out),
+        ("outputs", toJson [actualX, actualY])] ∈ state.instructions.toList)
+      (xCheck : instruction "constrain_eq" [("a", toJson x), ("b", toJson actualX)] ∈
+        state.instructions.toList)
+      (yCheck : instruction "constrain_eq" [("a", toJson y), ("b", toJson actualY)] ∈
+        state.instructions.toList) :
+      Justified layout state ("from_coordinates_jubjub", [x, y], none) out
 
 structure Traced (layout : String → Json) (state : LowerState) : Prop where
   rows : ∀ raw ∈ state.instructions.toList, ∀ name ∈ mentions raw, Below state.next name
@@ -53,7 +65,7 @@ structure Traced (layout : String → Json) (state : LowerState) : Prop where
     instruction "into_coordinates" [("point", toJson point), ("outputs", toJson [x, y])] ∈
       state.instructions.toList
   coordinateNames : ∀ point x y, (point, (x, y)) ∈ state.pointCoordinates →
-    Below state.next x ∧ Below state.next y
+    Allocated state.next x ∧ Allocated state.next y
   aliases : ∀ name text, (name, text) ∈ state.aliases → Below state.next text
   byteAliases : ∀ name bytes, (name, bytes) ∈ state.byteAliases →
     ∀ text ∈ bytes.values, Below state.next text
@@ -98,6 +110,9 @@ theorem Justified.grows {layout : String → Json} {before after : LowerState}
     exact .nativeToBool yesNamed noNamed (grows.member yesRow) (grows.member noRow)
         (grows.member emitted)
   | boolGate named gate emitted => exact .boolGate named (grows.member gate) (grows.member emitted)
+  | jubjubPoint xNamed yNamed rebuilt opened xCheck yCheck =>
+    exact .jubjubPoint xNamed yNamed (grows.member rebuilt) (grows.member opened)
+      (grows.member xCheck) (grows.member yCheck)
 
 /-- Operand texts carried by a lowering result. -/
 class Texts (α : Type) where

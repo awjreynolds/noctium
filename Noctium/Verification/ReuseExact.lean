@@ -29,6 +29,14 @@ inductive Emission (layout : String → Json) :
             ("output", toJson (freshName result))],
           keyRow layout ("encode_byte", [freshName result], none) [freshName out]]
         [result, out] [out]
+  | jubjubPoint {x y : String} {out actualX actualY : Nat} :
+      Emission layout ("from_coordinates_jubjub", [x, y], none)
+        [keyRow layout ("from_coordinates_jubjub", [x, y], none) [freshName out],
+          instruction "into_coordinates" [("point", toJson (freshName out)),
+            ("outputs", toJson [freshName actualX, freshName actualY])],
+          instruction "constrain_eq" [("a", toJson x), ("b", toJson (freshName actualX))],
+          instruction "constrain_eq" [("a", toJson y), ("b", toJson (freshName actualY))]]
+        [out, actualX, actualY] [out]
 
 private theorem indexes : ∀ {texts : List String}, (∀ text ∈ texts, Named text) →
     ∃ found : List Nat, texts = found.map freshName
@@ -304,6 +312,144 @@ private theorem gate_unshares {layout : String → Json} {before after later : L
   rw [encodeByte_row, encodeByte_row]
   exact .row (.cons (moved_operand "input" (by decide) (by simp)) (.cons (.inl rfl) .nil))
 
+private theorem compound_point (operands : List String) :
+    compound ("from_coordinates_jubjub", operands, none) = true := by
+  have plain : family "from_coordinates_jubjub" = "from_coordinates_jubjub" := by decide
+  simp [compound, plain]
+
+/-- Undo a hit on a Jubjub reconstruction, with its coordinate row and both
+equality checks. The evaluator may treat the reconstruction in any way that
+depends on `x` and `y` alone. -/
+private theorem point_unshares {layout : String → Json} {before after later : List Json}
+    {x y : String} {old actualX actualY new newX newY : Nat}
+    (rebuilt : keyRow layout ("from_coordinates_jubjub", [x, y], none) [freshName old] ∈ before)
+    (opened : instruction "into_coordinates" [("point", toJson (freshName old)),
+      ("outputs", toJson [freshName actualX, freshName actualY])] ∈ before)
+    (xCheck : instruction "constrain_eq" [("a", toJson x), ("b", toJson (freshName actualX))] ∈
+      before)
+    (yCheck : instruction "constrain_eq" [("a", toJson y), ("b", toJson (freshName actualY))] ∈
+      before)
+    (nodup : [new, newX, newY].Nodup)
+    (unused : ∀ raw ∈ before ++ after, ∀ made ∈ [new, newX, newY], freshName made ∉ mentions raw)
+    (moved : Each (Rerouted [(old, new)]) after later) :
+    Unshares (before ++ after) (before ++
+      [keyRow layout ("from_coordinates_jubjub", [x, y], none) [freshName new],
+        instruction "into_coordinates" [("point", toJson (freshName new)),
+          ("outputs", toJson [freshName newX, freshName newY])],
+        instruction "constrain_eq" [("a", toJson x), ("b", toJson (freshName newX))],
+        instruction "constrain_eq" [("a", toJson y), ("b", toJson (freshName newY))]] ++
+      later) := by
+  let open' : Body := ⟨"into_coordinates", [("point", toJson (freshName old))], true⟩
+  have openPlain : open'.Plain := by
+    constructor
+    · show "into_coordinates" ∉ _
+      decide
+    · intro entry member
+      rw [List.mem_singleton.mp member]
+      show ("point" : String) ∉ _
+      decide
+  have openRow : ∀ outs : List String, instruction "into_coordinates"
+      [("point", toJson (freshName old)), ("outputs", toJson outs)] = open'.row outs := fun _ => rfl
+  have pointBody : keyBody layout ("from_coordinates_jubjub", [x, y], none) =
+      some ⟨"from_coordinates", [("inputs", toJson [x, y])], false⟩ := by
+    have plain : family "from_coordinates_jubjub" = "from_coordinates_jubjub" := by decide
+    simp only [keyBody, plain]
+  have operand : ∀ name ∈ [x, y], name ∈
+      mentions (keyRow layout ("from_coordinates_jubjub", [x, y], none) [freshName old]) := by
+    intro name member
+    refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨"inputs", by decide, ?_⟩)
+    have found : field (keyRow layout ("from_coordinates_jubjub", [x, y], none) [freshName old])
+        "inputs" = some (toJson [x, y]) := by
+      rw [jubjubPoint_row]
+      unfold instruction
+      rw [field_mkObj]
+      simp
+    rw [found, Option.bind_some, texts_list]
+    exact member
+  have quiet : ∀ left right : String, observed
+      (instruction "constrain_eq" [("a", toJson left), ("b", toJson right)]) = false := by
+    intro left right
+    have op : opcode (instruction "constrain_eq" [("a", toJson left), ("b", toJson right)]) =
+        some "constrain_eq" := by
+      unfold opcode instruction
+      rw [field_mkObj]
+      simp
+      rfl
+    simp [observed, isInput, op]
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, not_false_eq_true,
+    List.nodup_nil, and_true] at nodup
+  let rebuilt' := keyRow layout ("from_coordinates_jubjub", [x, y], none) [freshName new]
+  let opened' := open'.row [freshName newX, freshName newY]
+  -- Copy both defining rows and repeat both checks, still over the old names.
+  have copied : Unshares (before ++ after) (before ++ [rebuilt'] ++ opened' :: after) := by
+    refine Unshares.trans (key_copies pointBody rebuilt
+      (fun raw member => unused raw member new (by simp)) (kept _ after)) ?_
+    rw [List.append_cons]
+    refine copy_unshares (olds := [actualX, actualY]) (news := [newX, newY]) openPlain
+      (fun impossible => Bool.noConfusion impossible) rfl (by simp [nodup.2])
+      (List.mem_append_left _ (openRow _ ▸ opened)) ?_ (kept _ after)
+    intro raw member made fresh
+    have clear : ∀ raw ∈ before ++ after, freshName made ∉ mentions raw := fun raw member =>
+      unused raw member made (List.mem_cons_of_mem _ fresh)
+    rcases List.mem_append.mp member with front | back
+    · rcases List.mem_append.mp front with old | copy
+      · exact clear raw (List.mem_append_left _ old)
+      · rw [List.mem_singleton.mp copy, jubjubPoint_row]
+        intro shown
+        have inside := mentions_instruction shown
+        simp [fieldTexts, texts_string, texts_list] at inside
+        have both := clear _ (List.mem_append_left _ rebuilt)
+        rcases inside with same | same | same
+        · rw [same] at both
+          exact both (operand x (by simp))
+        · rw [same] at both
+          exact both (operand y (by simp))
+        · have equal := ScalarInstructionEncoding.fresh_name_injective same
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at fresh
+          rcases fresh with rfl | rfl
+          · exact nodup.1.1 equal.symm
+          · exact nodup.1.2 equal.symm
+    · exact clear raw (List.mem_append_right _ back)
+  let check (left right : String) := instruction "constrain_eq"
+    [("a", toJson left), ("b", toJson right)]
+  let base := before ++ [rebuilt'] ++ [opened']
+  have inside : ∀ raw ∈ before, raw ∈ base := fun raw member =>
+    List.mem_append_left _ (List.mem_append_left _ member)
+  have second : Unshares (base ++ after) (base ++ check y (freshName actualY) :: after) :=
+    .again ⟨⟨base, after, _, rfl, rfl, inside _ yCheck, quiet _ _⟩⟩ (.refl _)
+  have first : Unshares (base ++ check y (freshName actualY) :: after)
+      (base ++ check x (freshName actualX) :: check y (freshName actualY) :: after) :=
+    .again ⟨⟨base, _, _, rfl, rfl, inside _ xCheck, quiet _ _⟩⟩ (.refl _)
+  -- Point the checks at the new coordinates, then everything else at the new point.
+  have coordinate : ∀ (left : String) (old new : Nat),
+      (old, new) ∈ [actualX, actualY].zip [newX, newY] →
+      Rerouted ([actualX, actualY].zip [newX, newY]) (check left (freshName old))
+        (check left (freshName new)) := fun left old new pair =>
+    .row (.cons (.inl rfl) (.cons (moved_operand "b" (by decide) pair) .nil))
+  have switched : Unshares
+      (base ++ check x (freshName actualX) :: check y (freshName actualY) :: after)
+      (base ++ check x (freshName newX) :: check y (freshName newY) :: after) :=
+    .switch ⟨⟨base, _, _, open', [actualX, actualY], [newX, newY], rfl, rfl, openPlain,
+      fun impossible => Bool.noConfusion impossible, rfl, inside _ (openRow _ ▸ opened),
+      List.mem_append_right _ (List.mem_singleton.mpr rfl),
+      .cons (coordinate x _ _ (by simp)) (.cons (coordinate y _ _ (by simp)) (kept _ after))⟩⟩
+      (.refl _)
+  have last : Unshares
+      ((before ++ [rebuilt']) ++ opened' :: check x (freshName newX) ::
+        check y (freshName newY) :: after)
+      ((before ++ [rebuilt']) ++ instruction "into_coordinates"
+          [("point", toJson (freshName new)), ("outputs", toJson [freshName newX, freshName newY])]
+        :: check x (freshName newX) :: check y (freshName newY) :: later) :=
+    key_switches (old := old) (new := new) pointBody (List.mem_append_left _ rebuilt)
+      (List.mem_append_right _ (List.mem_singleton.mpr rfl))
+      (.cons (.row (.cons (moved_operand "point" (by decide) (by simp)) (.cons (.inl rfl) .nil)))
+        (.cons (.refl _ _) (.cons (.refl _ _) moved)))
+  have join : ∀ rows, base ++ rows = (before ++ [rebuilt']) ++ opened' :: rows := fun rows => by
+    simp [base]
+  rw [← join] at copied last
+  have all := copied.trans (second.trans (first.trans (switched.trans last)))
+  simpa only [rebuilt', check, List.append_assoc, List.cons_append, List.nil_append] using all
+
 /-- Undoing one cache hit. `state` is the lowering state at the hit, `after` is
 everything emitted later. A miss would have emitted `copies` under new names and
 sent the later uses there instead. -/
@@ -335,6 +481,7 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
       exact undo length nodup unused moved
     | nativeToBool => simp [compound_native] at simple
     | boolGate => simp [compound_gate] at simple
+    | jubjubPoint => simp [compound_point] at simple
   | nativeToBool yesNamed noNamed yesRow noRow emitted =>
     obtain ⟨yes, rfl⟩ := yesNamed
     obtain ⟨no, rfl⟩ := noNamed
@@ -350,6 +497,7 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
       have clash := congrArg (family ·.1) spelled
       simp only [plain, (gate_parts _).1] at clash
       exact absurd clash (by decide)
+    | jubjubPoint => exact absurd (congrArg Prod.fst spelled) (by simp)
   | boolGate gateNamed gate emitted =>
     rename_i opcode left right result
     obtain ⟨result, rfl⟩ := gateNamed
@@ -362,11 +510,32 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
       have plain : family "native_to_bool" = "native_to_bool" := by decide
       simp only [plain, (gate_parts _).1] at clash
       exact absurd clash (by decide)
+    | jubjubPoint =>
+      have clash := congrArg (family ·.1) spelled
+      have plain : family "from_coordinates_jubjub" = "from_coordinates_jubjub" := by decide
+      simp only [plain, (gate_parts _).1] at clash
+      exact absurd clash (by decide)
     | boolGate known =>
       have same := congrArg (detail ·.1) spelled
       simp only [(gate_parts _).2] at same
       subst same
       cases spelled
       exact gate_unshares known gate emitted nodup unused moved
+  | jubjubPoint xNamed yNamed rebuilt opened xCheck yCheck =>
+    obtain ⟨actualX, rfl⟩ := xNamed
+    obtain ⟨actualY, rfl⟩ := yNamed
+    have plain : family "from_coordinates_jubjub" = "from_coordinates_jubjub" := by decide
+    refine ⟨[old], by simp [position, plain], fun miss length nodup unused moved => ?_⟩
+    generalize spelled : ("from_coordinates_jubjub", _, _) = key at miss
+    cases miss with
+    | row simple => rw [← spelled, compound_point] at simple; cases simple
+    | nativeToBool => exact absurd (congrArg Prod.fst spelled) (by simp)
+    | boolGate =>
+      have clash := congrArg (family ·.1) spelled
+      simp only [plain, (gate_parts _).1] at clash
+      exact absurd clash (by decide)
+    | jubjubPoint =>
+      cases spelled
+      exact point_unshares rebuilt opened xCheck yCheck nodup unused moved
 
 end Noctium.Verification.ReuseExact

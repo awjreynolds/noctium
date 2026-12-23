@@ -26,7 +26,8 @@ variable {layout : String → Json} {inputs : List String} {clean : Prop}
 attribute [keep_rule] keeps_reject
 
 theorem single_key {key : Zkir.ExpressionKey} {stem : String} (named : family key.1 = stem)
-    (ordinary : stem ∉ ["native_to_bool", "typed_bool", "poseidon_permutation_v1",
+    (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
+      "poseidon_permutation_v1",
       "encode_foreign", "encode_bytes32", "encode_bytes"]) :
     compound key = false ∧ position key = 0 := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at ordinary
@@ -36,7 +37,8 @@ theorem group_key {key : Zkir.ExpressionKey} {stem : String} {index : Nat}
     (named : family key.1 = stem) (grouped : stem ∈ ["poseidon_permutation_v1", "encode_foreign",
       "encode_bytes32", "encode_bytes"]) (slot : key.2.2 = some index) :
     compound key = false ∧ position key = index := by
-  have simple : stem ≠ "native_to_bool" ∧ stem ≠ "typed_bool" := by
+  have simple : stem ≠ "native_to_bool" ∧ stem ≠ "typed_bool" ∧
+      stem ≠ "from_coordinates_jubjub" := by
     revert grouped
     clear named
     revert stem
@@ -232,7 +234,8 @@ theorem keeps_fixedRow {stem rest : String} {name : String} (spelled : name = st
       "ec_mul", "encode_bytes", "persistent_hash", "sha512_fab", "keccak256_fab",
       "foreign_to_bytes", "slice", "from_bytes", "foreign_from_bytes", "bytes32-vector",
       "native-field-vector", "fab", "fab-commit", "typed_bool"])
-    (ordinary : stem ∉ ["native_to_bool", "typed_bool", "poseidon_permutation_v1",
+    (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
+      "poseidon_permutation_v1",
       "encode_foreign", "encode_bytes32", "encode_bytes"])
     {operands : List String} {number : Option Nat} {row : String → Json}
     (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = row out)
@@ -292,8 +295,8 @@ theorem foreignMul_shape (curve : Foreign.Curve) (left right : String) :
     refine ⟨traced, Grows.refl _, fun text member => ?_⟩
     simp only [Texts.texts, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
-    · exact names.1
-    · exact names.2
+    · exact names.1.below
+    · exact names.2.below
   | none =>
     let raw := instruction "into_coordinates" [("point", toJson point),
       ("outputs", toJson [freshName state.next, freshName (state.next + 1)])]
@@ -343,7 +346,7 @@ theorem foreignMul_shape (curve : Foreign.Curve) (left right : String) :
     · intro found x y member
       rcases List.mem_cons.mp member with same | old
       · cases same
-        exact ⟨first, second⟩
+        exact ⟨⟨_, by show _ < state.next + 2; omega, rfl⟩, ⟨_, Nat.lt_succ_self _, rfl⟩⟩
       · exact base.coordinateNames found x y old
     · intro text member
       simp only [Texts.texts, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -542,6 +545,10 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
     rw [spelled] at parts
     simp only [parts.1] at names
     exact absurd names (by decide)
+  | jubjubPoint =>
+    exact absurd (congrArg Prod.fst shape) (by
+      show ¬("load_constant:Bool" = "from_coordinates_jubjub")
+      decide)
 
 @[keep_rule] theorem keeps_nativeToBool (value : String) :
     Keeps clean layout [value] (lowerNativeToBool value) := by

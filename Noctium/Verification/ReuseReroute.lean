@@ -214,12 +214,21 @@ structure Switched (shared apart : List Json) : Prop where
     body.row (olds.map freshName) ∈ before ∧ body.row (news.map freshName) ∈ before ∧
     Each (Rerouted (olds.zip news)) after later
 
+/-- A check already present is repeated. Checks define no name. -/
+structure Repeated (shared apart : List Json) : Prop where
+  intro ::
+  split : ∃ (before after : List Json) (raw : Json),
+    shared = before ++ after ∧ apart = before ++ raw :: after ∧ raw ∈ before ∧
+      observed raw = false
+
 /-- Any number of shared uses undone. -/
 inductive Unshares : List Json → List Json → Prop
   | refl (rows : List Json) : Unshares rows rows
   | step {first second third : List Json} (one : Unshared first second)
       (rest : Unshares second third) : Unshares first third
   | switch {first second third : List Json} (one : Switched first second)
+      (rest : Unshares second third) : Unshares first third
+  | again {first second third : List Json} (one : Repeated first second)
       (rest : Unshares second third) : Unshares first third
 
 /-- Give each new name the value of the old one it is paired with. -/
@@ -371,12 +380,23 @@ theorem Switched.same {shared apart : List Json} (step : Switched shared apart) 
     rw [observations_append, observations_append,
       rerouted_observations moved (agree (Accepts.append.mp accepted).1)]
 
+/-- Repeating a check changes nothing. -/
+theorem Repeated.same {shared apart : List Json} (step : Repeated shared apart) :
+    (Accepts evaluate values shared ↔ Accepts evaluate values apart) ∧
+      observations values apart = observations values shared := by
+  obtain ⟨before, after, raw, rfl, rfl, present, quiet⟩ := step.split
+  constructor
+  · rw [Accepts.append, Accepts.append, accepts_cons]
+    exact ⟨fun held => ⟨held.1, held.1 raw present, held.2⟩, fun held => ⟨held.1, held.2.2⟩⟩
+  · simp [observations, quiet]
+
 theorem Unshares.trans {first second third : List Json} (left : Unshares first second)
     (right : Unshares second third) : Unshares first third := by
   induction left with
   | refl => exact right
   | step one _ ih => exact .step one (ih right)
   | switch one _ ih => exact .switch one (ih right)
+  | again one _ ih => exact .again one (ih right)
 
 theorem Unshares.forward {shared apart : List Json} (steps : Unshares shared apart)
     (accepted : Accepts evaluate values shared) :
@@ -393,6 +413,9 @@ theorem Unshares.forward {shared apart : List Json} (steps : Unshares shared apa
   | switch one _ ih =>
     obtain ⟨final, last, others, seen⟩ := ih (one.same.1.mp accepted)
     exact ⟨final, last, others, seen.trans (one.same.2 accepted)⟩
+  | again one _ ih =>
+    obtain ⟨final, last, others, seen⟩ := ih (one.same.1.mp accepted)
+    exact ⟨final, last, others, seen.trans (one.same (evaluate := evaluate)).2⟩
 
 theorem Unshares.backward {shared apart : List Json} (steps : Unshares shared apart)
     (accepted : Accepts evaluate values apart) :
@@ -407,6 +430,9 @@ theorem Unshares.backward {shared apart : List Json} (steps : Unshares shared ap
   | switch one _ ih =>
     obtain ⟨held, shown⟩ := ih accepted
     exact ⟨one.same.1.mpr held, (one.same.2 (one.same.1.mpr held)).symm.trans shown⟩
+  | again one _ ih =>
+    obtain ⟨held, shown⟩ := ih accepted
+    exact ⟨one.same.1.mpr held, (one.same (evaluate := evaluate)).2.symm.trans shown⟩
 
 end Step
 

@@ -19,7 +19,8 @@ variable {layout : String → Json} {inputs : List String} {clean : Prop}
 /-- One cached row whose operation name has no tag. -/
 theorem keeps_plainRow {name stem : String} {operands : List String} {number : Option Nat}
     {row : String → Json} (named : family name = stem)
-    (ordinary : stem ∉ ["native_to_bool", "typed_bool", "poseidon_permutation_v1",
+    (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
+      "poseidon_permutation_v1",
       "encode_foreign", "encode_bytes32", "encode_bytes"])
     (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = row out)
     (names : ∀ out, ∀ text ∈ mentions (row out),
