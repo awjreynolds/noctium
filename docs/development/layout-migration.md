@@ -82,17 +82,40 @@ flight. Then no attempt of the owner's host predicts the finalized state, and
 - The host classifies the state as before: operation map, authority, counter,
   balance and every decoded cell at the address of the pinned deployment.
 - The host passes the last attempt that it journaled for this contract and did not
-  cancel. That attempt must be settled. A committed or conflicted attempt must be in the
-  snapshot, or past its time to live. Any other attempt must have finalized with
-  a state that it did not predict, or be absent after its time to live.
+  cancel. That attempt must be settled. `observe` returns the state together with
+  an `AttemptOutcome` that says how it settled.
 - `UnresolvedAttempt` means that the attempt can still land, or that it landed as
   predicted and needs its private commit. Finish it and use `admit`.
 - `StaleState` means that this host already admitted a later block. `admit`
   applies the same rule.
 
-`observe` submits nothing and does not change the journal. An attempt that
-finalized with another state stays `Submitted` in the journal for good. The host
-cannot commit it, and the ledger refuses the same bytes a second time.
+| Outcome | What became of the attempt | May the host repeat its effect? |
+| --- | --- | --- |
+| `Accepted` | It finalized as predicted, and its private commit succeeded or lost to another writer | No, it is done |
+| `Included` | It finalized, but the host cannot accept it | Only if the state shows that the effect is missing. A changed total alone does not show that |
+| `Absent` | Its time to live passed and no finalized transaction contains it | Yes |
+
+`Included` covers four cases:
+
+- Another transaction changed the contract before the attempt landed.
+- The attempt landed exactly as predicted, and a later transaction in the same
+  block changed the contract. The node reads the state at the end of the block, so
+  it cannot tell this case from the first one.
+- The attempt's update failed. The owner's signature covers the update and not the
+  transaction around it, so anyone can send a copy. If the copy lands first, the
+  owner's transaction still finalizes, but its counter is stale. The stage then
+  shows that the update took effect through the copy.
+- The attempt's intent landed inside another transaction. Anyone can merge two sealed
+  transactions. The merged one has other bytes and another hash, but the owner's
+  intent is unchanged in it.
+
+The `Node` adapter finds the last case by looking for the attempt's contract intent
+in every finalized transaction since the attempt was prepared. The result does not
+depend on the time to live. The ledger itself forgets an intent after that time.
+
+`observe` submits nothing and does not change the journal. An `Included` attempt
+stays `Submitted` in the journal for good. The host cannot commit it, and the
+ledger never applies the same intent twice.
 
 **What the state means for the owner.** An observed state is the contract's
 current data. It is not evidence that the owner wrote or approved that data. Any
@@ -107,9 +130,12 @@ The Rust tests cover these cases with real proofs on the in-memory ledger:
 
 | What happened | Result |
 | --- | --- |
-| Version 1 `store(10, 2)` lands while the upgrade is in flight | The host observes the upgraded contract with 10, 2 and migrates it to 522 |
-| The upgrade never lands | Refused until its time to live has passed, then the host can propose again |
-| A stranger's `migrate` lands first | The host observes 300, 512 and retires the contract |
+| Version 1 `store(10, 2)` lands while the upgrade is in flight | `Included`. The host observes the upgraded contract with 10, 2 and migrates it to 522 |
+| A copy of the signed upgrade lands first, in an earlier block or in the same one | `Included`, before and after the time to live. The contract is upgraded |
+| The upgrade never lands | Refused until its time to live has passed, then `Absent`. The host can propose again |
+| A stranger's `migrate` lands first | `Absent` after the time to live. The host observes 300, 512 and retires the contract |
+| The owner's `increase(50)` lands inside a merged transaction | `Included` with 350, before and after the time to live |
+| The owner's `increase(50)` and a stranger's `increase(7)` land in one block | `Included` with 357, before and after the time to live |
 | A stranger's `increase` lands before or during retirement | The locked contract keeps the stranger's value |
 | An older finalized state | `UnresolvedAttempt` or `StaleState` |
 | Another contract, another chain or data that fits no version | `BindingMismatch` or `LayoutMismatch` |
@@ -117,19 +143,20 @@ The Rust tests cover these cases with real proofs on the in-memory ledger:
 ## The finalized run
 
 The [retained run](sdk-layout-migration.json) used a new local development ledger
-on macOS on 23 December 2026. All nine transactions share one address.
+on macOS on 23 December 2026. It has two contracts. The nine transactions of the
+first one share one address.
 
 | Block | Action | Slots | Counter |
 | ---: | --- | --- | ---: |
 | 5 | Deploy version 1 | 0, 0 | 0 |
 | 8 | `store(44, 1)` | 44, 1 | 0 |
-| 11 | Version 1 `total` returns 300 | 44, 1 | 0 |
-| 14 | Signed upgrade | 44, 1 | 1 |
-| 17 | `migrate` | 300, 512 | 1 |
-| 20 | Version 2 `total` returns 300 | 300, 512 | 1 |
-| 23 | `increase(50)` | 350, 512 | 1 |
-| 26 | Remove `migrate` and lock | 350, 512 | 2 |
-| 29 | `increase(5)` through the ordinary call path | 355, 512 | 2 |
+| 12 | Version 1 `total` returns 300 | 44, 1 | 0 |
+| 16 | Signed upgrade | 44, 1 | 1 |
+| 20 | `migrate` | 300, 512 | 1 |
+| 24 | Version 2 `total` returns 300 | 300, 512 | 1 |
+| 28 | `increase(50)` | 350, 512 | 1 |
+| 32 | Remove `migrate` and lock | 350, 512 | 2 |
+| 35 | `increase(5)` through the ordinary call path | 355, 512 | 2 |
 
 The process that broadcast the upgrade exited before it handled the
 acknowledgement. A second process read the journal, observed the finalized
@@ -139,9 +166,29 @@ with `UnresolvedAttempt`.
 
 After the migration the first host treated the second one as a stranger. Its last
 attempt was the upgrade. It read the migrated contract with `observe` and made the
-call in block 20 from that state. No other caller changed the data in this run. A
-call that lands while the owner's update is in flight is shown only on the
-in-memory ledger.
+call in block 24 from that state.
+
+### The competing wallet
+
+On the second contract, which already held `store(44, 1)`, a second funded
+development wallet raced the owner's upgrade, `migrate` and `increase`. Both wallets
+ran in one test process. The code for the second wallet uses only the owner's sealed
+transactions and the finalized state, not the owner's key.
+
+| Block | What landed | Owner's attempt | Slots |
+| ---: | --- | --- | --- |
+| 47 | The stranger's copy of the signed upgrade, then the owner's own upgrade, which failed in part | `Included` | 44, 1 |
+| 51 | The stranger's `migrate`. The node never included the owner's | `UnresolvedAttempt`, then `Absent` after two minutes | 300, 512 |
+| 71 | The owner's `increase(50)` inside a transaction that the stranger merged and sent | `Included` at once and again after two minutes | 350, 512 |
+| 93 | The owner's retirement | Accepted as predicted | 350, 512 |
+
+The owner continued from each observed state and finished the migration. The test
+gave the stranger the owner's transactions directly and sent the stranger's first.
+It does not show how often a real competitor would win.
+
+The run does not cover the following cases. They are shown only on the in-memory
+ledger: a version 1 call that lands during the upgrade, and two calls of different
+callers in one block.
 
 The refused proofs in the record were checked against the finalized ledger state
 on the host. No invalid transaction was sent to the node.
@@ -149,7 +196,10 @@ on the host. No invalid transaction was sent to the node.
 The [replay](../../scripts/proofs/replay-layout-migration.py) checks the receipts
 against the chain before it removes its node. The
 [WASM reader](../../scripts/zkir/check-layout-migration.mjs) decodes all nine states,
-both maintenance updates and the migration call with Midnight's own package.
+both maintenance updates and the migration call with Midnight's own package. For the
+second contract it checks that both upgrades carry the same signed update in
+different intents, and that the merged transaction contains the owner's intent.
+The outcomes in the record come from the test and cannot be checked offline.
 
 ## Check the record
 
@@ -195,10 +245,20 @@ node scripts/zkir/check-layout-migration.mjs "$work/report.json"
   return to version 1 through this interface.
 - An attempt that can no longer succeed but never landed blocks `observe` until its
   time to live passes. This happens when a stranger's `migrate` lands while the
-  owner's own `migrate` is in flight. The tests and the run use 30 minutes.
+  owner's own `migrate` is in flight. Most calls in the tests and the run use 30
+  minutes. The two competing calls of the owner in the run use two minutes.
 - `observe` trusts the host to pass its latest journaled attempt. The journal has no
   index by contract, so the host must keep that attempt's ID. With an older
   attempt, `observe` cannot see an unfinished later one.
+- `observe` reads the state first and the attempt second. Both answers must come from
+  one chain view. An adapter that spreads requests over several nodes could pair a
+  new state with an old transaction history. The `ChainAdapter` contract forbids
+  that, and nothing in the host detects it.
+- The `Node` adapter searches a limited number of blocks after the attempt was
+  prepared. An older attempt without a private commit gives `Service` and no token.
+- Only `observe` recognizes an attempt that landed inside a merged transaction. The
+  ordinary single and paired calls see it as pending, also after it expires. They
+  never commit its private state.
 - `StaleState` compares with blocks that the same `LayoutMigration` value admitted.
   A new process starts without that height. It then relies on the latest attempt,
   which must be settled in the snapshot.
