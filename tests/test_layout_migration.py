@@ -49,7 +49,8 @@ class LayoutMigrationTests(unittest.TestCase):
     def test_interruption(self):
         original = copy.deepcopy(self.report)
         for field, value in (("childExitCode", 0), ("childExitCode", 42.0),
-                             ("phaseAfterLostAcknowledgement", "Committed"), ("refusals", {})):
+                             ("phaseAfterLostAcknowledgement", "Committed"),
+                             ("firstHostResumedFrom", "journal"), ("refusals", {})):
             with self.subTest(field=field, value=value):
                 self.report = copy.deepcopy(original)
                 self.report["interruption"][field] = value

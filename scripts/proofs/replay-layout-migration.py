@@ -30,10 +30,11 @@ REFUSALS = {
 INTERRUPTION = {
     "childExitCode": 42, "phaseAfterLostAcknowledgement": "Submitted",
     "refusals": {"priorCallBeforeMigration": "LayoutMismatch", "nextCallBeforeMigration": "LayoutMismatch",
-                 "racingMigrationProof": "Transcript"},
+                 "racingMigrationProof": "Transcript", "observationBeforeCommit": "UnresolvedAttempt"},
+    "firstHostResumedFrom": "finalizedState",
 }
 RECORD = ROOT / "docs/development/sdk-layout-migration.json"
-PIN = "0213bd2c054d97911d173b143d1cd3396433497b12263357952a8154e9d2a28e"
+PIN = "6bdbcbbfad2e5d57be01ceff29b31d373fdda7d5964a6f7dd1d7ca9e05f5c246"
 
 
 def require(ok, label):
@@ -88,8 +89,8 @@ def run_unit(bundles):
     """Exercise every refusal with real proofs on an in-memory ledger."""
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     result = cargo_test(UNIT, environment(bundles, cache / "build/verified-params/ledger-9-zkir-321"))
-    require(result.returncode == 0 and "5 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
-    return {"liveLedgerRun": False, "unitTests": 5}
+    require(result.returncode == 0 and "14 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
+    return {"liveLedgerRun": False, "unitTests": 14}
 
 
 def run_live(bundles, work):

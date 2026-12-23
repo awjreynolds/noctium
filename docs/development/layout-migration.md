@@ -69,6 +69,51 @@ real proofs on an in-memory ledger. One test stops after the upgrade. A fresh
 `LayoutMigration` with only the owner's public key then finishes the migration
 from the journal.
 
+## When someone else changes the contract
+
+`store`, `migrate` and `increase` are open to any caller. Another caller's
+transaction can land before the owner's next one, or while the owner's one is in
+flight. Then no attempt of the owner's host predicts the finalized state, and
+`admit` refuses it. `LayoutMigration::observe` reads the finalized state instead.
+
+- The state comes only from the chain adapter's finalized snapshot. The caller
+  cannot supply it. The local `Node` adapter replays the finalized blocks and
+  compares the resulting ledger root with the one the chain reports.
+- The host classifies the state as before: operation map, authority, counter,
+  balance and every decoded cell at the address of the pinned deployment.
+- The host passes the last attempt that it journaled for this contract and did not
+  cancel. That attempt must be settled. A committed or conflicted attempt must be in the
+  snapshot, or past its time to live. Any other attempt must have finalized with
+  a state that it did not predict, or be absent after its time to live.
+- `UnresolvedAttempt` means that the attempt can still land, or that it landed as
+  predicted and needs its private commit. Finish it and use `admit`.
+- `StaleState` means that this host already admitted a later block. `admit`
+  applies the same rule.
+
+`observe` submits nothing and does not change the journal. An attempt that
+finalized with another state stays `Submitted` in the journal for good. The host
+cannot commit it, and the ledger refuses the same bytes a second time.
+
+**What the state means for the owner.** An observed state is the contract's
+current data. It is not evidence that the owner wrote or approved that data. Any
+value that a permitted call wrote counts as much as the owner's own. The owner's
+signature covers the verifier change and the counter. It does not cover the data,
+so an upgrade or retirement applies to whatever the cells hold when it lands. The
+owner should read `cells` before signing and again after each observation. A
+contract whose owner must approve data changes needs that check in its
+entrypoints.
+
+The Rust tests cover these cases with real proofs on the in-memory ledger:
+
+| What happened | Result |
+| --- | --- |
+| Version 1 `store(10, 2)` lands while the upgrade is in flight | The host observes the upgraded contract with 10, 2 and migrates it to 522 |
+| The upgrade never lands | Refused until its time to live has passed, then the host can propose again |
+| A stranger's `migrate` lands first | The host observes 300, 512 and retires the contract |
+| A stranger's `increase` lands before or during retirement | The locked contract keeps the stranger's value |
+| An older finalized state | `UnresolvedAttempt` or `StaleState` |
+| Another contract, another chain or data that fits no version | `BindingMismatch` or `LayoutMismatch` |
+
 ## The finalized run
 
 The [retained run](sdk-layout-migration.json) used a new local development ledger
@@ -89,8 +134,17 @@ on macOS on 23 December 2026. All nine transactions share one address.
 The process that broadcast the upgrade exited before it handled the
 acknowledgement. A second process read the journal, observed the finalized
 upgrade without submitting it again and performed the migration. It never had the
-owner's private key. The refused proofs in the record were checked against the
-finalized ledger state on the host. No invalid transaction was sent to the node.
+owner's private key. Before its private commit, `observe` refused the upgrade
+with `UnresolvedAttempt`.
+
+After the migration the first host treated the second one as a stranger. Its last
+attempt was the upgrade. It read the migrated contract with `observe` and made the
+call in block 20 from that state. No other caller changed the data in this run. A
+call that lands while the owner's update is in flight is shown only on the
+in-memory ledger.
+
+The refused proofs in the record were checked against the finalized ledger state
+on the host. No invalid transaction was sent to the node.
 
 The [replay](../../scripts/proofs/replay-layout-migration.py) checks the receipts
 against the chain before it removes its node. The
@@ -136,20 +190,23 @@ node scripts/zkir/check-layout-migration.mjs "$work/report.json"
   stage check. Only the range and layout checks in the entrypoints stop it then.
 - Anyone may call `migrate` once it is installed. It takes no inputs, so another
   caller cannot change the result. A migration with inputs would need its own
-  access check. But the owner's host has no attempt of its own to admit if someone
-  else's `migrate` or a later version 2 call lands first. That host can then
-  neither continue nor retire the contract, and the authority stays unlocked.
+  access check.
 - The contract is unusable between the upgrade and the migration. The owner cannot
   return to version 1 through this interface.
-- A call that lands after the upgrade transaction is prepared and before it
-  finalizes changes the state that the host predicted. The ledger still applies the
-  upgrade, but the host refuses the receipt. It also refuses to propose the upgrade
-  again. No other route gives it a state token, so this host can never migrate or
-  retire that contract. A call that lands after signing but before preparation is
-  harmless.
-- Admitting an older committed attempt again gives a token for that block's stage.
-  A call built on it passes the host's stage check. State preparation or the
-  ledger must refuse it.
+- An attempt that can no longer succeed but never landed blocks `observe` until its
+  time to live passes. This happens when a stranger's `migrate` lands while the
+  owner's own `migrate` is in flight. The tests and the run use 30 minutes.
+- `observe` trusts the host to pass its latest journaled attempt. The journal has no
+  index by contract, so the host must keep that attempt's ID. With an older
+  attempt, `observe` cannot see an unfinished later one.
+- `StaleState` compares with blocks that the same `LayoutMigration` value admitted.
+  A new process starts without that height. It then relies on the latest attempt,
+  which must be settled in the snapshot.
+- A node that withholds newer finalized blocks can delay this host. A call built on
+  the older state must then fail when the ledger checks it.
+- `migrate` settles through `SubmissionAttempt` and `admit`. The ordinary
+  `start_call_client` refuses it, because the call leaves version 2 data that its
+  own target cannot describe. Version 1 and version 2 calls are not affected.
 - The owner is one key and must stay the same until retirement. The interface is
   Rust only. Node, browser and mobile hosts do not have it.
 - The run is development evidence on one local macOS host. It is not public
