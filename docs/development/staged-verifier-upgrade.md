@@ -160,18 +160,21 @@ reads the exported journal record, compares the finalized transaction with its
 own derivation and checks both recoveries against the chain.
 
 The Linux SDK qualification runs this check after its other ledger replays and
-fails if any part of it fails. No browser run has been recorded yet. To run the
-same stage, use the work directory from that workflow with `CHROME` set.
+fails if any part of it fails. Chrome completed it in
+[run 51274771308](https://github.com/awjreynolds/noctium/actions/runs/51274771308)
+at `fd984afe`. The replacement finalized at height 12 and the lock at height 19.
+The [retained report](sdk-staged-upgrade-browser.json) is the JSON that the job
+printed. This is one run on a development ledger. To run the same stage, use the work directory from that workflow with `CHROME` set.
 
 ```sh
 bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"
 ```
 
 The script builds the K6 bundles, checks which staged descriptors WASM accepts and
-prints the report. Save the JSON and check it
-again without a ledger.
+prints the report. Check the retained report, or a new one, without a ledger.
 
 ```sh
-python3 -B scripts/proofs/replay-staged-upgrade.py --check-browser-report REPORT
-node scripts/zkir/check-staged-upgrade.mjs REPORT
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-browser-report \
+  docs/development/sdk-staged-upgrade-browser.json
+node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-browser.json
 ```

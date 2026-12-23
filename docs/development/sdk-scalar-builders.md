@@ -7,24 +7,20 @@ macOS ARM64 machine and a GitHub-hosted Ubuntu x86-64 runner. The
 [comparison tool](../../scripts/proofs/compare-sdk-scalar-builders.py) joins one
 record from each.
 
-## Status on 22 December 2026
+## Result on 23 December 2026
 
-No two-builder comparison exists yet. The successful
-[hosted run](https://github.com/awjreynolds/noctium/actions/runs/50648926520) on
-`26ec4aef01247c343c9f26eb1f7789ad246a15ba` retained no artifacts. Its job log
-gives the following evidence.
+Both builders built `fd984afe`. All four inputs and all 11 outputs are equal,
+including the prover key, the verifier key and both proof reports. The hosted
+record comes from
+[run 51274771308](https://github.com/awjreynolds/noctium/actions/runs/51274771308).
 
-| Output | Evidence in the hosted log |
-| --- | --- |
-| TypeScript binding | The runner hashed its file and printed `3cb85a33…57049d`. |
-| Proof reports | The job checked both files against reviewed pins. The summary printed the JSON report pin `f45ad0b1…7deda5`. |
-| Circuit and both native keys | The job checked them against the pinned circuit and bundle manifest `700921cb…71ddfc`. The log has no separate key digests. |
-| Verifier key and both ledger states | `emitted_scalar_key_matches_both_retained_states` passed against digests in the test. |
+- [macOS record](sdk-scalar-builders/macos.json)
+- [Hosted Linux record](sdk-scalar-builders/linux.json)
+- [Comparison output](sdk-scalar-builders/comparison.json)
 
-Checking each builder against a shared pin shows where each one agrees with the
-pin. It leaves no measurement from the hosted builder to compare. The workflow now
-records and uploads those measurements after the ledger replay passes. The next
-hosted run supplies the missing record.
+This covers one operation. One owner ran both builders, so it is not the
+independent second builder that the issue also asks for. See
+[independence limits](#independence-limits).
 
 The earlier [BoundedScalars comparison](bounded-scalars-cold-proof-replay.md)
 matched 15 fields at `a2756805`. Both of its builders ran on one physical host.

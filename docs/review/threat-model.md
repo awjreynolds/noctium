@@ -42,7 +42,7 @@ An attacker who controls the owner's process, the operating system or the Lean e
 | **Ledger node** | A loopback node reports honest canonical history and finality. | Genesis, runtime version, inclusion, transaction identity and state digests | The [native client](../development/native-client.md#host-boundaries-and-recovery) has no light client. A dishonest node can mislead it. |
 | **Ledger** | A transaction's contract effects commit atomically. | Funded examples and rejection cases | [Composed-call theorems](../development/composition-evidence.md) model this rule. |
 | **JavaScript host** | The page, worker, package and WASM bytes are trusted. Private values are available in memory. | Package identity, target, messages, leases and receipts | Script injection, a compromised dependency or a hostile extension can read or change values before the native checks. |
-| **Build chain** | Lean, Rust, Node, dependencies, public parameters and trusted digests arrive unmodified. | Pins, lockfiles, retained-byte certificates and same-host rebuilds | No two-builder record. A digest supplied beside the artifact authenticates neither. |
+| **Build chain** | Lean, Rust, Node, dependencies, public parameters and trusted digests arrive unmodified. | Pins, lockfiles, retained-byte certificates and same-host rebuilds | No independent second builder. One owner ran the only [two-machine comparison](../development/sdk-scalar-builders.md). A digest supplied beside the artifact authenticates neither. |
 
 ## Failure between ledger and private state
 
