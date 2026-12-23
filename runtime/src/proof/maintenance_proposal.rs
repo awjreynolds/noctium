@@ -76,6 +76,16 @@ impl MaintenanceProposal {
                 "nextVerifierSha256": verifier_digest(next)?,
             }));
         }
+        for pair in current.operations.iter() {
+            let (name, prior) = &*pair;
+            if expected.operations.get(&**name).is_none() {
+                changes.push(serde_json::json!({
+                    "operation": std::str::from_utf8(&name.0).map_err(|_| Error::BindingMismatch)?,
+                    "priorVerifierSha256": verifier_digest(prior)?,
+                    "nextVerifierSha256": Json::Null,
+                }));
+            }
+        }
         let mut authority = Vec::new();
         serialize::tagged_serialize(&self.authority, &mut authority)
             .map_err(|_| Error::InvalidIntent)?;

@@ -187,7 +187,7 @@ pub(crate) fn build_ir_update(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod sequence;
 
@@ -203,7 +203,7 @@ mod tests {
     use storage::storage::HashMap;
     use transient_crypto::commitment::PedersenRandomness;
 
-    fn transaction(
+    pub(in crate::proof) fn transaction(
         intent: NativeIntent,
     ) -> Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db> {
         Transaction::new(
@@ -214,13 +214,13 @@ mod tests {
         )
     }
 
-    fn strictness() -> WellFormedStrictness {
+    pub(in crate::proof) fn strictness() -> WellFormedStrictness {
         let mut strictness = WellFormedStrictness::default();
         strictness.enforce_balancing = false;
         strictness
     }
 
-    fn apply(
+    pub(in crate::proof) fn apply(
         state: &LedgerState<Db>,
         transaction: &Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>,
     ) -> LedgerState<Db> {

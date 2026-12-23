@@ -44,10 +44,12 @@ pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness,
 pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
 mod ir_maintenance;
+mod layout_migration;
 mod maintenance_proposal;
 mod staged_calls;
 #[cfg(all(test, feature = "localnet"))]
 pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
+pub use layout_migration::{LayoutMigration, LayoutStage};
 pub use maintenance_proposal::{MaintenanceAction, MaintenanceProposal, MaintenanceRequest};
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
@@ -310,6 +312,66 @@ pub(crate) struct ContractStateBinding {
     deployment: bool,
 }
 
+/// One contract version's plan, state schema and verifiers after every retained bundle agrees.
+struct AuthenticatedOperations {
+    plan: Plan,
+    contract: String,
+    state_schema_sha256: String,
+    operations: Vec<(String, ContractOperation)>,
+}
+
+impl AuthenticatedOperations {
+    fn new(bundles: &ContractBundleSet) -> Result<Self> {
+        let (first_name, first_bundle) = bundles.iter().next().ok_or(Error::InvalidArtifacts)?;
+        let plan_bytes = first_bundle
+            .file(Role::Plan)
+            .map_err(|_| Error::InvalidArtifacts)?;
+        let plan: Plan = serde_json::from_slice(plan_bytes).map_err(|_| Error::InvalidArtifacts)?;
+        let plan_json: Json =
+            serde_json::from_slice(plan_bytes).map_err(|_| Error::InvalidArtifacts)?;
+        let contract = plan_json["contractName"]
+            .as_str()
+            .filter(|name| *name == bundles.contract_name())
+            .ok_or(Error::BindingMismatch)?;
+        if plan.entrypoint != first_name {
+            return Err(Error::BindingMismatch);
+        }
+        let schema_bytes =
+            serde_json::to_vec(&plan_json["state"]).map_err(|_| Error::InvalidArtifacts)?;
+        let state_schema_sha256 = hex::encode(Sha256::digest(&schema_bytes));
+
+        let mut operations = Vec::new();
+        for (name, bundle) in bundles.iter() {
+            let material = Material::retained(bundle)?;
+            let selected_plan: Json = serde_json::from_slice(
+                bundle
+                    .file(Role::Plan)
+                    .map_err(|_| Error::InvalidArtifacts)?,
+            )
+            .map_err(|_| Error::InvalidArtifacts)?;
+            if material.entrypoint != name
+                || selected_plan["contractName"] != contract
+                || selected_plan["entrypoint"] != name
+                || serde_json::to_vec(&selected_plan["state"])
+                    .map_err(|_| Error::InvalidArtifacts)?
+                    != schema_bytes
+            {
+                return Err(Error::BindingMismatch);
+            }
+            operations.push((
+                name.to_owned(),
+                ContractOperation::new(Some(material.verifier), None),
+            ));
+        }
+        Ok(Self {
+            contract: contract.to_owned(),
+            plan,
+            state_schema_sha256,
+            operations,
+        })
+    }
+}
+
 impl WitnessContractTarget {
     pub(crate) fn shared_for_recovery(&self) -> Self {
         Self {
@@ -455,56 +517,21 @@ impl WitnessContractTarget {
         rng: &mut (impl Rng + CryptoRng),
         staging: Option<(&[String], base_crypto::schnorr::VerifyingKey)>,
     ) -> Result<Self> {
-        let (first_name, first_bundle) = bundles.iter().next().ok_or(Error::InvalidArtifacts)?;
-        let plan_bytes = first_bundle
-            .file(Role::Plan)
-            .map_err(|_| Error::InvalidArtifacts)?;
-        let plan: Plan = serde_json::from_slice(plan_bytes).map_err(|_| Error::InvalidArtifacts)?;
-        let plan_json: Json =
-            serde_json::from_slice(plan_bytes).map_err(|_| Error::InvalidArtifacts)?;
-        let contract = plan_json["contractName"]
-            .as_str()
-            .filter(|name| *name == bundles.contract_name())
-            .ok_or(Error::BindingMismatch)?;
-        if plan.entrypoint != first_name {
-            return Err(Error::BindingMismatch);
-        }
-        let schema_bytes =
-            serde_json::to_vec(&plan_json["state"]).map_err(|_| Error::InvalidArtifacts)?;
-        let state_schema_sha256 = hex::encode(Sha256::digest(&schema_bytes));
-
-        let expected_operations = bundles
+        let AuthenticatedOperations {
+            plan,
+            contract,
+            state_schema_sha256,
+            operations,
+        } = AuthenticatedOperations::new(&bundles)?;
+        let expected_operations = operations
             .iter()
-            .map(|(name, _)| name.to_owned())
+            .map(|(name, _)| name.clone())
             .collect::<Vec<_>>();
-        let mut operations = Vec::with_capacity(expected_operations.len());
-        for (name, bundle) in bundles.iter() {
-            let material = Material::retained(bundle)?;
-            let selected_plan: Json = serde_json::from_slice(
-                bundle
-                    .file(Role::Plan)
-                    .map_err(|_| Error::InvalidArtifacts)?,
-            )
-            .map_err(|_| Error::InvalidArtifacts)?;
-            if material.entrypoint != name
-                || selected_plan["contractName"] != contract
-                || selected_plan["entrypoint"] != name
-                || serde_json::to_vec(&selected_plan["state"])
-                    .map_err(|_| Error::InvalidArtifacts)?
-                    != schema_bytes
-            {
-                return Err(Error::BindingMismatch);
-            }
-            operations.push((
-                name.to_owned(),
-                ContractOperation::new(Some(material.verifier), None),
-            ));
-        }
         let mut deployment = match initial_state {
             ContractInitialState::StateConfig(state_config) => {
                 crate::assembly::prepare_operation_map_deployment_target(
                     &plan,
-                    contract,
+                    &contract,
                     state_config,
                     &expected_operations,
                     operations,
@@ -517,7 +544,7 @@ impl WitnessContractTarget {
             ContractInitialState::PagedOpaqueV2(initialization) => {
                 crate::assembly::prepare_paged_opaque_v2_deployment_target(
                     &plan,
-                    contract,
+                    &contract,
                     initialization,
                     &expected_operations,
                     operations,
@@ -691,6 +718,17 @@ impl WitnessContractTarget {
                 .map_err(|_| Error::BindingMismatch)?;
             }
         }
+        self.recovered_binding(attempt, operation)
+    }
+
+    /// Bind a journaled attempt after its operation and expected state have been checked.
+    fn recovered_binding(
+        &self,
+        attempt: &crate::client::SubmissionAttempt,
+        operation: &str,
+    ) -> Result<ContractStateBinding> {
+        use crate::client::ContractEvent;
+        let transaction = attempt.transaction();
         let checkpoint = attempt
             .record()
             .immutable_digest()
@@ -1660,6 +1698,7 @@ pub enum Error {
     InvalidResponse,
     InvalidProof,
     BindingMismatch,
+    LayoutMismatch,
     Cancelled,
     Deadline,
     Attachment,
