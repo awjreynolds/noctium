@@ -25,7 +25,7 @@ theorem advance {start next finish : Frame} {item : Effect × Nat} {rest : Items
   simp only [callerStep, ok]
   exact more
 
-private def simple : Effect → _root_.Bool
+def simple : Effect → _root_.Bool
   | .readCell .. | .memberPath .. | .require .. | .readCompositePath .. |
       .writeCompositePath .. | .writeCell .. => Bool.true
   | _ => Bool.false
