@@ -7,7 +7,6 @@ broadcasts the change. Rust derives and checks every update.
 
 ## Not done
 
-- Hosted Linux qualification with Node and Chrome has not run on this branch.
 - Browser maintenance has no adapter or test. The browser bundle changed
   only through the shared TypeScript driver.
 - Schema migration and public networks remain outside these results.
@@ -120,7 +119,7 @@ found six problems, and all six were fixed before the branch was pushed.
 | The adapter read the caller's action again after sending it to Rust. A changing object could show the owner a replacement while Rust prepared a lock. | The adapter shows the parsed copy of the bytes it sent. The driver reads each field once, requires the exact fields and returns `locksContract`. |
 | The text said a signature was tied to the state it was made for. | The text now names the covered fields. Two Rust tests pin the behaviour. |
 | The text did not say that the TTL is not an expiry. | The adapter, C header and guides say so. |
-| CI passed with signature verification disabled. | Two tests without bundles joined the smoke filter. The pull-request job also checks the prepared submission and both proposal records it skipped. |
+| CI passed with signature verification disabled. | Two tests without bundles joined the filter of the smoke workflow, which someone must start by hand. The pull-request job checks only retained records. It now includes the prepared submission and both proposal records it skipped. |
 | The live `staleState` label claimed more than the probe showed. | The probe is now `crossedUpdate`, with its limits stated. |
 | The validator accepted a false signing digest and changed TTLs. | Reports keep the signing bytes and finalized extrinsic. The checks recompute both hashes and match the TTL. The checkout report records its addon and runtime digests. |
 
@@ -176,14 +175,35 @@ test" means `maintenance_proposal_abi_checks_the_request_before_any_handle`.
 | Trust the reported signing digest or ignore the finalized TTL, tested separately | `test_proposal_matches_the_finalized_ttl_and_signing_bytes` |
 | Ignore the checkout run's native library digests | `test_checkout_run_records_its_native_libraries` |
 
-With signature verification disabled, the exact filter used by the pull-request
-smoke workflow fails two of its 16 tests. Replacing the signature decoder with
+With signature verification disabled, the exact filter used by the smoke
+workflow fails two of its 16 tests. Replacing the signature decoder with
 the ledger's `tagged_deserialize` changes nothing, because that function also
 rejects trailing bytes.
 
 On the final code, 243 TypeScript, 89 Node and 32 staged-upgrade tests pass. The
 Rust library suite passes 222 tests, with 112 ignored. The two ignored K6
 sequences passed separately with their bundles.
+
+One test is unreliable when the whole suite runs in one process.
+`maintenance_proposal_abi_checks_the_request_before_any_handle` failed in 3 of 7
+later local runs of a branch that contains this code. Tests share the runtime's
+two work slots, and the test does not expect `LIMIT` when other tests hold both.
+The runtime's answer is correct. The test needs to wait for a slot.
+
+## Hosted runs
+
+These workflows were started by hand on commit `5abb1f15`. After it, only this
+document and the smoke workflow changed.
+
+| Workflow | Result |
+| --- | --- |
+| [Linux SDK qualification](https://github.com/awjreynolds/noctium/actions/runs/51215019646) | Passed. Node and Chrome ran `ScalarWitness.claim` on four new development ledgers. It does not cover maintenance proposals. |
+| [Compiler and contract examples](https://github.com/awjreynolds/noctium/actions/runs/51215311935) | Passed |
+| [Native proof smoke](https://github.com/awjreynolds/noctium/actions/runs/51215307998) | Cancelled at its 120-minute limit during the last check, the guarded-read proof. Every earlier check passed, including the 16 maintenance signature and recovery tests. |
+
+The smoke workflow now runs the same checks in two parallel jobs. Its result on
+the final commit is recorded in the pull request. The pull-request check covers
+the diff and retained records only.
 
 ## Reproduction
 
