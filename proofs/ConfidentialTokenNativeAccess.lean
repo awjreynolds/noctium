@@ -215,7 +215,7 @@ private theorem canonical_of {ty : Ty} {rep : Rep} {v : ty.Denote} (is : rep.Is 
   exact (term_sound (env := one) (host := one) (t := .ref "") modulus [""] (.ref "")
     (by simp [termOf, kind]) (fun _ _ => rfl) (ref_eval modulus look is)).2
 
-private theorem ref_yields {name : String} {ty : Ty} {rep : Rep} {v : ty.Denote}
+theorem ref_yields {name : String} {ty : Ty} {rep : Rep} {v : ty.Denote}
     (modulus : ctx.modulus = Field.modulus) (kind : hosted ty = Bool.true)
     (is : rep.Is ctx w ty v) (at_ : host.lookup name = some (rep.value w ty)) :
     evaluate ctx host (.ref name) = some (Value.pack ty v) := by

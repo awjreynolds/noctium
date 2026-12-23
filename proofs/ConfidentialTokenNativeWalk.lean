@@ -168,7 +168,7 @@ private theorem default_bindings {destinations : List (String × Ty)}
     rw [List.mapM_cons, ih others]
     rfl
 
-private theorem guard_true {p : Prop} [Decidable p] {u : Unit}
+theorem guard_true {p : Prop} [Decidable p] {u : Unit}
     (h : (guard p : Option Unit) = some u) : p := by simpa [guard] using h
 
 /-- The names and types that each compiled effect binds. -/
@@ -594,7 +594,7 @@ private theorem new_wired {binds : Symbols} {new : EvalEnv} (fresh : New ctx w b
       rw [List.map_cons, List.map_cons, same]
       exact congrArg (· :: _) wired
 
-private theorem lookup_of_mem {binds : Symbols} (distinct : (binds.map Prod.fst).Nodup)
+theorem lookup_of_mem {binds : Symbols} (distinct : (binds.map Prod.fst).Nodup)
     {b : String × (Ty × Rep)} (inside : b ∈ binds) : binds.lookup b.1 = some b.2 := by
   induction binds with
   | nil => cases inside
@@ -607,14 +607,14 @@ private theorem lookup_of_mem {binds : Symbols} (distinct : (binds.map Prod.fst)
       · exact ih distinct.2 inside
       · exact fun eq => distinct.1 (eq ▸ List.mem_map_of_mem (f := Prod.fst) inside)
 
-private theorem mem_of_lookup {β : Type} {entries : List (String × β)} {n : String} {b : β}
+theorem mem_of_lookup {β : Type} {entries : List (String × β)} {n : String} {b : β}
     (found : entries.lookup n = some b) : (n, b) ∈ entries := by
   obtain ⟨_, _, split⟩ := List.lookup_eq_some_iff.mp found
   rw [split.1]
   simp
 
 /-- Compiling adds names and never changes one. -/
-private theorem compileAll_extends {items : List (Effect × Option (Expr .bool))}
+theorem compileAll_extends {items : List (Effect × Option (Expr .bool))}
     {last : Symbols} {q : Piece} (compiled : compileAll steps Γ items = some (last, q))
     {n : String} {s : Ty × Rep} (found : Γ.lookup n = some s) : last.lookup n = some s := by
   induction items generalizing Γ q with
@@ -667,7 +667,7 @@ structure WalkRan (ctx : EvalContext) (hash : Hash) (w : Witness) (host : EvalEn
   moved : runItems ctx host q.items (start xs reads) =
     some (start xs' (reads ++ log.flatMap Event.cells))
 
-private theorem consumed_append (w : Assignment) (a b : List (Option String × String)) :
+theorem consumed_append (w : Assignment) (a b : List (Option String × String)) :
     consumed w (a ++ b) = consumed w a ++ consumed w b := List.filterMap_append
 
 private theorem consumed_step {binds : Symbols} {g : Option String} {active : _root_.Bool}
