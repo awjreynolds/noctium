@@ -77,11 +77,17 @@ does not establish schema migration or crash recovery during maintenance.
 ## Propose and submit from Node
 
 `authorizeNativeMaintenance` in the [Node adapter](../../sdk/node/transaction.mjs)
-describes an unsigned verifier replacement or lock for the exact held state.
+describes an unsigned verifier replacement or lock drafted from the held state.
 The owner signs the returned bytes in another process. Rust derives the update
 again from that state and accepts only the current authority's signature.
 `nativeMaintenanceAttempt` then funds, approves, checkpoints, submits and commits.
-The signature covers the address, updates and counter. The TTL sits outside it.
+
+The signature covers only the contract address, the updates and the counter.
+The displayed state digests, prior verifier and TTL are for information. An
+ordinary call can change contract data without moving the counter. A signature
+made before that call still applies after it. The TTL is not an expiry. Anyone
+holding the signature can reuse it with a new TTL until the counter moves.
+Cancelling, aborting or denying funding after signing does not revoke it.
 
 The [checkout run](sdk-staged-upgrade-proposal.json) and the
 [installed SDK run](sdk-staged-upgrade-proposal-installed.json) used separate
@@ -95,13 +101,19 @@ observed the original transaction and made one private commit per change.
 | --- | --- |
 | A signature from a foreign key, or the owner's signature over altered bytes | Native start, before the state token is consumed |
 | Funding or signing approval denied | Node driver, with the journal unchanged |
-| The current signature against an older state | Native start, during the lock |
-| The spent replacement signed for its original state | Ledger validation of the sealed transaction, during the lock |
+| The lock's signature against the earlier replacement and counter (`crossedUpdate`) | Native start, during the lock |
+| The spent replacement with its own signature (`spentUpdate`) | Ledger validation of the sealed transaction, during the lock |
 | Another submission of the broadcast attempt | Native recovery handle and the reopened prepared attempt |
 
-The spent replacement stops in the SDK's local ledger validation. No run
-sent an invalid update to the node. Localnet funding uses the public
+The crossed probe changes the action and the counter together. It does not show
+that a signature is tied to contract data, because it is not. The spent
+replacement stops in the SDK's local ledger validation. No run sent an invalid
+update to the node. Localnet funding uses the public
 development genesis seed, which has no authority over the contract.
+
+Each report keeps the signing bytes and the finalized extrinsic. The Python check
+recomputes both hashes and finds the TTL in the extrinsic. The Node check decodes
+the transaction and compares its ID, TTL, counter and signing bytes.
 
 Check the retained records offline with these commands.
 

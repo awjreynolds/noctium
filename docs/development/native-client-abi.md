@@ -124,6 +124,36 @@ count and private fixture value to 9. The test rejected a crossed callback
 reply and retried the same valid response after releasing a full result
 queue. [Finalized typed witness receipts and artifact pins](typed-multi-entry-cpp-receipts.json)
 
+## Propose maintenance for an outside signer
+
+`noctium_native_contract_maintenance_propose` takes a contract target, its
+current-state token and a request. The caller keeps the token.
+
+```json
+{"abiVersion": 1, "ttl": 1797984540, "action": {"kind": "replaceVerifier", "operation": "updateValue"}}
+```
+
+The other action is `{"kind": "lock"}`. `ttl` is a Unix time in seconds.
+The ABI rejects unknown fields and other versions before it looks up a handle.
+The JSON result has the contract address, counter, TTL, authority key, state
+and verifier digests, and `signingBytesHex`. The owner checks these facts and
+signs the bytes in another process.
+
+The signature covers only the address, updates and counter. The state digests,
+verifier changes and TTL are for information. A call can change contract data
+without moving the counter, and an earlier signature still applies. The TTL is
+not an expiry. A holder can reuse the signature with a new TTL until the counter
+moves. Cancelling or denying funding after signing does not revoke it.
+
+Pass the same request and the canonical tagged Schnorr signature to
+`noctium_client_contract_maintenance_start`. Rust derives the update again
+from the held state and checks the signature against the current single-key
+authority. Success consumes the state token. A refused signature returns
+status 4, sets the output to zero and leaves the token usable.
+Drive the client through funding, approval, submission and private commit
+like any other call. See the [Node adapter](../../sdk/node/README.md#propose-maintenance-for-an-outside-owner)
+and the [local ledger runs](big-bang-13-handoff.md).
+
 ## Read a Cell
 
 Call `noctium_ledger_cell_get` with the emitted plan, tagged snapshot, and

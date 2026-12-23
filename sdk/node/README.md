@@ -40,6 +40,42 @@ endpoint policy and durable journal. The generic C ABI has no checked-reply
 constructor for a custom JavaScript chain or wallet adapter. This package does
 not qualify a production Node host.
 
+## Propose maintenance for an outside owner
+
+`authorizeNativeMaintenance` replaces a verifier or locks the contract without
+giving the owner key to JavaScript. Call it from a Node worker with a restored
+target and the current state token.
+
+```js
+const client = await authorizeNativeMaintenance({
+  target, state, action: {kind: "lock"}, ttl, profile, contractAddress,
+  authorize: proposal => askOwner(proposal), clientDescriptor, setup
+}, signal)
+const receipt = await nativeMaintenanceAttempt({
+  client, localnet, profile, attemptId, contractAddress, approve, checkpoint
+}).submit()
+```
+
+`ttl` is a Unix time in seconds. `authorize` receives a frozen proposal and
+returns the canonical tagged signature over `proposal.signingBytes`. Returning
+`undefined` refuses. The owner should derive or check the bytes independently
+before signing. `proposal.locksContract` is true for a lock.
+
+The signature covers only the address, updates and counter. The displayed
+state digests, verifier changes and TTL are for information. A signature made
+before an ordinary call still applies after it. The TTL is not an expiry.
+Anyone holding the signature can reuse it with a new TTL until the counter
+moves. Cancelling, aborting or denying funding after signing does not revoke it.
+
+A refused signature throws `signing_refused` and leaves the state token usable.
+An accepted signature consumes the token. The checkpoint runs before
+the broadcast. After a lost acknowledgement, recover with the original attempt
+and transaction IDs. If the ledger refuses the prepared transaction, `submit`
+throws `invalid_reply` before the checkpoint.
+
+The [local ledger runs](../../docs/development/big-bang-13-handoff.md) cover
+both changes on macOS.
+
 ## Submit and recover a staged maintenance transaction
 
 Use `Target.restore` with the checked deployment descriptor. Supply the
@@ -49,8 +85,8 @@ bootstrap key from the trusted deployment checkpoint. The optional
 manifest SHA-256) and `bootstrapKeyHex` (lowercase hex of the tagged Schnorr
 verifying key). The target operation set contains the successor and its siblings.
 
-Rust must first authorize, sign, fund and persist the exact maintenance
-transaction. Supply the trusted attempt ID and transaction ID separately
+This path submits a transaction that Rust already authorized, signed, funded
+and persisted. Supply the trusted attempt ID and transaction ID separately
 from the journal. A Node worker opens the prepared transaction with
 `target.submitPreparedMaintenance(attemptId, transactionId, clientDescriptor, recoveryContext)`.
 Use four Buffers and clear the context Buffer after opening. Pass the client
