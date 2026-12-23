@@ -182,8 +182,8 @@ the ledger's `tagged_deserialize` changes nothing, because that function also
 rejects trailing bytes.
 
 On the final code, 243 TypeScript, 89 Node and 32 staged-upgrade tests pass. The
-Rust library suite passes 222 tests, with 112 ignored. Four ignored K6 and ABI
-tests passed separately with their bundles.
+Rust library suite passes 222 tests, with 112 ignored. The two ignored K6
+sequences passed separately with their bundles.
 
 ## Reproduction
 
