@@ -137,6 +137,7 @@ def limbs (steps : List Step) (Γ : Symbols) :
 
 def recordParts (Γ : Symbols) (args : List Term) : Option (List Part) := do
   let values ← args.mapM fun t => match t with
+    | .field n => some (lit n)
     | .ref x => match Γ.lookup x with
       | some (.native, .field a) => some (Part.operand a)
       | _ => none
@@ -438,6 +439,12 @@ private theorem record_read {kind : ConfidentialTokenMintImpactPlan.RecordKind}
     rw [List.map_cons, ← ih _ more others]
     congr 1
     split at one_ <;> try contradiction
+    · cases one_
+      obtain ⟨u, of_, first⟩ := Option.bind_eq_some_iff.mp first
+      rw [evaluate, ImpactScalarPrimitives.nativeLiteral, Option.ite_none_right_eq_some] at of_
+      cases of_.2
+      cases first
+      rfl
     split at one_ <;> try contradiction
     rename_i at_
     cases one_

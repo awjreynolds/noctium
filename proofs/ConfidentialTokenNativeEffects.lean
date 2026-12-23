@@ -31,11 +31,13 @@ def keyName (Γ : Symbols) : PathKey → Option String
     return name
   | _ => none
 
-def fieldName (Γ : Symbols) : LedgerFieldExpr → Option String
+/-- A record field is a constant or a name with a located wire. -/
+def fieldTerm (Γ : Symbols) : LedgerFieldExpr → Option Term
+  | .mk .native (.native n) => if n < Field.modulus then some (.field n) else none
   | .mk .native value => do
     let name ← refOf value
     let (.native, .field _) ← Γ.lookup name | none
-    return name
+    return .ref name
   | _ => none
 
 def shape (kind : RecordKind) : Types.CompositeType := Types.CompositeType.structure (layout kind)
@@ -98,10 +100,10 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
   | .writeCompositePath name path ty values => do
     let (i, depth, .record kind) ← treeSlot name | none
     let names ← path.mapM (keyName Γ)
-    let fields ← values.mapM (fieldName Γ)
+    let fields ← values.mapM (fieldTerm Γ)
     guard (names.length = depth ∧ ty = shape kind ∧
       fields.length = kind.fields.length)
-    return { items := ← writeOps i names [.pushFields Bool.true kind (fields.map .ref)] }
+    return { items := ← writeOps i names [.pushFields Bool.true kind fields] }
   | .counterAdjust name path «false» (.uint _ amount) => do
     let (i, depth, .number) ← treeSlot name | none
     let names ← path.mapM (keyName Γ)
@@ -121,10 +123,10 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
   | .listPushFront name path ty values => do
     let (i, depth, .memos) ← treeSlot name | none
     let names ← path.mapM (keyName Γ)
-    let fields ← values.mapM (fieldName Γ)
+    let fields ← values.mapM (fieldTerm Γ)
     guard (names.length = depth ∧ depth = 1 ∧ ty = shape .memo ∧
       fields.length = RecordKind.memo.fields.length)
-    return { items := unguarded [.listPushFront i (names.map .ref) .memo (fields.map .ref)] }
+    return { items := unguarded [.listPushFront i (names.map .ref) .memo fields] }
   | _ => none
 
 /-- The rows that force an inactive guarded read to zero. -/

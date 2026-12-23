@@ -56,10 +56,52 @@ private theorem loop_observe {effects : List Effect} {before guards : List (Opti
         dsimp only
         cases observe ctx (effects.zip guards) frame.1 frame.2 <;> rfl
 
+/-- Without paged values, both effect evaluators give an active effect the same result. -/
+private theorem act_direct (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    act ctx env state effect = runEffectWithEnv ctx effect env state := by
+  have free := unpaged (state := state) paged effect
+  have single : runEffectsWithEnv ctx [effect] env state >>= pure =
+      runEffectWithEnv ctx effect env state := by
+    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, free, Bind.bind, Except.bind]
+    cases runEffectWithEnv ctx effect env state <;> rfl
+  unfold act
+  mint_unfold_semantics runGuardedActiveEffect
+  rw [free]
+  cases effect <;> first | rfl | exact single
+
+/-- The evaluator for entrypoints without activity guards is the observed run. -/
+private theorem unguarded_observe (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
+    {effects : List Effect} {guards : List (Option (Expr .bool))}
+    (aligned : guards.length = effects.length) (none_ : guards.all Option.isNone = Bool.true)
+    (env : EvalEnv) (state : LedgerState) : runEffectsWithEnv ctx effects env state =
+      (observe ctx (effects.zip guards) env state).map fun run => (run.1, run.2.1) := by
+  induction effects generalizing guards env state with
+  | nil => rfl
+  | cons effect effects ih =>
+    cases guards with
+    | nil => cases aligned
+    | cons guard guards =>
+      simp only [List.all_cons, Bool.and_eq_true, Option.isNone_iff_eq_none] at none_
+      obtain ⟨rfl, none_⟩ := none_
+      have next := ih (by simpa using aligned) none_
+      have first : runEffectsWithEnv ctx (effect :: effects) env state =
+          (runEffectWithEnv ctx effect env state >>= fun frame =>
+            runEffectsWithEnv ctx effects frame.1 frame.2) := by
+        simp only [runEffectsWithEnv, List.foldlM_cons, unpaged paged, Bind.bind, Except.bind]
+      rw [first, List.zip_cons_cons]
+      simp only [observe, advance_active, act_direct paged, Bind.bind, Except.bind]
+      cases runEffectWithEnv ctx effect env state with
+      | error _ => rfl
+      | ok frame =>
+        refine (next frame.1 frame.2).trans ?_
+        dsimp only
+        cases observe ctx (effects.zip guards) frame.1 frame.2 <;> rfl
+
 /-- Running effects with aligned guards is observing them. -/
 theorem effects_observe {effects : List Effect} {guards : List (Option (Expr .bool))}
-    (aligned : guards.length = effects.length) (some_ : guards.any Option.isSome = Bool.true)
-    (plain : effects.all unpagedEffect = Bool.true) (paged : ctx.pagedBindings = [])
+    (aligned : guards.length = effects.length) (plain : effects.all unpagedEffect = Bool.true)
+    (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
     (env : EvalEnv) (state : LedgerState) :
     runEffectsWithGuardsAndEnv ctx effects guards env state =
       (observe ctx (effects.zip guards) env state).map fun run => (run.1, run.2.1) := by
@@ -75,7 +117,7 @@ theorem effects_observe {effects : List Effect} {guards : List (Option (Expr .bo
       pure (ForInStep.yield PUnit.unit)) = (.ok ⟨⟩ : Except String PUnit) := by
     refine forIn_unit fun item inside => ?_
     have := List.all_eq_true.mp plain _ (List.fst_mem_of_mem_zipIdx inside)
-    rw [paged]
+    rw [paged.1]
     obtain ⟨effect, i⟩ := item
     dsimp only at this ⊢
     cases (guards[i]?.getD none).isSome with
@@ -84,10 +126,11 @@ theorem effects_observe {effects : List Effect} {guards : List (Option (Expr .bo
       have quiet : ([] : List PagedOpaqueBinding).any = fun _ => Bool.false := rfl
       simp only [quiet, Bool.false_eq_true, ite_false]
       cases effect <;> first | contradiction | (cases Effect.writeTarget _ <;> rfl) | rfl
-  have mixed : guards.all Option.isNone = Bool.false := by
-    obtain ⟨g, inside, is⟩ := List.any_eq_true.mp some_
-    refine List.all_eq_false.mpr ⟨g, inside, ?_⟩
-    cases g <;> simp_all
+  cases mixed : guards.all Option.isNone
+  case «true» =>
+    unfold runEffectsWithGuardsAndEnv
+    simp only [aligned, beq_self_eq_true, Bool.or_true, ite_true, mixed]
+    exact (congrArg (· >>= _) checks).trans (unguarded_observe paged aligned mixed env state)
   have loop := loop_observe (ctx := ctx) (before := []) aligned env state
   unfold runEffectsWithGuardsAndEnv
   simp only [aligned, beq_self_eq_true, Bool.or_true, ite_true, mixed, Bool.false_eq_true,
@@ -105,7 +148,7 @@ theorem effects_observe {effects : List Effect} {guards : List (Option (Expr .bo
 
 /-- The facts about an entrypoint that let its effects be observed. -/
 def observable (call : Entrypoint) : _root_.Bool :=
-  call.effectGuards.length = call.effects.length && call.effectGuards.any Option.isSome &&
+  call.effectGuards.length = call.effects.length &&
     call.effects.all unpagedEffect && call.pagedBindings.isEmpty &&
     call.pagedBindingsV2.isEmpty && (Disclosure.entrypoint call).toOption.isSome
 
@@ -117,8 +160,8 @@ theorem run_iff {call : Entrypoint} (ok : observable call = Bool.true) {env outp
           (entering state) = .ok (last, next, log) ∧
         call.evalReturns (bare ctx) last = .ok returned ∧ outputs = made ++ returned := by
   simp only [observable, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at ok
-  obtain ⟨⟨⟨⟨⟨aligned, some_⟩, plain⟩, paged⟩, pagedV2⟩, disclosed⟩ := ok
-  have effects := effects_observe (ctx := bare ctx) aligned some_ plain rfl
+  obtain ⟨⟨⟨⟨aligned, plain⟩, paged⟩, pagedV2⟩, disclosed⟩ := ok
+  have effects := effects_observe (ctx := bare ctx) aligned plain ⟨rfl, rfl⟩
   unfold Entrypoint.run
   rw [paged, pagedV2]
   cases accepted : Disclosure.entrypoint call with

@@ -106,8 +106,13 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
       | _ => none
     | _, .cast (source := .uint _) .native value => locate steps fuel Γ value
     | _, .cast (source := .uint n) (.uint m) value => do
-      guard (n ≤ m ∧ m ≤ ScalarPolicy.maxUint)
-      locate steps fuel Γ value
+      guard (m ≤ ScalarPolicy.maxUint)
+      let v ← locate steps fuel Γ value
+      if n ≤ m then return v
+      let .field a := v.rep | none
+      let k := Nat.log2 (m + 1)
+      guard (m + 1 = 2 ^ k ∧ instr (.bits a k) ∈ steps)
+      return { v with rows := instr (.bits a k) :: v.rows }
     | _, .jubjubScalarFromNative value => do
       let v ← locate steps fuel Γ value
       let .field a := v.rep | none
@@ -179,6 +184,13 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
       let .field b := u.rep | none
       let r ← digestOf steps [.field, .field] [a, b] (v.rows ++ u.rows)
       return { r with bits := v.bits ++ u.bits }
+    | _, .toBytes32 (source := .native) value => do
+      let v ← locate steps fuel Γ value
+      let .field (.reference a) := v.rep | none
+      let d ← wire steps fun d => .base (.toBytes a d)
+      let (lo, hi) ← wires steps fun lo hi => row (.bytesIntoNatives d lo hi)
+      return ⟨.bytes (.reference hi) (.reference lo), row (.bytesIntoNatives d lo hi) :: v.rows,
+        v.bits⟩
     | _, .add left right => do
       let v ← locate steps fuel Γ left
       let u ← locate steps fuel Γ right
@@ -387,6 +399,26 @@ private theorem curve_row (modulus : ctx.modulus = Field.modulus) {r : Except St
     rw [this]
     exact ⟨eq, rfl, valid⟩
 
+/-- The limb wires of a valid 32-byte value, and the row that splits it. -/
+private theorem limb_row (defined : ∀ step ∈ steps, Defines ctx w step) {d lo hi : String}
+    (split : wires steps (fun lo hi => row (.bytesIntoNatives d lo hi)) = some (lo, hi))
+    {v : List Nat} (at_ : w.digest d = v) (valid : ValidDigest v) :
+    Rep.Is ctx w (.bytes (.reference hi) (.reference lo)) (.bytes 32) v ∧
+      Holds ctx hash w (row (.bytesIntoNatives d lo hi)) := by
+  have limbs := defined _ (wires_mem split)
+  have lower : w.native lo = scalar (low v) := by
+    have := limbs (lo, _) (List.mem_cons_self ..)
+    rwa [Has, at_] at this
+  have upper : w.native hi = scalar (high v) := by
+    have := limbs (hi, _) (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+    rwa [Has, at_] at this
+  refine ⟨⟨valid, upper, lower⟩, ?_⟩
+  obtain ⟨small, top, eq⟩ := ConfidentialTokenMintSeedCompleteness.unpack valid
+  change ValidDigest (w.digest d) ∧ (w.native lo).val < 2 ^ 248 ∧ (w.native hi).val < 256 ∧
+    w.digest d = littleEndian (w.native lo).val 31 ++ [(w.native hi).val]
+  rw [at_, lower, upper]
+  exact ⟨valid, small, top, eq⟩
+
 private theorem digest_row {alignment : List Atom} {inputs : List Operand} {pre : List Nat}
     {rows : List Step} {f : Found} (defined : ∀ step ∈ steps, Defines ctx w step)
     (found : digestOf steps alignment inputs rows = some f)
@@ -399,7 +431,6 @@ private theorem digest_row {alignment : List Atom} {inputs : List Operand} {pre 
   obtain ⟨⟨lo, hi⟩, split, found⟩ := bind_some found
   cases found
   have here := defined _ (wire_mem hashed) (d, _) (List.mem_cons_self ..)
-  have limbs := defined _ (wires_mem split)
   have result : ∃ v, ctx.persistentHash32 pre = .ok v ∧ ValidDigest v := by
     rcases good with all | ⟨_, v, eq⟩
     · obtain ⟨bytes, eq, digest, valid⟩ := all _ (wire_mem hashed)
@@ -410,20 +441,9 @@ private theorem digest_row {alignment : List Atom} {inputs : List Operand} {pre 
   obtain ⟨v, digest, valid⟩ := result
   have at_ : w.digest d = v := by
     simpa [Has, packed, digest, Except.toOption] using here
-  have lower : w.native lo = scalar (low v) := by
-    have := limbs (lo, _) (List.mem_cons_self ..)
-    rwa [Has, at_] at this
-  have upper : w.native hi = scalar (high v) := by
-    have := limbs (hi, _) (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-    rwa [Has, at_] at this
-  refine ⟨v, (hash_ok _ _).mpr ⟨digest, valid⟩, ⟨valid, upper, lower⟩, rfl, ?_⟩
-  refine List.forall_mem_cons.mpr ⟨⟨pre, packed, at_.symm ▸ ⟨digest, valid⟩⟩,
-    List.forall_mem_cons.mpr ⟨?_, before⟩⟩
-  obtain ⟨small, top, eq⟩ := ConfidentialTokenMintSeedCompleteness.unpack valid
-  change ValidDigest (w.digest d) ∧ (w.native lo).val < 2 ^ 248 ∧ (w.native hi).val < 256 ∧
-    w.digest d = littleEndian (w.native lo).val 31 ++ [(w.native hi).val]
-  rw [at_, lower, upper]
-  exact ⟨valid, small, top, eq⟩
+  obtain ⟨is, holds⟩ := limb_row (hash := hash) defined split at_ valid
+  exact ⟨v, (hash_ok _ _).mpr ⟨digest, valid⟩, is, rfl, List.forall_mem_cons.mpr
+    ⟨⟨pre, packed, at_.symm ▸ ⟨digest, valid⟩⟩, List.forall_mem_cons.mpr ⟨holds, before⟩⟩⟩
 
 private theorem in_field {n : Nat} (modulus : ctx.modulus = Field.modulus) (x : Scalar)
     (eq : x.val = n) : n < ctx.modulus := by
@@ -856,6 +876,38 @@ private theorem sound_persistentHashNative (defined : ∀ step ∈ steps, Define
   obtain ⟨y, run, is', _, rows⟩ := digest_row defined two packed (good.after ok) fine.rows
   exact ⟨y, then_ok ok run, is', rows, fine.bits⟩
 
+private theorem valid_bytes (n : Nat) : ValidDigest (littleEndian n 32) := by
+  have bytes (n k : Nat) : ∀ b ∈ littleEndian n k, b < 256 := by
+    induction k generalizing n with
+    | zero => simp [littleEndian]
+    | succ k ih => exact List.forall_mem_cons.mpr ⟨Nat.mod_lt _ (by decide), ih _⟩
+  exact ⟨by simp [littleEndian], bytes n 32⟩
+
+private theorem sound_toBytes32 (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {source : Ty} {value : Expr source} :
+    SoundAt ctx hash w steps (fuel + 1) (.toBytes32 value) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  cases source <;> dsimp only at found <;> try contradiction
+  obtain ⟨v, one, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  obtain ⟨d, two, found⟩ := bind_some found
+  obtain ⟨⟨lo, hi⟩, split, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  rw [rep] at is
+  have at_ : w.digest d = littleEndian x 32 := by
+    have := defined _ (wire_mem two) (d, _) (List.mem_singleton_self _)
+    rw [Has] at this
+    rw [this, ← is]
+    rfl
+  obtain ⟨is', holds⟩ := limb_row (hash := hash) defined split at_ (valid_bytes x)
+  exact ⟨littleEndian x 32,
+    then_ok ok (by rw [ConfidentialTokenMintBalanceConstruction.source_field_bytes]; rfl), is',
+    fine.cons holds⟩
+
 private theorem sound_bytesField (modulus : ctx.modulus = Field.modulus)
     (ih : Sound ctx hash w steps fuel) {length : Nat} {value : Expr (.bytes length)} {index : Nat} :
     SoundAt ctx hash w steps (fuel + 1) (.bytesField value index) := by
@@ -1098,19 +1150,52 @@ private theorem sound_cast (modulus : ctx.modulus = Field.modulus)
     have fits : x < ctx.modulus := by simpa [canonical_eq] using eq.canonical modulus
     exact ⟨x, then_ok ok (ite_eq_left fits), eq, fine⟩
   case uint.uint m k =>
-    obtain ⟨_, bounds, found⟩ := bind_some found
-    have bounds : m ≤ k ∧ k ≤ ScalarPolicy.maxUint := by simpa [guard] using bounds
+    obtain ⟨_, small, found⟩ := bind_some found
+    have small : k ≤ ScalarPolicy.maxUint := by simpa [guard] using small
+    obtain ⟨v, located, found⟩ := bind_some found
     have shape : (Expr.cast (.uint k) value).eval ctx env = (value.eval ctx env >>= fun n =>
         if k ≤ ScalarPolicy.maxUint && n ≤ k && n < ctx.modulus then Except.ok n
         else .error "scalar conversion exceeds unsigned bound") := by
       rw [Expr.eval]; rfl
     rw [shape] at good ⊢
-    obtain ⟨x, ok, is, fine⟩ := ih found bound good.bind
-    have eq : f.rep.Is ctx w (.uint k) x := by
-      revert is; cases f.rep <;> simp only [Rep.Is, imp_self]
-      exact fun is => ⟨is.1, bounds.2, Nat.le_trans is.2.2 bounds.1⟩
-    have fits := eq.canonical modulus
-    exact ⟨x, then_ok ok (ite_eq_left (by simpa [canonical_eq] using fits)), eq, fine⟩
+    obtain ⟨x, ok, is, fine⟩ := ih located bound good.bind
+    have finish (within : x ≤ k) : v.rep.Is ctx w (.uint k) x ∧
+        (value.eval ctx env >>= fun n =>
+          if k ≤ ScalarPolicy.maxUint && n ≤ k && n < ctx.modulus then Except.ok n
+          else .error "scalar conversion exceeds unsigned bound") = .ok x := by
+      have eq : v.rep.Is ctx w (.uint k) x := by
+        revert is; cases v.rep <;> simp only [Rep.Is, imp_self]
+        exact fun is => ⟨is.1, small, within⟩
+      have fits := eq.canonical modulus
+      exact ⟨eq, then_ok ok (ite_eq_left (by simpa [canonical_eq] using fits))⟩
+    split at found
+    · rename_i wide
+      cases found
+      have within : x ≤ k := by
+        revert is; cases f.rep <;> simp only [Rep.Is, false_imp_iff]
+        exact fun is => Nat.le_trans is.2.2 wide
+      exact ⟨x, (finish within).2, (finish within).1, fine⟩
+    · split at found <;> try contradiction
+      rename_i a field
+      obtain ⟨_, range, found⟩ := bind_some found
+      cases found
+      obtain ⟨power, range⟩ : k + 1 = 2 ^ Nat.log2 (k + 1) ∧
+          instr (.bits a (Nat.log2 (k + 1))) ∈ steps := by simpa [guard] using range
+      have value_ : (a.read w.native).val = x := by rw [field] at is; exact is.1
+      have within : x ≤ k := by
+        rcases good.after ok with all | ⟨_, _, done⟩
+        · have row : (a.read w.native).val < 2 ^ Nat.log2 (k + 1) := all _ range
+          rw [value_, ← power] at row
+          exact Nat.le_of_lt_succ row
+        · split at done <;> try contradiction
+          rename_i fits
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at fits
+          exact fits.1.2
+      have row : Holds ctx hash w (instr (.bits a (Nat.log2 (k + 1)))) := by
+        change (a.read w.native).val < 2 ^ Nat.log2 (k + 1)
+        rw [value_, ← power]
+        exact Nat.lt_succ_of_le within
+      exact ⟨x, (finish within).2, (finish within).1, fine.cons row⟩
 
 private theorem sound_usub (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (ih : Sound ctx hash w steps fuel)
@@ -1205,6 +1290,7 @@ theorem locate_sound (modulus : ctx.modulus = Field.modulus)
       case eq => exact sound_eq defined ih
       case persistentHashVector32 => exact sound_persistentHashVector32 defined ih
       case persistentHashNativeVector => exact sound_persistentHashNativeVector defined ih
+      case toBytes32 => exact sound_toBytes32 defined ih
       case cast => exact sound_cast modulus ih
       case usub => exact sound_usub modulus defined ih
       all_goals

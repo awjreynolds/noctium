@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the source theorems against freshly emitted approval, transfer and burn histories.
+# Check the source theorems against freshly emitted token call and burn histories.
 set -euo pipefail
 umask 077
 case "$#:${1:-}" in
@@ -284,7 +284,8 @@ for part in SourceCalls SourcePrepare Forward Recover RecoverRecord RecoverCurve
 done
 for part in NativeSteps NativeExpression NativeInputs NativePlan NativeLedger NativeMachine \
   NativeEffects NativeCheck NativeAccess NativeWrites NativeWalk NativeInterpreter NativeCircuit \
-  NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative; do
+  NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative \
+  RegisterNative SweepNative TransferFromNative; do
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialToken$part.olean" \
     "proofs/ConfidentialToken$part.lean"
 done
@@ -360,6 +361,9 @@ import proofs.ConfidentialTokenBurnFromExact
 import proofs.ConfidentialTokenBurnFromArtifactRetry
 import proofs.ConfidentialTokenApproveNative
 import proofs.ConfidentialTokenTransferNative
+import proofs.ConfidentialTokenRegisterNative
+import proofs.ConfidentialTokenSweepNative
+import proofs.ConfidentialTokenTransferFromNative
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -695,6 +699,15 @@ run_cmd do
     ``ConfidentialTokenTransfer.Native.source_to_native,
     ``ConfidentialTokenTransfer.Native.native_to_source,
     ``ConfidentialTokenTransfer.Native.iff_source,
+    ``ConfidentialTokenRegister.Native.source_to_native,
+    ``ConfidentialTokenRegister.Native.native_to_source,
+    ``ConfidentialTokenRegister.Native.iff_source,
+    ``ConfidentialTokenSweep.Native.source_to_native,
+    ``ConfidentialTokenSweep.Native.native_to_source,
+    ``ConfidentialTokenSweep.Native.iff_source,
+    ``ConfidentialTokenTransferFrom.Native.source_to_native,
+    ``ConfidentialTokenTransferFrom.Native.native_to_source,
+    ``ConfidentialTokenTransferFrom.Native.iff_source,
     ``ConfidentialTokenBurnFrom.ArtifactHistory.replay,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.required,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.rejected,
@@ -810,7 +823,7 @@ EOF
 isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 (
   cd "$scratch/artifacts"
-  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{approve,transfer,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
+  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{registerWithKey,sweep,approve,transfer,transferFrom,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
     OpenZeppelinPort.ConfidentialToken.totalSupply.{zkir,impact.json}
 )
 
@@ -855,7 +868,13 @@ NOCTIUM_PROVED_APPROVE_FIXTURE="$scratch/approve.json" \
   run_case approvals_match_their_source_calls
 NOCTIUM_PROVED_TRANSFER_FIXTURE="$scratch/transfer.json" \
   run_case transfers_match_their_source_calls
-for entry in approve transfer; do
+NOCTIUM_PROVED_REGISTER_FIXTURE="$scratch/registerWithKey.json" \
+  run_case registrations_match_their_source_calls
+NOCTIUM_PROVED_SWEEP_FIXTURE="$scratch/sweep.json" \
+  run_case sweeps_match_their_source_calls
+NOCTIUM_PROVED_TRANSFER_FROM_FIXTURE="$scratch/transferFrom.json" \
+  run_case delegated_transfers_match_their_source_calls
+for entry in approve transfer registerWithKey sweep transferFrom; do
   isolated_lean --run scripts/proofs/TokenCallNative.lean "$entry" "$scratch/$entry.json" \
     "$scratch/artifacts"
 done
