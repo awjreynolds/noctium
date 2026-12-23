@@ -23,6 +23,7 @@ include!("staged_upgrade_audit.rs");
 include!("staged_upgrade_node.rs");
 include!("staged_upgrade_browser.rs");
 include!("layout_migration_test.rs");
+include!("layout_competition_test.rs");
 
 #[test]
 #[ignore = "requires pinned K6 bundles and a fresh disposable development node"]

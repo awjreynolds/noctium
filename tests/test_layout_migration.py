@@ -20,8 +20,9 @@ class LayoutMigrationTests(unittest.TestCase):
 
     def test_retained_record(self):
         result = REPLAY["check_record"](RAW, REPLAY["PIN"])
-        self.assertEqual(result["heights"], [str(height) for height in range(5, 30, 3)])
+        self.assertEqual(result["heights"], ["5", "8", "12", "16", "20", "24", "28", "32", "35"])
         self.assertIs(result["liveLedgerRun"], False)
+        self.assertEqual(result["competingTransactions"], 5)
 
     def test_record_pin(self):
         with self.assertRaisesRegex(ValueError, "record pin"):
@@ -75,6 +76,53 @@ class LayoutMigrationTests(unittest.TestCase):
                 self.report = copy.deepcopy(original)
                 self.report["extrinsics"][name] += "00"
                 self.refuse(name + " extrinsic")
+
+    def refuse_competition(self, message, change):
+        self.report = json.loads(RAW)
+        change(self.report["competition"])
+        self.refuse(message)
+
+    def test_competing_outcomes(self):
+        for name, facts in REPLAY["RACES"].items():
+            for field in facts:
+                with self.subTest(name=name, field=field):
+                    self.refuse_competition(name + " race", lambda races: races[name].update({field: "Accepted"}))
+                    self.refuse_competition(name + " race", lambda races: races[name].pop(field))
+        self.refuse_competition("migration race", lambda races: races["migration"].update(ownerTransactionId="0"))
+        self.refuse_competition("competition", lambda races: races.update(journal="private"))
+
+    def test_competing_transactions(self):
+        for name, role in REPLAY["LANDINGS"]:
+            for field, value in (("events", ["TxApplied"]), ("blockHash", "0"), ("extrinsicIndex", True),
+                                 ("height", 40), ("journal", "private")):
+                with self.subTest(name=name, role=role, field=field):
+                    self.refuse_competition(f"{name} {role}", lambda races: races[name][role].update({field: value}))
+
+    def test_competing_order(self):
+        def swap(races):
+            race = races["upgrade"]
+            race["stranger"], race["owner"] = (race["owner"] | {"events": race["stranger"]["events"]},
+                                               race["stranger"] | {"events": race["owner"]["events"]})
+        self.refuse_competition("upgrade owner order", swap)
+        # The owner's call landed only inside the stranger's transaction, so the two IDs differ.
+        self.refuse_competition("increase merged order", lambda races: races["increase"].update(
+            ownerTransactionId=races["increase"]["merged"]["transactionId"]))
+        self.refuse_competition("increase merged order", lambda races: races["increase"]["merged"].update(
+            height=races["upgrade"]["owner"]["height"]))
+
+    def test_competing_retirement(self):
+        main = self.report["receipts"][7]
+        self.refuse_competition("address or order", lambda races: races.update(retirement=main))
+        self.refuse_competition("competing retirement", lambda races: races["retirement"].update(
+            contractAddress=main["contractAddress"]))
+        self.refuse_competition("competing retirement", lambda races: races["retirement"].update(
+            transactionId=races["migration"]["ownerTransactionId"]))
+
+    def test_competing_extrinsics(self):
+        for name in REPLAY["COMPETING_EXTRINSICS"]:
+            with self.subTest(name=name):
+                self.refuse_competition(name + " extrinsic",
+                                        lambda races: races["extrinsics"].update({name: races["extrinsics"][name] + "00"}))
 
     def test_migration_must_change_the_state(self):
         rows = self.report["receipts"]

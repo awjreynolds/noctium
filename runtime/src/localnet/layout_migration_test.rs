@@ -2,8 +2,8 @@
 use crate::{
     client::Snapshot,
     proof::{
-        ContractOperationTarget, Error as ProofError, LayoutMigration, LayoutStage, PreparedProof,
-        ProvedIntent, TrustedParameters,
+        AttemptOutcome, ContractOperationTarget, Error as ProofError, LayoutMigration, LayoutStage,
+        PreparedProof, ProvedIntent, TrustedParameters,
     },
 };
 use base_crypto::schnorr::{SigningKey, VerifyingKey};
@@ -213,7 +213,7 @@ impl LayoutHost {
         &self,
         migration: &LayoutMigration,
         latest: &str,
-    ) -> anyhow::Result<CurrentStateContext> {
+    ) -> anyhow::Result<(CurrentStateContext, AttemptOutcome)> {
         let store = open_maintenance_journal(&self.journal)?;
         let latest = SubmissionAttempt::recover(&store, latest).await?;
         Ok(migration.observe(&self.funded.node, &latest).await?)
@@ -517,7 +517,8 @@ fn stored_layout_migrates_after_an_interrupted_upgrade() -> anyhow::Result<()> {
         let upgrade = artifacts::digest(
             format!("staged-maintenance:{}", upgraded.transaction_id).as_bytes(),
         );
-        let current = host.observe(&migration, &upgrade).await?;
+        let (current, outcome) = host.observe(&migration, &upgrade).await?;
+        ensure!(outcome == AttemptOutcome::Accepted, "the upgrade has no private commit");
         receipts.extend([upgraded, migrated]);
         at(&migration, &current, LayoutStage::Migrated, ["300", "512"])?;
         interrupted["firstHostResumedFrom"] = json!("finalizedState");

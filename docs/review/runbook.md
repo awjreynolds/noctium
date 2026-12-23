@@ -107,7 +107,7 @@ node scripts/zkir/check-layout-migration.mjs docs/development/sdk-layout-migrati
 | Named pair hosts | `12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8` |
 | Node maintenance recovery | `eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92` |
 | Prepared maintenance submission | `667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f` |
-| Layout migration | `6bdbcbbfad2e5d57be01ceff29b31d373fdda7d5964a6f7dd1d7ca9e05f5c246` |
+| Layout migration | `d4d628e4b4a5998b1a4314578360832acfe21685cdbb5b8540c56914df676daf` |
 
 The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
 

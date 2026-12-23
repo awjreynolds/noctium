@@ -170,14 +170,12 @@ fn paired_one_submission_commits_both_journals_after_finality() {
         );
         assert_eq!(chain.inner.sent.borrow().as_slice(), [native_bytes]);
         paired_check_private(&store, [None, None]);
-        chain.observation.replace(Some(Observation::Pending));
-        assert!(
-            pair.observe_and_commit(&chain, &store)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        paired_check_private(&store, [None, None]);
+        for unsettled in [Observation::Pending, Observation::Merged] {
+            chain.observation.replace(Some(unsettled));
+            let observed = pair.observe_and_commit(&chain, &store).await;
+            assert!(observed.unwrap().is_none());
+            paired_check_private(&store, [None, None]);
+        }
         chain.observation.replace(Some(Observation::Diverged));
         assert_eq!(
             pair.observe_and_commit(&chain, &store).await.err(),

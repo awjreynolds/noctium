@@ -1,20 +1,31 @@
 //! Hosts that find someone else's transaction in the finalized contract.
 use super::*;
-use client::{BoundTransaction, HostFailure, Submission};
+use client::{BoundTransaction, HostFailure, PartialReceipt, Submission};
+use rand::Rng;
 use std::cell::Cell;
 use storage::arena::Sp;
 
 const MAINTENANCE: &str = "__noctium_maintenance";
 
-/// One finalized view, with the contract state after every included transaction.
+/// One finalized transaction and the contract state at the end of its block.
+#[derive(Clone)]
+struct Included {
+    sealed: funding::SealedTransaction,
+    landed: Landed,
+    state: Vec<u8>,
+}
+
+type Answer = fn(&BoundTransaction) -> std::result::Result<Observation, HostFailure>;
+
+/// One finalized view of the ledger and its transactions.
 struct Chain {
     ledger: LedgerState<Db>,
     height: u64,
     seconds: u64,
-    included: BTreeMap<String, Vec<u8>>,
+    included: Vec<Included>,
     submits: Cell<usize>,
     /// A different answer about the attempt than this history gives.
-    answer: Option<fn() -> std::result::Result<Observation, HostFailure>>,
+    answer: Option<Answer>,
 }
 
 impl ChainAdapter for Chain {
@@ -45,11 +56,23 @@ impl ChainAdapter for Chain {
         transaction: &BoundTransaction,
     ) -> std::result::Result<Observation, HostFailure> {
         if let Some(answer) = self.answer {
-            return answer();
+            return answer(transaction);
         }
-        Ok(match self.included.get(transaction.transaction_id()) {
+        let exact = |item: &&Included| encode(&item.sealed).unwrap() == transaction.bytes();
+        Ok(match self.included.iter().find(exact) {
+            None if self
+                .included
+                .iter()
+                .any(|item| transaction.intent_is_in(&item.sealed)) =>
+            {
+                Observation::Merged
+            }
             None => Observation::Pending,
-            Some(state) if state != transaction.expected_state() => Observation::Diverged,
+            Some(item) if item.landed == Landed::InPart => {
+                let failed = transaction.failed_in_part(&receipt(transaction));
+                return failed.map_err(|_| HostFailure);
+            }
+            Some(item) if item.state != transaction.expected_state() => Observation::Diverged,
             Some(_) => Observation::Finalized(receipt(transaction)),
         })
     }
@@ -73,7 +96,7 @@ impl Flight {
 struct Network {
     deployed: Deployed,
     height: u64,
-    included: BTreeMap<String, Vec<u8>>,
+    included: Vec<Included>,
 }
 
 impl Network {
@@ -83,7 +106,7 @@ impl Network {
         let mut network = Self {
             deployed,
             height: 20,
-            included: BTreeMap::new(),
+            included: Vec::new(),
         };
         let store = network.call("store", initial, &[("newLow", "44"), ("newHigh", "1")]);
         network.include(&store).unwrap();
@@ -100,6 +123,15 @@ impl Network {
         (network, current, upgrade)
     }
 
+    /// Also settle the migration itself.
+    fn migrated(seed: u64) -> (Self, CurrentStateContext) {
+        let (mut network, upgraded, _) = Self::upgraded(seed);
+        let migrate = network.call("migrate", upgraded, &[]);
+        network.include(&migrate).unwrap();
+        let current = network.settled(&migrate);
+        (network, current)
+    }
+
     fn migration(&self) -> &LayoutMigration {
         &self.deployed.migration
     }
@@ -114,7 +146,7 @@ impl Network {
         let sealed = funding::one_intent("local-test", funding::CONTRACT_SEGMENT, intent)
             .seal(StdRng::from_rng(&mut self.deployed.rng).unwrap());
         let before = self.deployed.ledger.clone();
-        self.apply(&sealed).unwrap();
+        assert_eq!(self.apply(&sealed).unwrap(), Landed::Whole);
         let predicted = self.deployed.state_bytes();
         self.deployed.ledger = before;
         Flight {
@@ -174,7 +206,10 @@ impl Network {
         self.signed(&proposal)
     }
 
-    fn apply(&mut self, sealed: &funding::SealedTransaction) -> std::result::Result<(), Refused> {
+    fn apply(
+        &mut self,
+        sealed: &funding::SealedTransaction,
+    ) -> std::result::Result<Landed, Refused> {
         let now = Timestamp::from_secs(0);
         let verified = sealed
             .well_formed(&self.deployed.ledger, strictness(), now)
@@ -182,12 +217,31 @@ impl Network {
         self.deployed.include(&verified)
     }
 
+    /// Finalize one transaction in a block of its own.
     fn include(&mut self, flight: &Flight) -> std::result::Result<(), Refused> {
-        self.apply(&flight.sealed)?;
-        self.height += 1;
-        let id = hex::encode(flight.sealed.transaction_hash().0.0);
-        self.included.insert(id, self.deployed.state_bytes());
+        assert_eq!(self.include_block(&[&flight.sealed])?, [Landed::Whole]);
         Ok(())
+    }
+
+    /// Finalize several transactions in one block, in this order.
+    fn include_block(
+        &mut self,
+        block: &[&funding::SealedTransaction],
+    ) -> std::result::Result<Vec<Landed>, Refused> {
+        let landed = block
+            .iter()
+            .map(|sealed| self.apply(sealed))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        self.height += 1;
+        let state = self.deployed.state_bytes();
+        for (sealed, landed) in block.iter().zip(&landed) {
+            self.included.push(Included {
+                sealed: (*sealed).clone(),
+                landed: *landed,
+                state: state.clone(),
+            });
+        }
+        Ok(landed)
     }
 
     fn chain_at(&self, seconds: u64) -> Chain {
@@ -201,12 +255,16 @@ impl Network {
         }
     }
 
-    fn observe(&self, latest: &SubmissionAttempt) -> Result<CurrentStateContext> {
+    fn observe(&self, latest: &SubmissionAttempt) -> Result<(CurrentStateContext, AttemptOutcome)> {
         self.observe_on(&self.chain_at(0), latest)
     }
 
     /// Observing never submits and never changes the journal record.
-    fn observe_on(&self, chain: &Chain, latest: &SubmissionAttempt) -> Result<CurrentStateContext> {
+    fn observe_on(
+        &self,
+        chain: &Chain,
+        latest: &SubmissionAttempt,
+    ) -> Result<(CurrentStateContext, AttemptOutcome)> {
         let before = latest.record().private_bytes().unwrap();
         let observed = block_on(self.migration().observe(chain, latest));
         assert_eq!(latest.record().private_bytes().unwrap(), before);
@@ -267,7 +325,7 @@ fn a_version_one_call_that_lands_during_the_upgrade_does_not_strand_the_owner() 
     let (mut network, stored, last) = Network::new(1701);
     let upgrade = network.upgrade(&stored);
     let submitted = upgrade.attempt("Submitted");
-    let stranger = network.observe(&last.attempt("Committed")).unwrap();
+    let (stranger, _) = network.observe(&last.attempt("Committed")).unwrap();
     let store = network.call("store", stranger, &[("newLow", "10"), ("newHigh", "2")]);
     network.include(&store).unwrap();
     assert_eq!(
@@ -285,7 +343,8 @@ fn a_version_one_call_that_lands_during_the_upgrade_does_not_strand_the_owner() 
         Some(Error::BindingMismatch),
         "the owner's attempt did not predict this state"
     );
-    let current = network.observe(&submitted).unwrap();
+    let (current, outcome) = network.observe(&submitted).unwrap();
+    assert_eq!(outcome, AttemptOutcome::Included);
     network.holds(&current, LayoutStage::Upgraded, ["10", "2"]);
     assert!(
         matches!(network.include(&upgrade), Err(Refused::Invalid(_))),
@@ -311,7 +370,8 @@ fn an_upgrade_that_never_lands_can_be_proposed_again_after_it_expires() {
             assert_eq!(refused, Some(Error::UnresolvedAttempt), "{phase} {seconds}");
         }
         let expired = network.chain_at(TTL + 1);
-        let current = network.observe_on(&expired, &attempt).unwrap();
+        let (current, outcome) = network.observe_on(&expired, &attempt).unwrap();
+        assert_eq!(outcome, AttemptOutcome::Absent, "{phase}");
         network.holds(&current, LayoutStage::Prior, ["44", "1"]);
         assert!(network.migration().propose_upgrade(&current, TTL).is_ok());
     }
@@ -321,11 +381,8 @@ fn an_upgrade_that_never_lands_can_be_proposed_again_after_it_expires() {
     let refused = network.observe_on(&late, &lost.attempt("Submitted"));
     assert_eq!(refused.err(), Some(Error::UnresolvedAttempt));
     network.settled(&lost);
-    assert!(
-        network
-            .observe_on(&late, &lost.attempt("Committed"))
-            .is_ok()
-    );
+    let committed = network.observe_on(&late, &lost.attempt("Committed"));
+    assert_eq!(committed.unwrap().1, AttemptOutcome::Accepted);
 }
 
 #[test]
@@ -344,13 +401,15 @@ fn a_strangers_migration_leaves_the_owner_able_to_retire_the_contract() {
     let pending = own.attempt("Uncertain");
     let refused = network.observe(&pending);
     assert_eq!(refused.err(), Some(Error::UnresolvedAttempt));
-    let current = network
+    let (current, outcome) = network
         .observe_on(&network.chain_at(TTL + 1), &pending)
         .unwrap();
+    assert_eq!(outcome, AttemptOutcome::Absent);
     network.holds(&current, LayoutStage::Migrated, ["300", "512"]);
 
     // A host that prepared nothing after its upgrade continues at once.
-    let current = network.observe(&upgrade.attempt("Committed")).unwrap();
+    let (current, outcome) = network.observe(&upgrade.attempt("Committed")).unwrap();
+    assert_eq!(outcome, AttemptOutcome::Accepted);
     network.holds(&current, LayoutStage::Migrated, ["300", "512"]);
     let retirement = network.retirement(&current);
     network.include(&retirement).unwrap();
@@ -367,14 +426,15 @@ fn a_strangers_increase_before_retirement_keeps_its_value() {
     let migrated = network.settled(&migrate);
     let first = network.call("increase", migrated, &[("amount", "50")]);
     network.include(&first).unwrap();
-    let current = network.observe(&migrate.attempt("Committed")).unwrap();
+    let (current, _) = network.observe(&migrate.attempt("Committed")).unwrap();
     network.holds(&current, LayoutStage::Migrated, ["350", "512"]);
 
     let retirement = network.retirement(&current);
     let second = network.call("increase", current, &[("amount", "7")]);
     network.include(&second).unwrap();
     network.include(&retirement).unwrap();
-    let retired = network.observe(&retirement.attempt("Submitted")).unwrap();
+    let (retired, outcome) = network.observe(&retirement.attempt("Submitted")).unwrap();
+    assert_eq!(outcome, AttemptOutcome::Included);
     network.holds(&retired, LayoutStage::Retired, ["357", "512"]);
 
     let next = network.migration().next();
@@ -395,6 +455,138 @@ fn a_strangers_increase_before_retirement_keeps_its_value() {
     network.deployed.execute(&proved).unwrap();
 }
 
+/// Put the signed update of a public transaction into another caller's own intent.
+fn copied_update(owned: &Flight) -> funding::SealedTransaction {
+    let Transaction::Standard(standard) = &owned.sealed else {
+        panic!("standard transaction")
+    };
+    let intent = standard.intents.get(&funding::CONTRACT_SEGMENT).unwrap();
+    let actions = intent.actions.clone();
+    funding::one_intent(
+        "local-test",
+        funding::CONTRACT_SEGMENT,
+        foreign_intent(actions),
+    )
+    .seal(StdRng::seed_from_u64(1713))
+}
+
+/// Combine a public transaction with one of another caller. The owner's intent stays intact.
+fn merged(owned: &Flight) -> funding::SealedTransaction {
+    let other = funding::one_intent("local-test", 3, foreign_intent(vec![].into()));
+    let other = other.seal(StdRng::seed_from_u64(1714));
+    owned.sealed.merge(&other).unwrap()
+}
+
+fn foreign_intent(
+    actions: storage::storage::Array<ContractAction<ProofMarker, Db>, Db>,
+) -> ProvedNativeIntent {
+    ProvedNativeIntent {
+        guaranteed_unshielded_offer: None,
+        fallible_unshielded_offer: None,
+        actions,
+        dust_actions: None,
+        ttl: Timestamp::from_secs(TTL),
+        binding_commitment: StdRng::seed_from_u64(1712).r#gen(),
+    }
+}
+
+#[test]
+#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+fn an_upgrade_that_fails_after_a_copy_of_it_does_not_strand_the_owner() {
+    for one_block in [false, true] {
+        let (mut network, stored, _) = Network::new(1715);
+        let upgrade = network.upgrade(&stored);
+        let copy = copied_update(&upgrade);
+        let landed = if one_block {
+            network.include_block(&[&copy, &upgrade.sealed]).unwrap()
+        } else {
+            let mut landed = network.include_block(&[&copy]).unwrap();
+            landed.extend(network.include_block(&[&upgrade.sealed]).unwrap());
+            landed
+        };
+        // The counter is stale, but the ledger keeps the owner's intent.
+        assert_eq!(landed, [Landed::Whole, Landed::InPart]);
+        for phase in ["Persisted", "Submitted", "Uncertain"] {
+            for seconds in [0, TTL + 1] {
+                let chain = network.chain_at(seconds);
+                let observed = network.observe_on(&chain, &upgrade.attempt(phase));
+                let (current, outcome) = observed.unwrap();
+                assert_eq!(outcome, AttemptOutcome::Included);
+                network.holds(&current, LayoutStage::Upgraded, ["44", "1"]);
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+fn a_failed_update_needs_a_receipt_that_names_it() {
+    let (mut network, stored, _) = Network::new(1717);
+    let upgrade = network.upgrade(&stored);
+    let transaction = upgrade.attempt("Submitted").transaction();
+    let good = receipt(&transaction);
+    assert!(matches!(
+        transaction.failed_in_part(&good),
+        Ok(Observation::Diverged)
+    ));
+    let changes: [fn(&mut FinalizedReceipt); 5] = [
+        |receipt| receipt.transaction_id = "5".repeat(64),
+        |receipt| receipt.intent_id = "5".repeat(64),
+        |receipt| receipt.contract_address = "5".repeat(64),
+        |receipt| receipt.height = 0,
+        |receipt| receipt.chain.genesis = "5".repeat(64),
+    ];
+    for change in changes {
+        let mut wrong = good.clone();
+        change(&mut wrong);
+        assert!(transaction.failed_in_part(&wrong).is_err());
+    }
+}
+
+#[test]
+#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+fn a_call_that_landed_inside_a_merged_transaction_is_never_reported_as_absent() {
+    let (mut network, migrated) = Network::migrated(1716);
+    let increase = network.call("increase", migrated, &[("amount", "50")]);
+    let submitted = increase.attempt("Submitted");
+    let merged = merged(&increase);
+    assert_ne!(
+        merged.transaction_hash(),
+        increase.sealed.transaction_hash()
+    );
+    assert_eq!(network.include_block(&[&merged]).unwrap(), [Landed::Whole]);
+    // The merged transaction leaves exactly the predicted state. It still is not this attempt.
+    assert_eq!(network.deployed.state_bytes(), increase.predicted);
+    for seconds in [0, TTL + 1] {
+        let observed = network.observe_on(&network.chain_at(seconds), &submitted);
+        let (current, outcome) = observed.unwrap();
+        assert_eq!(outcome, AttemptOutcome::Included, "{seconds}");
+        network.holds(&current, LayoutStage::Migrated, ["350", "512"]);
+    }
+}
+
+#[test]
+#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+fn a_call_that_landed_before_another_in_its_block_is_never_reported_as_absent() {
+    let (mut network, migrated) = Network::migrated(1718);
+    let own = network.call("increase", migrated, &[("amount", "50")]);
+    let before = network.deployed.ledger.clone();
+    network.apply(&own.sealed).unwrap();
+    let raised = network.settled(&own);
+    let later = network.call("increase", raised, &[("amount", "7")]);
+    network.deployed.ledger = before;
+    let landed = network.include_block(&[&own.sealed, &later.sealed]);
+    assert_eq!(landed.unwrap(), [Landed::Whole, Landed::Whole]);
+    // The first call did what it predicted, but the block ends with the second one's state.
+    for seconds in [0, TTL + 1] {
+        let chain = network.chain_at(seconds);
+        let observed = network.observe_on(&chain, &own.attempt("Submitted"));
+        let (current, outcome) = observed.unwrap();
+        assert_eq!(outcome, AttemptOutcome::Included, "{seconds}");
+        network.holds(&current, LayoutStage::Migrated, ["357", "512"]);
+    }
+}
+
 #[test]
 #[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
 fn older_chain_views_and_uncommitted_attempts_yield_no_token() {
@@ -408,7 +600,8 @@ fn older_chain_views_and_uncommitted_attempts_yield_no_token() {
         let refused = network.observe(&upgrade.attempt(phase));
         assert_eq!(refused.err(), Some(Error::UnresolvedAttempt), "{phase}");
     }
-    let conflicted = network.observe(&upgrade.attempt("Conflicted")).unwrap();
+    let (conflicted, outcome) = network.observe(&upgrade.attempt("Conflicted")).unwrap();
+    assert_eq!(outcome, AttemptOutcome::Accepted);
     network.holds(&conflicted, LayoutStage::Upgraded, ["44", "1"]);
 
     // A lagging node has not seen the committed upgrade.
@@ -432,29 +625,51 @@ fn the_ledger_and_the_transaction_history_must_both_settle_an_attempt() {
     let (mut network, stored, _) = Network::new(1712);
     let upgrade = network.upgrade(&stored);
     let attempt = upgrade.attempt("Submitted");
-    let answers: [(&str, fn() -> std::result::Result<Observation, HostFailure>); 3] = [
-        ("pending", || Ok(Observation::Pending)),
-        ("rejected", || Ok(Observation::Rejected)),
-        ("unavailable", || Err(HostFailure)),
+    let answers: [(&str, Answer); 5] = [
+        ("pending", |_| Ok(Observation::Pending)),
+        ("rejected", |_| Ok(Observation::Rejected)),
+        ("unavailable", |_| Err(HostFailure)),
+        ("finalized", |own| Ok(Observation::Finalized(receipt(own)))),
+        ("partial", |own| {
+            Ok(Observation::Partial(PartialReceipt {
+                receipt: receipt(own),
+                segments: Default::default(),
+                entrypoint: Vec::new(),
+            }))
+        }),
     ];
     let observe = |network: &Network, seconds: u64| {
         answers.map(|(name, answer)| {
             let mut chain = network.chain_at(seconds);
             chain.answer = Some(answer);
-            (name, network.observe_on(&chain, &attempt).err())
+            (
+                name,
+                network.observe_on(&chain, &attempt).map(|seen| seen.1),
+            )
         })
     };
-    let unavailable = ("unavailable", Some(Error::Service));
+    let unavailable = ("unavailable", Err(Error::Service));
+    let finalized = ("finalized", Err(Error::UnresolvedAttempt));
+    let partial = ("partial", Ok(AttemptOutcome::Included));
     // Without the upgrade, a missing or rejected transaction is final once it has expired.
-    let expired = [("pending", None), ("rejected", None), unavailable];
+    let absent = Ok(AttemptOutcome::Absent);
+    let expired = [
+        ("pending", absent),
+        ("rejected", absent),
+        unavailable,
+        finalized,
+        partial,
+    ];
     assert_eq!(observe(&network, TTL + 1), expired);
     // The ledger holds the upgrade, so an answer that it is missing is wrong.
     network.include(&upgrade).unwrap();
-    let unresolved = Some(Error::UnresolvedAttempt);
+    let unresolved = Err(Error::UnresolvedAttempt);
     let contained = [
         ("pending", unresolved),
         ("rejected", unresolved),
         unavailable,
+        finalized,
+        partial,
     ];
     assert_eq!(observe(&network, 0), contained);
 }
