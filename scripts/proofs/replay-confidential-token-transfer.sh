@@ -282,6 +282,12 @@ for part in SourceCalls SourcePrepare Forward Recover RecoverRecord RecoverCurve
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFrom$part.olean" \
     "proofs/ConfidentialTokenBurnFrom$part.lean"
 done
+for part in NativeSteps NativeExpression NativeInputs NativePlan NativeLedger NativeMachine \
+  NativeEffects NativeCheck NativeAccess NativeWrites NativeWalk NativeInterpreter NativeCircuit \
+  NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative; do
+  isolated_lean -o "$scratch/oleans/proofs/ConfidentialToken$part.olean" \
+    "proofs/ConfidentialToken$part.lean"
+done
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnHistorySoundness.olean" proofs/ConfidentialTokenBurnHistorySoundness.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
@@ -352,6 +358,8 @@ import proofs.ConfidentialTokenBurnFromEncodedEscrow
 import proofs.ConfidentialTokenBurnFromFullSuccessor
 import proofs.ConfidentialTokenBurnFromExact
 import proofs.ConfidentialTokenBurnFromArtifactRetry
+import proofs.ConfidentialTokenApproveNative
+import proofs.ConfidentialTokenTransferNative
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -675,6 +683,18 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.Soundness.execute,
     ``ConfidentialTokenBurnFrom.Soundness.native_to_source,
     ``ConfidentialTokenBurnFrom.Exact.iff_source,
+    ``ConfidentialTokenNative.tied_groups,
+    ``ConfidentialTokenNative.effect_ran,
+    ``ConfidentialTokenNative.call_ran,
+    ``ConfidentialTokenNative.to_accepted,
+    ``ConfidentialTokenNative.to_called,
+    ``ConfidentialTokenNative.iff_source,
+    ``ConfidentialTokenApprove.Native.source_to_native,
+    ``ConfidentialTokenApprove.Native.native_to_source,
+    ``ConfidentialTokenApprove.Native.iff_source,
+    ``ConfidentialTokenTransfer.Native.source_to_native,
+    ``ConfidentialTokenTransfer.Native.native_to_source,
+    ``ConfidentialTokenTransfer.Native.iff_source,
     ``ConfidentialTokenBurnFrom.ArtifactHistory.replay,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.required,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.rejected,
@@ -799,7 +819,7 @@ isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 runtime="$scratch/runtime"
 mkdir -p "$runtime/tests/fixtures/confidential-token"
 cp runtime/Cargo.toml runtime/Cargo.lock "$runtime/"
-cat runtime/tests/confidential_token.rs scripts/proofs/native/{approve,burn,burn_from,burn_from_proof}.rs > "$runtime/tests/token_current.rs"
+cat runtime/tests/confidential_token.rs scripts/proofs/native/{approve,burn,burn_from,burn_from_proof,calls}.rs > "$runtime/tests/token_current.rs"
 for part in src web examples vendor; do
   ln -s "$PWD/runtime/$part" "$runtime/$part"
 done
@@ -829,3 +849,13 @@ if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
   grep -Fxq 'burnFrom: two attached proofs verified under one intent' "$scratch/native.log"
 fi
 isolated_lean --run scripts/proofs/BurnFromNative.lean "$scratch/burn-from.json" "$scratch/artifacts"
+isolated_lean -o "$scratch/oleans/scripts/proofs/TokenCallOracle.olean" \
+  scripts/proofs/TokenCallOracle.lean
+NOCTIUM_PROVED_APPROVE_FIXTURE="$scratch/approve.json" \
+  run_case approvals_match_their_source_calls
+NOCTIUM_PROVED_TRANSFER_FIXTURE="$scratch/transfer.json" \
+  run_case transfers_match_their_source_calls
+for entry in approve transfer; do
+  isolated_lean --run scripts/proofs/TokenCallNative.lean "$entry" "$scratch/$entry.json" \
+    "$scratch/artifacts"
+done
