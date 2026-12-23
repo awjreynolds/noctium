@@ -662,6 +662,22 @@ NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   confidential_token_mint_binds_recipient_and_amount_across_calls -- --ignored --exact
 ```
 
+### Saved circuits for the Rust tests
+
+The Rust tests embed the relations, Impact plans and witness controls in
+[`confidential-token/321`](../../runtime/tests/fixtures/confidential-token/321).
+Build `noctium`, then compare them with fresh compiler output:
+
+```sh
+python3 -B scripts/check-confidential-token-fixtures.py
+```
+
+After a reviewed source or compiler change, run it with `--write` and rerun
+the token tests. The two files in
+[`confidential-token-legacy-bytes`](../../runtime/tests/fixtures/confidential-token-legacy-bytes/321)
+date from `67d2e54c`. They cover the host's support for one Impact input per
+public byte, which the compiler no longer emits.
+
 ### Offline proofs for one linked intent
 
 Export `NOCTIUM_CLAIM_MINT_PROOF_SRS` and `NOCTIUM_MINT_PROOF_SRS` with the
