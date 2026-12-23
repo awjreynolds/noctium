@@ -12,7 +12,8 @@ private def compiled (outputs : List Output) : Except Diagnostic (List String) :
       {name := "b", ty := .native, visibility := .public},
       {name := "raw", ty := .bytes 32, visibility := .public},
       {name := "point", ty := .jubjubPoint, visibility := .public}]}
-  let rows ← (Native.arrayField program "instructions").mapError fun message => {span := {}, message}
+  let rows ← (Native.arrayField program "instructions").mapError fun message =>
+    {span := {}, message}
   return (rows.toList.filterMap ReuseSemantics.opcode)
 
 private def count (op : String) (outputs : List Output) : Option Nat :=
@@ -31,7 +32,8 @@ private def scalar (value : Expr .native) : Expr .jubjubScalar := .jubjubScalarF
   out "y" (.jubjubMul point (scalar a))] == some 1
 #guard count "ec_mul_generator" [out "x" (.jubjubMulGenerator (scalar a)),
   out "y" (.jubjubMulGenerator (scalar a))] == some 1
-#guard count "hash_to_curve" [out "x" (.hashToCurve [a, b]), out "y" (.hashToCurve [a, b])] == some 1
+#guard count "hash_to_curve" [out "x" (.hashToCurve [a, b]),
+  out "y" (.hashToCurve [a, b])] == some 1
 #guard count "transient_hash" [out "x" (.transientHash [a, b]),
   out "y" (.transientHash [a, b])] == some 1
 #guard count "sha512" [out "x" (.sha512 raw), out "y" (.sha512 raw)] == some 1
@@ -42,7 +44,8 @@ private def scalar (value : Expr .native) : Expr .jubjubScalar := .jubjubScalarF
 -- Different operands, order, start or width are never shared.
 #guard count "ec_mul" [out "x" (.jubjubMul point (scalar a)),
   out "y" (.jubjubMul point (scalar b))] == some 2
-#guard count "hash_to_curve" [out "x" (.hashToCurve [a, b]), out "y" (.hashToCurve [b, a])] == some 2
+#guard count "hash_to_curve" [out "x" (.hashToCurve [a, b]),
+  out "y" (.hashToCurve [b, a])] == some 2
 #guard count "transient_hash" [out "x" (.transientHash [a, b]),
   out "y" (.transientHash [b, a])] == some 2
 #guard count "slice" [out "x" (.sliceBytes raw 1 9), out "y" (.sliceBytes raw 2 10)] == some 2
@@ -56,5 +59,9 @@ depends on axioms: [propext, Classical.choice, Quot.sound] -/
 /-- info: 'Noctium.Verification.ReuseCompiled.entrypoint_reuse_exact'
 depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms ReuseCompiled.entrypoint_reuse_exact
+
+/-- info: 'Noctium.Verification.ReuseFingerprint.fingerprint_layout'
+depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms ReuseFingerprint.fingerprint_layout
 
 end ReuseExactTests

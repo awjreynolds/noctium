@@ -1,10 +1,11 @@
 import Noctium.Verification.ReuseExact
+import Noctium.Verification.ReuseFingerprint
 
 /-! Cache hits in accepted circuits and ledger calls. -/
 namespace Noctium.Verification.ReuseCompiled
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
-  ReuseReroute ReuseLowering ReuseProgram ReuseExact
+  ReuseReroute ReuseLowering ReuseProgram ReuseExact ReuseFingerprint
 
 /-- Both programs accept the same source inputs and show the same input stream,
 transcript and returned values. The first half is the security direction. -/
@@ -18,6 +19,102 @@ structure SameBehavior (evaluate : Evaluator) (shared apart : List Json) : Prop 
 theorem unshares_same {shared apart : List Json} (steps : Unshares shared apart)
     (evaluate : Evaluator) : SameBehavior evaluate shared apart :=
   ⟨fun _ accepted => steps.forward accepted, fun _ accepted => steps.backward accepted⟩
+
+section Fab
+
+open_lowering fabHashAlignmentAtoms bytesAlignmentAtom
+open_source validateFabHashLayoutUsing
+
+private theorem layout_checked {limit : Nat}
+    {fields : Types.Layout → Except String (List (String × Types.Layout))}
+    {environment : Types.CompositeEnv} {type : Types.CompositeType} {values : List (Sigma Expr)}
+    {compiled : Types.Layout}
+    (accepted : validateFabHashLayoutUsing limit fields environment type values = .ok compiled) :
+    ∃ checked, Types.checkedExpansion Types.defaultLimits environment type = .ok checked ∧
+      compiled = checked.value := by
+  unfold validateFabHashLayoutUsing at accepted
+  obtain ⟨checked, layout, accepted⟩ := bind_ok.mp accepted
+  cases expanded : Types.checkedExpansion Types.defaultLimits environment type with
+  | error => simp [expanded, Except.mapError] at layout
+  | ok other =>
+    simp only [expanded, Except.mapError, Except.ok.injEq] at layout
+    subst layout
+    obtain ⟨_, _, accepted⟩ := bind_ok.mp accepted
+    obtain ⟨_, _, accepted⟩ := bind_ok.mp (required (required accepted))
+    exact ⟨_, rfl, (Except.ok.inj accepted).symm⟩
+
+/-- What the compiler computes for a composite hash or commitment whose type has
+the fingerprint in `name`. -/
+inductive Aligned : String → Json → Prop
+  | hash {environment : Types.CompositeEnv} {type : Types.CompositeType}
+      {values : List (Sigma Expr)} {compiled : Types.Layout}
+      {fields : List (String × Types.Layout)}
+      (valid : validateFabHashLayout environment type values = .ok compiled)
+      (flat : fabHashLayoutFields compiled = .ok fields) :
+      Aligned ("fab:" ++ type.fingerprint environment)
+        (Json.arr (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray)
+  | commit {environment : Types.CompositeEnv} {type : Types.CompositeType}
+      {values : List (Sigma Expr)} {compiled : Types.Layout}
+      {fields : List (String × Types.Layout)}
+      (valid : validateFabCommitLayout environment type values = .ok compiled)
+      (flat : fabCommitHashLayoutFields compiled = .ok fields) :
+      Aligned ("fab-commit:" ++ type.fingerprint environment)
+        (Json.arr (#[bytesAlignmentAtom 32] ++
+          (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray))
+
+private theorem layouts_equal {limit other : Nat}
+    {fields others : Types.Layout → Except String (List (String × Types.Layout))}
+    {left right : Types.CompositeEnv} {first second : Types.CompositeType}
+    {values more : List (Sigma Expr)} {one two : Types.Layout}
+    (same : first.fingerprint left = second.fingerprint right)
+    (start : validateFabHashLayoutUsing limit fields left first values = .ok one)
+    (finish : validateFabHashLayoutUsing other others right second more = .ok two) : one = two := by
+  obtain ⟨_, expanded, rfl⟩ := layout_checked start
+  obtain ⟨_, again, rfl⟩ := layout_checked finish
+  exact fingerprint_layout same expanded again
+
+/-- Two composite types never share a fingerprint and differ in alignment. -/
+theorem aligned_unique {name : String} {first second : Json} (one : Aligned name first)
+    (two : Aligned name second) : first = second := by
+  have apart : ∀ left right : String, "fab:" ++ left ≠ "fab-commit:" ++ right := by
+    intro left right equal
+    have spelled := congrArg (fun text : String => text.toList[3]?) equal
+    simp [String.toList_append] at spelled
+  generalize same : name = other at two
+  cases one with
+  | hash valid flat =>
+    cases two with
+    | hash again others =>
+      have print := String.append_right_inj _ |>.mp same
+      cases layouts_equal print valid again
+      cases Except.ok.inj (flat.symm.trans others)
+      rfl
+    | commit => exact absurd same (apart _ _)
+  | commit valid flat =>
+    cases two with
+    | hash => exact absurd same.symm (apart _ _)
+    | commit again others =>
+      have print := String.append_right_inj _ |>.mp same
+      cases layouts_equal print valid again
+      cases Except.ok.inj (flat.symm.trans others)
+      rfl
+
+open Classical in
+/-- The alignment each fingerprint stands for. -/
+noncomputable def fabLayout (name : String) : Json :=
+  if known : ∃ alignment, Aligned name alignment then known.choose else Json.null
+
+theorem fabLayouts : FabLayouts fabLayout := by
+  have reads : ∀ {name alignment}, Aligned name alignment → fabLayout name = alignment := by
+    intro name alignment aligned
+    have known : ∃ alignment, Aligned name alignment := ⟨_, aligned⟩
+    unfold fabLayout
+    rw [dite_eq_left known]
+    exact aligned_unique known.choose_spec aligned
+  exact ⟨fun _ _ _ _ _ valid flat => reads (.hash valid flat),
+    fun _ _ _ _ _ valid flat => reads (.commit valid flat)⟩
+
+end Fab
 
 /-- What a hit on `key` at `state` returned, compared with a miss there. `final`
 is the finished lowering. The miss emits `copies` under names the allocator has
@@ -46,10 +143,6 @@ theorem hit_exact {layout : String → Json} {state final : LowerState}
   rw [rows]
   exact unshares_same (undo miss length nodup (fun raw inside new made shown =>
     finish.rows raw (rows ▸ inside) _ shown new (unused new made) rfl) moved) evaluate
-
-private theorem bind_ok {first : Except ε α} {next : α → Except ε β} {value : β} :
-    (first >>= next) = .ok value ↔ ∃ item, first = .ok item ∧ next item = .ok value := by
-  cases first <;> simp [bind, Except.bind]
 
 /-- The native validator refuses the row that marks a rejected source. -/
 theorem validated_clean {expected : Native.Expected} {program : Json} {state : LowerState}
@@ -107,32 +200,31 @@ private theorem compiled_exact {layout : String → Json} {operation : StateM Lo
     hit_exact earlier.traced finish earlier.grows clean member⟩
 
 /-- Every cached name in an accepted circuit is exact. -/
-theorem circuit_reuse_exact {layout : String → Json} (fab : FabLayouts layout) {circuit : Circuit}
-    {program : Json} (accepted : lowerCircuit circuit = .ok program) :
+theorem circuit_reuse_exact {circuit : Circuit} {program : Json}
+    (accepted : lowerCircuit circuit = .ok program) :
     let final := ((lowerBody (Passes.pruneCircuit circuit)).run {}).2
     Native.arrayField program "instructions" = .ok final.instructions ∧
-      Earlier layout final final ∧
+      Earlier fabLayout final final ∧
       ∀ {state : LowerState} {key : Zkir.ExpressionKey} {out : String},
-        Earlier layout state final → (key, out) ∈ state.expressions →
-          HitExact layout state final key out := by
+        Earlier fabLayout state final → (key, out) ∈ state.expressions →
+          HitExact fabLayout state final key out := by
   have rows := lowerCircuit_instructions circuit program accepted
   obtain ⟨expected, _, valid⟩ := lowerCircuit_validated circuit program accepted
-  exact ⟨rows, compiled_exact (keeps_body fab _) (validated_clean valid rows)⟩
+  exact ⟨rows, compiled_exact (keeps_body fabLayouts _) (validated_clean valid rows)⟩
 
 /-- Every cached name in an accepted ledger call is exact. -/
-theorem entrypoint_reuse_exact {layout : String → Json} (fab : FabLayouts layout)
-    {state : List StateDecl} {entry : Entrypoint} {program : Json}
+theorem entrypoint_reuse_exact {state : List StateDecl} {entry : Entrypoint} {program : Json}
     (accepted : lowerEntrypoint state entry = .ok program) :
     ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
       let final := ((lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2
       Native.arrayField program "instructions" = .ok final.instructions ∧
-        Earlier layout final final ∧
+        Earlier fabLayout final final ∧
         ∀ {state : LowerState} {key : Zkir.ExpressionKey} {out : String},
-          Earlier layout state final → (key, out) ∈ state.expressions →
-            HitExact layout state final key out := by
+          Earlier fabLayout state final → (key, out) ∈ state.expressions →
+            HitExact fabLayout state final key out := by
   obtain ⟨plan, expected, planned, _, valid, rows⟩ :=
     lowerEntrypoint_validation_and_instructions state entry program accepted
-  exact ⟨plan, planned, rows, compiled_exact (keeps_entrypointBody fab _ plan)
+  exact ⟨plan, planned, rows, compiled_exact (keeps_entrypointBody fabLayouts _ plan)
     (validated_clean valid rows)⟩
 
 end Noctium.Verification.ReuseCompiled

@@ -24,4 +24,12 @@ elab "open_lowering " names:ident+ : command => do
 elab "open_native_meaning " names:ident+ : command => do
   openPrivate `Noctium.Backend.NativeMeaning `Noctium.Backend.Native names
 
+/-- The same for source layout validation. -/
+elab "open_source " names:ident+ : command => do
+  openPrivate `Noctium.IR `Noctium names
+
+/-- The same for the composite type encoding and its layout. -/
+elab "open_composite " names:ident+ : command => do
+  openPrivate `Noctium.Types.Composite `Noctium.Types names
+
 end Noctium.Verification.ReuseAccess
