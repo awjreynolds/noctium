@@ -82,7 +82,9 @@ private theorem lookup_mem {items : List (String × Ty)}
   rw [equal]
   simp
 
-private theorem effect_type_binding_mem_post_public_metadata
+/-- Every binding that a source effect introduces has a read descriptor in the
+compiled plan with the same name and type. -/
+theorem effect_type_binding_mem_post_public_metadata
     (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
     (accepted : Impact.lower state ep = .ok plan)
     (scope : GuardedScalarReadEffects ep.effectGuards ep.effects.zipIdx) :
@@ -112,6 +114,43 @@ private theorem effect_type_binding_mem_post_public_metadata
       simp [readMetadata, nameEq, typeEq]
   | _ => simp [effectTypeBindings] at bindingMember
 
+private theorem plan_type_environment
+    (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
+    (accepted : Impact.lower state ep = .ok plan)
+    (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect) :
+    let metadata := (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).map
+      readMetadata
+    plan.typeEnvironment ep = initialEffectTypeEnv ep ++ metadata ∧
+      metadata.Pairwise (fun left right => left.1 ≠ right.1) := by
+  let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
+  have readAdmission := ScalarGuardedReadAdmission.lower_read_admission
+    state ep plan accepted effects
+  refine ⟨?_, List.pairwise_map.mpr readAdmission.2.2⟩
+  change initialEffectTypeEnv ep ++ reads.flatMap Impact.Read.typeBindings = _
+  rw [flatMap_type_bindings_eq_metadata reads fun read member =>
+    ⟨(readAdmission.1 read member).1, (readAdmission.1 read member).2.1⟩]
+
+/-- The compiled plan declares each of its ledger reads with the read's type. -/
+theorem read_type_in_plan
+    (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
+    (accepted : Impact.lower state ep = .ok plan)
+    (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect) :
+    ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
+      (plan.typeEnvironment ep).lookup read.name = some read.ty := by
+  obtain ⟨shape, distinct⟩ := plan_type_environment state ep plan accepted effects
+  intro read member
+  have fresh := (ScalarGuardedReadAdmission.lower_read_admission state ep plan accepted
+    effects).2.1 read member
+  have absent : (initialEffectTypeEnv ep).lookup read.name = none := by
+    cases found : (initialEffectTypeEnv ep).lookup read.name with
+    | none => rfl
+    | some ty =>
+      refine absurd ?_ fresh
+      simpa only [initialEffectTypeEnv, List.map_append, List.map_map, Function.comp_def] using
+        List.mem_map_of_mem (f := Prod.fst) (lookup_mem found)
+  rw [shape, List.lookup_append, absent]
+  exact lookup_of_mem_pairwise distinct (List.mem_map_of_mem (f := readMetadata) member)
+
 /-- Every type that source validation leaves in scope after the effects is the
 type the compiled plan declares for that name. -/
 theorem final_types_in_plan
@@ -125,22 +164,8 @@ theorem final_types_in_plan
       (plan.typeEnvironment ep).lookup name = some ty := by
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
   let metadata := reads.map readMetadata
-  have readAdmission := ScalarGuardedReadAdmission.lower_read_admission
-    state ep plan accepted effects
-  have readsPlainScalar : ∀ read ∈ reads,
-      read.components = [] ∧
-        (GenericStateInputValues.scalarType? read.ty).isSome = true := by
-    intro read member
-    exact ⟨(readAdmission.1 read member).1,
-      (readAdmission.1 read member).2.1⟩
-  have metadataDistinct : metadata.Pairwise (fun left right => left.1 ≠ right.1) := by
-    change (reads.map readMetadata).Pairwise (fun left right => left.1 ≠ right.1)
-    exact List.pairwise_map.mpr readAdmission.2.2
-  have typeBindings := flatMap_type_bindings_eq_metadata reads readsPlainScalar
-  have planTypeShape : plan.typeEnvironment ep =
-      initialEffectTypeEnv ep ++ metadata := by
-    change initialEffectTypeEnv ep ++ reads.flatMap Impact.Read.typeBindings = _
-    rw [typeBindings]
+  obtain ⟨planTypeShape, metadataDistinct⟩ :=
+    plan_type_environment state ep plan accepted effects
   have sourceValidated : ValidatedEffects state (initialEffectTypeEnv ep)
       ep.effects finalTypes := by
     simpa only [List.zipIdx_map_fst] using validated.effects
@@ -162,7 +187,8 @@ theorem final_types_in_plan
       have metadataMember : (name, ty) ∈ metadata := by
         simpa only [metadata, reads] using bindingMember (name, ty) sourceMember
       have metadataLookup := lookup_of_mem_pairwise metadataDistinct metadataMember
-      simp [planTypeShape, List.lookup_append, initialLookup, metadataLookup]
+      rw [planTypeShape, List.lookup_append, initialLookup]
+      exact metadataLookup
 
 /-- A source return frame uses the actual guarded validation chain and actual
 post-public read descriptors. Generated absence reads remain in the plan's

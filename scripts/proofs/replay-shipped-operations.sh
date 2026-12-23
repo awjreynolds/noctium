@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Compile four examples with the default options and replay the theorems about
-# the shipped relation on the emitted bytes. No proving tool or network is used.
+# Compile four examples and two guarded test contracts with the default options
+# and replay the theorems about the shipped relation on the emitted bytes. No proving tool or network is used.
 set -euo pipefail
 if [[ $# != 0 ]]; then
   echo "usage: $0" >&2
@@ -24,12 +24,15 @@ echo "$profile_sha  $profile" | shasum -a 256 --check --quiet
 
 unset LEAN_PATH LEAN_SRC_PATH
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend \
-  Noctium.Verification.ShippedCertificate >&2
+  Noctium.Verification.ShippedGuardedCertificate \
+  Noctium.Verification.GenericStateMapAdmission >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-mkdir -p "$scratch/imports"/{examples/openzeppelin,proofs} "$scratch/artifacts"
+mkdir -p "$scratch/imports"/{examples/openzeppelin,proofs,tests/scalars} "$scratch/artifacts"
 for module in examples/BoundedScalars examples/PrivateStateCounter \
-  examples/ScalarCellTranscript examples/openzeppelin/PublicSupply proofs/ShippedOperations; do
+  examples/ScalarCellTranscript examples/openzeppelin/PublicSupply \
+  tests/Issue43GuardedPartialWrites tests/scalars/GuardedScalarMapAdmission \
+  proofs/ShippedOperations; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/$module.olean" "$module.lean" >&2
 done
@@ -47,10 +50,13 @@ emit examples/BoundedScalars.lean bounded-standalone --emit standalone
 emit examples/PrivateStateCounter.lean counter --emit ledger --emit witness
 emit examples/openzeppelin/PublicSupply.lean supply --emit ledger
 emit examples/ScalarCellTranscript.lean transcript --emit ledger
+emit tests/scalars/GuardedScalarMapAdmission.lean guarded-map --emit ledger
+emit tests/Issue43GuardedPartialWrites.lean guarded-writes --emit ledger
 
-lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/ShippedOperations.lean \
-  "$scratch/artifacts"
+SHIPPED_ARTIFACTS="$scratch/artifacts" lean -D Elab.async=false -D warningAsError=true \
+  scripts/proofs/ShippedOperations.lean
 (cd "$scratch/artifacts" && shasum -a 256 BoundedScalars.apply.zkir \
   NoctiumExamples.PrivateStateCounter.advance.zkir \
   OpenZeppelinPort.PublicSupply.addSupply.zkir ScalarCellTranscript.apply.zkir \
-  boundedRelation.zkir)
+  GuardedScalarMapAdmission.guardedRoundTrip.zkir \
+  Issue43GuardedPartialWrites.update.zkir boundedRelation.zkir)

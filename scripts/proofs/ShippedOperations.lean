@@ -37,6 +37,38 @@ def Pinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
             returned = (result.drop operation.source.circuit.outputs.length).map
               fun binding => scalar (valueNumber binding.2))
 
+/-- The claim for one operation whose effects run under guards. The operations
+come from the guarded plan, which leaves out groups whose guard is false, and
+the artifact consumes the public transcript of exactly those operations. -/
+def GuardedPinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
+  ∃ rows plan,
+    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+    (GuardedZkirArtifact.decodeBytes bytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
+    ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
+      ∀ (values : EvalEnv) (inputs : Assignment) (initial : LedgerState)
+        (slots next : List NativeState.Slot) (returned : List Scalar),
+        CanonicalInputs operation.source.circuit values inputs →
+        GenericStateEncoding.AdmittedState operation.state initial slots →
+        ((∃ assignment operations finalReads observations,
+            CanonicalInputs operation.source.circuit values assignment ∧
+            (do
+              let outputs ← operation.source.circuit.outputs.mapM (evalOutput ctx values)
+              let reads ← GenericStateInputValues.decodeReads (plan.reads.drop
+                (Impact.publicInputReadCount operation.source.circuit.inputs)) assignment
+              GuardedPlanExecution.evalPlan ctx ((outputs ++ values) ++ reads) plan) =
+                .ok operations ∧
+            (∀ row ∈ rows, GuardedImpactTranscript.ordinaryHolds hash assignment row) ∧
+            GuardedStatementConsumption.consumeArtifact bytes assignment
+              ⟨operations.flatMap ImpactStatementScalar.opFields,
+                finalReads.map NativeState.Cell.value⟩ = some observations ∧
+            GuardedOutputRows.emittedReturnValues assignment rows = returned ∧
+            NativeState.run operations (GenericStateEncoding.initial slots) =
+              some ⟨[.vector next], finalReads⟩) ↔
+          ∃ result after, operation.source.run ctx values initial = .ok (result, after) ∧
+            GenericStateEncoding.encodeState operation.state after = some next ∧
+            returned = (result.drop operation.source.circuit.outputs.length).map
+              fun binding => scalar (valueNumber binding.2))
+
 section Statements
 
 variable {bytes : ArtifactBytes.Bytes}
@@ -83,6 +115,45 @@ theorem transcript_returns
   obtain ⟨call, plan, planned, parsed, decided⟩ := transcript_apply_decides accepted
   exact ⟨call, plan, planned, parsed, fun hash => ⟨(decided hash).1,
     fun _ _ execution => ((decided hash).2.1 _ _ execution).2, fun _ _ => (decided hash).2.2 _ _⟩⟩
+
+theorem guarded_round_trip
+    (accepted : ShippedGuardedCertificate.check GuardedScalarMapAdmission.state
+      guardedRoundTrip.source bytes = _root_.Bool.true) :
+    GuardedPinned guardedRoundTrip bytes :=
+  guarded_round_trip_exact accepted
+
+theorem partial_update
+    (accepted : ShippedGuardedCertificate.check Issue43GuardedPartialWrites.state
+      partialUpdate.source bytes = _root_.Bool.true) :
+    GuardedPinned partialUpdate bytes :=
+  partial_update_exact accepted
+
+/-- The same inputs with the guard true and false. The first call stores and
+returns 5. The second leaves the map empty and returns 0. -/
+theorem round_trip_guard
+    (accepted : ShippedGuardedCertificate.check GuardedScalarMapAdmission.state
+      guardedRoundTrip.source bytes = _root_.Bool.true) :
+    ∃ rows plan,
+      Impact.lower guardedRoundTrip.state (Passes.pruneEntrypoint guardedRoundTrip.source) =
+        .ok plan ∧
+      (GuardedZkirArtifact.decodeBytes bytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
+      ∀ hash,
+        let takes (enabled : _root_.Bool) (after : List (Scalar × Scalar))
+            (returned : List Scalar) :=
+          ShippedGuardedCertificate.Accepted guardedRoundTrip.source bytes rows plan
+            (context hash) hash
+            [("account", .native 7), ("amount", .uint 255 5), ("enabled", .bool enabled)]
+            [.map []] [.map after] returned
+        (∀ after returned, takes _root_.Bool.true after returned ↔
+          after = [(scalar 7, scalar 5)] ∧ returned = [scalar 5]) ∧
+        ∀ after returned, takes _root_.Bool.false after returned ↔
+          after = [] ∧ returned = [scalar 0] := by
+  obtain ⟨rows, plan, planned, parsed, decided⟩ := guarded_round_trip_decides accepted
+  refine ⟨rows, plan, planned, parsed, fun hash => ⟨fun after returned => ?_,
+    fun after returned => ?_⟩⟩
+  · exact (decided hash _ (List.mem_cons_self) _ _).trans (by simp [eq_comm])
+  · exact (decided hash _ (List.mem_cons_of_mem _ List.mem_cons_self) _ _).trans
+      (by simp [eq_comm])
 
 theorem bounded_circuit (accepted : checkCircuit boundedRelation bytes = _root_.Bool.true) :
     ∃ relation, (ArtifactBytes.parse bytes).bind NativeRelationJson.decode = .ok relation ∧
@@ -142,8 +213,13 @@ run_cmd do
       ``ShippedCircuit.shipped_circuit_run_sound, ``ShippedCircuit.shipped_circuit_run_complete,
       ``ShippedCertificate.check_sound, ``ShippedCertificate.checkCircuit_sound,
       ``ShippedCertificate.checked_bytes_accepted_iff,
-      ``ShippedCertificate.checked_circuit_accepted_iff, ``bounded_apply, ``counter_advance,
-      ``supply_add, ``transcript_apply, ``transcript_returns, ``bounded_circuit,
+      ``ShippedCertificate.checked_circuit_accepted_iff,
+      ``ShippedGuarded.guarded_entrypoint_run_sound,
+      ``ShippedGuardedWitness.guarded_run_complete, ``ShippedGuardedCertificate.check_sound,
+      ``ShippedGuardedCertificate.checked_bytes_accepted_iff, ``guarded_round_trip,
+      ``partial_update, ``round_trip_guard, ``guarded_round_trip_decides,
+      ``partial_update_decides, ``bounded_apply, ``counter_advance, ``supply_add,
+      ``transcript_apply, ``transcript_returns, ``bounded_circuit,
       ``relation_iff, ``returns_sound, ``bounded_apply_decides, ``supply_add_decides,
       ``transcript_apply_decides] do
     for used in ← Lean.collectAxioms root do
@@ -156,63 +232,110 @@ private def fileBytes (json : Json) : ArtifactBytes.Bytes :=
 private def rowsOf (json : Json) : Except String (Array Json) :=
   Native.arrayField json "instructions"
 
+private def withRows (json : Json) (rows : Array Json) : Except String Json := do
+  pure (.obj ((← json.getObj?).insert "instructions" (.arr rows)))
+
+/-- Positions of the rows with this opcode that satisfy `selected`. -/
+private def positions (rows : Array Json) (opcode : String)
+    (selected : Json → _root_.Bool := fun _ => _root_.Bool.true) : List Nat :=
+  (rows.toList.zipIdx.filter fun row =>
+    (row.1.getObjValAs? String "op").toOption == some opcode && selected row.1).map (·.2)
+
 private def dropLast (json : Json) (opcode : String) : Except String Json := do
-  let fields ← json.getObj?
   let rows ← rowsOf json
-  let matching := rows.toList.zipIdx.filter fun row =>
-    (row.1.getObjValAs? String "op").toOption == some opcode
-  let some (_, index) := matching.getLast? | throw s!"no {opcode} row to remove"
-  pure (.obj (fields.insert "instructions" (.arr (rows.eraseIdx! index))))
+  let some index := (positions rows opcode).getLast? | throw s!"no {opcode} row to remove"
+  withRows json (rows.eraseIdx! index)
 
-/-- The file with the values of its output row replaced by `values`. -/
-private def withReturns (json : Json) (values : List String) : Except String Json := do
-  let fields ← json.getObj?
+private def setLast (json : Json) (opcode key : String) (value : Json)
+    (selected : Json → _root_.Bool := fun _ => _root_.Bool.true) : Except String Json := do
   let rows ← rowsOf json
-  let some index := rows.findIdx? fun row =>
-      (row.getObjValAs? String "op").toOption == some "output"
-    | throw "no output row"
+  let some index := (positions rows opcode selected).getLast? | throw s!"no {opcode} row to change"
   let row ← rows[index]!.getObj?
-  let row := Json.obj (row.insert "vals" (toJson values))
-  pure (.obj (fields.insert "instructions" (.arr (rows.set! index row))))
+  withRows json (rows.set! index (.obj (row.insert key value)))
 
-/-- Require rejection of files that return another value, or none. -/
-private def replayReturns (name : String) (operation : Operation) (path : System.FilePath)
-    (other : String) : IO Unit := do
-  let shipped ← IO.ofExcept (ArtifactBytes.parse (← IO.FS.readBinFile path).data.toList)
-  for values in [[other], []] do
-    let altered := fileBytes (← IO.ofExcept (withReturns shipped values))
-    unless (decodeScalarCallBytes altered).isOk do
-      throw (IO.userError s!"{name}: altered return no longer decodes")
-    if check operation.state operation.source altered then
-      throw (IO.userError s!"{name}: accepted returned values {values}")
+private def guardedBySource (row : Json) : _root_.Bool :=
+  match row.getObjValAs? String "guard" with
+  | .ok guard => guard.startsWith "%"
+  | .error _ => _root_.Bool.false
+
+/-- The file with its last two transcript rows exchanged. -/
+private def swapEffects (json : Json) : Except String Json := do
+  let rows ← rowsOf json
+  let last :: before :: _ := (positions rows "impact").reverse | throw "fewer than two impact rows"
+  withRows json ((rows.set! last rows[before]!).set! before rows[last]!)
+
+/-- One emitted file with the check under test and the decoder that every
+altered copy still has to pass. -/
+private structure Artifact where
+  name : String
+  path : System.FilePath
+  admits : ArtifactBytes.Bytes → _root_.Bool
+  decodes : ArtifactBytes.Bytes → _root_.Bool
+
+private def Artifact.parse (artifact : Artifact) : IO Json := do
+  IO.ofExcept (ArtifactBytes.parse (← IO.FS.readBinFile artifact.path).data.toList)
+
+/-- Require that a changed copy of the file decodes and fails the check. -/
+private def Artifact.refuses (artifact : Artifact) (change : String)
+    (alter : Json → Except String Json) : IO Unit := do
+  let shipped ← artifact.parse
+  let altered := fileBytes (← IO.ofExcept (alter shipped))
+  if altered == fileBytes shipped then
+    throw (IO.userError s!"{artifact.name}: {change} left the file unchanged")
+  unless artifact.decodes altered do
+    throw (IO.userError s!"{artifact.name}: {change} no longer decodes")
+  if artifact.admits altered then
+    throw (IO.userError s!"{artifact.name}: accepted {change}")
 
 /-- Check one file, then require rejection without its last range check,
 without its last assertion, and with the rewrites switched off. -/
-private def replayFile (name : String) (path : System.FilePath) (changed : _root_.Bool)
-    (baseline : Json) (admits decodes : ArtifactBytes.Bytes → _root_.Bool) : IO Unit := do
-  let bytes := (← IO.FS.readBinFile path).data.toList
-  unless admits bytes do throw (IO.userError s!"{name}: shipped bytes failed the check")
-  let shipped ← IO.ofExcept (ArtifactBytes.parse bytes)
+private def Artifact.replay (artifact : Artifact) (changed : _root_.Bool)
+    (baseline : Json) : IO Unit := do
+  let name := artifact.name
+  let bytes := (← IO.FS.readBinFile artifact.path).data.toList
+  unless artifact.admits bytes do
+    throw (IO.userError s!"{name}: shipped bytes failed the check")
+  let shipped ← artifact.parse
   unless fileBytes shipped == bytes do
     throw (IO.userError s!"{name}: re-encoding changed the unaltered file")
   let before := (← IO.ofExcept (rowsOf baseline)).size
   let after := (← IO.ofExcept (rowsOf shipped)).size
   unless (bytes != fileBytes baseline) == changed do
     throw (IO.userError s!"{name}: unexpected effect of the default rewrites")
-  if changed && admits (fileBytes baseline) then
+  if changed && artifact.admits (fileBytes baseline) then
     throw (IO.userError s!"{name}: accepted the relation built with rewrites off")
   for opcode in ["constrain_bits", "assert"] do
-    let altered := fileBytes (← IO.ofExcept (dropLast shipped opcode))
-    unless decodes altered do throw (IO.userError s!"{name}: altered file no longer decodes")
-    if admits altered then throw (IO.userError s!"{name}: accepted a removed {opcode} row")
+    artifact.refuses s!"a removed {opcode} row" (dropLast · opcode)
   IO.println s!"{name}: rewrites off {before} rows, shipped {after} rows, {bytes.length} bytes"
 
-private def replayOperation (name : String) (operation : Operation) (path : System.FilePath)
-    (changed : _root_.Bool) : IO Unit := do
-  let baseline ← IO.ofExcept ((Zkir.lowerEntrypoint operation.state operation.source).mapError
-    (·.message))
-  replayFile name path changed baseline (check operation.state operation.source)
-    (fun bytes => (decodeScalarCallBytes bytes).isOk)
+/-- Require rejection of files that return another value, or none. -/
+private def Artifact.replayReturns (artifact : Artifact) (other : String) : IO Unit := do
+  for values in [[other], []] do
+    artifact.refuses s!"returned values {values}" (setLast · "output" "vals" (toJson values))
+
+/-- Require rejection of files that always run an effect or read that the
+source guards, or that publish the transcript rows in another order. -/
+private def Artifact.replayGuards (artifact : Artifact) (reads : _root_.Bool) : IO Unit := do
+  artifact.refuses "a transcript row without its guard"
+    (setLast · "impact" "guard" "0x01" guardedBySource)
+  artifact.refuses "a changed effect order" swapEffects
+  if reads then
+    artifact.refuses "a ledger read without its guard"
+      (setLast · "public_input" "guard" .null guardedBySource)
+
+private def baselineOf (operation : Operation) : IO Json :=
+  IO.ofExcept ((Zkir.lowerEntrypoint operation.state operation.source).mapError (·.message))
+
+private def strictArtifact (name : String) (operation : Operation) (path : System.FilePath) :
+    Artifact :=
+  ⟨name, path, check operation.state operation.source,
+    fun bytes => (decodeScalarCallBytes bytes).isOk⟩
+
+/-- The strict decoder refuses guarded files, so these use the guarded one. -/
+private def guardedArtifact (name : String) (operation : Operation) (path : System.FilePath) :
+    Artifact :=
+  ⟨name, path, ShippedGuardedCertificate.check operation.state operation.source,
+    fun bytes => (GuardedZkirArtifact.decodeBytes bytes).isOk⟩
 
 /-- Run the source that the kernel cannot evaluate, once accepted and once refused. -/
 private def replayCounterSource : IO Unit := do
@@ -222,26 +345,48 @@ private def replayCounterSource : IO Unit := do
   unless (run 8).isOk && !(run 9).isOk do
     throw (IO.userError "PrivateStateCounter.advance: unexpected source result")
 
+private def replayUnguarded (directory : System.FilePath) : IO Unit := do
+  for (name, operation, file, changed) in [
+      ("BoundedScalars.apply", boundedApply, "BoundedScalars.apply.zkir", _root_.Bool.true),
+      ("PrivateStateCounter.advance", counterAdvance,
+        "NoctiumExamples.PrivateStateCounter.advance.zkir", _root_.Bool.true),
+      ("PublicSupply.addSupply", supplyAdd, "OpenZeppelinPort.PublicSupply.addSupply.zkir",
+        _root_.Bool.false)] do
+    (strictArtifact name operation (directory / file)).replay changed (← baselineOf operation)
+  let transcript := strictArtifact "ScalarCellTranscript.apply" transcriptApply
+    (directory / "ScalarCellTranscript.apply.zkir")
+  transcript.replay _root_.Bool.false (← baselineOf transcriptApply)
+  transcript.replayReturns "%input_before"
+
+private def replayGuarded (directory : System.FilePath) : IO Unit := do
+  let roundTrip := guardedArtifact "GuardedScalarMapAdmission.guardedRoundTrip" guardedRoundTrip
+    (directory / "GuardedScalarMapAdmission.guardedRoundTrip.zkir")
+  roundTrip.replay _root_.Bool.false (← baselineOf guardedRoundTrip)
+  roundTrip.replayReturns "%input_amount"
+  roundTrip.replayGuards _root_.Bool.true
+  let partialWrites := guardedArtifact "Issue43GuardedPartialWrites.update" partialUpdate
+    (directory / "Issue43GuardedPartialWrites.update.zkir")
+  partialWrites.replay _root_.Bool.true (← baselineOf partialUpdate)
+  partialWrites.replayGuards _root_.Bool.false
+
 def replay (directory : System.FilePath) : IO Unit := do
-  replayOperation "BoundedScalars.apply" boundedApply
-    (directory / "BoundedScalars.apply.zkir") _root_.Bool.true
-  replayOperation "PrivateStateCounter.advance" counterAdvance
-    (directory / "NoctiumExamples.PrivateStateCounter.advance.zkir") _root_.Bool.true
-  replayOperation "PublicSupply.addSupply" supplyAdd
-    (directory / "OpenZeppelinPort.PublicSupply.addSupply.zkir") _root_.Bool.false
-  let transcript := directory / "ScalarCellTranscript.apply.zkir"
-  replayOperation "ScalarCellTranscript.apply" transcriptApply transcript _root_.Bool.false
-  replayReturns "ScalarCellTranscript.apply" transcriptApply transcript "%input_before"
+  replayUnguarded directory
+  replayGuarded directory
   let baseline ← IO.ofExcept ((Zkir.lowerCircuit boundedRelation).mapError (·.message))
-  replayFile "boundedRelation" (directory / "boundedRelation.zkir") _root_.Bool.true baseline
-    (checkCircuit boundedRelation)
-    (fun bytes => ((ArtifactBytes.parse bytes).bind NativeRelationJson.decode).isOk)
+  let standalone : Artifact := ⟨"boundedRelation", directory / "boundedRelation.zkir",
+    checkCircuit boundedRelation,
+    fun bytes => ((ArtifactBytes.parse bytes).bind NativeRelationJson.decode).isOk⟩
+  standalone.replay _root_.Bool.true baseline
   replayCounterSource
-  IO.println ("Shipped operations passed. Removed checks, removed assertions and altered " ++
-    "returns rejected.")
+  IO.println ("Shipped operations passed. Removed checks, removed assertions, altered " ++
+    "returns, removed guards and reordered effects rejected.")
+
+/-! One of the test contracts already declares `main`, so the replay runs
+while this file is elaborated. A failure is a compile error. -/
+
+#eval show IO Unit from do
+  let some directory ← IO.getEnv "SHIPPED_ARTIFACTS"
+    | throw (IO.userError "SHIPPED_ARTIFACTS must name the artifact directory")
+  replay directory
 
 end Noctium.ShippedOperationsReplay
-
-def main (args : List String) : IO Unit := do
-  let [directory] := args | throw (IO.userError "expected the artifact directory")
-  Noctium.ShippedOperationsReplay.replay directory

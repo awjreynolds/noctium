@@ -1,4 +1,5 @@
 import Noctium.Verification.GenericStateConverseCompleteness
+import Noctium.Verification.GuardedReadDefaultSemantics
 import Noctium.Verification.ShippedReturns
 
 /-! Witness construction for the relation built with rewrites off, for
@@ -57,7 +58,8 @@ private theorem mapM_member {α β : Type} {evaluate : α → Except String β}
         · exact ⟨value, head⟩
         · exact ih tail item inside
 
-private theorem fields_evaluate {ctx : EvalContext} {environment : EvalEnv}
+/-- Every operand of an evaluated plan evaluates. -/
+theorem fields_evaluate {ctx : EvalContext} {environment : EvalEnv}
     {operations : List Impact.Op} {fields : List (List Scalar)}
     (evaluated : operations.mapM (fun operation =>
       GenericStateOps.evalFields ctx environment operation.fields) = .ok fields) :
@@ -74,42 +76,55 @@ private theorem fields_evaluate {ctx : EvalContext} {environment : EvalEnv}
   | error message => rw [found] at result; cases result
   | ok evaluated => exact ⟨evaluated, rfl⟩
 
-private theorem no_defaults (descriptor : Impact.Read)
-    (plain : PlainScalarLedgerRead descriptor) (scalarType : ScalarType descriptor.ty) :
-    descriptor.inactiveDefaultConstraints = [] := by
-  obtain ⟨name, ty, components, schema, guard, rootCellRead⟩ := descriptor
-  obtain ⟨rfl, rfl⟩ : components = [] ∧ guard = none := plain
-  cases scalarType <;> rfl
-
-private theorem plan_admission (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
+/-- The compiled plan of an admitted entrypoint stays in the scalar fragment,
+including the guards it puts on reads and operations. -/
+theorem plan_admission (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
     (planAccepted : Impact.lower state ep = .ok plan)
     (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
     (compatible : ∀ input ∈ ep.circuit.inputs, Impact.publicInputScalarCompatible input)
     (guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition)
     (noPagedWrites : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx)
-    (returnScope : ∀ item ∈ ep.returns, ∃ _ : ScalarType item.ty, ScalarExpression item.value)
-    (plain : ∀ descriptor ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
-      PlainScalarLedgerRead descriptor ∧ Nonempty (ScalarType descriptor.ty))
-    (activity : plan.activityGuards.all Option.isNone = _root_.Bool.true) :
+    (returnScope : ∀ item ∈ ep.returns, ∃ _ : ScalarType item.ty, ScalarExpression item.value) :
     ScalarEntrypointPlanAdmission ep plan := by
+  have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
+    planAccepted effects
+  have admittedReads := (ScalarGuardedReadAdmission.lower_read_admission
+    state ep plan planAccepted effects).1
+  have readGuard := GuardedReadDescriptorTrace.lower_post_public_read_guard_mem
+    state ep plan planAccepted scope (by
+      intro inputPlan accepted
+      rw [Impact.publicInputPlan_pagedBindings ep.circuit.inputs _ inputPlan accepted]
+      simpa [MapWriteItemsDisjoint, List.zipIdx_map_fst] using noPagedWrites)
   refine ⟨?_, ?_, GuardedPlanAssertions.lower_plan_guards_scalar state ep plan planAccepted
     effects guardScope noPagedWrites, ?_, ?_, returnScope⟩
   · intro descriptor inside scalarRead listed guard selected
-    have unguarded := (plain descriptor inside).1
     rw [show descriptor.scalarReads = [descriptor] by
-      simp [Impact.Read.scalarReads, unguarded.1]] at listed
+      simp [Impact.Read.scalarReads, (admittedReads descriptor inside).1]] at listed
     cases List.mem_singleton.mp listed
-    simp [unguarded.2] at selected
-  · intro descriptor inside condition selected
-    obtain ⟨unguarded, ⟨scalarType⟩⟩ := plain descriptor inside
-    simp [no_defaults descriptor unguarded scalarType] at selected
+    exact guardScope guard (readGuard descriptor inside guard selected)
+  · intro descriptor inside condition listed
+    obtain ⟨plain, supported, _⟩ := admittedReads descriptor inside
+    obtain ⟨scalarType, _⟩ := Option.isSome_iff_exists.mp supported
+    cases selected : descriptor.guard with
+    | none =>
+      obtain ⟨name, ty, components, schema, guard, rootCellRead⟩ := descriptor
+      cases plain
+      cases selected
+      cases scalarType <;> cases listed
+    | some guard =>
+      rw [GuardedReadDefaultSemantics.inactiveDefaultConstraints_plain_scalar descriptor guard
+        scalarType plain selected] at listed
+      cases List.mem_singleton.mp listed
+      exact GuardedReadDefaultSemantics.inactiveReadDefaultConstraint_scalarExpression _ guard
+        scalarType (guardScope guard (readGuard descriptor inside guard selected))
   · intro item present group groupMember field inside
     apply (ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan planAccepted compatible
       effects guardScope item.1 (List.fst_mem_of_mem_zipIdx present)).2 field
     rw [← Op.fieldGroups_flatten_eq_fields]
     exact List.mem_flatten.mpr ⟨group, groupMember, inside⟩
   · intro index guard selected
-    simpa using List.all_eq_true.mp activity (some guard) (List.mem_of_getElem? selected)
+    exact guardScope guard (ScalarGuardedActivityAdmission.lower_activity_guard_mem state ep plan
+      planAccepted effects guard (List.mem_of_getElem? selected))
 
 /-- With every group active, the payloads that the relation publishes are the
 interpreted source groups. -/
@@ -158,7 +173,7 @@ theorem active_payloads (hash : Hash) (assignment : NativeRelation.Assignment)
 
 /-- The candidate environment starts from the source one, and every read name
 is new to it. -/
-private theorem base_types (ep : Entrypoint) (plan : Impact.Plan) {state : List StateDecl}
+theorem base_types (ep : Entrypoint) (plan : Impact.Plan) {state : List StateDecl}
     (ctx : EvalContext) (values outputs readValues : EvalEnv) (inputs : NativeRelation.Assignment)
     (records : List (Impact.Read × Scalar))
     (admittedInputs : CanonicalInputs ep.circuit values inputs)
@@ -406,9 +421,6 @@ theorem baseline_run_complete (state : List StateDecl)
       operations planAccepted implementationE.modulus planE
   have planAdmission := plan_admission state ep plan planAccepted effects compatible guardScope
     noEpMapWrites returnScope
-    (fun descriptor inside => ⟨plainReads descriptor inside, by
-      obtain ⟨_, support, _, _⟩ := seeded descriptor inside
-      exact ⟨support⟩⟩) storedActivity
   have baseTypes := base_types ep plan ctx values outputs readValues inputs records
     ⟨admittedInputs.unique, admittedInputs.declared, admittedInputs.complete,
       admittedInputs.binding⟩ planAccepted prunedCircuit metadata canonical distinctNames fresh

@@ -65,10 +65,11 @@ def effect? (state : List StateDecl) :
     pure ⟨.requireAbsent name keyTy key (← cellType? keyTy) admitted⟩
   | _ => none
 
-private def scalarOutput (outputItem : Output) : _root_.Bool :=
+/-- Whether an output has a scalar type and an admitted scalar expression. -/
+def scalarOutput (outputItem : Output) : _root_.Bool :=
   (type? outputItem.ty).isSome && (certify outputItem.value).isSome
 
-private theorem scalarOutput_sound {outputItem : Output}
+theorem scalarOutput_sound {outputItem : Output}
     (accepted : scalarOutput outputItem = _root_.Bool.true) :
     ∃ _ : ScalarType outputItem.ty, ScalarExpression outputItem.value := by
   simp only [scalarOutput, Bool.and_eq_true, Option.isSome_iff_exists] at accepted
@@ -231,7 +232,8 @@ def returnedValues (sourceEntry : Entrypoint) (result : EvalEnv) : List Scalar :
   (result.drop sourceEntry.circuit.outputs.length).map fun binding =>
     scalar (valueNumber binding.2)
 
-private theorem returnedValues_append {ctx : EvalContext} {values outputs returned : EvalEnv}
+/-- `returnedValues` skips exactly the circuit outputs of a successful run. -/
+theorem returnedValues_append {ctx : EvalContext} {values outputs returned : EvalEnv}
     (circuit : sourceEntry.circuit.run ctx values = .ok outputs) :
     returnedValues sourceEntry (outputs ++ returned) =
       returned.map (fun binding => scalar (valueNumber binding.2)) := by
