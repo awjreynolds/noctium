@@ -632,8 +632,8 @@ of evidence cover the same operations.
 | --- | --- | --- |
 | `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean), in both directions, for checked artifact bytes, an encoded snapshot and stated curve coordinates | Agreement with the native Rust implementation |
 | `burnFrom` | [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean), in both directions, for checked artifact bytes, an encoded entering ledger and the Midnight field modulus. No curve or hash law is assumed. | Agreement with the native Rust implementation. The [wire map](#delegated-burn-equivalence) is written by hand. |
-| `transfer` | None. Its [theorems](../../proofs/ConfidentialTokenTransferOperation.lean) cover source execution | Compiler preservation |
-| `approve` | None. Its [theorems](../../proofs/ConfidentialTokenApproveOperation.lean) cover source execution | Compiler preservation |
+| `transfer` | [`iff_source`](../../proofs/ConfidentialTokenTransferNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [approval and transfer equivalence](#approval-and-transfer-equivalence). |
+| `approve` | [`iff_source`](../../proofs/ConfidentialTokenApproveNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [approval and transfer equivalence](#approval-and-transfer-equivalence). |
 
 ## Composed mint
 
@@ -1408,9 +1408,36 @@ the compiler or the artifacts. Two checks support it:
   these wires in four cases and reaches the source successor each time. Changing
   any one of 26 wires that the plan compares makes the plan reject.
 
-`approve` and `transferFrom` proofs are in progress. This checkout has no
-theorem connecting the source of `registerWithKey`, `sweep` or `transferFrom`
-to its emitted circuit and plan.
+### Approval and transfer equivalence
+
+One [generic theorem](../../proofs/ConfidentialTokenNativeExact.lean) covers any
+entrypoint whose emitted bytes pass its `check`. [`approve`](../../proofs/ConfidentialTokenApproveNative.lean)
+and [`transfer`](../../proofs/ConfidentialTokenTransferNative.lean) are instances. The check
+decodes the circuit and plan, finds the wires of each source expression and compares
+the result with the source entrypoint. No wire map is written by hand.
+
+`iff_source` has four premises:
+
+- the bytes pass `check`
+- the entering source ledger encodes to 12 native slots
+- the evaluation context uses the Midnight field modulus
+- decoding affine coordinates, when it succeeds, returns those coordinates
+
+The direction from native to source needs only the first two. No hash law is
+assumed. The source side also requires each point argument to decode to itself.
+Both directions cover the input tapes, final ledger, observed cells and returned caller.
+
+The replay compares four approvals and three transfers with the native runtime.
+It rejects changed plans, changed Impact rows and circuits with a row removed. In
+each circuit, 12 rows can be removed without rejection. They repeat equality checks
+that other rows already make.
+
+`check` runs as compiled Lean on fresh bytes, so its result is not a kernel theorem.
+The plan's `state`, `constructor` and `circuit` sections are not decoded. The Impact
+machine is a model without gas, caching or serialization.
+
+This checkout has no theorem connecting the source of `registerWithKey`, `sweep`
+or `transferFrom` to its emitted circuit and plan.
 
 ### Delegated burn native comparison
 

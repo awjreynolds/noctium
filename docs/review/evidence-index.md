@@ -46,6 +46,8 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 | Approve, source only | `approve_establishes_agreement` in [ConfidentialTokenApproveOperation.lean](../../proofs/ConfidentialTokenApproveOperation.lean) | A successful source approval gives owner and spender copies of the same amount. |
 | Escrow, source only | `escrow_history_conservation` in [ConfidentialTokenEscrowConservation.lean](../../proofs/ConfidentialTokenEscrowConservation.lean) | Relates liquid, reserved and spent amounts over the defined history. |
 
+`iff_source` in [ConfidentialTokenApproveNative.lean](../../proofs/ConfidentialTokenApproveNative.lean) and [ConfidentialTokenTransferNative.lean](../../proofs/ConfidentialTokenTransferNative.lean), added at `e136c24b`, relates `approve` and `transfer` to their emitted circuits and plans in both directions. Its [premises and limits](../development/confidential-token.md#approval-and-transfer-equivalence) are listed in the token guide.
+
 `registerWithKey`, `sweep` and `transferFrom` have no dedicated operation theorem. For the other read and helper entrypoints, this pack found no operation theorem to offer.
 
 ### Registry and vault
@@ -96,7 +98,7 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 ## Claims without enough evidence
 
 - Release readiness of any operation or operation set
-- Native ledger correspondence for `transfer`, `approve`, `registerWithKey`, `sweep` and `transferFrom`
+- Native ledger correspondence for `registerWithKey`, `sweep` and `transferFrom`
 - Derivation of the `burnFrom` map from circuit wires to plan operands. The [map is written by hand and checked](../development/confidential-token.md#delegated-burn-equivalence).
 - General Rust processor agreement with the Lean models
 - Reproducibility by independent builders on separate machines
