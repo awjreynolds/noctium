@@ -536,7 +536,11 @@ int32_t noctium_native_contract_maintenance_submit_prepared_checked(
    Request: {"abiVersion":1,"ttl":<seconds>,"action":{"kind":"lock"}} or
    {"kind":"replaceVerifier","operation":"<name>"}. The public JSON result has
    the address, counter, state and verifier digests, authority key and the bytes
-   to sign. The signature covers the address, updates and counter, not the TTL.
+   to sign. The signature covers only the address, updates and counter. The state
+   digests, verifier changes and TTL are for information. A call can change the
+   contract data without moving the counter, and the signature still applies.
+   The TTL is not an expiry: a holder can reuse the signature with a new TTL
+   until the counter moves.
    The state token stays with the caller. */
 int32_t noctium_native_contract_maintenance_propose(
   uint64_t target,uint64_t state,

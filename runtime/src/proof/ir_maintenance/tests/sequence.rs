@@ -273,7 +273,7 @@ fn authorized_change(
             "a refused signature must keep the state token"
         );
     }
-    // The state advanced after signing, so the same signature no longer applies.
+    // The counter moved after signing, so the same signature no longer applies.
     let mut advanced = copied(current);
     advanced.state.maintenance_authority.counter += 1;
     advanced.state_bytes = encode(&advanced.state).unwrap();
@@ -291,6 +291,14 @@ fn authorized_change(
             .is_err()
     );
     assert!(advanced.is_some());
+    if locks {
+        // Rust can still draft this lock, so only the counter in the signature refuses it.
+        let moved = target
+            .propose_maintenance(advanced.as_ref().unwrap(), &request)
+            .unwrap();
+        assert_ne!(moved.signing_bytes(), message);
+        assert!(moved.authorize(&signature, rng).is_err());
+    }
     target
         .start_authorized_maintenance_client(
             &mut held,
@@ -688,6 +696,9 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
         &BTreeMap::from([("saved".into(), Json::from("256"))]),
     )
     .unwrap();
+    let replacement = request(serde_json::json!({"kind": "replaceVerifier", "operation": UPDATE}));
+    let early = target.propose_maintenance(&initial, &replacement).unwrap();
+    let early_signature = encode(&owner.sign(&mut rng, &early.signing_bytes())).unwrap();
     let mut current = Some(initial);
     for (bundle, wrong, value) in [(&prior, &next, "14"), (&next, &prior, "15")] {
         assert!(
@@ -800,6 +811,18 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
             let mut drift = called.state.clone();
             drift.maintenance_authority.counter += 1;
             assert!(!target.inner.matches_staged_state(&drift, UPDATE, false));
+            // The finalized call changed the data at counter 0. The ledger still accepts a
+            // replacement signed before that call, and keeps the newer data.
+            let later = target.propose_maintenance(&called, &replacement).unwrap();
+            assert_eq!(later.signing_bytes(), early.signing_bytes());
+            let (before, after) = (early.summary().unwrap(), later.summary().unwrap());
+            assert_eq!(before["verifierChanges"], after["verifierChanges"]);
+            for field in ["currentStateSha256", "expectedStateSha256"] {
+                assert_ne!(before[field], after[field]);
+            }
+            let reused = later.authorize(&early_signature, &mut rng).unwrap();
+            let reused = applied(&mut ledger.clone(), &called, reused, &owner);
+            assert_eq!(reused.state.data, expected("14"));
             let change = authorized_change(
                 &target,
                 &called,

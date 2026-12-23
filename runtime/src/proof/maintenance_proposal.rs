@@ -12,8 +12,8 @@ pub enum MaintenanceAction {
     Lock {},
 }
 
-/// The host's request. `ttl` bounds the funded intent. The ledger's maintenance
-/// signature covers the address, updates and counter, but not the TTL.
+/// The host's request. `ttl` bounds the funded intent, not the owner's signature.
+/// A holder can reuse the signature with a new TTL until the counter moves.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MaintenanceRequest {
@@ -36,6 +36,11 @@ impl MaintenanceRequest {
 ///
 /// The owner checks [`Self::summary`] and signs [`Self::signing_bytes`] wherever
 /// the key lives. Only a signature from the current authority yields an intent.
+///
+/// The ledger's signed bytes cover the contract address, updates and counter. They
+/// leave out the TTL and the current contract state. The summary's state digests and
+/// prior verifier describe the held state for information. On one ledger history an
+/// operation's verifier changes only through maintenance, which moves the counter.
 pub struct MaintenanceProposal {
     update: MaintenanceUpdate<Db>,
     authority: VerifyingKey,
@@ -50,6 +55,7 @@ impl MaintenanceProposal {
 
     /// Public facts for the owner's decision. Every field is derived from the
     /// update and binding that [`Self::authorize`] turns into a transaction.
+    /// Only the address, updates and counter are inside the signature.
     pub fn summary(&self) -> Result<Json> {
         let current: ContractState<Db> = decode(
             self.binding
@@ -189,5 +195,82 @@ impl WitnessContractTarget {
             expected_state: encode(expected)?,
             deployment: false,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{SeedableRng, rngs::StdRng};
+
+    const TTL: u64 = 1800;
+
+    fn proposal(owner: &SigningKey, counter: u32, state: &[u8], ttl: u64) -> MaintenanceProposal {
+        let locked = ContractMaintenanceAuthority {
+            committee: vec![],
+            threshold: 1,
+            counter: counter + 1,
+        };
+        MaintenanceProposal {
+            update: MaintenanceUpdate {
+                address: parse_contract_address(&"c".repeat(64)).unwrap(),
+                updates: Array::from(vec![SingleUpdate::ReplaceAuthority(locked)]),
+                counter,
+                signatures: Array::from(vec![]),
+            },
+            authority: owner.verifying_key(),
+            binding: ContractStateBinding::test_deployment("c".repeat(64), state.to_vec()),
+            ttl,
+        }
+    }
+
+    fn signed(key: &SigningKey, bytes: &[u8], rng: &mut StdRng) -> Vec<u8> {
+        encode(&key.sign(rng, bytes)).unwrap()
+    }
+
+    #[test]
+    fn maintenance_authorization_needs_the_owners_exact_signature() {
+        let mut rng = StdRng::seed_from_u64(13);
+        let owner = SigningKey::sample(&mut rng);
+        let foreign = SigningKey::sample(&mut rng);
+        let proposal = proposal(&owner, 3, b"state", TTL);
+        let message = proposal.signing_bytes();
+        let valid = signed(&owner, &message, &mut rng);
+        let mut altered = message.clone();
+        *altered.last_mut().unwrap() ^= 1;
+        let mut trailing = valid.clone();
+        trailing.push(0);
+        for (label, refused) in [
+            ("foreign key", signed(&foreign, &message, &mut rng)),
+            ("altered bytes", signed(&owner, &altered, &mut rng)),
+            ("trailing byte", trailing),
+            ("truncated", valid[..valid.len() - 1].to_vec()),
+            ("empty", Vec::new()),
+        ] {
+            assert!(proposal.authorize(&refused, &mut rng).is_err(), "{label}");
+        }
+        let (intent, _) = proposal.authorize(&valid, &mut rng).unwrap();
+        let Some(ContractAction::Maintain(update)) = intent.actions.iter_deref().next() else {
+            panic!("missing maintenance")
+        };
+        assert_eq!(update.data_to_sign(), message);
+        assert_eq!(update.signatures.len(), 1);
+    }
+
+    #[test]
+    fn maintenance_signature_binds_the_counter_but_not_the_state_or_ttl() {
+        let mut rng = StdRng::seed_from_u64(14);
+        let owner = SigningKey::sample(&mut rng);
+        let original = proposal(&owner, 3, b"before a call", TTL);
+        let signature = signed(&owner, &original.signing_bytes(), &mut rng);
+        let later = proposal(&owner, 3, b"after a call", TTL + 1);
+        assert_eq!(later.signing_bytes(), original.signing_bytes());
+        let (intent, binding) = later.authorize(&signature, &mut rng).unwrap();
+        assert_eq!(binding.expected_state(), b"after a call");
+        assert_eq!(intent.ttl, base_crypto::time::Timestamp::from_secs(TTL + 1));
+
+        let moved = proposal(&owner, 4, b"before a call", TTL);
+        assert_ne!(moved.signing_bytes(), original.signing_bytes());
+        assert!(moved.authorize(&signature, &mut rng).is_err());
     }
 }
