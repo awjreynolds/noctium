@@ -26,10 +26,10 @@ compiler cannot emit a current baseline without them.
 | Drop range checks on certified ledger reads | Opt-in, one entrypoint | `emitted_equivalent` in [UInt128ReadBound](../../Noctium/Verification/UInt128ReadBound.lean) and [LedgerByteReadBounds](../../Noctium/Verification/LedgerByteReadBounds.lean) | The ledger authenticated a read atom of the certified width | Narrow. Source marks the path experimental |
 | Fold a literal zero in Native or UInt addition, and a select with equal arms | Always | `ScalarNormalization.normalize_sound`, `ScalarExpressionLowering.lowerExpr_complete` | Scalar expression admission | Yes, scalar operations |
 | Common subexpressions: add, multiply, equality, negation, not, select, transient hash | Always | `ScalarLowering.cached_add_meaning`, `cached_mul_meaning` and five `ScalarCache.cached_*_meaning` theorems. `lowerEntrypoint_scalarCall_sourceRequirements` covers accepted output | Cache trace invariant. Accepted lowering with the scalar opcode profile | Yes, scalar operations |
-| Common subexpressions: every cached key, including curve, byte, foreign-field and hash keys | Always | `circuit_reuse_exact` and `entrypoint_reuse_exact` in [ReuseCompiled](../../Noctium/Verification/ReuseCompiled.lean), `fingerprint_layout` in [ReuseFingerprint](../../Noctium/Verification/ReuseFingerprint.lean) | Accepted lowering with the default passes off. Each reuse is undone on its own. Any evaluator that is a function of a row's constants and operands | Yes, for each reuse in the lowering |
+| Common subexpressions: every cached key, including curve, byte, foreign-field and hash keys | Always | `circuit_reuse_exact` and `entrypoint_reuse_exact` in [ReuseCompiled](../../Noctium/Verification/ReuseCompiled.lean), `fingerprint_layout` in [ReuseFingerprint](../../Noctium/Verification/ReuseFingerprint.lean) | Accepted lowering with the default passes off. Each reuse is undone on its own. Any evaluator that is a function of a row's constants and operands. The state at the reuse is an `Earlier` state of the lowering, which is proved only for the final state | Conditional on the `Earlier` premise |
 | Byte packing: zero chunks, zero runs, zero suffixes, literal Bytes32 fields | Always | `packBytes_exact` in [ReusePacking](../../Noctium/Verification/ReusePacking.lean) | Native add and multiply act as field operations. At most 31 bytes, each below 256, with names that already exist | Per lowering step only |
 | Byte leaf and slice reuse | Always | `slice_reuse_exact`, `concat_reuse_exact`, `byteAt_reuse_exact`, `reversedByte_reuse_exact` and `widenedByte_reuse_exact` in [ReuseLeaves](../../Noctium/Verification/ReuseLeaves.lean) | The native byte rows have the values stated in `ByteRows`. Leaves are below 256 and ranges are in bounds | Per lowering step only |
-| Jubjub coordinate reuse | Always | `circuit_open_exact`, `entrypoint_open_exact` and `reconstruction_exact` in [ReuseCoordinates](../../Noctium/Verification/ReuseCoordinates.lean) | As for common subexpressions. Reconstruction also needs an accepted `constrain_eq` row to read equal values. Nothing is assumed about `from_coordinates` | Yes, for each reuse in the lowering |
+| Jubjub coordinate reuse | Always | `circuit_open_exact`, `entrypoint_open_exact` and `reconstruction_exact` in [ReuseCoordinates](../../Noctium/Verification/ReuseCoordinates.lean) | As for common subexpressions. Reconstruction also needs an accepted `constrain_eq` row to read equal values. Nothing is assumed about `from_coordinates` | Conditional on the `Earlier` premise |
 | Prune constant-true conditions | Always | `Passes.pruneEntrypoint_run`, `pruneEntrypoint_disclosure` | None beyond the source semantics | Yes, at source level |
 
 Lean reports only `propext`, `Classical.choice` and `Quot.sound` for the
@@ -41,8 +41,10 @@ scalar decoder, which rejects curve and byte rows in both modes, so it checks
 the premises and does not execute a whole token operation.
 
 The `Reuse` theorems are about the compiler's own lowering functions and hold in
-both directions. They leave five things open:
+both directions. They leave six things open:
 
+- that the lowering state at each actual reuse is `Earlier` than the final state.
+  Only the final state itself is proved to be, and no rows follow that one
 - that every byte leaf in a whole program is below 256. The compiler relies on
   input range rows, literal checks and `isWidenedByte`
 - a whole-program theorem for packing and byte leaves
