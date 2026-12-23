@@ -42,8 +42,7 @@ const receipts = report.receipts;
 assert.equal(receipts.length, expected.length, 'receipt count');
 const address = receipts[0].contractAddress;
 let owner;
-for (const [i, [event, installed, counter, slots]] of expected.entries()) {
-  const row = receipts[i];
+function checkReceipt(i, row, [event, installed, counter, slots], address) {
   assert.equal(row.event, event, `receipt ${i} event`);
   assert.equal(row.contractAddress, address, `receipt ${i} address`);
   const bytes = Buffer.from(row.contractStateHex, 'hex');
@@ -72,13 +71,18 @@ for (const [i, [event, installed, counter, slots]] of expected.entries()) {
   assert.equal(cells?.length, 2, `receipt ${i} slot count`);
   assert.deepEqual(cells.map((cell) => ledger.valueToBigInt(cell.asCell().value)), slots, `receipt ${i} slots`);
 }
+for (const [i, facts] of expected.entries()) checkReceipt(i, receipts[i], facts, address);
 
-function action(name, row) {
-  const extrinsic = Buffer.from(report.extrinsics[name], 'hex');
+function decode(name, hex, row) {
+  const extrinsic = Buffer.from(hex, 'hex');
   const start = extrinsic.indexOf(Buffer.from('midnight:transaction'));
   assert.ok(start >= 0, `${name} transaction`);
   const transaction = ledger.Transaction.deserialize('signature', 'proof', 'binding', extrinsic.subarray(start));
   assert.equal(transaction.transactionHash(), row.transactionId, `${name} transaction ID`);
+  return transaction;
+}
+function action(name, row) {
+  const transaction = decode(name, report.extrinsics[name], row);
   const actions = [...transaction.intents.values()].flatMap((intent) => intent.actions);
   assert.equal(actions.length, 1, `${name} actions`);
   assert.equal(actions[0].address, address, `${name} address`);
@@ -104,4 +108,35 @@ assert.deepEqual(updates('retirement', 7), ['remove migrate', 'authority 0'], 'r
 const migration = action('migration', receipts[4]);
 assert.ok(migration instanceof ledger.ContractCall, 'migration action');
 assert.equal(text(migration.entryPoint), 'migrate', 'migration entrypoint');
+
+// A second funded wallet raced the owner on another contract.
+const { competition } = report;
+const rival = competition.retirement.contractAddress;
+assert.notEqual(rival, address, 'competing contract');
+checkReceipt('retirement', competition.retirement, ['Maintain', next, 2n, [350n, 512n]], rival);
+const contractIntent = (transaction) => transaction.intents.get(1);
+const intentHash = (intent) => intent.eraseProofs().eraseSignatures().intentHash(1);
+const competing = (name, row) => decode(name, competition.extrinsics[name], row);
+const { stranger, owner: late } = competition.upgrade;
+const copied = contractIntent(competing('copiedUpgrade', stranger));
+const signed = contractIntent(competing('ownerUpgrade', late));
+for (const intent of [copied, signed]) {
+  assert.equal(intent.actions.length, 1, 'competing upgrade actions');
+  assert.ok(intent.actions[0] instanceof ledger.MaintenanceUpdate, 'competing upgrade');
+  assert.equal(intent.actions[0].address, rival, 'competing upgrade address');
+}
+// The stranger's intent is another one, with the owner's update and signature inside.
+assert.equal(copied.actions[0].toString(), signed.actions[0].toString(), 'copied update');
+assert.deepEqual(copied.actions[0].signatures, signed.actions[0].signatures, 'copied signature');
+assert.equal(signed.actions[0].signatures.length, 1, 'owner signature');
+assert.notEqual(intentHash(copied), intentHash(signed), 'copied intent');
+const { merged, ownerIntentId, ownerTransactionId } = competition.increase;
+const combined = competing('mergedIncrease', merged);
+assert.notEqual(combined.transactionHash(), ownerTransactionId, 'merged transaction ID');
+assert.deepEqual([...combined.intents.keys()].sort(), [1, 2, 3], 'merged segments');
+const kept = contractIntent(combined);
+assert.equal(intentHash(kept), ownerIntentId, 'the owner\'s intent inside the merged transaction');
+assert.ok(kept.actions.length === 1 && kept.actions[0] instanceof ledger.ContractCall, 'merged call');
+assert.equal(kept.actions[0].address, rival, 'merged call address');
+assert.equal(text(kept.actions[0].entryPoint), 'increase', 'merged entrypoint');
 console.log(JSON.stringify({ ledgerPackageVersion: packageInfo.version, contractAddress: address, checkedReceipts: receipts.length, verifiers }));
