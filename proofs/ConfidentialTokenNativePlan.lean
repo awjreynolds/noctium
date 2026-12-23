@@ -469,11 +469,13 @@ A guarded operation selects a zero address when its guard is off. The machine ne
 sees that value, because it skips the whole operation. `Item.plain` removes the
 selection, so a guarded plan is compared with the operands of the source effect. -/
 
+/-- The free names of a term. -/
 def refs : Term → List String
   | .ref n => [n]
   | .field _ | .bool _ | .uint .. | .bytes32 _ => []
   | .coordinate _ t | .cast _ t => refs t
-  | .uadd _ a b | .usub _ a b | .eq a b | .bind _ a b => refs a ++ refs b
+  | .uadd _ a b | .usub _ a b | .eq a b => refs a ++ refs b
+  | .bind n a b => refs a ++ (refs b).filter (· != n)
   | .select a b c => refs a ++ refs b ++ refs c
 
 private theorem evaluate_congr {t : Term} {env host : EvalEnv}
@@ -493,7 +495,10 @@ private theorem evaluate_congr {t : Term} {env host : EvalEnv}
     congr 1
     funext v
     refine ihb fun n m => ?_
-    rw [List.lookup_cons, List.lookup_cons, same n (List.mem_append_right _ m)]
+    rw [List.lookup_cons, List.lookup_cons]
+    cases other : n == name
+    · exact same n (List.mem_append_right _ (List.mem_filter.mpr ⟨m, by simp [bne, other]⟩))
+    · rfl
   | select a b c iha ihb ihc =>
     have a := iha fun n m => same n (List.mem_append_left _ (List.mem_append_left _ m))
     have b := ihb fun n m => same n (List.mem_append_left _ (List.mem_append_right _ m))
