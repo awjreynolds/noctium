@@ -50,7 +50,7 @@ Evidence differs by operation. Some have only a historical run. Check the [evide
 | C2 | Two successful private claims with equal public inputs, state and host context have equal declared observations. | Successful runs only, under the stated observer |
 | C3 | `BoundedScalars.apply` source and native executions correspond in both directions for certified artifacts. | Input bounds in the theorem |
 | C4 | `mint` and `burn` source and native executions correspond in both directions for checked artifact bytes. | Evaluation context, curve and hash assumptions |
-| C5 | A successful `burnFrom` source run yields a satisfying native witness and matching ledger effects. | One direction |
+| C5 | `burnFrom` source and native executions correspond in both directions for checked artifact bytes. The reverse direction was added at `5c4452d0`, after the pack commit. | Encoded entering ledger, the Midnight field modulus and a hand-written map from circuit wires to plan operands. No curve or hash law is assumed. |
 | C6 | A linked registry and vault pair commits exactly when the modeled eligibility conditions hold, with replay refused. | Model of both contracts and the ledger's atomic commit |
 | C7 | The six SDK operations have named soundness and completeness theorems for their checked artifacts. | `PairCaller` covers claim inspection, not callee execution. The constructor covers initialization. |
 | C8 | The modeled client commits private writes only after accepted evidence matching the request, and recovery returns the retained receipt. | Host model, trusted node and trusted journal |

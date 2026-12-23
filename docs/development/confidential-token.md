@@ -631,7 +631,7 @@ of evidence cover the same operations.
 | Operation | Correspondence theorem | Still open |
 | --- | --- | --- |
 | `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean), in both directions, for checked artifact bytes, an encoded snapshot and stated curve coordinates | Agreement with the native Rust implementation |
-| `burnFrom` | [`checked_execution`](../../proofs/ConfidentialTokenBurnFromFullSuccessor.lean), from an accepted source call to a satisfying assignment and encoded successor | The converse for arbitrary assignments, and agreement with the native Rust implementation |
+| `burnFrom` | [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean), in both directions, for checked artifact bytes, an encoded entering ledger and the Midnight field modulus. No curve or hash law is assumed. | Agreement with the native Rust implementation. The [wire map](#delegated-burn-equivalence) is written by hand. |
 | `transfer` | None. Its [theorems](../../proofs/ConfidentialTokenTransferOperation.lean) cover source execution | Compiler preservation |
 | `approve` | None. Its [theorems](../../proofs/ConfidentialTokenApproveOperation.lean) cover source execution | Compiler preservation |
 
@@ -1069,9 +1069,9 @@ remain separate obligations. The following positions start at zero.
 | Private | 65 | Private balance input |
 
 The replay rejects an extra declaration, reordered public keys, reordered
-private bytes, changed balance visibility and a renamed counter. Proving
-the complete witness relation, deriving the private balance, points and
-mask, and verifying the full ledger encoder remain open.
+private bytes, changed balance visibility and a renamed counter. The
+[equivalence theorem](#delegated-burn-equivalence) covers the complete
+witness relation and the ledger encoder.
 
 ### Delegated burn ledger execution
 
@@ -1241,7 +1241,7 @@ the nested map in slot 8. Missing entries start at one. A wrong cell type,
 an absent root or an overflowing successor fails. The supplied request
 must equal the previous value plus one. Twelve counter cases and six
 supply cases exercise these rules. The proof starts from the modeled
-ledger vector. Relating the entire vector to the source ledger stays open.
+ledger vector. The source encoder below builds that vector from a source ledger.
 
 The [record constructor](../../proofs/ConfidentialTokenBurnFromRecordInputs.lean)
 populates the owner key, spender key, four input ciphertext points and all
@@ -1283,6 +1283,8 @@ assignment satisfies the full circuit exactly when the debit fits the private
 balance and public supply and the requested counter equals the prior counter
 plus one. An absent counter starts at zero. Preparation checks both spender
 openings, so this equivalence says nothing about inputs rejected earlier.
+[`Forward.prepared`](../../proofs/ConfidentialTokenBurnFromForward.lean) shows
+that preparation succeeds whenever the matching source call does.
 
 With the Jubjub model, a matching owner secret and agreement of the incoming
 copies, `debit` proves both output ciphertexts open to the remaining balance
@@ -1344,8 +1346,55 @@ The [counter rejection proof](../../proofs/ConfidentialTokenBurnFromArtifactRetr
 does not assume a successful source call. Given a stored counter and a
 read resolving to the same spender, the modeled guard rejects stale or
 skipped values. An exhausted counter prevents a successful read. These
-rejections hold for arbitrary supplied outputs. They do not establish
-general soundness for arbitrary satisfying circuit assignments.
+rejections hold for arbitrary supplied outputs. The equivalence below
+covers arbitrary satisfying circuit assignments.
+
+### Delegated burn equivalence
+
+[`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean) relates native
+acceptance to the source call in both directions. It has four premises:
+
+- the ZKIR bytes pass `CurveCircuit.check`
+- the Impact bytes pass `ImpactBytes.check`
+- the entering source ledger encodes to the modeled roots
+- the evaluation context uses the Midnight field modulus
+
+For any hash function in the circuit relation, public and private input
+tapes, prior read trace and final machine, these two statements are equivalent:
+
+- **Native.** The ZKIR bytes decode, some assignment satisfies every row with
+  those tapes, and the decoded plan reaches that machine from the encoded ledger.
+- **Source.** Some typed arguments and spend counter have a successful ledger
+  read, those tapes and a successful `burnFrom` call. The read checks the caller
+  identity, both registered keys and the stored points. The next ledger encodes,
+  and the final machine holds that encoding and the call's read trace.
+
+[`native_to_source`](../../proofs/ConfidentialTokenBurnFromSoundness.lean)
+gives more detail for one satisfying assignment and accepted plan. It
+recovers the arguments and shows that witness preparation for them succeeds
+and rebuilds the same assignment. It also gives the exact source outputs.
+[`Forward.checked_execution`](../../proofs/ConfidentialTokenBurnFromForward.lean)
+goes the other way. Unlike the successor theorem above, it derives successful
+preparation from the source call.
+
+Neither direction assumes a law of the hash or curve oracles. Both sides use
+the same evaluation context, so agreement between those oracles and the native
+primitives stays open. The debit theorems above still need the Jubjub model.
+
+The plan names its operands and the circuit numbers its wires. The map between
+them, [`Recover.wires`](../../proofs/ConfidentialTokenBurnFromRecoverLedger.lean),
+is written by hand and is part of what the theorem says. Nothing derives it from
+the compiler or the artifacts. Two checks support it:
+
+- `Exact.wires_built` proves that a constructed witness yields the operands of
+  its typed arguments and ledger snapshot.
+- The [native comparison](#delegated-burn-native-comparison) runs the plan from
+  these wires in four cases and reaches the source successor each time. Changing
+  any one of 26 wires that the plan compares makes the plan reject.
+
+`approve` and `transferFrom` proofs are in progress. This checkout has no
+theorem connecting the source of `registerWithKey`, `sweep` or `transferFrom`
+to its emitted circuit and plan.
 
 ### Delegated burn native comparison
 

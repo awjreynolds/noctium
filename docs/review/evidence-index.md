@@ -37,7 +37,9 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 | C4 mint observer | `committed_two_run_iff` in [ConfidentialTokenMintChainPrivacy.lean](../../proofs/ConfidentialTokenMintChainPrivacy.lean) | Characterizes equality of the declared chain observations for two commits. It does not hide public supply changes. |
 | C4 burn, native to source | `native_to_source` in [ConfidentialTokenBurnSoundness.lean](../../proofs/ConfidentialTokenBurnSoundness.lean) | A satisfying burn circuit and accepted plan yield the matched source result. |
 | C4 burn, both directions | `iff_source` in [ConfidentialTokenBurnSoundness.lean](../../proofs/ConfidentialTokenBurnSoundness.lean) | Source success is equivalent to the existence of a satisfying witness and accepted plan. |
-| C5 delegated burn | `checked_execution` in [ConfidentialTokenBurnFromFullSuccessor.lean](../../proofs/ConfidentialTokenBurnFromFullSuccessor.lean) | Starts from source success and gives native execution facts. |
+| C5 delegated burn, source to native | `checked_execution` in [ConfidentialTokenBurnFromFullSuccessor.lean](../../proofs/ConfidentialTokenBurnFromFullSuccessor.lean) | Starts from source success and successful witness preparation and gives native execution facts. |
+| C5 delegated burn, native to source (`5c4452d0`) | `native_to_source` in [ConfidentialTokenBurnFromSoundness.lean](../../proofs/ConfidentialTokenBurnFromSoundness.lean) | A satisfying assignment and accepted plan yield recovered arguments, a successful source call and the encoded successor. |
+| C5 delegated burn, both directions (`5c4452d0`) | `iff_source` in [ConfidentialTokenBurnFromExact.lean](../../proofs/ConfidentialTokenBurnFromExact.lean) | A satisfying assignment and accepted plan exist exactly when the matching ledger read and source call succeed. Plan operands come from the hand-written map `Recover.wires`. |
 | C5 related native facts | `checked_burn` in [ConfidentialTokenBurnFromNativeProgram.lean](../../proofs/ConfidentialTokenBurnFromNativeProgram.lean) | Starts from a satisfying assignment and gives debit facts, given a matching owner key and agreeing incoming escrow copies. It does not conclude source success. |
 | Total supply | `native_sound_arbitrary`, `native_complete` in [ConfidentialTokenTotalSupplyNative.lean](../../proofs/ConfidentialTokenTotalSupplyNative.lean) | Relates the read and returned supply to the source state. |
 | Transfer, source only | `successful_transfer_conserves_authenticated` in [ConfidentialTokenTransferOperation.lean](../../proofs/ConfidentialTokenTransferOperation.lean) | Relates a successful source transfer to conserved amounts under key, ciphertext and curve premises. |
@@ -95,7 +97,7 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 
 - Release readiness of any operation or operation set
 - Native ledger correspondence for `transfer`, `approve`, `registerWithKey`, `sweep` and `transferFrom`
-- Soundness of `burnFrom` for every satisfying assignment and accepted plan
+- Derivation of the `burnFrom` map from circuit wires to plan operands. The [map is written by hand and checked](../development/confidential-token.md#delegated-burn-equivalence).
 - General Rust processor agreement with the Lean models
 - Reproducibility by independent builders on separate machines
 - Physical iOS or Android operation

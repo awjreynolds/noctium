@@ -2,7 +2,7 @@
 
 Start here for an outside security or specification review of Noctium. The pack supports issues [#23](https://github.com/awjreynolds/noctium/issues/23), [#102](https://github.com/awjreynolds/noctium/issues/102) and [#104](https://github.com/awjreynolds/noctium/issues/104). It prepares a review. No independent review has taken place, and nothing here approves a release or authorizes a public network deployment.
 
-The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 December 2026. Work on other branches is not described.
+The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 December 2026. Two later results are described and marked with their own commits: the [`burnFrom` equivalence](evidence-index.md#confidential-token) at `5c4452d0` and the [Jubjub coordinate controls](specification-questions.md#1-jubjub-coordinate-admission) at `430913a5`. Other later work is not described.
 
 | Read | To find |
 | --- | --- |
@@ -22,7 +22,7 @@ The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 Decem
 - **18 strict Foundation findings.** `PrivateClaim.claim` and `BoundedScalars.apply` each have nine. The [runbook](runbook.md#strict-policy-reports) lists the categories.
 - **No two-builder record.** The [cold replay](../development/bounded-scalars-cold-proof-replay.md) used two operating systems on one physical host. Agreement between independent builders on separate machines has no record.
 - **Missing native proofs for five token operations.** `transfer`, `approve`, `registerWithKey`, `sweep` and `transferFrom` have no Lean theorem connecting their source to the emitted circuit and ledger plan. `transfer` and `approve` have source theorems. A [localnet scenario](../../tests/confidential-token-localnet-evidence.json) from November did run zero-knowledge proofs for all sixteen entrypoints. Those runs are historical examples and do not replace the theorems.
-- **`burnFrom` is proved in one direction.** Source success yields a native witness and plan. No theorem derives source success from an arbitrary satisfying assignment and accepted plan.
+- **The `burnFrom` operand map is written by hand.** At the pack commit the proof ran only from source to native. [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean), added at `5c4452d0`, covers both directions. Its statement includes a hand-written map from circuit wires to plan operands. The map is checked, not derived from the artifacts.
 - **No physical-device evidence.** Mobile results come from an iOS simulator and an Android emulator. The [host table](../designs/architecture.md) records them.
 - **Most ledger evidence is historical.** Retained receipts come from earlier revisions. The [evidence index](evidence-index.md) names each one.
 
