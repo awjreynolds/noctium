@@ -79,6 +79,16 @@ class CompositionTests(unittest.TestCase):
             sorted(checker.expand(self.document), key=order), sorted(self.rows, key=order)
         )
 
+    def test_two_varying_types_expand_to_their_own_rows(self):
+        pairs = [("Bool", "Bytes32"), ("Bytes32", "Bool"), ("Bool", "Bool"), ("Native", "Native")]
+        rows = [{**probe("Native"), "combination": f"source={a}, target={b}"} for a, b in pairs]
+        document = checker.build(CLAIMS, rows, {})
+        self.assertEqual(checker.check(document, CLAIMS, rows), [])
+        self.assertEqual(
+            {row["combination"] for row in checker.expand(document)},
+            {row["combination"] for row in rows},
+        )
+
     def test_proof_status_by_direction(self):
         outcome = self.outcome(claims=["store", "store-witness"])
         self.assertEqual(outcome["proof"], {"reverse": "proved", "forward": "conditional"})
