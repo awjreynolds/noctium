@@ -159,7 +159,7 @@ private theorem path_step (save : _root_.Bool) (ks : List (List Nat)) (m : Machi
   simp only [List.foldlM_cons, List.foldlM_nil, step]
   cases index save (fieldCell i :: ks.map Cell.bytes32) m.stack <;> rfl
 
-private theorem single (m : Machine) (c : Opcode) : [c].foldlM step m = step m c := by
+theorem single (m : Machine) (c : Opcode) : [c].foldlM step m = step m c := by
   simp only [List.foldlM_cons, List.foldlM_nil]
   cases step m c <;> rfl
 

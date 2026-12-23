@@ -93,7 +93,8 @@ structure Compiled where
   deriving Repr
 
 def callerWires (caller : String) : List String :=
-  ["%input__noctium_bytes32_" ++ caller ++ "_high", "%input__noctium_bytes32_" ++ caller ++ "_low31"]
+  ["%input__noctium_bytes32_" ++ caller ++ "_high",
+    "%input__noctium_bytes32_" ++ caller ++ "_low31"]
 
 def guarded (call : Entrypoint) : List (Effect × Option (Expr .bool)) :=
   call.effects.zip call.effectGuards

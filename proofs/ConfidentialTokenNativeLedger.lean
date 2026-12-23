@@ -52,6 +52,81 @@ def Content.encode : Content → Encoder
   | .number => number64
   | .memos => memoNode
 
+/-- A counter leaf holds one bounded unsigned number. -/
+theorem number_encoded {a : LedgerValue} {b : Node}
+    (encoded : Content.number.encode a = some b) : ∃ n, a = .scalar (.uint (2 ^ 64 - 1) n) ∧
+      b = .cell (.u64 n) ∧ n ≤ 2 ^ 64 - 1 := by
+  simp only [Content.encode] at encoded
+  unfold number64 at encoded
+  split at encoded <;> try contradiction
+  split at encoded <;> cases encoded
+  rename_i fits
+  obtain ⟨rfl, fits⟩ := fits
+  exact ⟨_, rfl, rfl, fits⟩
+
+theorem number_encode {n : Nat} (fits : n ≤ 2 ^ 64 - 1) :
+    Content.number.encode (.scalar (.uint (2 ^ 64 - 1) n)) = some (.cell (.u64 n)) := by
+  simp only [Content.encode, number64, fits, and_self, ite_true]
+
+private theorem native_fields {fields : List Value} {values : List Scalar}
+    (all : fields.mapM (fun v => do
+      let .native n := v | none
+      guard (n < Field.modulus)
+      return scalar n) = some values) :
+    ∃ ns : List Nat, fields = ns.map Value.native ∧ (∀ n ∈ ns, n < Field.modulus) ∧
+      values = ns.map scalar := by
+  induction fields generalizing values with
+  | nil => cases all; exact ⟨[], rfl, by simp, rfl⟩
+  | cons field fields ih =>
+    rw [List.mapM_cons] at all
+    obtain ⟨value, one, all⟩ := Option.bind_eq_some_iff.mp all
+    obtain ⟨rest, two, all⟩ := Option.bind_eq_some_iff.mp all
+    cases all
+    obtain ⟨ns, rfl, small, rfl⟩ := ih two
+    cases field <;> try contradiction
+    rename_i n
+    obtain ⟨_, bound, one⟩ := Option.bind_eq_some_iff.mp one
+    cases one
+    exact ⟨n :: ns, rfl, List.forall_mem_cons.mpr ⟨by simpa [guard] using bound, small⟩, rfl⟩
+
+/-- A record leaf holds canonical field elements in the layout of its kind. -/
+theorem record_encoded {kind : RecordKind} {a : LedgerValue} {b : Node}
+    (encoded : (Content.record kind).encode a = some b) :
+    ∃ ns : List Nat, a = .composite (.structure (layout kind)) (ns.map Value.native) ∧
+      ns.length = kind.fields.length ∧ (∀ n ∈ ns, n < Field.modulus) ∧
+      b = .cell (.record kind (ns.map scalar)) := by
+  simp only [Content.encode] at encoded
+  unfold leaf at encoded
+  split at encoded <;> try contradiction
+  rename_i id fields
+  split at encoded <;> try contradiction
+  rename_i same
+  subst same
+  obtain ⟨_, checked, encoded⟩ := Option.bind_eq_some_iff.mp encoded
+  obtain ⟨values, all, encoded⟩ := Option.bind_eq_some_iff.mp encoded
+  have length : fields.length = kind.fields.length := by simpa [guard] using checked
+  obtain ⟨ns, rfl, small, rfl⟩ := native_fields all
+  cases encoded
+  exact ⟨ns, rfl, by simpa using length, small, rfl⟩
+
+theorem record_encode {kind : RecordKind} {ns : List Nat}
+    (length : ns.length = kind.fields.length) (small : ∀ n ∈ ns, n < Field.modulus) :
+    (Content.record kind).encode (.composite (.structure (layout kind)) (ns.map Value.native)) =
+      some (.cell (.record kind (ns.map scalar))) := by
+  have all : (ns.map Value.native).mapM (fun v => do
+      let .native n := v | none
+      guard (n < Field.modulus)
+      return scalar n) = some (ns.map scalar) := by
+    clear length
+    induction ns with
+    | nil => rfl
+    | cons n ns ih =>
+      obtain ⟨one, rest⟩ := List.forall_mem_cons.mp small
+      rw [List.map_cons, List.mapM_cons, ih rest]
+      simp [guard, one]
+  simp only [Content.encode, leaf, ite_true, record, List.length_map, length, guard]
+  exact congrArg (Option.bind · _) all
+
 inductive Slot where
   | tree (depth : Nat) (value : Content)
   | flag
@@ -119,7 +194,7 @@ theorem nested_nested (a b : Nat) (f : Encoder) : nested (a + b) f = nested a (n
   | zero => rw [Nat.zero_add]; rfl
   | succ a ih => rw [Nat.succ_add, nested, nested, ih]
 
-private theorem as_map {f : Encoder} {value : LedgerValue} {node : Node}
+theorem map_pair {f : Encoder} {value : LedgerValue} {node : Node}
     (ok : encodeTree f value = some node) :
     ∃ xs ys, value = .map xs ∧ node = .map ys ∧ entries f xs = some ys := by
   cases value <;> try contradiction
@@ -127,7 +202,7 @@ private theorem as_map {f : Encoder} {value : LedgerValue} {node : Node}
   obtain ⟨ys, found, rfl⟩ := Option.map_eq_some_iff.mp ok
   exact ⟨xs, ys, rfl, rfl, found⟩
 
-private theorem child {f : Encoder} {xs : List (Value × LedgerValue)} {ys : Entries}
+theorem child_agrees {f : Encoder} {xs : List (Value × LedgerValue)} {ys : Entries}
     (ok : entries f xs = some ys) (k : List Nat) :
     Agree? f (xs.lookup (.bytes 32 k)) (ys.lookup k) := by
   have h := ConfidentialTokenBurnFrom.SourceEncoding.lookup ok k
@@ -149,8 +224,8 @@ theorem get_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {no
   induction ks generalizing root node with
   | nil => exact ok
   | cons k ks ih =>
-    obtain ⟨xs, ys, rfl, rfl, found⟩ := as_map ok
-    have here := child found k
+    obtain ⟨xs, ys, rfl, rfl, found⟩ := map_pair ok
+    have here := child_agrees found k
     change Agree? f ((xs.lookup (.bytes 32 k)).bind fun value =>
       (mint_semantics_helper% treeLookup) value (keys ks)) ((ys.lookup k).bind (getPath · ks))
     cases hx : xs.lookup (Value.bytes 32 k) <;> cases hy : ys.lookup k <;>
@@ -164,7 +239,7 @@ theorem set_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {no
   induction ks generalizing root node with
   | nil => cases root <;> exact encoded
   | cons k ks ih =>
-    obtain ⟨xs, ys, rfl, rfl, found⟩ := as_map ok
+    obtain ⟨xs, ys, rfl, rfl, found⟩ := map_pair ok
     obtain ⟨first, rest⟩ := List.forall_mem_cons.mp canonical
     cases ks with
     | nil =>
@@ -172,7 +247,7 @@ theorem set_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {no
       exact ConfidentialTokenBurnFrom.SourceEncoding.tree_iff.mpr
         (ConfidentialTokenBurnFrom.MapUpdate.update found first encoded)
     | cons k' ks =>
-      have here := child found k
+      have here := child_agrees found k
       change Agree? (encodeTree (nested (ks.length + 1) f))
         ((xs.lookup (.bytes 32 k)).bind fun inner =>
           ((mint_semantics_helper% treeSet) inner (keys (k' :: ks)) value).bind fun next =>
@@ -196,7 +271,7 @@ theorem drop_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {n
   induction ks generalizing root node with
   | nil => cases node <;> trivial
   | cons k ks ih =>
-    obtain ⟨xs, ys, rfl, rfl, found⟩ := as_map ok
+    obtain ⟨xs, ys, rfl, rfl, found⟩ := map_pair ok
     obtain ⟨first, rest⟩ := List.forall_mem_cons.mp canonical
     cases ks with
     | nil =>
@@ -204,7 +279,7 @@ theorem drop_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {n
       exact ConfidentialTokenBurnFrom.SourceEncoding.tree_iff.mpr
         (ConfidentialTokenBurnFrom.MapUpdate.erase found k)
     | cons k' ks =>
-      have here := child found k
+      have here := child_agrees found k
       change Agree? (encodeTree (nested (ks.length + 1) f))
         ((xs.lookup (.bytes 32 k)).bind fun inner =>
           ((mint_semantics_helper% treeRemove) inner (keys (k' :: ks))).bind fun next =>
@@ -236,6 +311,9 @@ private theorem mapM_get {α β : Type} {f : α → Option β} {xs : List α} {y
     cases i with
     | zero => exact one.symm
     | succ i => simpa using (ih two i).1
+
+theorem mapM_length {α β : Type} {f : α → Option β} {xs : List α} {ys : List β}
+    (ok : xs.mapM f = some ys) : ys.length = xs.length := (mapM_get ok 0).2
 
 private theorem mapM_congr {α β : Type} {f g : α → Option β} {xs : List α}
     (same : ∀ x ∈ xs, f x = g x) : xs.mapM f = xs.mapM g := by

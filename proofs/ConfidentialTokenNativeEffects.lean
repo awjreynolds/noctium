@@ -24,14 +24,14 @@ def refOf : {ty : Ty} → Expr ty → Option String
   | _, .disclose _ value => refOf value
   | _, _ => none
 
-private def keyName (Γ : Symbols) : PathKey → Option String
+def keyName (Γ : Symbols) : PathKey → Option String
   | .mk (.bytes 32) value => do
     let name ← refOf value
     let (.bytes 32, .bytes _ _) ← Γ.lookup name | none
     return name
   | _ => none
 
-private def fieldName (Γ : Symbols) : LedgerFieldExpr → Option String
+def fieldName (Γ : Symbols) : LedgerFieldExpr → Option String
   | .mk .native value => do
     let name ← refOf value
     let (.native, .field _) ← Γ.lookup name | none
@@ -44,20 +44,20 @@ def kindOf (ty : Types.CompositeType) : Option RecordKind :=
   [.jubjubKey, .pending, .spendable, .memo, .escrow].find? fun kind =>
     ty = shape kind
 
-private def bare (ops : List Operation) : List Item := ops.map fun op => ⟨none, .base op⟩
+def unguarded (ops : List Operation) : List Item := ops.map fun op => ⟨none, .base op⟩
 
 /-- Write one value under the last key of a path. -/
-private def writeOps (i : Nat) (names : List String) (make : List Operation) :
+def writeOps (i : Nat) (names : List String) (make : List Operation) :
     Option (List Item) := do
   let last ← names.getLast?
   let parents := names.dropLast
-  return bare (.indexPath i Bool.true (parents.map .ref) :: .push Bool.false .bytes32 (.ref last) ::
-    make ++ [.insert (parents.length + 2)])
+  return unguarded (.indexPath i Bool.true (parents.map .ref) ::
+    .push Bool.false .bytes32 (.ref last) :: make ++ [.insert (parents.length + 2)])
 
 def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
   | .readCell "initialized" d .bool => do
     let f ← locateInput steps d .«public» .bool
-    let items := bare [.dup, .index 5 Bool.false, .popeq .field (.cast .native (.ref d))]
+    let items := unguarded [.dup, .index 5 Bool.false, .popeq .field (.cast .native (.ref d))]
     return { binds := [(d, (.bool, f.rep))], items, rows := f.rows, bits := f.bits }
   | .memberPath name d path => do
     let (i, depth, _) ← treeSlot name
@@ -65,7 +65,7 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
     guard (names.length ≤ depth)
     let last ← names.getLast?
     let f ← locateInput steps d .«public» .bool
-    let items := bare [.dup, .indexPath i Bool.false (names.dropLast.map .ref),
+    let items := unguarded [.dup, .indexPath i Bool.false (names.dropLast.map .ref),
         .push Bool.false .bytes32 (.ref last),
         .member, .popeq .bit (.ref d)]
     return { binds := [(d, (.bool, f.rep))], items, rows := f.rows, bits := f.bits }
@@ -76,14 +76,14 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
       destinations.length = kind.fields.length ∧ ∀ d ∈ destinations, d.2 = .native)
     return {
       binds := destinations.map fun d => (d.1, (.native, .field (.reference ("%input_" ++ d.1))))
-      items := bare [.dup, .indexPath i Bool.false (names.map .ref),
+      items := unguarded [.dup, .indexPath i Bool.false (names.map .ref),
         .popeqFields kind (destinations.map fun d => .ref d.1)] }
   | .counterRead name d path => do
     let (i, depth, .number) ← treeSlot name | none
     let names ← path.mapM (keyName Γ)
     guard (names.length = depth)
     let f ← locateInput steps d .«public» (.uint (2 ^ 64 - 1))
-    let items := bare [.dup, .indexPath i Bool.false (names.map .ref), .popeq .u64 (.ref d)]
+    let items := unguarded [.dup, .indexPath i Bool.false (names.map .ref), .popeq .u64 (.ref d)]
     return { binds := [(d, (.uint (2 ^ 64 - 1), f.rep))], items, rows := f.rows, bits := f.bits }
   | .emptyMapPath name path => do
     let (i, depth, _) ← treeSlot name
@@ -106,7 +106,7 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
     let (i, depth, .number) ← treeSlot name | none
     let names ← path.mapM (keyName Γ)
     guard (names.length = depth ∧ amount < 2 ^ 32)
-    return { items := bare [.indexPath i Bool.true (names.map .ref), .addImmediate amount,
+    return { items := unguarded [.indexPath i Bool.true (names.map .ref), .addImmediate amount,
       .insert (names.length + 1)] }
   | .removePath name path => do
     let (i, depth, _) ← treeSlot name
@@ -157,6 +157,7 @@ def compileAll (steps : List Step) : Symbols → List (Effect × Option (Expr .b
     guard ((p.binds.map Prod.fst).Nodup ∧ ∀ n ∈ p.binds.map Prod.fst, n ∉ Γ.map Prod.fst)
     let (last, q) ← compileAll steps (p.binds ++ Γ) rest
     return (last, { binds := p.binds ++ q.binds, items := p.items ++ q.items
-                    rows := p.rows ++ q.rows, bits := p.bits ++ q.bits, tests := p.tests ++ q.tests })
+                    rows := p.rows ++ q.rows, bits := p.bits ++ q.bits
+                    tests := p.tests ++ q.tests })
 
 end OpenZeppelinPort.ConfidentialTokenNative
