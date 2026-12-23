@@ -82,7 +82,7 @@ def verify_replay_workers(build):
 
 # Pins for current replay. Retained records keep their original installed bytes.
 REPLAY_BROWSER_ADAPTER = "cf39150c2fec386f1d2504da07e42c338a3c00664a11baed14ab64dca80cac9c"
-REPLAY_NODE_ADAPTER = "ed3553cb5aba978711c5b2a577a25ef529aca07b9c1c750ee66ab0c6a7996f52"
+REPLAY_NODE_ADAPTER = "c159beed8cdca102d10e45531c044d874f1c5b3142759f3a63ebc000c9cbc80b"
 
 
 def verify_replay_node_adapter(build):
