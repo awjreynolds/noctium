@@ -48,7 +48,7 @@ row, and plans up to 160 KiB. The soundness theorems cover each new case.
 | Foundation source evidence | The three token calls, in the existing token job |
 | Archived Midnight application replay | New workflow, started by hand |
 
-The 18 layout migration tests with real proofs need built bundles. They run
+The 19 layout migration tests with real proofs need built bundles. They run
 through `replay-layout-migration.py --unit` and no hosted workflow runs them.
 
 ## Mutation testing

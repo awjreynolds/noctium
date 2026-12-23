@@ -50,7 +50,9 @@ pub enum AttemptOutcome {
     /// transaction changed the contract before it or later in the same block, its intent landed
     /// inside another transaction, or its update failed. Repeating it can apply the effect twice.
     Included,
-    /// It expired and no finalized transaction contains it, so it can never have an effect.
+    /// It expired and no finalized transaction contains it, so this transaction can never have an
+    /// effect. Another transaction may still have applied the same update, for example a copy of
+    /// the signed maintenance update. Check the stage and the cells before repeating it.
     Absent,
 }
 
@@ -71,6 +73,8 @@ impl LayoutMigration {
     /// Every declaration must be a scalar cell and all versions must declare the same number.
     /// Version 2 must seal a cell to a value that version 1 cannot hold in that slot, and its
     /// constructor takes no arguments. Without that cell a state could fit both versions.
+    /// An entrypoint with a checkpoint gives [`Error::UnsupportedActivity`], because
+    /// [`Self::observe`] could not settle a call that succeeded only in part.
     pub fn new(
         prior: ContractBundleSet,
         step: ContractBundleSet,
@@ -331,7 +335,8 @@ impl LayoutMigration {
     /// so that no attempt of this host predicts the state. The state comes only from the chain
     /// adapter's finalized snapshot. `latest` is the last attempt that this host journaled for the
     /// contract and did not cancel. It is at least the deployment. It must be settled, and the
-    /// [`AttemptOutcome`] says how. Repeat its effect only after [`AttemptOutcome::Absent`].
+    /// [`AttemptOutcome`] says how. Repeat its effect only after [`AttemptOutcome::Absent`], and
+    /// only if the stage and the cells show that nobody else caused it.
     /// The result is [`Error::UnresolvedAttempt`] while it can still land or needs its private
     /// commit. This neither submits `latest` nor changes its journal record.
     ///
@@ -477,6 +482,9 @@ impl LayoutMigration {
     }
 
     fn check_versions(&self) -> Result<()> {
+        for version in [&self.prior, &self.step, &self.next] {
+            refuse_checkpoints(version)?;
+        }
         let names = |version: &WitnessContractTarget| -> BTreeSet<String> {
             let bundles = &version.inner.bundles;
             bundles.iter().map(|(name, _)| name.to_owned()).collect()
@@ -600,6 +608,25 @@ fn plan(target: &WitnessContractTarget) -> Result<Plan> {
             .map_err(|_| Error::InvalidArtifacts)?,
     )
     .map_err(|_| Error::InvalidArtifacts)
+}
+
+/// The runtime turns each planned checkpoint into the ledger instruction that splits a call.
+/// A guarded checkpoint may run, so it counts too.
+fn refuse_checkpoints(version: &WitnessContractTarget) -> Result<()> {
+    for (_, bundle) in version.inner.bundles.iter() {
+        let plan = bundle
+            .file(Role::Plan)
+            .map_err(|_| Error::InvalidArtifacts)?;
+        let plan: Plan = serde_json::from_slice(plan).map_err(|_| Error::InvalidArtifacts)?;
+        let splits = plan.operations.iter().any(|operation| {
+            let (operation, _) = crate::unguarded_operation(operation);
+            matches!(operation, crate::Instruction::Checkpoint)
+        });
+        if splits {
+            return Err(Error::UnsupportedActivity);
+        }
+    }
+    Ok(())
 }
 
 /// Decode every root cell with the declared types. Sealed cells must hold their fixed values.

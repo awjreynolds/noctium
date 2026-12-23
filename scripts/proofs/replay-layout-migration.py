@@ -136,9 +136,9 @@ def read_extrinsic(row):
     return AUDIT["binary"](block["extrinsics"][row["extrinsicIndex"]]).hex()
 
 
-def environment(bundles, parameters):
+def environment(bundles, parameters, pins):
     return dict(os.environ, NOCTIUM_LAYOUT_MIGRATION_BUNDLES=str(bundles),
-                NOCTIUM_LAYOUT_MIGRATION_PINS=json.dumps(PINS), MIDNIGHT_PP=str(parameters),
+                NOCTIUM_LAYOUT_MIGRATION_PINS=json.dumps(pins), MIDNIGHT_PP=str(parameters),
                 CARGO_NET_OFFLINE="true")
 
 
@@ -163,9 +163,10 @@ def cargo_test(name, env, *flags):
 def run_unit(bundles):
     """Exercise every refusal with real proofs on an in-memory ledger."""
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
-    result = cargo_test(UNIT, environment(bundles, cache / "build/verified-params/ledger-9-zkir-321"))
-    require(result.returncode == 0 and "18 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
-    return {"liveLedgerRun": False, "unitTests": 18}
+    parameters = cache / "build/verified-params/ledger-9-zkir-321"
+    result = cargo_test(UNIT, environment(bundles, parameters, BUILD["ALL_PINS"]))
+    require(result.returncode == 0 and "19 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
+    return {"liveLedgerRun": False, "unitTests": 19}
 
 
 def run_case(case, env, work, endpoint, height):
@@ -189,7 +190,7 @@ def run_live(bundles, work):
         require(hashlib.sha256(source.read_bytes()).hexdigest() == pin, name)
         if not (work / "params" / name).exists():
             (work / "params" / name).symlink_to(source.resolve(strict=True))
-    env = environment(bundles, work / "params")
+    env = environment(bundles, work / "params", PINS)
     env.update(NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"))
     subprocess.run([*STAGED["CARGO"], CASE, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
     with COUNTER["CHAIN"]["disposable_node"]("noctium-layout-", separate_relay_bridge=True) as endpoint:

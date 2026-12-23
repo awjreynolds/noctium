@@ -580,6 +580,28 @@ fn refuses_versions_that_one_state_could_fit() {
     assert_eq!(double.check_versions(), Err(Error::BindingMismatch));
 }
 
+#[test]
+#[ignore = "requires all eight pinned layout migration bundles and K7 and K9 parameters"]
+fn refuses_a_checkpoint_in_any_version() {
+    let mut rng = StdRng::seed_from_u64(1606);
+    let owner = SigningKey::sample(&mut rng).verifying_key();
+    let mut build = |prior: &[&str], step: &[&str], next: &[&str]| {
+        let [prior, step, next] = [prior, step, next].map(bundles);
+        LayoutMigration::new(prior, step, next, START, owner.clone(), TTL, &mut rng).err()
+    };
+    let refused = Some(Error::UnsupportedActivity);
+    let (prior, step) = (["prior-store", "prior-total"], ["migration-migrate"]);
+    let next = ["next-increase", "next-total"];
+    assert_eq!(build(&prior, &step, &next), None);
+    // Every other rule accepts these versions. The checkpoint in version 1 is guarded.
+    assert_eq!(build(&["checkpoint-prior-store"], &step, &next), refused);
+    assert_eq!(
+        build(&prior, &["checkpoint-migration-migrate"], &next),
+        refused
+    );
+    assert_eq!(build(&prior, &step, &["checkpoint-next-increase"]), refused);
+}
+
 struct Stored(Vec<u8>);
 
 impl client::JournalStore for Stored {

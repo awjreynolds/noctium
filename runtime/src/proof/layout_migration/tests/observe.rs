@@ -501,6 +501,12 @@ fn an_upgrade_that_fails_after_a_copy_of_it_does_not_strand_the_owner() {
             network.include_block(&[&copy, &upgrade.sealed]).unwrap()
         } else {
             let mut landed = network.include_block(&[&copy]).unwrap();
+            // The owner's transaction can expire unused although its update took effect.
+            let expired = network.chain_at(TTL + 1);
+            let observed = network.observe_on(&expired, &upgrade.attempt("Submitted"));
+            let (current, outcome) = observed.unwrap();
+            assert_eq!(outcome, AttemptOutcome::Absent);
+            network.holds(&current, LayoutStage::Upgraded, ["44", "1"]);
             landed.extend(network.include_block(&[&upgrade.sealed]).unwrap());
             landed
         };

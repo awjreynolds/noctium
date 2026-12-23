@@ -93,7 +93,12 @@ flight. Then no attempt of the owner's host predicts the finalized state, and
 | --- | --- | --- |
 | `Accepted` | It finalized as predicted, and its private commit succeeded or lost to another writer | No, it is done |
 | `Included` | It finalized, but the host cannot accept it | Only if the state shows that the effect is missing. A changed total alone does not show that |
-| `Absent` | Its time to live passed and no finalized transaction contains it | Yes |
+| `Absent` | Its time to live passed and no finalized transaction contains it | Only if the stage and the cells show that nobody else caused it |
+
+`Absent` says that this transaction had no effect and never will. It does not say
+that the effect is missing. A copy of the owner's signed update may have applied it
+while the owner's own transaction was never included. The host must read the stage
+and the cells before it repeats anything.
 
 `Included` covers four cases:
 
@@ -132,6 +137,7 @@ The Rust tests cover these cases with real proofs on the in-memory ledger:
 | --- | --- |
 | Version 1 `store(10, 2)` lands while the upgrade is in flight | `Included`. The host observes the upgraded contract with 10, 2 and migrates it to 522 |
 | A copy of the signed upgrade lands first, in an earlier block or in the same one | `Included`, before and after the time to live. The contract is upgraded |
+| A copy of the signed upgrade lands and the owner's own never does | `Absent` after the time to live, although the contract is upgraded |
 | The upgrade never lands | Refused until its time to live has passed, then `Absent`. The host can propose again |
 | A stranger's `migrate` lands first | `Absent` after the time to live. The host observes 300, 512 and retires the contract |
 | The owner's `increase(50)` lands inside a merged transaction | `Included` with 350, before and after the time to live |
@@ -186,6 +192,12 @@ The owner continued from each observed state and finished the migration. The tes
 gave the stranger the owner's transactions directly and sent the stranger's first.
 It does not show how often a real competitor would win.
 
+Part of this table rests on the test alone. The record does not hold the slot values
+for blocks 47, 51 and 71. It lists the node's events and the owner's outcomes as the
+test reported them. It does not keep the extrinsic of the stranger's `migrate`, only
+its hashes and position. The contract state itself is kept only for the retirement in
+block 93.
+
 The run does not cover the following cases. They are shown only on the in-memory
 ledger: a version 1 call that lands during the upgrade, and two calls of different
 callers in one block.
@@ -214,7 +226,8 @@ lake env lean proofs/ByteTotalMigration.lean
 ## Reproduce
 
 Use the prerequisites from the [verifier upgrade](staged-verifier-upgrade.md#reproduce-on-a-fresh-development-ledger),
-with the K7 and K9 parameters instead of K6. The builder pins all five bundles.
+with the K7 and K9 parameters instead of K6. The builder pins the five
+bundles of the example and three with a checkpoint, which only the unit tests use.
 
 ```sh
 source scripts/noctium-dev-env.sh
@@ -236,6 +249,11 @@ node scripts/zkir/check-layout-migration.mjs "$work/report.json"
   encoding. `UInt`, `Bool` and `Native` share one. `Bytes n` does not.
 - Version 2 needs a sealed cell whose value version 1 cannot hold in that slot. Its
   constructor takes no arguments.
+- No version may have an entrypoint with a checkpoint, also not a guarded one. The
+  ledger can apply the part before a checkpoint and drop the rest. If another call
+  has also changed the contract, the node adapter cannot match that partial result,
+  and `observe` would never return a state. `LayoutMigration::new` refuses
+  such a bundle with `UnsupportedActivity`.
 - The ledger enforces none of these layout rules. Another host can ignore the
   stage check. Only the range and layout checks in the entrypoints stop it then.
 - Anyone may call `migrate` once it is installed. It takes no inputs, so another
@@ -253,7 +271,9 @@ node scripts/zkir/check-layout-migration.mjs "$work/report.json"
 - `observe` reads the state first and the attempt second. Both answers must come from
   one chain view. An adapter that spreads requests over several nodes could pair a
   new state with an old transaction history. The `ChainAdapter` contract forbids
-  that, and nothing in the host detects it.
+  that, and nothing in the host detects it. The `Node` adapter has one endpoint, but
+  it does not notice when that endpoint answers from an older finalized block than
+  the one in its last snapshot. This can happen behind a load balancer.
 - The `Node` adapter searches a limited number of blocks after the attempt was
   prepared. An older attempt without a private commit gives `Service` and no token.
 - Only `observe` recognizes an attempt that landed inside a merged transaction. The

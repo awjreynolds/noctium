@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Compile the two ByteTotal versions and their migration into five pinned bundles.
 
+Three more bundles contain a checkpoint. Only the unit tests use them, to show the refusal.
+
 Each pin is a manifest digest. The manifest binds the source, circuit, plan, metadata, both keys,
 the ABI header, the target profile and the ledger parameters.
 """
@@ -25,7 +27,9 @@ PARAMETERS = {
     "bls_midnight_2p7": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
     "bls_midnight_2p9": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
 }
-VERSIONS = {"prior": ("store", "total"), "migration": ("migrate",), "next": ("increase", "total")}
+VERSIONS = {"prior": ("store", "total"), "migration": ("migrate",), "next": ("increase", "total"),
+            "checkpoint-prior": ("store",), "checkpoint-migration": ("migrate",),
+            "checkpoint-next": ("increase",)}
 PINS = {
     "prior-store": "5619b378360091643b12ba964ba408499123e1f0126ddafeb89281f93552ea91",
     "prior-total": "09c555cade3c8da8c2f00bd674499f4962c69af57a34237bee2e90e9e4d7184e",
@@ -33,6 +37,13 @@ PINS = {
     "next-increase": "4f5dc401c19aed0f8d5df6f2d990eb6822ed9f9f7aeb8a9b7481eaa22352f931",
     "next-total": "53c7f28a7bf36665d7223741f5e27edbbd391a6d79398540cde2b083286f565a",
 }
+
+CHECKPOINT_PINS = {
+    "checkpoint-prior-store": "837775dcc3b9fad450a764fc8b19a32dceeb004a72fde9dee7cfae06e5308b99",
+    "checkpoint-migration-migrate": "1e7ee3b2ffc835e8e3b5516373071bcf057f98eb2e635c44a61854a603f5db46",
+    "checkpoint-next-increase": "36b682d2d55251aebc65daa75e7abc7b9f8bdc848982960c023c7db5af9c8509",
+}
+ALL_PINS = PINS | CHECKPOINT_PINS
 
 
 def check_toolchain(cache):
@@ -80,7 +91,7 @@ def assemble(name, parts, scratch, staged, assembler):
     bundle = staged / name
     result = run(str(assembler), "assemble", str(recipe), str(bundle))
     pin = json.loads(result.stdout)["manifestSha256"]
-    require(pin == PINS.get(name), f"changed {name} manifest: {pin}")
+    require(pin == ALL_PINS.get(name), f"changed {name} manifest: {pin}")
     run(str(assembler), "verify", str(bundle), pin)
 
 
@@ -118,7 +129,7 @@ def main():
                 assemble(name, parts, scratch, staged, assembler)
         staged.rename(destination)
     print("NOCTIUM_LAYOUT_MIGRATION_BUNDLES=" + str(destination))
-    print("NOCTIUM_LAYOUT_MIGRATION_PINS='" + json.dumps(PINS, sort_keys=True) + "'")
+    print("NOCTIUM_LAYOUT_MIGRATION_PINS='" + json.dumps(ALL_PINS, sort_keys=True) + "'")
     print("MIDNIGHT_PP=" + str(cache / "build/verified-params/ledger-9-zkir-321"))
 
 
