@@ -22,7 +22,10 @@ abbrev instr (i : Instruction) : Step := row (.scalar i)
 
 def decodeStep (returns : List String) (ctx : Context) (raw : Json) :
     Except String (Step × Context) := do
-  if (← stringField raw "op") == "public_input" && !(← raw.getObjVal? "guard").isNull then
+  let guarded := match raw.getObjVal? "guard" with
+    | .ok guard => !guard.isNull
+    | .error _ => Bool.false
+  if (← stringField raw "op") == "public_input" && guarded then
     exactFields raw ["op", "guard", "type", "output"]
     ensure ((← stringField raw "type") == "Scalar<BLS12-381>") "unsupported guarded input type"
     let guard ← readWire ctx .field (← stringField raw "guard")
