@@ -66,7 +66,31 @@ private unsafe def TermArena.intern (term : Term) : StateM TermArena Nat := do
   modify fun arena => {arena with physical := arena.physical.insert address id}
   return id
 
+/-- Compare at most `fuel` pairs of nodes side by side. This stops at the first
+difference and skips subterms that are the same object. `none` means the terms
+share too little structure to decide within the budget. -/
+private unsafe def Term.equalWithin : Nat → List (Term × Term) → Option Bool
+  | _, [] => some true
+  | 0, _ :: _ => none
+  | fuel + 1, (left, right) :: rest =>
+    if ptrAddrUnsafe left == ptrAddrUnsafe right then equalWithin fuel rest
+    else match left, right with
+      | .constant a, .constant b => if a == b then equalWithin fuel rest else some false
+      | .input a, .input b => if a == b then equalWithin fuel rest else some false
+      | .unary a x, .unary b y =>
+          if a == b then equalWithin fuel ((x, y) :: rest) else some false
+      | .binary a x y, .binary b z w =>
+          if a == b then equalWithin fuel ((x, z) :: (y, w) :: rest) else some false
+      | .select c x y, .select d z w =>
+          equalWithin fuel ((c, d) :: (x, z) :: (y, w) :: rest)
+      | .hash xs, .hash ys | .bytes xs, .bytes ys =>
+          if xs.length == ys.length then equalWithin fuel (xs.zip ys ++ rest) else some false
+      | _, _ => some false
+
+/-- Unequal terms usually differ near the root, so interning both graphs for each
+comparison is wasteful. Interning bounds the cost when the short walk is undecided. -/
 unsafe def Term.equalFast (left right : Term) : Bool := Id.run do
+  if let some decided := Term.equalWithin 256 [(left, right)] then return decided
   let ((leftId, rightId), _) := (do
     let leftId ← TermArena.intern left
     let rightId ← TermArena.intern right
