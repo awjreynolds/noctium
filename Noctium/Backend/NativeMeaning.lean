@@ -76,7 +76,6 @@ unsafe def Term.equalFast (left right : Term) : Bool := Id.run do
 /- Structural equality is total so acceptance checks have kernel-visible meaning.
 The comparison follows the same constructor, string and list order as derived BEq. -/
 mutual
-@[implemented_by Term.equalFast]
 def Term.equal : Term → Term → Bool
   | .constant a, .constant b => a == b
   | .input a, .input b => a == b
@@ -94,6 +93,40 @@ def Term.equalList : List Term → List Term → Bool
   | _, _ => false
 termination_by left right => sizeOf left + sizeOf right
 end
+
+/- This follows `Term.equal` because Lean names shared pattern-match helpers after
+the first definition that needs them. Frozen theorem digests cover those names. -/
+
+/-- Compare at most `fuel` pairs of nodes side by side. This stops at the first
+difference and skips subterms that are the same object. `none` means the terms
+share too little structure to decide within the budget. -/
+private unsafe def Term.equalWithin : Nat → List (Term × Term) → Option Bool
+  | _, [] => some true
+  | 0, _ :: _ => none
+  | fuel + 1, (left, right) :: rest =>
+    if ptrAddrUnsafe left == ptrAddrUnsafe right then equalWithin fuel rest
+    else match left, right with
+      | .constant a, .constant b => if a == b then equalWithin fuel rest else some false
+      | .input a, .input b => if a == b then equalWithin fuel rest else some false
+      | .unary a x, .unary b y =>
+          if a == b then equalWithin fuel ((x, y) :: rest) else some false
+      | .binary a x y, .binary b z w =>
+          if a == b then equalWithin fuel ((x, z) :: (y, w) :: rest) else some false
+      | .select c x y, .select d z w =>
+          equalWithin fuel ((c, d) :: (x, z) :: (y, w) :: rest)
+      | .hash xs, .hash ys | .bytes xs, .bytes ys =>
+          if xs.length == ys.length then equalWithin fuel (xs.zip ys ++ rest) else some false
+      | _, _ => some false
+
+/-- Unequal terms usually differ near the root, so interning both graphs for each
+comparison is wasteful. Interning bounds the cost when the short walk is undecided. -/
+private unsafe def Term.equalEarly (left right : Term) : Bool :=
+  match Term.equalWithin 256 [(left, right)] with
+  | some decided => decided
+  | none => Term.equalFast left right
+
+attribute [implemented_by Term.equalEarly] Term.equal
+
 mutual
 theorem Term.equal_iff : (left right : Term) → Term.equal left right = true ↔ left = right
   | .constant a, .constant b => by simp [Term.equal]

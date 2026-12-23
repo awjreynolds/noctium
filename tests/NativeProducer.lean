@@ -102,6 +102,24 @@ private def replace (value : Json) (name : String) (replacement : Json) : Json :
     #[input, repeated, repeated, lone, guarded, guarded, immediate, immediate, output] ==
     #[input, repeated, lone, guarded, guarded, immediate, immediate, output]
 
+/-- Nest one leaf under `depth` additions. Separate calls share no objects. -/
+private def nestedTerm (leaf : String) : Nat → Native.Term
+  | 0 => .input leaf
+  | depth + 1 => .binary "add" (nestedTerm leaf depth) (.constant depth)
+
+/- Term equality is exact on both sides of its short side-by-side comparison. -/
+#guard [1, 100, 1000].all fun depth =>
+  let terms := ["%a", "%a", "%b"].map fun leaf => nestedTerm leaf depth
+  terms.map (terms[0]! == ·) == [true, true, false]
+#guard
+  let a := Native.Term.input "%a"
+  let b := Native.Term.input "%b"
+  let terms := [a, b, .constant 0, .constant 1, .unary "neg" a, .unary "not" a, .unary "neg" b,
+    .binary "add" a b, .binary "mul" a b, .binary "add" b b, .binary "add" a a,
+    .select a a b, .select b a b, .select a b b, .select a a a,
+    .hash [], .hash [a], .hash [a, b], .hash [b, a], .bytes [], .bytes [a], .bytes [a, b]]
+  terms.zipIdx.all fun (left, i) => terms.zipIdx.all fun (right, j) => (left == right) == (i == j)
+
 #guard instructionNames.length == 47
 #guard valueTypeNames.length == 15
 #guard instructionNames.eraseDups.length == 47
