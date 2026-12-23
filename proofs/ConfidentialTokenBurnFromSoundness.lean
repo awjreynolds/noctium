@@ -74,7 +74,8 @@ def applyPlan (impact : ArtifactBytes.Bytes) (ctx : EvalContext) (r : Roots) (pr
     | .error _ => none
     | .ok d => ImpactArtifact.run ctx (Recover.wires w) d r.ledger prior
 
-/-- The source transition that an accepted native execution stands for. -/
+/-- The source transition that an accepted native execution stands for. The witness is
+the one that preparation constructs for the recovered arguments. -/
 def Matched (ctx : EvalContext) (state : LedgerState) (r : Roots) (w : Witness)
     (streams : InputStreams) (prior : List Cell) (last : Machine) : Prop :=
   ∃ (i : PrivateInputs.Inputs) (req : EpochWitness.Epoch) (s : CompleteWitness.State)
@@ -83,7 +84,7 @@ def Matched (ctx : EvalContext) (state : LedgerState) (r : Roots) (w : Witness)
     let a := params i owner req s
     let out := Recover.result w
     readState ctx r.ledger i owner = some s ∧ prepare ctx a = some out ∧
-    streams = CompleteWitness.streams a out w ∧
+    streams = CompleteWitness.streams a out w ∧ build a out w = w ∧
     burnFromEntry.run ctx (SourceArguments.bindings a) state =
       .ok (Recover.outputs a out, next) ∧
     encodeState next = some successor ∧
@@ -119,6 +120,7 @@ theorem native_to_source (checked : CurveCircuit.check circuit = Bool.true)
   cases Except.ok.inj (parsed.symm.trans parsed')
   cases Except.ok.inj (program.symm.trans program')
   rw [← Recover.wires_eq rec o, ran, same] at action
-  exact ⟨i, req, s, next, successor, load, ok, tapes.symm, source, final, Option.some.inj action⟩
+  exact ⟨i, req, s, next, successor, load, ok, tapes.symm, same, source, final,
+    Option.some.inj action⟩
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom.Soundness

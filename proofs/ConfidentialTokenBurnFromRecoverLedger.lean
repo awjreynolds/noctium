@@ -28,9 +28,9 @@ def outputs (a : Params) (out : CompleteWitness.Result) : EvalEnv :=
   nativeBindings outputNames (ImpactOperands.result a out) ++
   [("caller", .bytes 32 a.digests.caller)]
 
-private def nat (w : Witness) (n : String) : Value := .native (w.native n).val
-private def flag (w : Witness) (n : String) : Value := .bool (decide (w.native n = one))
-private def pair (w : Witness) (x y : String) : Value :=
+def nat (w : Witness) (n : String) : Value := .native (w.native n).val
+def flag (w : Witness) (n : String) : Value := .bool (decide (w.native n = one))
+def pair (w : Witness) (x y : String) : Value :=
   .jubjubPoint (w.native x).val (w.native y).val
 
 /-- Operands of the plan read from circuit wires alone. Membership bits, stored
