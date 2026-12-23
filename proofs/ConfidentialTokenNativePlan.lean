@@ -8,7 +8,7 @@ namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation NativeRelationJson
 open ConfidentialTokenMintImpactMachine
-open ConfidentialTokenMintImpactPlan (Term Operation Alignment RecordKind decodeOperation decodeGuard)
+open ConfidentialTokenMintImpactPlan (Term Operation decodeOperation decodeGuard)
 open ConfidentialTokenMintImpactExecution (evaluate instantiate valid)
 open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
 open ConfidentialTokenMintCreditCompleteness (high low)
@@ -107,7 +107,7 @@ def planBytes (entrypoint caller : String) (bytes : ArtifactBytes.Bytes) : Excep
 The machine steps are those of the mint model. `Rem` pops the key and the map. The
 new map keeps the strength of the old one, as in onchain-vm/src/vm.rs at a2b3012. -/
 
-private def removeKey : Stack → Option Stack
+def removeKey : Stack → Option Stack
   | ⟨_, .cell (.bytes32 key)⟩ :: ⟨s, .map entries⟩ :: rest =>
     some (⟨s, .map (entries.filter fun pair => pair.1 != key)⟩ :: rest)
   | _ => none
