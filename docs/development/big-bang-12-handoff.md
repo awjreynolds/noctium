@@ -263,9 +263,9 @@ without another submission.
 
 `--live-node-recovery` with `--sdk-archive` runs the Node submitter from an
 installed SDK archive and writes the
-[installed SDK record](sdk-staged-upgrade-installed.json). The present record
-is from the earlier run with a Rust submitter, so `--check-installed-recovery`
-refuses it. It needs a new run on Ledger 10.
+[installed SDK record](sdk-staged-upgrade-installed.json). On Ledger 10, Node submitted each change once.
+The replacement finalized at block 11 and the lock at block 17.
+`--check-installed-recovery` verifies both recoveries.
 
 ### Prepared submission regression checks
 

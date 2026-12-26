@@ -6,7 +6,7 @@ A run on this page that names no ledger used Ledger 9 and has not been repeated 
 
 [Big Bang 11](development/big-bang-11-handoff.md) brought transaction recovery and typed results to the SDK. Local checks compared 589,824 readback cases across six operations. Three Node recovery runs covered nine finalized transactions, including reply loss after commit. They used an [older build](development/typescript-sdk-replay.md#runs-not-repeated-on-the-current-build) on Ledger 9 and are not evidence for the current one. Their record is deleted. In `fcbbb832`, the K8 caller and K7 claim settled in one funded Ledger 9 transaction. The [mutation log](development/big-bang-11-mutations.md) lists the defects each test caught.
 
-[Big Bang 12](development/big-bang-12-handoff.md) added recovery for verifier replacement and locking. In the [installed SDK run](development/sdk-staged-upgrade-installed.json), each update was submitted once. New Node workers verified finality after the reply was lost and preserved the committed state across another restart. The run used Ledger 9 and needs new evidence on Ledger 10.
+[Big Bang 12](development/big-bang-12-handoff.md) added recovery for verifier replacement and locking. In the [installed SDK run](development/sdk-staged-upgrade-installed.json), each update was submitted once. New Node workers verified finality after the reply was lost and preserved the committed state across another restart. The run used Ledger 10.
 
 Both merges passed [Linux SDK qualification](development/typescript-sdk-replay.md#linux-qualification-results) under the development policy. The Linux transactions covered `ScalarWitness.claim` only. The 24 strict release checks remain open. The [15 December status](development/roadmap-local-qualification-2026-12-15.md) records earlier experiments and limits.
 
@@ -226,7 +226,7 @@ Strict mode still lists nine unmet requirements for each operation.
   The [installed SDK](development/big-bang-12-handoff.md#installed-sdk-recovery)
   repeated both recoveries on a fresh ledger with all 26 package files checked.
   In the [Node proposal run](development/sdk-staged-upgrade-proposal.json) on
-  Ledger 9, Node submitted the verifier replacement and the lock once each. In
+  Ledger 10, Node submitted the verifier replacement and the lock once each. In
   the [run's code](../runtime/src/localnet/staged_upgrade_node.rs), a separate Rust
   process holds the owner key and signs. A [layout migration](development/layout-migration.md) converted two
   stored bytes to one 16-bit cell after a signed upgrade, on one local ledger from the

@@ -70,16 +70,15 @@ all five states and both maintenance transactions in each.
 
 | Record | Finalized blocks | Replacement | Lock |
 | --- | --- | ---: | ---: |
-| [Checkout](sdk-staged-upgrade-proposal.json) | 5, 8, 11, 14, 19 | 11 | 19 |
+| [Checkout](sdk-staged-upgrade-proposal.json) | 4, 7, 10, 13, 16 | 10 | 16 |
 | [Installed SDK](sdk-staged-upgrade-proposal-installed.json) | 5, 8, 11, 14, 17 | 11 | 17 |
 
 Each worker exited with code 42 after broadcast and before the
-acknowledgement. The replacement recovered from `Submitted` and the lock from
-`AwaitingCas`. Each recovery made one private commit and no submission.
+acknowledgement. Both the replacement and the lock recovered from `Submitted`. Each recovery made one private commit and no submission.
 A replay after the lock made no private write.
 
 The installed run checked all 26 package files against archive
-`752f639f60537edefdb6e524ccb4b081461e8254f722a0c86d20751a856f8ab3`.
+`06a320bff514165b0913349a6509426eb26b1377f1be427f8bd2d3aa4b9736bc`.
 The archive and runtime binaries stay local.
 
 ## Refusals

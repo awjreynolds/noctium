@@ -22,10 +22,10 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 ## Recover transactions and upgrade contracts
 
 - **Use one TypeScript client on Node and Chrome.** Generate types and codecs from Lean. [Replay a claim](docs/development/typescript-sdk-replay.md) and recover the original receipt if the worker loses the acknowledgement.
-- **Replace a verifier at the same address.** In a [staged upgrade](docs/development/sdk-staged-upgrade-proposal.json) on a Ledger 9 development ledger, Node submitted the new verifier and the lock once each, and both were finalized. The contract kept its saved value of 14, accepted a call under the new verifier and locked at 15.
+- **Replace a verifier at the same address.** In a [staged upgrade](docs/development/sdk-staged-upgrade-proposal.json) on a Ledger 10 development ledger, Node submitted the new verifier and the lock once each, and both were finalized. The contract kept its saved value of 14, accepted a call under the new verifier and locked at 15.
 - **Check the recovery evidence.** The [installed SDK replay](docs/development/sdk-staged-upgrade-installed.json) recovered both maintenance operations after worker exits. Each committed private state once, with no repeat submission.
 
-The [Linux checks](docs/development/typescript-sdk-replay.md#linux-qualification-results) covered the claim on four fresh Ledger 9 development ledgers per run. The upgrade used a separate development ledger on macOS. All runs in this section need evidence on Ledger 10. Noctium remains a research preview.
+The [Linux checks](docs/development/typescript-sdk-replay.md#linux-qualification-results) covered the claim on four fresh Ledger 9 development ledgers per run. The upgrade used a separate development ledger on macOS. The Linux checks still need evidence on Ledger 10. Noctium remains a research preview.
 
 Start with the [proof-first roadmap](docs/ROADMAP.md) for the next Lean theorem, the six outcomes and their acceptance criteria.
 
