@@ -609,10 +609,10 @@ Chrome. The two wallet revisions therefore end at r3 and r2 respectively.
 The drivers check one private exchange per call after acceptance and no
 further exchange on a second recovery. The values are public.
 
-This run needs new evidence on Ledger 10. No record of it exists. Its report
+The Node and Chrome runs used separate Ledger 10 development nodes. The local report
 includes the archive, client, configuration, driver and manifest digests. The Python check reads
 canonical blocks from each disposable ledger, locates the extrinsic by
-hash and index, and checks all 1,484 state bytes by length and digest at
+hash and index, and checks all 1,488 state bytes by length and digest at
 inclusion and finality. Rust supplies transaction IDs and event labels.
 The independent check does not decode transactions or reverify the proof.
 This exercise covers orderly client and worker recovery on macOS.
@@ -631,7 +631,8 @@ python3 -B scripts/proofs/replay-sdk-counter-finality.py --archive "$archive"
 
 ### Recovering a map on two hosts
 
-This run needs new evidence on Ledger 10. No record of it exists.
+Node and Chrome produced identical state bytes on separate Ledger 10 development nodes.
+Rebuilding the states from each count and its exact set of spent keys reproduced all six encodings.
 
 Run the same command with `--map` and a current SDK archive, or omit
 `--archive` to build one. The [map fixture](../../tests/MapCounter.lean)
@@ -646,7 +647,7 @@ keys again without another private exchange.
 The SDK uses the Rust client's finalized state through the Node addon and
 WebAssembly. The driver independently compares the canonical ledger bytes
 at inclusion and finality against three pinned state digests and lengths
-of 1,523, 1,630 and 1,838 bytes. The [offline tests](../../tests/test_sdk_counter_finality.py)
+of 1,527, 1,638 and 1,850 bytes. The [offline tests](../../tests/test_sdk_counter_finality.py)
 reject crossed snapshots and a cell-only report. This check
 covers a local development fixture and grants no release credit.
 

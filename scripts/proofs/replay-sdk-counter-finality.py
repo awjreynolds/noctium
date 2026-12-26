@@ -32,9 +32,9 @@ MAP_FIXTURE = {
     "releaseCredit": False,
 }
 MAP_STATES = (
-    ("e8735e13ecc66a2a6e9aade89a351ca1a7f11c9c01d4e44b1b365fff19b73aa7", 1523),
-    ("eb4a3d5a03127bbae9ab0026d95ee4e091b6dcbb82530622f975aaec3dbc3105", 1630),
-    ("6287f445caccb80aa33701beee409ded96089fc8dd957d0d9f63904fa0255ce7", 1838),
+    ("da53fe2d325c0f0f2ed74b94f8efdac15d771a4e7e70bd417c32467288028596", 1527),
+    ("66dc74ac19187fa3be4ce9983a9ef2a460bd5a32944d8a9eac11b989f4fe99ef", 1638),
+    ("01d73e45479661f86c5920d2ddbd5019ab89fa4e02b2dd85a1479e215ae21f79", 1850),
 )
 
 

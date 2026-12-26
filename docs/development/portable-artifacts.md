@@ -312,7 +312,7 @@ still require a single identifier. This in-memory test covers callback
 dispatch. The [Rust replay](typed-witnesses.md#private-counter-recovery-on-ledger-10)
 covers two finalized transactions and private journal recovery.
 The [installed TypeScript replay](typed-witnesses.md#installed-counter-client-in-node-and-chrome)
-is written for both the Node and browser adapters. It has no Ledger 10 run.
+recovered two calls on each of the Node and browser adapters on Ledger 10.
 
 The `typescriptBinding` inventory row records the file, ABI version 1 and
 SHA-256 of the emitted bytes. The bundle verifier checks the inventory row

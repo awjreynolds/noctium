@@ -103,12 +103,12 @@ reads and typed replies in memory. The [Rust replay](development/typed-witnesses
 settled two increments on one Ledger 10 deployment. Both calls recovered
 after lost submission acknowledgements and committed once after finality.
 The [installed TypeScript replay](development/typed-witnesses.md#installed-counter-client-in-node-and-chrome)
-repeated both increments in Node and Chrome on separate Ledger 9 development nodes.
+repeated both increments in Node and Chrome on separate Ledger 10 development nodes.
 Each retry preserved the original inclusion and issued no further private exchange.
 The [map counter](development/typed-witnesses.md#recovering-a-map-on-two-hosts)
 adds generated Native-to-Bool lookups. Node and Chrome recovered both
 increments and checked present and absent keys on finalized snapshots.
-The installed runs of both counters need new evidence on Ledger 10.
+The two hosts produced identical state bytes at each step on Ledger 10.
 
 The [inspection ABI replay](development/sdk-operation-coverage.md#inspection-abi)
 matched all 262,144 combinations of UInt16 amount, permission and spent flag
