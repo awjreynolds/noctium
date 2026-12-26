@@ -8,7 +8,7 @@ import sys
 SCALAR = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar.py")))
 SDK, PROFILE = SCALAR["SDK"], SCALAR["PROFILE"]
 require, digest = SDK["require"], SDK["digest"]
-MODEL = "0b6201c14b9eaebaa9f75a0d88c0284c334cd2ef436341d37740817cc4c0e672"
+MODEL = "3e4f86f8db4f7c4be9a470ed6103acd754fcdeb4ff76efc68c5bafb73aa61480"
 PROOFS = "1a23e525d46dd7365e157c82dcdc703176c405d3607697fa5c5d80fb777a7b5c"
 OP = "TypedWitness.PairWitness.claim"
 PREFIX = "Noctium.SDKPairWitnessVerification."
@@ -18,7 +18,7 @@ ROLES = [{"role": role, "proofDeclaration": PREFIX + role, "policyDeclaration": 
          for role in ("functional", "privacy")]
 
 
-NATIVE_MODEL = "de195f6f45e0cb24a7595df1fc31c3b343087e6ad90eed35ddc50db9ec2672ad"
+NATIVE_MODEL = "00007e0b97a0e4de58341e5a01a8a6da3fc2204e25862085b60cfd0f57ed4030"
 NATIVE_PROOFS = "dbbcb8e800064147be2eb2c56dec141c9866e2cb529605b396d55d03f5c32ffe"
 NATIVE_ROLES = [{"role": "native-" + role, "proofDeclaration": PREFIX + role,
                  "obligationDeclaration": PREFIX + role.title(), "policyDeclaration": PREFIX + role.title(),

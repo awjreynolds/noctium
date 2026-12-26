@@ -11,9 +11,9 @@ OP = "ConstructorPreflight.inspect"
 PREFIX = "Noctium.SDKConstructorInspectVerification."
 POLICY = PREFIX + "policy"
 EXPORT = "constructor-inspect-"
-MODEL = "f0dbca3adbbb511d2fa96d28e19c43e80fe2df5c79ba1beb8aa8f89a68c303f3"
+MODEL = "2f148270621ccfbb2c0c738d710f160a38dfe20ca3b459a8255fd1c10d490a2a"
 PROOFS = "a9a60ee42998b5c92122d67f752eebefcbe2e7b931d55a50f6aea5fb64469059"
-NATIVE_MODEL = "f87921bbc3148ffbfe1e405cd01bea5e3173f88ddb206317e77cb17513da5c4c"
+NATIVE_MODEL = "994330f1716dbf8786e37aa15f55cf2fa552a02bd0914a59d2579c8757fbaac0"
 NATIVE_PROOFS = "dffbc79cae538063a694c41f8de567458b20c757f26fb7f3ca5a2de171139dea"
 ROLES, NATIVE_ROLES = ENTRY["proof_roles"](PREFIX)
 
