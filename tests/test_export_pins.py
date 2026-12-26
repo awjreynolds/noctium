@@ -130,6 +130,32 @@ class ExportPins(unittest.TestCase):
                    SCHEDULE + "run: scripts/proofs/check-export-pins.py --rebuild other vault\n")
         self.refuse()
 
+    def test_foundation_requires_manual_dispatch_and_replay(self):
+        name = "foundation-source-evidence.yml"
+        path = ".github/workflows/" + name
+        self.replay["workflow"] = name
+        run = "run: bash scripts/proofs/replay-vault.sh\n"
+        self.write(path, "on:\n  workflow_dispatch:\n" + run)
+        self.refuse()
+        for start in ("on:\n  # workflow_dispatch:\n", "on:\n  push:\n", SCHEDULE,
+                      "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '43 4 * * 2'\n"):
+            with self.subTest(start=start):
+                self.write(path, start + run)
+                self.refuse(f"vault: {name} requires manual dispatch")
+        self.write(path, "on:\n  workflow_dispatch:\n# " + run)
+        self.refuse(f"vault: {name} does not run bash scripts/proofs/replay-vault.sh")
+
+    def test_deployment_model_is_bound_to_reviewed_record(self):
+        name = "tests/deployment57-public/deployment.json"
+        data = f'{{"modelSha256": "{PIN}"}}'
+        self.write(name, data)
+        self.record["records"].append(name)
+        self.write("tests/check-private-claim-current.py",
+                   f'DEPLOYMENT_PIN = "{hashlib.sha256(data.encode()).hexdigest()}"\n')
+        self.refuse()
+        self.write(name, data.replace(PIN, NEW))
+        self.refuse(f"{name}: the deployment differs from its reviewed digest")
+
     def test_workflow_without_schedule(self):
         run = "run: bash scripts/proofs/replay-vault.sh\n"
         for start in ("on:\n  workflow_dispatch:\n", SCHEDULE.replace("  ", "  # ")):

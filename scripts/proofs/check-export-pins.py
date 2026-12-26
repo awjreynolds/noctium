@@ -11,7 +11,7 @@ whose name says that it is an export, for a listed pin that is gone, for a repla
 reach its pin, and for a copy with an old value. Only --rebuild can find a stale pin.
 
 A replay names the workflow that runs its command in workflow. With rebuildIn, that workflow runs
-the replay by its name after --rebuild. That workflow must have a schedule.
+the replay by its name after --rebuild. The foundation workflow runs by hand. Other workflows require a schedule.
 
 A label is the name before a digest: a variable, a dictionary key or a file name. The second digest
 with the same label in a file is LABEL#2.
@@ -120,6 +120,10 @@ def changed(root, record):
     for name in record["filesWithoutExportPin"] + record["records"]:
         if not (root / name).is_file() or not DIGEST.search((root / name).read_text()):
             yield f"{name}: the file has no digest, remove it from the list"
+        elif name == "tests/deployment57-public/deployment.json":
+            pins = digests(root / "tests/check-private-claim-current.py")
+            if hashlib.sha256((root / name).read_bytes()).hexdigest() != pins.get("DEPLOYMENT_PIN"):
+                yield f"{name}: the deployment differs from its reviewed digest"
 
 
 def mentioned(text, files):
@@ -166,7 +170,10 @@ def unreached(root, record):
             continue
         file = replay.get("workflow") or replay["rebuildIn"]
         workflow = without_comments((root / ".github/workflows" / file).read_text())
-        if not re.search(r"^  schedule:\n +- cron: ", workflow, re.MULTILINE):
+        if file == "foundation-source-evidence.yml":
+            if not re.search(r"^on:\n  workflow_dispatch:\n(?:    .*\n|\n)*(?=\S|\Z)", workflow, re.MULTILINE):
+                yield f"{title}: {file} requires manual dispatch"
+        elif not re.search(r"^  schedule:\n +- cron: ", workflow, re.MULTILINE):
             yield f"{title}: {file} has no schedule"
         if "workflow" in replay:
             if replay["command"] not in workflow:
