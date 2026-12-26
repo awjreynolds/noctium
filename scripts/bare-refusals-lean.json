@@ -157,7 +157,7 @@
  },
  "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean": {
   "count": 2,
-  "reason": "docs/development/mint-replays-2026-12-18.json pins this file; name the texts when that record is made again"
+  "reason": "docs/development/mint-replays-2026-12-26.json pins this file; name the texts when that record is made again"
  },
  "scripts/proofs/DirectBurnNative.lean": {
   "count": 8,

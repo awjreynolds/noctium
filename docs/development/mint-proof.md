@@ -557,7 +557,7 @@ selected roles, declarations, field premise or axiom list before export.
 
 The same command compares the fresh caller and mint Impact plans, ZKIR
 relations and target with the funded run in the
-[recorded mint replays](mint-replays-2026-12-18.json). It refuses the record
+[recorded mint replays](mint-replays-2026-12-26.json). It refuses the record
 when one byte of any of these files changes.
 The recorded compiler revisions identify the recorded builds. Matching
 bytes do not authenticate the present compiler or its inputs. The

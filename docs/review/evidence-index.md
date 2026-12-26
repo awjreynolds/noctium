@@ -109,7 +109,7 @@ The pack also cites `5c4452d0` and `e136c24b`. Those commits added the replays o
 | C3 | [Funded bounded call](../development/bounded-scalars-funded-receipt.json) | `90eb9672648abb9147d3a344e83682e3a8b344b0` | **Historical.** Inclusion at block 8. |
 | C3 | [Cold offline replay](../development/bounded-scalars-cold-proof-replay.md) | `a275680540164310e554aea9ccc4f93ffdfe93ad` | **Historical.** The source file is unchanged. One physical host. |
 | C4 | [Mint case](../development/confidential-token-mint-case.json) | Basis `f7f6c824bb80eff9558a12164f612aa2f3b502c7` | **Historical basis.** Status `pending_exact_head_replay`. |
-| C4 | [Mint replays](../development/mint-replays-2026-12-18.json) | `1c5f6cc0e2db3860641800f6cb70df0f5c334c57` | **Historical.** Token and composition source files are unchanged. The non-funded record says `pending_funded_observer`. |
+| C4 | [Mint replays](../development/mint-replays-2026-12-26.json) | 26 December 2026, Ledger 10 | The two runs used the same revision. The non-funded record retains `pending_funded_observer`. The offline comparison grants no release approval. |
 | C6 | [First funded escrow](../development/eligibility-escrow-funded-receipt.json) | `c29220527b21b45497fd93790138d20ef8088a5e` | **Historical.** Composition source is unchanged. |
 | C6 | [Second funded escrow](../development/eligibility-escrow-funded-bd1a92cc.json) | `bd1a92cc3e4587c5e75fedc34c5351374d552453` | **Historical.** Composition source is unchanged. |
 | C7 | [SDK policy reviews](../development/sdk-policy-reviews.json) | `22a96a09fda12195f8cd85513674a8a4983e15d0` | **Historical agent reviews.** `releaseApproved` is false. |

@@ -78,7 +78,7 @@ DEPLOYMENTS = {
         "check": check_claim,
     },
     "mint": {
-        "record": "docs/development/mint-replays-2026-12-18.json",
+        "record": "docs/development/mint-replays-2026-12-26.json",
         "digests": mint_digests,
         "check": check_mint,
     },

@@ -120,14 +120,14 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             "NOCTIUM_CLAIM_MINT_PROOF_SRS",
             9,
             "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-            "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1",
+            "0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc",
         )?,
         Slot::new(
             mint,
             "NOCTIUM_MINT_PROOF_SRS",
             15,
             MINT_SRS_SHA,
-            "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633",
+            "1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6",
         )?,
     ];
     let location = |address: &[u8], name: &[u8]| {

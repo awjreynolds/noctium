@@ -8,10 +8,10 @@ import runpy
 
 
 HERE = Path(__file__).resolve().parent
-RECORD = HERE.parents[1] / "docs/development/mint-replays-2026-12-18.json"
-SOURCE_PIN = "0eedd494b0c173cccbd13a01a25d4b073395e823f81140b0ab165b157ba9e46c"
-NONFUNDED_PIN = "f8edac1f49825c7568904cf4e6c802939554ab57e304376db3bc5466c62cbe3d"
-FUNDED_PIN = "43d3720f0063a3d332d335d01fffbdcc1f243052b4dc4ec0da3ed00aaac4fe1d"
+RECORD = HERE.parents[1] / "docs/development/mint-replays-2026-12-26.json"
+SOURCE_PIN = "1dabcd8c063cc4f047e662ae439cb69039cbc46fa4372c9c6ffecd8dbb6f6fd6"
+NONFUNDED_PIN = "cb62c2ec77ba0e7cfdd7c99a3f7c094ea8572af99f0c13081c40f13e2d7803c0"
+FUNDED_PIN = "c34107d69d1bba8cddf95c7f624bfe002d7bfe1612ab9aea35df70dd9d484b74"
 DUST = runpy.run_path(str(HERE / "check-funded-mint-dust.py"))
 CHECKER = runpy.run_path(str(HERE / "check-confidential-token-mint-case.py"))
 PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
@@ -20,19 +20,19 @@ PINS = {
     "caller": {
         "contract": "OpenZeppelinPort.TokenMinter",
         "entrypoint": "claimMint",
-        "circuitSha256": "691e5991898bad78ae14d28bc1d27b849d6e21f6a94d0d8d90ed50682d701688",
-        "impactSha256": "3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9",
-        "proverSha256": "03a351c7c4229d601ef359c3e6a615dd640d8488d88ed0a96a88c93d212fe662",
-        "verifierSha256": "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1",
+        "circuitSha256": "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
+        "impactSha256": "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55",
+        "proverSha256": "79bafcae613e732c1049f471a3644f0cb4b702075846785daba1e9b972da5e61",
+        "verifierSha256": "0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc",
         "k": 9,
     },
     "register": {
         "contract": "OpenZeppelinPort.ConfidentialToken",
         "entrypoint": "registerWithKey",
-        "circuitSha256": "ed0680c06ad9fb30b978c5555fe5bc4e148a7aea97613b5c0f54c2c76d2780c9",
-        "impactSha256": "bebfd3ea0e48530a682a0ecc1dcd15c19381f66cc2b475bf3901c6ed2e628e60",
-        "proverSha256": "3129eb99296fc5744dfec3dd213634dc5f33ef445f6b689b8c9b2d4b3b5d2eca",
-        "verifierSha256": "c9f16d5a0bddb4253db0a5135235f286ad7e0e32b4efa83fb7ea747956a48cf4",
+        "circuitSha256": "587537acc38d5e48362b0444c397cfd17d4e498fff60ff7b09a41293a1000977",
+        "impactSha256": "f982c32819b69b3234a618cda378b50ea74f2afbce5bf73e9a304acb64d6edee",
+        "proverSha256": "3c2bfeb95fad61b8b4526cdd52dc00ec9ab60d096dc7f4584293d4d11de76d30",
+        "verifierSha256": "a6cb7949a73503a01c71d78260fcf37a4435e125515369173c81dba608c3cdd7",
         "k": 13,
     },
     "mint": {
@@ -40,8 +40,8 @@ PINS = {
         "entrypoint": "mint",
         "circuitSha256": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
         "impactSha256": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
-        "proverSha256": "b52e0fc3af18f2975e6a31970c34ae6ce63fb3e4a075b0d4aa6e64192a9204cb",
-        "verifierSha256": "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633",
+        "proverSha256": "e58a888b622d5d954f86459765429f129d40bfb47e0a60aa50eee31bd767fc58",
+        "verifierSha256": "1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6",
         "k": 15,
     },
 }

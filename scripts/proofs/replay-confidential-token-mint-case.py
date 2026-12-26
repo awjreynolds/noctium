@@ -38,8 +38,8 @@ FUNDED_OPERATION_K = (9, 13, 15)
 # Call slot order differs from deployment order. Pin the verifier independently
 # of both the fresh operation record and the installed key observation.
 FUNDED_DEPLOYMENTS = (
-    ("deployCaller", 0, "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1"),
-    ("deployToken", 2, "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"),
+    ("deployCaller", 0, "0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc"),
+    ("deployToken", 2, "1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6"),
 )
 FUNDED_RECEIPTS = ("deployToken", "deployCaller", "registerWithKey", "claimMintAndMint")
 FUNDED_EVENTS = ("Deploy", "Deploy", "Call", "Call")

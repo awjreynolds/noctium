@@ -203,6 +203,15 @@
         "calls/29=30"
       ],
       "reason": "Two contract calls stand in one transaction, and the record has a row for each."
+    },
+    {
+      "records": [
+        "docs/development/mint-replays-2026-12-26.json"
+      ],
+      "places": [
+        "funded/deployments/0=1"
+      ],
+      "reason": "Both contracts take part in one mint call."
     }
   ],
   "withoutTransaction": {

@@ -51,12 +51,12 @@ index 3c06a3c8..1a67fcac 100644
 -    let caller_circuit = IrSource::load(artifact(&claim, ".zkir")?)?;
 +    let caller_plan: Plan = serde_json::from_slice(&caller_artifact(
 +        ".impact.json",
-+        "3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9",
++        "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55",
 +    )?)?;
 +    let caller_circuit = IrSource::load(
 +        caller_artifact(
 +            ".zkir",
-+            "691e5991898bad78ae14d28bc1d27b849d6e21f6a94d0d8d90ed50682d701688",
++            "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
 +        )?
 +        .as_slice(),
 +    )?;

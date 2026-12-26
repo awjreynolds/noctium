@@ -713,7 +713,7 @@ The ledger library attaches two V4 proofs. The test verifies both against
 the ledger's public inputs and checks the link between the two calls.
 Each verifier rejects the other slot's proof and a different intent commitment.
 The test compares both serialized verifier keys with SHA-256 pins from a
-separate upstream zkir compile at revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0.
+separate compile with the pinned ZKIR 4.0.0-rc.2 program.
 The test uses fresh local keys, synthetic contexts and an unfunded intent.
 After both proofs verify, the test records each call's operations, counters,
 effects, parent commitment and processor inputs in a private temporary file.
@@ -766,14 +766,15 @@ margin means the amount spent might exceed the minimum required fee.
 This observation does not identify the payer. Earlier receipts have no
 retained spend breakdown.
 
-#### Retained mint replays from 18 December 2026
+#### Retained mint replays from 26 December 2026
 
-The [public records](mint-replays-2026-12-18.json) cover two separate
-runs on clean revision `1c5f6cc0e2db3860641800f6cb70df0f5c334c57`.
-The funded run finalized token deployment, caller deployment, registration
-and mint at heights 7, 10, 14 and 19. The mint spent 176731749680422
-specks in one DUST contribution. The other run checked the proof, four
-processor histories and five freshly emitted files.
+The [public records](mint-replays-2026-12-26.json) cover two separate
+runs on the same clean revision. On the local Ledger 10 network, the
+funded run finalized token deployment at height 16, caller deployment
+at 19, registration at 23 and mint at 27. The mint spent
+153699826284827 specks in one DUST contribution. The other run
+checked the proof, four processor histories and five freshly emitted files.
+The node applies ledger 10.1.0.0-rc.0; our runtime uses 10.1.0.0-rc.2.
 
 Run the offline comparison from a checkout with the recorded Git history.
 
@@ -782,40 +783,33 @@ python3 -B scripts/proofs/check-funded-mint-evidence-join.py
 ```
 
 The checker reconstructs both outputs, checks their SHA-256 digests and
-verifies 73 source and tool files plus the historical case against Git.
+verifies 81 source and tool files plus the historical case against Git.
 It compares operation identities, receipt fields, DUST linkage and mint
 artifact digests. Add `--artifacts DIR` to check all five emitted files
 byte for byte. The offline check relies on the live producer for canonical
 chain membership and extraction from the sealed transaction. It grants no
 release approval. The combined replay stays pending.
 
-On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
-at `82cfcfb409a9ead2b73ae643ab26ebd822284804` verified four finalized receipts
-on Ledger 9.
-The inclusion and finalization heights were 6 for token deployment, 9 for
-caller deployment, 13 for registration and 18 for the two-call mint.
-The public report SHA-256 was
-`6fcb73a013f22f6bbdb180ec6b62469f612de44cc67d59eb2c4d0434e7cb0f47`.
-The submitted slots shared intent ID
-`62f2255d61b3faa1b85a3b1956764623f1471c73bb3d4cf5505d79752ba559b1`.
+The [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
+verified all four finalized receipts against the local node. The public
+report SHA-256 was
+`878daef09111ecff317b70d46cf9ee2f0ecbb00728d410c3441e67ff3ab5bde5`.
+The two calls in the mint transaction shared intent ID
+`a8ebbb808de5d3d67476a7b162d67be31f7874da84369f1a2da9538956806ebc`.
 
 | Slot | Operation | Installed verifier SHA-256 |
 | --- | --- | --- |
-| 0 | `claimMint` | `e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1` |
-| 1 | `mint` | `0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633` |
+| 0 | `claimMint` | `0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc` |
+| 1 | `mint` | `1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6` |
 
 Before releasing their proofs, [both owners](../../scripts/proofs/native/funded_fields.rs)
-replayed their own instructions and skip positions. Lean reconstructed each
-binding and commitment and compared all 43 caller fields and 300 mint fields
-with the frozen draft. The coordinator compared both attached calls with the same
-draft before submission. The [receipt check](../../scripts/proofs/native/receipts.rs)
-bound the submitted transaction to both finalized states, compared the sealed
-parent binding and all 343 fields with the draft, then verified both V3 proofs
-against the installed keys. Substituting the registration binding changed
-only the first field of each statement. Both proofs then failed verification.
-The receipt alone does not expose
-the private inputs or reconstruct either vector. Each owner removed its
-temporary case before returning its proof.
+replayed their instructions and skip positions. Lean reconstructed each
+binding and commitment and compared the caller and mint fields with
+the frozen draft. The coordinator checked both attached calls against
+the same draft before submission. The [receipt check](../../scripts/proofs/native/receipts.rs)
+bound the transaction to both finalized states and checked both V4 proofs
+against the installed keys. The public receipt omits the private inputs.
+Each owner removed its temporary case before returning its proof.
 
 The 2026-11-22 run used Ledger 9.1.0.1 and ZKIR 3.2.1 on the development genesis
 `823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d`.
