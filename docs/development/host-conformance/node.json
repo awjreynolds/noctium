@@ -5,22 +5,23 @@
   "evidence": "desktop",
   "platform": "macOS arm64, Node v24.14.1",
   "source": {
-    "files": 585,
-    "sha256": "c6481dc3016b9aae4f7fe0e1cacfd8e2167404ffe5417ae127053c4e9643bd94"
+    "files": 212,
+    "sha256": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90"
   },
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "artifacts": {
-    "archive": "8b9b0f06b910ee27cc761b4787a3c77333a697022340105b58ad57d7db44988d",
-    "addon": "04b11ef8729b5b7a7be4e49f627074778a430c1a0716c73e2fb6039581e8deff",
-    "runtime": "ef498396923e66c0f0f876247dd0cca3d5526bf93e706fdbfb620ef02743a113",
-    "verifier": "d5501a26bd61ec5c39be402c78d120a382832d18d9dc0d75ed7f9f2e59a0d1a8",
-    "auditor": "27e94bf2ac38a959052edbcdb6ba473bfafb207052cd8e3d1644af3148722052"
+    "archive": "06a320bff514165b0913349a6509426eb26b1377f1be427f8bd2d3aa4b9736bc",
+    "addon": "9d6f547c087a1b7aea6132c442b7b86d93a33061eee42ed6a51f45e8a40a3d9f",
+    "runtime": "ab9f54774a03652918774ec0e31975a54a629b5d54d3e7e9b08601a0877fe1e2",
+    "verifier": "1d666fdbb0365640adc66eac98dd2ed65216fb11722ef08d2ace9682fde4992c",
+    "auditor": "5a63395cba78c8c224de20c266c57af1b988048dc1a59773e630edf96f0034b4"
   },
   "operation": {
     "entrypoint": "TypedWitness.ScalarWitness.claim",
-    "profile": "midnight-ledger-9-zkir-3.2.1",
-    "k": 7,
-    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
-    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "k": 9,
+    "manifestSha256": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+    "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "corpusSha256": "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0"
   },
   "statement": {
@@ -47,52 +48,52 @@
       "1000000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
-      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0100000000000000000000000000000000000000000000000000000000000000",
       "0000000000000000000000000000000000000000000000000000000000000000",
       "1100000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
-      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0100000000000000000000000000000000000000000000000000000000000000",
       "0e00000000000000000000000000000000000000000000000000000000000000",
       "9100000000000000000000000000000000000000000000000000000000000000"
     ]
   },
   "encoding": {
     "canonical": true,
-    "bytes": 4126,
-    "publicIntentSha256": "e059f88b8b9924db01e6c0436626ee15dbee9715e2698e133d61b5a4dd3cf42b"
+    "bytes": 3283,
+    "publicIntentSha256": "d03c2d6a6af01ff6fb668b395ba36a93524d1580ecb81117890476592a26c54c"
   },
   "callData": {
     "entrypoint": "claim",
     "fallibleTranscript": false,
-    "guaranteedTranscriptSha256": "e543e4d2f914656283b235358fa61c7cf76cd5e63b7faef972ce441dc3aa4683"
+    "guaranteedTranscriptSha256": "bb2a5de444ef3ad130201f755e45345590fe0211a84ead29581d8f77980651f8"
   },
   "finalizedState": {
-    "stateBytes": 1482,
+    "stateBytes": 1486,
     "receiptAudit": "rust",
     "deployment": {
       "event": "Deploy",
-      "transactionId": "e97771b011a923c397f0d79ac6ea799de1cb681a58ed9d93dcbb3e0245723953",
-      "contractAddress": "84a427f69b97d320a102245098a7029dbd921daf583e3d446c10f2b57af9d54c",
+      "transactionId": "d1b3ceed1511d1f9939e587fab2d552a31e3e1909d7ee2f7d18cfeadea3438b5",
+      "contractAddress": "f4818f0b9bcdc0bfcf61df0ea4dc12a188dfe841520933bef6979cc5ece4fc07",
       "height": "5",
-      "blockHash": "d9070a3cb6b722e19292e8bb1497529992ea5b24e4458b95b3675969545adca9",
+      "blockHash": "2de08fc871d0faa5bdc4aa65693b48519c14b4d9b68a9360be1ac3687cf9f579",
       "finalizedHeight": "5",
-      "finalizedHash": "d9070a3cb6b722e19292e8bb1497529992ea5b24e4458b95b3675969545adca9",
-      "extrinsicHash": "19bbaa500097d6836130009a8afb0c4abc1a60090f6ab72e50a664dbf3951394",
+      "finalizedHash": "2de08fc871d0faa5bdc4aa65693b48519c14b4d9b68a9360be1ac3687cf9f579",
+      "extrinsicHash": "140f5a5327028b971f067666ba89dc14479b83717ab73ca6cbe4dce506f9542e",
       "extrinsicIndex": 4,
-      "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
+      "contractStateSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a"
     },
     "call": {
       "event": "Call",
-      "transactionId": "ebed3c905c398e9a06bf07c187116e41400872f86851055f1b56c71abeb919e6",
-      "contractAddress": "84a427f69b97d320a102245098a7029dbd921daf583e3d446c10f2b57af9d54c",
+      "transactionId": "158d809cd4664e061f2813b15877f7dd0f9b58a8e7dc499f6f3ff8df99fa97c6",
+      "contractAddress": "f4818f0b9bcdc0bfcf61df0ea4dc12a188dfe841520933bef6979cc5ece4fc07",
       "height": "8",
-      "blockHash": "93e7b1790aa102e574debb21d6b8e2a1348a6e6840adf8a8015ba4cefbc53cfa",
+      "blockHash": "5f989df761a6c2a9099737e55aec62e428ca3b5bd365af3fafec0d540cbd4c4b",
       "finalizedHeight": "8",
-      "finalizedHash": "93e7b1790aa102e574debb21d6b8e2a1348a6e6840adf8a8015ba4cefbc53cfa",
-      "extrinsicHash": "d38284286054a7bceb908c40987a435caf44017d69342a2116e44f73e3b7d91f",
+      "finalizedHash": "5f989df761a6c2a9099737e55aec62e428ca3b5bd365af3fafec0d540cbd4c4b",
+      "extrinsicHash": "6bb464bfd5b7a11fd4a15126ce1adf2135d0b9b2f5c70087b3680a8a3a14e780",
       "extrinsicIndex": 4,
-      "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
+      "contractStateSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac"
     }
   },
   "refusals": {
@@ -116,7 +117,7 @@
   "submission": {
     "outcome": "uncertain",
     "broadcasts": 1,
-    "recoveredTransactionId": "ebed3c905c398e9a06bf07c187116e41400872f86851055f1b56c71abeb919e6",
+    "recoveredTransactionId": "158d809cd4664e061f2813b15877f7dd0f9b58a8e7dc499f6f3ff8df99fa97c6",
     "check": "sdk/node/tests/localnet-replay.mjs lost acknowledgement"
   }
 }

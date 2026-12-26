@@ -5,21 +5,22 @@
   "evidence": "desktop",
   "platform": "macOS arm64",
   "source": {
-    "files": 535,
-    "sha256": "f579ad9b24d498ec653963348ee7c51ed94ccaad42c6d69aef4ef7f858843e71"
+    "files": 164,
+    "sha256": "0aec828ca6755018c7c96e379a8391b448af53cdbf7f3bf72f985247d1991d50"
   },
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "artifacts": {
-    "offline": "d5501a26bd61ec5c39be402c78d120a382832d18d9dc0d75ed7f9f2e59a0d1a8",
-    "live": "1a2bfc56aab8a475502578e2b219c7974d888efdc86b80a69fdfc4211899f75e",
-    "verifier": "d5501a26bd61ec5c39be402c78d120a382832d18d9dc0d75ed7f9f2e59a0d1a8",
-    "auditor": "27e94bf2ac38a959052edbcdb6ba473bfafb207052cd8e3d1644af3148722052"
+    "offline": "1d666fdbb0365640adc66eac98dd2ed65216fb11722ef08d2ace9682fde4992c",
+    "live": "32dd963d2b5530780eb89cdc552707f0314e8ecbfd4e37b57182f6cba32ec2cc",
+    "verifier": "1d666fdbb0365640adc66eac98dd2ed65216fb11722ef08d2ace9682fde4992c",
+    "auditor": "5a63395cba78c8c224de20c266c57af1b988048dc1a59773e630edf96f0034b4"
   },
   "operation": {
     "entrypoint": "TypedWitness.ScalarWitness.claim",
-    "profile": "midnight-ledger-9-zkir-3.2.1",
-    "k": 7,
-    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
-    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "k": 9,
+    "manifestSha256": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+    "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "corpusSha256": "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0"
   },
   "statement": {
@@ -46,52 +47,52 @@
       "1000000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
-      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0100000000000000000000000000000000000000000000000000000000000000",
       "0000000000000000000000000000000000000000000000000000000000000000",
       "1100000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
       "0100000000000000000000000000000000000000000000000000000000000000",
-      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0100000000000000000000000000000000000000000000000000000000000000",
       "0e00000000000000000000000000000000000000000000000000000000000000",
       "9100000000000000000000000000000000000000000000000000000000000000"
     ]
   },
   "encoding": {
     "canonical": true,
-    "bytes": 4126,
-    "publicIntentSha256": "d07f8baf05e86bc23744da4845b1ea02a8d24b9e991e30f1f6c8fbf93bd15d37"
+    "bytes": 3283,
+    "publicIntentSha256": "5a77b96178ac5e27bbf2d2c094bc381fe8f6cc2499a4a3f604650d9e21fe79bb"
   },
   "callData": {
     "entrypoint": "claim",
     "fallibleTranscript": false,
-    "guaranteedTranscriptSha256": "e543e4d2f914656283b235358fa61c7cf76cd5e63b7faef972ce441dc3aa4683"
+    "guaranteedTranscriptSha256": "bb2a5de444ef3ad130201f755e45345590fe0211a84ead29581d8f77980651f8"
   },
   "finalizedState": {
-    "stateBytes": 1482,
+    "stateBytes": 1486,
     "receiptAudit": "rust",
     "deployment": {
-      "finalizedHash": "1ded588b29e9fec851935b92798570a161fbe83d20a100c8a9ddd598e9f42da7",
-      "event": "Deploy",
-      "blockHash": "1ded588b29e9fec851935b92798570a161fbe83d20a100c8a9ddd598e9f42da7",
-      "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
-      "transactionId": "993f4661ccd88b5d20dbb936e23679939f0e25acd5a023f50edd144a84d233ce",
-      "height": "5",
       "finalizedHeight": "5",
+      "contractAddress": "8c039cbd58c6b1cf28a4ce35383c91bc3555a1208625dce7113feb6cbfbf88cc",
+      "event": "Deploy",
+      "height": "5",
+      "blockHash": "ab88cb83b56ad342aadb8fea4978863e4df7ee969070fbf8ebc1428bbb8413a4",
+      "transactionId": "1f8646a667163b2cd72192c66dc9fb2dae4ec949e2b4315bc62e712d435306f6",
+      "finalizedHash": "ab88cb83b56ad342aadb8fea4978863e4df7ee969070fbf8ebc1428bbb8413a4",
+      "contractStateSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a",
       "extrinsicIndex": 4,
-      "contractAddress": "a7edce445895d9112e0b232859d5e816b34b2e449d24fa02f7e31c0ade8adc77",
-      "extrinsicHash": "d377de57a9058ba8d0a21b29529577465bf45cd41b2c0ad37a086ca73b4d36bf"
+      "extrinsicHash": "2a36a2a1b9e119cd2f74ec3d9edb87b6c8ed6a79730a78fa4e0f77c9d0011c76"
     },
     "call": {
-      "finalizedHash": "f99aa726362f000a559ac8414a96c128e570d779213493757f712deadf980a05",
+      "finalizedHeight": "8",
+      "contractAddress": "8c039cbd58c6b1cf28a4ce35383c91bc3555a1208625dce7113feb6cbfbf88cc",
       "event": "Call",
-      "blockHash": "f99aa726362f000a559ac8414a96c128e570d779213493757f712deadf980a05",
-      "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
-      "transactionId": "a749f6b3f81a30c58dfd35357c00803b4006e1280370372776276d962a873d1a",
-      "height": "9",
-      "finalizedHeight": "9",
+      "height": "8",
+      "blockHash": "55128c8a21b853882f865b3cda3aa81c9066af0200a71e7a2657797aa0322ad6",
+      "transactionId": "e8642b9a7220218332e05fac80c9ce79d3485c5f19d39a17f900b946f73e4eb9",
+      "finalizedHash": "55128c8a21b853882f865b3cda3aa81c9066af0200a71e7a2657797aa0322ad6",
+      "contractStateSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac",
       "extrinsicIndex": 4,
-      "contractAddress": "a7edce445895d9112e0b232859d5e816b34b2e449d24fa02f7e31c0ade8adc77",
-      "extrinsicHash": "c8c1acfe440affc68619580df418e87b789b7aa458f116cfd14f0dedc8ea5626"
+      "extrinsicHash": "ea78038fca8f353140680368984361ca5319901b1be2c02540bdcb51968f4b27"
     }
   },
   "refusals": {
@@ -115,7 +116,7 @@
   "submission": {
     "outcome": "uncertain",
     "broadcasts": 1,
-    "recoveredTransactionId": "a749f6b3f81a30c58dfd35357c00803b4006e1280370372776276d962a873d1a",
+    "recoveredTransactionId": "e8642b9a7220218332e05fac80c9ce79d3485c5f19d39a17f900b946f73e4eb9",
     "check": "typed_witness_localnet::rust_typed_witness_k7_finalizes_and_commits"
   }
 }

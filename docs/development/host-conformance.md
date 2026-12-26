@@ -2,8 +2,8 @@
 
 Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 
-No host has run this comparison on Ledger 10 with ZKIR 4.0.0-rc.2. It is open for the current
-target, and the reports in this folder do not describe it.
+Rust and Node matched on Ledger 10 with ZKIR 4.0.0-rc.2. The browser comparison is pending.
+The other reports cover earlier targets.
 
 Every SDK host runs one operation, `TypedWitness.ScalarWitness.claim`, from the same
 [inputs](../../tests/fixtures/k7-rust-swift-corpus.json), bundle and proving
@@ -11,7 +11,9 @@ parameters. Each run writes one report. One command compares the reports.
 
 ```sh
 python3 -B scripts/proofs/sdk_host_conformance.py \
-  docs/development/host-conformance/*.json --pending browser --table
+  docs/development/host-conformance/rust.json docs/development/host-conformance/node.json \
+  --pending cpp --pending swift-macos --pending swift-ios-simulator \
+  --pending android-emulator --pending browser --table
 ```
 
 The command fails on a missing host or case, a difference between hosts, a
@@ -26,7 +28,7 @@ Name a host with `--pending` to compare the others. The result then says
 | Provable statement | A Rust test verifies the host's proof, then changes each of the 22 public fields in turn and requires rejection. Fields 1 and 2 bind the attempt's randomness. The other 20 must equal every other host's. |
 | Canonical encoding | The public intent decodes and encodes back to the same bytes. |
 | Public call data | The entry point and guaranteed transcript digest are equal on every host. No host has a fallible transcript. |
-| Finalized state | The host deploys and calls on its own disposable development ledger. A separate Rust auditor checks both receipts and the call proof. The final state has 1482 bytes and one pinned digest. |
+| Finalized state | The host deploys and calls on its own disposable development ledger. A separate Rust auditor checks both receipts and the call proof. The final state has 1486 bytes and one pinned digest. |
 | Wrong artifact | Every host refuses a wrong manifest pin. Rust, Node and the browser also refuse a changed bundle payload. C++, Swift and Android also refuse a changed control plan. |
 | Stale request | The host refuses an accepted reply when it is sent again for the next request. |
 | Crossed request | The host refuses a reply that names another attempt. |
