@@ -123,10 +123,10 @@ TypeScript 5.9.3 and headless Chrome 158.0.8127.88.
 
 ## Submit and recover a browser-proved call
 
-Use `BrowserProvedCall.startCallClient(descriptor)` to transfer the proved call and
-its source witness runtime into the native transaction driver. For a fresh
-contract, use `startDeploymentClient(descriptor, setup)` first with a separate
-deployment journal. The same driver handles native and browser attempts.
+This version refuses a fresh browser transaction with `AuthenticatedWitness` because the reply carries a result which must stay private. Node accepts the same operation.
+
+For a retained contract, use `BrowserProvedCall.startCallClient(descriptor)` to
+transfer the proved call and its source witness runtime into the native transaction driver.
 
 - Use `command()` and `poll()` to advance an attempt. Read the pending request
   with `request()` and reply with `complete(requestId, reply)`.

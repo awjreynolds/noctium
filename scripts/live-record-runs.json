@@ -263,7 +263,6 @@
   },
   "beforeChrome": {
     "docs/development/indexer-sdk-state-receipt.json": "7021dc1c4aba63d127973987511b22be493c119fa726cadf7ef809b0154381eb",
-    "docs/development/k7-host-recovery-receipt.json": "e14ec5f2c755d47f01b274861c005e2ae7d082c16b7c4ad064b85e77b28fad27",
     "tests/indexer-sdk-state-fixture.json": "d9130061388c33d76ae5467ed524eae57398ec462743abb049e696431efcbc9d"
   }
 }

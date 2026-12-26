@@ -27,9 +27,9 @@ reload the signed transaction from a reopened journal. Both transaction digests
 must match, and the host must observe finality before it commits revision `r2`.
 This exercises client replacement in one process.
 
-The runs of the [four native hosts](native-k7-audit.md) and of the Chrome worker
-need new evidence on Ledger 10. The present [host record](k7-host-recovery-receipt.json)
-is from Ledger 9, and its check refuses it.
+The [four native hosts](native-k7-audit.md) still need evidence on Ledger 10.
+Rust and Google Chrome 159.0.8154.113 recovered calls on Ledger 10 using macOS 26.7.3 arm64.
+The [host record](k7-host-recovery-receipt.json) covers those two hosts only.
 
 To run the test on Ledger 10 and ZKIR 4, prepare the `TypedWitness.ScalarWitness.claim` bundle with
 [prepare-qualification.py](../../sdk/typescript/test/prepare-qualification.py).
@@ -177,8 +177,8 @@ the runner passes with a current archive and the current profile.
 ## Chrome call read back through the indexer
 
 Row `C-SDK-INTEGRATION` needs a Chrome call whose finalized state the node and the
-pinned indexer both report. The hosted Linux SDK qualification supplies it, after its
-four-ledger run, with a separate development ledger:
+pinned indexer both report. The browser refused the fresh transaction before deployment.
+The indexer receipt and fixture still describe Ledger 9. To collect new evidence, use a separate development ledger.
 
 ```sh
 python3 -B scripts/localnet/record-browser-indexer-state.py \
@@ -231,7 +231,7 @@ written only when it passes. It reads the circuit size from the verifier key and
 sizes and digests from [the state record](../../tests/fixtures/scalar-witness/states.json),
 which holds the values for one verifier key and circuit. Each host must decline one
 approval without a submission and must show one private exchange after two commits. The
-present record is a Ledger 9 run, and the check refuses it. The record is public. Both programs therefore accept only
+record is public. Both programs therefore accept only
 known public fields, and the two private results must equal the synthetic input in
 [the shared fixture](../../tests/fixtures/k7-rust-swift-corpus.json). A refusal names the
 field and never its value. Copy the record to this directory without changes.
