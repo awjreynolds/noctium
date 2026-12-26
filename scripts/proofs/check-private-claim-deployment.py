@@ -233,7 +233,7 @@ def validate_execution(value: dict, record: Path) -> None:
         "currentFinalizedHash",
         "currentFinalizedHeight",
         "observations",
-    }
+    }, "unexpected native audit fields"
     assert all(type(audit[k]) is type(v) and audit[k] == v for k, v in fixed.items())
     assert hex_digest(audit["currentFinalizedHash"])
     assert type(audit["currentFinalizedHeight"]) is int
@@ -259,7 +259,7 @@ def validate_execution(value: dict, record: Path) -> None:
             assert (
                 type(receipt[key]) is type(observation[key])
                 and receipt[key] == observation[key]
-            )
+            ), "native observation differs from receipt"
         state = receipt["contractState"]
         assert isinstance(state, list) and all(
             type(byte) is int and 0 <= byte < 256 for byte in state
@@ -267,7 +267,7 @@ def validate_execution(value: dict, record: Path) -> None:
         assert (
             hashlib.sha256(bytes(state)).hexdigest()
             == observation["contractStateSha256"]
-        )
+        ), "native state digest differs from receipt"
         height = observation["height"]
 
 

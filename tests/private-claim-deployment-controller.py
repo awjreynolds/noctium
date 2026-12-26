@@ -193,12 +193,15 @@ class PinRaces(unittest.TestCase):
         for key in ("compilerDigest", "deploymentRecordSha256"):
             changed_result = json.loads(json.dumps(expected))
             changed_result["audit"][key] = "0" * 64
-            with self.assertRaises(AssertionError):
+            with self.assertRaisesRegex(AssertionError, "unexpected native audit fields"):
                 controller.validate_execution(changed_result, record)
-        for key in ("transactionId", "contractStateSha256"):
+        for key, reason in (
+            ("transactionId", "native observation differs from receipt"),
+            ("contractStateSha256", "native state digest differs from receipt"),
+        ):
             changed_result = json.loads(json.dumps(expected))
             changed_result["audit"]["observations"][1][key] = "0" * 64
-            with self.assertRaises(AssertionError):
+            with self.assertRaisesRegex(AssertionError, reason):
                 controller.validate_execution(changed_result, record)
 
     def test_private_helper_diagnostics_stay_out_of_public_output(self):

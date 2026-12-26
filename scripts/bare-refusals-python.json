@@ -3,10 +3,6 @@
   "count": 24,
   "reason": "the refused texts are not named yet"
  },
- "tests/private-claim-deployment-controller.py": {
-  "count": 1,
-  "reason": "validate_execution in the checked script asserts without a text, so there is no text to name"
- },
  "tests/test_confidential_token_full_bundles.py": {
   "count": 2,
   "reason": "the refused texts are not named yet"
