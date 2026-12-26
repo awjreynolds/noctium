@@ -41,10 +41,10 @@ HEADER = {
 # Bundle manifest and installed V3 verifier for each reviewed operation.
 PINS = {
     "TypedWitness.PairWitness.claim": (
-        "05539d4d5eab3c198e2d4862269b1948aa960e9d29e8c5cb67cf6678350ba666",
+        "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743",
         "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe"),
     "TypedWitness.PairCallArguments.claim": (
-        "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1",
+        "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274",
         "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3"),
     "TypedWitness.PairCaller.forward": (
         "a3dcfb907ac77c4016d5bc4c7a8045f3db590ab9fbafa1ef4745721f7a00454c",

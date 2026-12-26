@@ -29,11 +29,11 @@ const chainParameters = await readFile(new URL(
   "../../../runtime/tests/fixtures/ledger-parameters/development.params", import.meta.url))
 const contracts = [
   { name: "PairWitness", directory: "pair-witness", namedResult: false,
-    bindingSha256: "e78796caeca6a26b1a2e07e93ef114778868b237aba5b570da8019c966b5ab00",
-    manifestSha256: "05539d4d5eab3c198e2d4862269b1948aa960e9d29e8c5cb67cf6678350ba666" },
+    bindingSha256: "46d134bad3a9180e5df9511f2cc52851d8978b022fe9d9f6c21725ec02532aa3",
+    manifestSha256: "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743" },
   { name: "PairCallArguments", directory: "pair-arguments", namedResult: true,
-    bindingSha256: "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3",
-    manifestSha256: "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1" }
+    bindingSha256: "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791",
+    manifestSha256: "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274" }
 ]
 const route = { name: "pair", operation: "noctium.pair.v1", capability: "pair" }
 const schema = "Aggregate:t0"

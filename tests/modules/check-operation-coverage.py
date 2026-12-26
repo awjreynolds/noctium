@@ -12,12 +12,12 @@ TARGET = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 TARGET_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 SOURCE_PIN = "b5467e8460df83d50a8d9cecfe96e45240a18986171389deee8303ba0e9cc936"
 # The schema-3 manifest pins each named Impact plan. ZKIR needs separate pins.
-MANIFEST_PIN = "b47482de8586ef9a2b92d93309f0af38e31283b7cc5769f18614626ca7aa4d20"
-UPDATE = "0a4ff43f92f724bed790a8f875056a23941b9bb989b639832ffdd4eb7d2a1e17"
+MANIFEST_PIN = "c0e77e7d2e3a7e98d04a5e74d9ff4090ad4fc70e17f52fe061d19964ec6d09b7"
+UPDATE = "f4ffcff33cef35305142d36733966fbdbcfab7977e88e2dbc288bf5500e9d8f0"
 OPERATIONS = {
-    "againRead": "132d2b2e5189890ffef99dfacfdd41345f3b1b64b7b84235cebe1d443ba7ad34",
+    "againRead": "9982382d4c17696b522ba8b242bbcd97bebd53af9bb7600b0f561900ed3da0e7",
     "againUpdate": UPDATE,
-    "differentUpdate": "71b634e417f196eefe705a04608969c7558ebf3a24e9c8fc8dfab06552c7b9ea",
+    "differentUpdate": "3fd3213f96e9137d321d4be219f3f04ba8bd49519490aec9ac0dd63c5f571bc4",
     "firstUpdate": UPDATE,
 }
 ROLES = ["functional", "privacy"]

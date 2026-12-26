@@ -8,7 +8,7 @@ use transient_crypto::curve::Fr;
 mod impact;
 
 const ENTRYPOINT: &str = "TypedWitness.PairWitness.claim";
-const MANIFEST: &str = "05539d4d5eab3c198e2d4862269b1948aa960e9d29e8c5cb67cf6678350ba666";
+const MANIFEST: &str = "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743";
 const SOURCE: &str = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8";
 const CIRCUIT: &str = "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a55669c2";
 const PLAN: &str = "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048";

@@ -14,9 +14,9 @@ import pair_builds
 from replay_pair_hosts import HERE, ROOT, PAIR, COUNTER, WEB, build, require
 
 AUDIT = PAIR["AUDIT"]
-MANIFEST = "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1"
+MANIFEST = "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274"
 BINDING = "TypedWitness.PairCallArguments.claim.ts"
-BINDING_SHA = "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3"
+BINDING_SHA = "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791"
 DRIVERS = {"pair.ts": HERE / "proof/pair-result.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",
            "replay-worker.mjs": ROOT / "sdk/node/tests/replay-worker.mjs",
            "pair.mjs": ROOT / "sdk/node/tests/pair-result-replay.mjs",

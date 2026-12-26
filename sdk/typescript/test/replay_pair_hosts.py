@@ -20,7 +20,7 @@ PAIR = EVIDENCE["PUBLIC_AUDIT"]
 REPLAY, COUNTER = PAIR["REPLAY"], PAIR["COUNTER"]
 require = PAIR["require"]
 BINDING = "TypedWitness.PairWitness.claim.ts"
-BINDING_SHA = "e78796caeca6a26b1a2e07e93ef114778868b237aba5b570da8019c966b5ab00"
+BINDING_SHA = "46d134bad3a9180e5df9511f2cc52851d8978b022fe9d9f6c21725ec02532aa3"
 DRIVERS = {"pair.ts": HERE / "proof/pair.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",
            "replay-worker.mjs": ROOT / "sdk/node/tests/replay-worker.mjs",
            "pair.mjs": ROOT / "sdk/node/tests/pair-witness-replay.mjs",
