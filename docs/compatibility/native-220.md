@@ -135,15 +135,7 @@ Use the actual [source](../../examples/BoundedScalars.lean), [policy](../../proo
 
 ## Baseline observations
 
-At 00aaaa19 fresh production ledger emission and both ignored bounded_scalars_replay tests passed. The native checker accepted 510, rejected 509 without a write and rejected a second positive call on nonzero state. The policy, guard, opcode and comparison fixtures passed. The policy audit replayed both source roles and reported compiledContractVerified false. The always-active generic roles replayed at 00aaaa19 and guarded roles at d7aa2cde, merged as bcc6385c. Both used retained model and proof exports with fresh kernels. Neither supplies the operation proofs.
-
-| Input | SHA-256 |
-| --- | --- |
-| Source | e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e |
-| Profile | 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093 |
-| Standard ledger ZKIR | 42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364 |
-| Impact | e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c |
-| Source policy model | 6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0 |
+The [BoundedScalars audit](../../tests/bounded-scalars-audit-evidence.json) names the source, profile, circuit and Impact plan for Ledger 10. The [proof profile](../development/proof-profiles.md) lists the source and compiled operation model digests.
 
 The initial review queried all 220 IDs, verified 18 pinned reference blobs and inspected production code and retained evidence. Treat row evidence as retained unless a fresh check is recorded. The record-constructor, typed-reference-record-key and funded-raw-shielded-receive localnet receipts name earlier source hashes. Keep these historical records and verify matching artifacts or refresh before acceptance.
 

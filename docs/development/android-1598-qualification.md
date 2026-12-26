@@ -11,8 +11,6 @@ Use Android SDK Platform 35, Build Tools 35.0.0, Emulator 37.3.10, NDK
 The [runner](../../scripts/proofs/replay-android-rust-k7.sh) reads these tools
 and the AVD from `build/toolchains` in the main checkout.
 
-<a id="current-main-run-2026-12-22"></a>
-<a id="refusal-rerun-2026-12-22"></a>
 
 ## Replay
 

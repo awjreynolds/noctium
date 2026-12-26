@@ -96,7 +96,7 @@ The script prints `compilerDigest` for the recipe and `compilerRevision`, the la
 ```json
 {
   "schemaVersion": 2,
-  "compilerDigest": "e94094d224147c7f8a4e0795dbff70af466d7aabda874afaf4e33d6744955d84",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "files": [
     {"role":"source","name":"examples/PrivateClaim.lean","input":"examples/PrivateClaim.lean"},
     {"role":"circuit","name":"PrivateClaim.claim.zkir","input":"compiled/PrivateClaim.claim.zkir"},
