@@ -3993,7 +3993,7 @@
       "result": {
         "subjectSha256": "30e1cb26675b80fbd0f466dfd746e6d17bbafa53d06a0d9cccc938d74022c62f",
         "positive": "A Set takes a received coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. The recorded Compact 0.38.0 call that stores one coin in a Cell, a Set and a List gives the same state bytes and claims.",
-        "negative": "The checks of this row contain no refused insert into a Set. The recorded Compact 0.38.0 refusals of a deposit, a payment and a merge are refusals here too.",
+        "negative": "An insert below a missing parent Map is refused, and so is the statement of a call for another path. The recorded Compact 0.38.0 refusals of a deposit, a payment and a merge are refusals here too.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
@@ -4363,7 +4363,7 @@
         "C-ARTIFACT-MANIFEST"
       ],
       "status": "needs evidence",
-      "requiredWork": "The four-host comparison needs evidence (host paused).",
+      "requiredWork": "The four-host comparison needs evidence (host paused). Match a fresh corpus digest to the Rust and Swift records. Authenticate the current bundle, library, SRS and controls against the chosen pair. Stage NOCTIUM_WITNESS_PUBLIC_* inputs following the Rust and C++ K7 instructions. The present Rust and Swift record is of the Ledger 9 target. Compare Rust with Swift on the Ledger 10 bundle, and record it with scripts/proofs/replay-swift-rust-k7.sh in docs/development/rust-swift-k7-statement-receipt.json. Compare Rust with C++ on the same bundle with scripts/proofs/replay-cpp-rust-k7.sh, the named check packaged_cpp_and_rust_verify_the_same_scalar_witness_statement.",
       "result": {
         "subjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
         "positive": "The 12-role K7 bundle and public corpus match the retained manifest. Rust/C++ and Rust/Swift compare result 14, callback order cache, cache, lookup, cache, lookup and a single verifier. The retained pair has 22 statement fields, 20 equal transcript fields and two independent commitments.",
@@ -6340,7 +6340,7 @@
         "C-ARTIFACT-LEDGER"
       ],
       "status": "needs evidence",
-      "requiredWork": "This version refuses a fresh browser transaction with AuthenticatedWitness because the reply carries a result which must stay private. Node accepts the same operation. Record a new browser call and compare the indexed state at its finalized block.",
+      "requiredWork": "This version refuses a fresh browser transaction with AuthenticatedWitness because the reply carries a result which must stay private. Node accepts the same operation. Keep the Rust and Chrome recovery record and validate both hosts against current inputs. Reconcile the separate indexed call at the exact block of its receipt. The client unit tests alone do not establish finality.",
       "result": {
         "subjectSha256": "3b3dc655ff40e41ccc913ba53caa643050a9134ef663099d4f4a42e6d86c29bc",
         "positive": "The host recovery check requires that Rust and Chrome in docs/development/k7-host-recovery-receipt.json ran one claim bundle with the same result, that each finalized deployment and call has the expected state, and that each host made one broadcast and one private commit. In the client tests a restart sends the original bytes again and applies the private state once. The private record check rebuilds the deployment and call states of docs/development/private-record-stage-localnet-receipt.json.",
@@ -10761,10 +10761,10 @@
       "owner": "wire codecs",
       "dependencies": [],
       "status": "accepted",
-      "requiredWork": "Refresh scalar and aggregate examples and bind enum and sum widths. Compact 0.38.0 serializes JubjubScalar in 34 bytes: two version bytes, then 32 little-endian bytes. Compare the native result with those bytes.",
+      "requiredWork": "Refresh scalar and aggregate examples and bind enum and sum widths. Require the same 34 bytes for JubjubScalar 7 in Compact and the native circuit. Check the native result independently and reject an altered output.",
       "result": {
         "subjectSha256": "a8c3a2e81bb3d5a71f930f6b0b39804c29f178a72ee1726680e00003bebf1b71",
-        "positive": "The two readings encode as [1,2,1,0,1,2,0]. Ordinal 256 in a 257-member enum encodes as [0,1]. Maybe UInt16 and Either Bool (Maybe UInt16) require three and five bytes. Native JubjubScalar 7 gives 07 and 31 zero bytes, then decodes to 7.",
+        "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
         "negative": "Short frames and opaque byte or string payloads fail admission. Invalid fields, substituted enum results and altered public bindings fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -10822,7 +10822,7 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Compact 0.38.0 compiles the JubjubScalar probe and serializes 7 as 00 00 07 and 31 zero bytes. The recorded native result has no version bytes, so it is not compared with Compact. It is independently checked and both native artifact digests match."
+        "resolution": "Compact 0.38.0 and the native circuit serialize JubjubScalar 7 to the same 34 bytes. The native checker refuses a changed output."
       }
     },
     {

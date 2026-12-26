@@ -787,7 +787,7 @@
     },
     "C-STDLIB-SERIALIZE": {
       "subjectSha256": "a8c3a2e81bb3d5a71f930f6b0b39804c29f178a72ee1726680e00003bebf1b71",
-      "positive": "The two readings encode as [1,2,1,0,1,2,0]. Ordinal 256 in a 257-member enum encodes as [0,1]. Maybe UInt16 and Either Bool (Maybe UInt16) require three and five bytes. Native JubjubScalar 7 gives 07 and 31 zero bytes, then decodes to 7.",
+      "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
       "negative": "Short frames and opaque byte or string payloads fail admission. Invalid fields, substituted enum results and altered public bindings fail.",
       "passed": true,
       "suite": "hashes",

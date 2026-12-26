@@ -626,7 +626,8 @@
         "every_collection_takes_every_amount",
         "compact_makes_the_same_calls",
         "one_call_receives_and_pays",
-        "containers_of_other_owners_do_not_change"
+        "containers_of_other_owners_do_not_change",
+        "a_coin_below_thirteen_parents_changes_only_its_path"
       ],
       "fixtures": [
         "Coins"
@@ -669,7 +670,8 @@
         "one_call_receives_and_pays",
         "a_map_keeps_a_coin_under_each_kind_of_key",
         "a_contract_with_an_opaque_byte_key_is_not_deployed",
-        "a_key_outside_its_type_is_refused"
+        "a_key_outside_its_type_is_refused",
+        "a_coin_below_thirteen_parents_changes_only_its_path"
       ],
       "fixtures": [
         "Coins"
@@ -941,14 +943,15 @@
     "C-ADT-SET-INSERTCOIN": {
       "subjectSha256": "30e1cb26675b80fbd0f466dfd746e6d17bbafa53d06a0d9cccc938d74022c62f",
       "positive": "A Set takes a received coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. The recorded Compact 0.38.0 call that stores one coin in a Cell, a Set and a List gives the same state bytes and claims.",
-      "negative": "The checks of this row contain no refused insert into a Set. The recorded Compact 0.38.0 refusals of a deposit, a payment and a merge are refusals here too.",
+      "negative": "An insert below a missing parent Map is refused, and so is the statement of a call for another path. The recorded Compact 0.38.0 refusals of a deposit, a payment and a merge are refusals here too.",
       "passed": true,
       "suite": "read-coins",
       "checks": [
         "every_collection_takes_every_amount",
         "compact_makes_the_same_calls",
         "containers_of_other_owners_do_not_change",
-        "a_coin_inserted_twice_is_one_member"
+        "a_coin_inserted_twice_is_one_member",
+        "a_coin_below_thirteen_parents_changes_only_its_path"
       ],
       "fixtures": [
         "Coins"
