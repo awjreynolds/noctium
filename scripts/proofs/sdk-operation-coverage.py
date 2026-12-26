@@ -325,7 +325,7 @@ def scalar_registration_trace(index, root):
 
 
 DEPLOYMENT_REPORT = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
-DEPLOYMENT_CORPUS = "54bb2e13c8cbed4b1dfc276eebff4f750419c78babff1c8f1112090f91f28f1a"
+DEPLOYMENT_CORPUS = "d753cc066430dd051e13e5702411b66cb9339f02d5e9f062dd9e76cc9a750c52"
 
 
 def constructor_identity(index, target, directory):
