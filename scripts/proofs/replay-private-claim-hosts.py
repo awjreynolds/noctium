@@ -198,7 +198,7 @@ def replay_states(checker, state, material):
                           "official circuit checking; no proof or transaction submission",
                     initialStateMatches=True, predictedStateMatches=True, predictedStateSha256=consumed,
                     negativeChecks=[dict(name=name, rejected=True) for name in NEGATIVES],
-                    validCheck=True, replayRejected=True, stateUnchangedOnRejection=True, **COUNTS)
+                    validCheck=True, deploymentFilesChecked=False, replayRejected=True, stateUnchangedOnRejection=True, **COUNTS)
     require(prior != consumed and AUDIT["encode"](result) == AUDIT["encode"](expected))
 
     # --expect-rejection refuses an executable claim; an arbitrary failure is insufficient.

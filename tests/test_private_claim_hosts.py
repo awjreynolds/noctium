@@ -300,7 +300,7 @@ class StateReplayTests(unittest.TestCase):
                          negativeChecks=[dict(name=name, rejected=True)
                                          for name in ("secret", "path", "direction", "root", "nullifier")],
                          predictedStateMatches=True, predictedStateSha256=digest,
-                         validCheck=True, replayRejected=True, stateUnchangedOnRejection=True)
+                         validCheck=True, deploymentFilesChecked=False, replayRejected=True, stateUnchangedOnRejection=True)
         self.before = completed(1, stderr=b"noctium-runtime: execution accepted supplied state")
         self.after = dict(runtime="native Rust", nodeInvoked=False, rejected=True, stateSha256=digest,
                           scope="execution and official circuit checking against supplied state",
@@ -341,6 +341,14 @@ class StateReplayTests(unittest.TestCase):
             self.assertRaisesRegex(
                 ValueError, "PrivateClaim host check failed", self.run_checks, **{key: value}
             )
+
+    def test_state_replay_requires_explicit_absence_of_deployment_check(self):
+        for value in (True, 0, None):
+            with self.subTest(value=value):
+                self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", self.run_checks,
+                                       deploymentFilesChecked=value)
+        del self.good["deploymentFilesChecked"]
+        self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", self.run_checks)
 
     def test_corrupt_or_wrong_rejection(self):
         for altered in (completed(1, stderr=b"other failure"), completed(0, stderr=self.before.stderr),
