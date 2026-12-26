@@ -90,6 +90,10 @@ async function propose(input, askOwner) {
     stage = 'restore_target';
     const target = own(Target.restore(json(checkpoint), json(stateConfiguration), coins,
       Buffer.from(deploymentAttemptId)));
+    stage = 'check_keys';
+    target.checkKeys(json({abiVersion: 1, k: 9,
+      proofParametersSha256: 'b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd'}),
+      readFileSync(join(localnetConfiguration.parameterCache, 'bls_midnight_2p9')));
     stage = 'open_localnet';
     const localnet = own(Localnet.open(json(localnetConfiguration), seed));
 
