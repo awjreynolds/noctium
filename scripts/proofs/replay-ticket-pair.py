@@ -471,12 +471,16 @@ def altered_records(report):
     def refuse_sale(rows, _):
         rows["reversedOrder"]["transaction"] = rows["sale"]["transaction"]
 
+    def change_refusal(rows, _):
+        rows["reversedOrder"]["audited"]["ledgerReason"] = "InvalidProof"
+
     def accept_second_sale(rows, _):
         rows["calleeAlone"]["transaction"] = rows["secondSale"]["transaction"]
 
     return [(alter(keep_quota), "replayed state differs from the receipt"),
             (alter(rename_deployment), "deployment transaction differs from its receipt"),
-            (alter(refuse_sale), "audited steps differ: ['reversedOrder']"),
+            (alter(refuse_sale), "the ledger rules accept a refused transaction"),
+            (alter(change_refusal), "audited steps differ: ['reversedOrder']"),
             (alter(accept_second_sale), "accepted call fails: ReadMismatch")]
 
 
