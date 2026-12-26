@@ -43,7 +43,7 @@ lean -DwarningAsError=true -o "$scratch/EscrowAtomicPairEvidence.olean" \
 python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch/atomic-pair" "$(lake env which leanexport)" --atomic-pair
 python3 -B tests/test_escrow_linked_evidence.py "$scratch/report.json"
 policy=docs/development/escrow-linked-policy-candidate.json
-policy_pin=e4074aaad710837633a37cf4cecd7ee43cf21aefdb7c10ff0d8d0e37dc72832d
+policy_pin=8fa48ecb293cd580d293d75996abce3bbdae8bc6deb59febfaea520a5dc174ae
 python3 -B scripts/proofs/check-escrow-linked-policy.py --candidate "$policy" \
   --candidate-sha256 "$policy_pin" --artifacts "$scratch/artifacts"
 python3 -B tests/test_escrow_linked_policy.py "$policy" "$policy_pin" "$scratch/artifacts"

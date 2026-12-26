@@ -81,7 +81,7 @@ The pack also cites `5c4452d0` and `e136c24b`. Those commits added the replays o
 | Claim | Theorem | What it states |
 | --- | --- | --- |
 | C6 eligibility | `verified_iff`, `funded_iff` in [EligibilityEscrowPair.lean](../../proofs/EligibilityEscrowPair.lean) | Verified evidence exists exactly when the request is eligible. The funded attempt commits only with that evidence and the matching child. |
-| C6 linked behavior | `progress`, `preservation`, `refusal`, `replay_refused` in [EligibilityEscrowLinkedFunctional.lean](../../proofs/EligibilityEscrowLinkedFunctional.lean) | Enabled calls commit, commits satisfy the postcondition, disabled calls leave state unchanged and later attempts reject. All assume `Scope`: a locked amount above zero and below 2^64, with hash and context agreement. They say nothing about an empty vault. |
+| C6 linked behavior | `progress`, `preservation`, `refusal`, `replay_refused` in [EligibilityEscrowLinkedFunctional.lean](../../proofs/EligibilityEscrowLinkedFunctional.lean) | Enabled calls commit, commits satisfy the postcondition, disabled calls leave state unchanged and later attempts reject. All assume `Scope` with hash agreement and a locked amount above zero and below 2^64. `State.before` fixes prior credit and payee at zero. They say nothing about an empty vault. |
 | C6 registry | `soundness`, `completeness`, `replay_rejected` in [EligibilityRegistryOperation.lean](../../proofs/EligibilityRegistryOperation.lean) | Relates registry authorization to native execution under hash agreement and refuses reuse. |
 | C6 atomic model | `committed`, `unchanged` in [AtomicPair.lean](../../Noctium/Verification/AtomicPair.lean) | A modeled commit applies both successors. A modeled refusal changes neither. |
 

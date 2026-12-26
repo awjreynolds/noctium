@@ -157,6 +157,7 @@ across three channels. Run `bash scripts/proofs/replay-eligibility-escrow-compos
 to rebuild the [report](../../scripts/proofs/EscrowLinkedEvidence.lean), check
 its pinned bytes and replay the full theorem dependencies in a fresh kernel.
 The 157-declaration observer export runs separately.
+The three linked vault results below assume zero prior credit and a zero initial payee.
 
 | Channel | Observation and refusal | Theorems |
 | --- | --- | --- |

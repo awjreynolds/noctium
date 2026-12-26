@@ -65,6 +65,7 @@
       "registry used flag is false",
       "locked amount is positive and less than 2^64",
       "prior credited amount is zero",
+      "prior payee is zero",
       "vault registry pointer identifies the EligibilityRegistry child",
       "hash calls agree under the source model",
       "provider-side host authenticates the independently supplied child against the installed operation",
@@ -243,26 +244,26 @@
   },
   "sourceSha256": {
     "examples/EligibilityEscrowComposition.lean": "7fac194c3d31b3a98c42f83faa78ad2f6e8e179432e0cf1df9cd0a80bf391391",
-    "proofs/EligibilityEscrowPair.lean": "c07122015fa65897d3e4218bb34682394da51d6b3a4127e8a265813f4830202e",
+    "proofs/EligibilityEscrowPair.lean": "29aeca1039e228d160d7138b1e23d0088b6c737f91b7bf8f3512bbf732d6d99e",
     "proofs/EligibilityEscrowPairHistory.lean": "4d74db4413374f3cfa9e0f935ec434a03570251c6c3680b8b6c52532753e2ed2",
-    "proofs/EligibilityEscrowAuthenticated.lean": "d2843445fb4ed23b498a946ab4bdfa253109029b93eb4866604c91644e51ee97",
-    "proofs/EligibilityEscrowLinkedFunctional.lean": "8979d8aa084b2370f21df397c8b2c490d5748a8f88fb0a4545218c46c8350f39",
-    "proofs/EligibilityEscrowLinkedPrivacy.lean": "9aee86e5dd6875fd77a5725433ac30951dca0832d6a01a47254539aab807f824",
+    "proofs/EligibilityEscrowAuthenticated.lean": "abbc866c33f153ad232174944fd5856c6841e20afc9e3c7c3c4b1e6f91ce76bc",
+    "proofs/EligibilityEscrowLinkedFunctional.lean": "094f02c1d38f34f26b7c9b488135fcef6c1c1b50c8081a00e23940f634409373",
+    "proofs/EligibilityEscrowLinkedPrivacy.lean": "17a9bd5c7f59fa05ff23b38b9282953050e84884afd37bd80879cc310e5b057a",
     "proofs/EligibilityEscrowObserver.lean": "28e469e87bb0a054839958718dbfdede76ef7dd1392d009934b20f56756637f8",
-    "proofs/EligibilityEscrowCommittedComparison.lean": "daa0c96f118bae458ac2a909f771d02a04ec6fa42979a1ea0bf10f3c216250af",
+    "proofs/EligibilityEscrowCommittedComparison.lean": "5dd6520f9627677cba3492124b90212b49d1463195a3f6ce525b4fc56f5a4e61",
     "proofs/EligibilityEscrowPayoutBridge.lean": "1acd542ec8605a6ba3954f468d8ea2d9a1d46cc6bfef8a96c0e4811ed60ce5c2",
-    "proofs/EscrowVaultIdentity.lean": "aedbf9fa9f848e0100a45b2a71a8d26a841ca6954d156f1eac00834bd8bc8125",
-    "proofs/EscrowVaultSchedule.lean": "6f30a88ec763bf848b1326ea1f35cfd14dd02dfbccc6ea8a326c5dac24d208a1",
+    "proofs/EscrowVaultIdentity.lean": "3fa7ac4634eecaa46e04641be1785b464899a2b7bad6a3024939c3277a2de3bf",
+    "proofs/EscrowVaultSchedule.lean": "d1e8041606e277528d326050c4b6b0a085c0790328d60961a05e675a2be7bff6",
     "proofs/EligibilityRegistryOperation.lean": "7e369c99c953e40afe8d71eb1ab8cbd1b5b480bb23b6b5e6ded4397babcf8662",
-    "proofs/EligibilityRegistryImpact.lean": "e6510984382341e7327f043ca64e1723599e167c15deea62f1e3ec1f1c3d6d15",
-    "proofs/EligibilityRegistryIdentity.lean": "00d49e5e797e5bf1bee66ce24e02855acbc55d7b52fca101bd4352aa64c01dc4"
+    "proofs/EligibilityRegistryImpact.lean": "05c60cc464278baa57a7dc0c5e5c43895344c5d221c2862e141ceff7d50a13f6",
+    "proofs/EligibilityRegistryIdentity.lean": "fd73e404f7c88db1fde43fc584c9440ecc4bb4d252082922177f801d421b2af7"
   },
   "artifactSha256": {
-    "noctium.json": "3771f796aa9188ad902971a0b37d12102c53bc7e66f648feebd9f8cacb380f37",
-    "EligibilityRegistry.authorize.impact.json": "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78",
-    "EligibilityRegistry.authorize.zkir": "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
-    "EscrowVault.release.impact.json": "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76",
-    "EscrowVault.release.zkir": "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a"
+    "noctium.json": "c6e0e4fd34fd3cc9507f7ebe1b5359251e186cc6228a78a6053056bbc90b5ee3",
+    "EligibilityRegistry.authorize.impact.json": "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca",
+    "EligibilityRegistry.authorize.zkir": "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
+    "EscrowVault.release.impact.json": "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac",
+    "EscrowVault.release.zkir": "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9"
   },
-  "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  "targetProfileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 }
