@@ -97,11 +97,11 @@ timing or cryptographic privacy guarantee.
 | Same in both builds | SHA-256 |
 | --- | --- |
 | Source | `ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66` |
-| ZKIR | `ae9c1dfd4c301dec377089e4512645313677e304f72efc2b8f2821cd8fe36001` |
-| Impact | `0cfe81d157a3ae1e9e723fbd9112ae3a7d55920efa20ae8d6aa65dc17ae89f3b` |
-| Witness binding | `f98c78ccc326463c8858c2e6590fc913d2e03687d09028a423b7729eab9d2bb8` |
-| Host control | `1ad46259922e34880380e948d0c9bf690c88657a68e390a6c319a67dca96775e` |
-| Manifest | `c035689c6bd9192fe3c1197d8fbda1effc25225c4eef8f291f845157f4ddedc8` |
+| ZKIR | `7596d194bc4b75c4fa01bdfc50d7e91676e6459b012356a8363fdb8c63a72dff` |
+| Impact | `a4311e2498a3cd6f2f337fba024b5e054b0947f8844ad4b1d08d39857b89aa5b` |
+| Witness binding | `65141669f0af25d983a572e761bc864dc22d874ca1e3225db8e6d04d06c21e05` |
+| Host control | `bb670600aef175736df57fc4584b08367f6a2ac50b4913c55fc7af50c1a9dc33` |
+| Manifest | `cca95a81d7babdd09133725c08bb2b980e0f83c23118986966d40a5a2c5200b6` |
 
 This check establishes byte identity for one source operation and profile.
 Mock compilation omits proof generation, verification and timing.
@@ -268,7 +268,7 @@ value x, the private transcripts are `[1,x,x,0,0]` and `[0,0,0,x,x]`.
 The flag distinguishes the branches even when x is zero.
 
 The test reconstructs all 22 public fields from the binding, return
-commitment and five Impact groups. All eight proofs verified on 16 December
+commitment and five Impact groups. All eight proofs verified on 26 December
 2026. Both branches produced identical statements for each pair. Replacing
 0 or 7 with 7 also produced identical statements because the operation
 overwrites the cell without reading the prior value. Changing one field
@@ -278,8 +278,8 @@ The CLI and Rust verifier keys matched byte for byte by SHA-256.
 
 | Input or product | SHA-256 |
 | --- | --- |
-| K7 parameters, ZKIR 3.2.1 | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
-| Tagged verifier key | `bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535` |
+| K9 parameters, ZKIR 4.0.0-rc.2 | `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd` |
+| Tagged verifier key | `8f8f90c1bff1cf44690b4f8ec30b8816a27a8043b97b740e2554d7f82f1a7048` |
 
 This local check uses zero binding and zero commitment opening. The prover
 uses fresh randomness. No transaction was submitted. Equal public fields
@@ -294,6 +294,7 @@ The development chain uses synthetic funds.
 
 ```sh
 source scripts/noctium-dev-env.sh
+export NOCTIUM_ZKIR_BUILD_DIR="$NOCTIUM_CHECKOUT/build/zkir"
 python3 -B scripts/proofs/replay-guarded-witness-finality.py
 ```
 

@@ -185,7 +185,7 @@ if sys.argv[5] == "1":
     subprocess.run([builder, "compile", ir, keys / "claim.prover", verifier],
                    env={**os.environ, "MIDNIGHT_PP": str(params)}, stdout=sys.stderr, check=True)
     require(sha256(verifier.read_bytes()) == proofs["verifierSha256"] ==
-            "bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535",
+            "8f8f90c1bff1cf44690b4f8ec30b8816a27a8043b97b740e2554d7f82f1a7048",
             f"guarded verifier key mismatch: {proofs['verifierSha256']} from the runtime, "
             f"{sha256(verifier.read_bytes())} from the published program")
     proofs["cliVerifierMatched"] = True

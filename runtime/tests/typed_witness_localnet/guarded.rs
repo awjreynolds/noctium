@@ -5,7 +5,7 @@ use super::*;
 mod impact;
 
 pub(super) const KEY: &str = "guarded/last";
-const VERIFIER_PIN: &str = "bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535";
+const VERIFIER_PIN: &str = "8f8f90c1bff1cf44690b4f8ec30b8816a27a8043b97b740e2554d7f82f1a7048";
 const PROVIDERS: [(&str, &str, &str, &str); 6] = [
     ("flag", "noctium.flag.v1", "flag", "Bool"),
     ("yesAmount", "noctium.yes.v1", "yes", "Native"),
@@ -28,11 +28,11 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
         ),
         (
             Role::Plan,
-            "0cfe81d157a3ae1e9e723fbd9112ae3a7d55920efa20ae8d6aa65dc17ae89f3b",
+            "a4311e2498a3cd6f2f337fba024b5e054b0947f8844ad4b1d08d39857b89aa5b",
         ),
         (
             Role::WitnessBinding,
-            "f98c78ccc326463c8858c2e6590fc913d2e03687d09028a423b7729eab9d2bb8",
+            "65141669f0af25d983a572e761bc864dc22d874ca1e3225db8e6d04d06c21e05",
         ),
         (
             Role::WitnessControl,
