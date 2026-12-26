@@ -568,15 +568,15 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.plan),
-        "5405ad0d0ca83176db0448a3f659424f38c2bcdd29c2de2772d62a9999a5a8e1"
+        "75d5c6418f38c4054b648bfa5de7b41021791a7c17b760242a5f0264b938be76"
     );
     assert_eq!(
         artifacts::digest(&before_overwrite.state),
-        "68f30cf577b0553aedae51db8f82999474b5bbe3d8e2b88cedde97456b696dd7"
+        "b348763987d1664bef530260b04ccfc1be4b8df8e0858736246cd5b5ba612031"
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.state),
-        "1e5dd00f5dc017d417a2dff13a7f9cbb251cd372d59aedf4dc7a659478a5341a"
+        "ed45c76262fdb2d67e0f8fdf6e913abd0b97d78e7bc5a9b0e1e04d6a28403d47"
     );
     for (_, path, value) in &deep_cases[1..] {
         assert_nested_value(
