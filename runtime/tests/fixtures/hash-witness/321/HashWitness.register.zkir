@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -963,12 +963,7 @@
     "%v2"],
    "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -980,12 +975,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -997,12 +987,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x02"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x02"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -1014,12 +999,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x03"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x03"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -1031,12 +1011,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x04"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x04"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -1048,12 +1023,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x05"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x05"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -1065,12 +1035,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x06"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x06"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":

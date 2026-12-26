@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": ["Scalar<BLS12-381>", "Scalar<BLS12-381>", "Scalar<BLS12-381>"],
  "instructions":
  [{"val": "%input_score", "op": "constrain_bits", "bits": 8},
@@ -38,20 +38,10 @@
    "b": "0x00",
    "a": "%input_flag"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"],
    "guard": "%v10"},
   {"op": "impact",
-   "inputs":
-   ["0x11",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "%input_score"],
+   "inputs": ["0x11", "0x01", "0x01", "0x01", "%input_score"],
    "guard": "%v10"},
   {"op": "impact", "inputs": ["0x91"], "guard": "%v10"},
   {"output": "%v11",

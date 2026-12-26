@@ -10,8 +10,6 @@
    "output": "%input_marker",
    "op": "public_input",
    "guard": null},
-  {"val": "%input_value", "op": "constrain_bits", "bits": 8},
-  {"val": "%input_value", "op": "constrain_bits", "bits": 8},
   {"op": "impact",
    "inputs":
    ["0x10",

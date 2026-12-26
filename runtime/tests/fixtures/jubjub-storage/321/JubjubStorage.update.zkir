@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs":
  ["Scalar<BLS12-381>",
   "Scalar<BLS12-381>",
@@ -359,13 +359,7 @@
     "%input__noctium_bytes32_domain_low31"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -374,13 +368,7 @@
     "%v6"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -391,13 +379,7 @@
     "%v9"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x02"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x02"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -418,7 +400,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x02",
     "0x01",
     "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
@@ -432,13 +414,7 @@
     "%v12"],
    "guard": "%v10"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x03"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x03"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -460,7 +436,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x03",
     "0x01",
     "0x20",
@@ -477,13 +453,7 @@
     "%v20"],
    "guard": "%v15"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x04"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x04"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -508,13 +478,7 @@
    "bit": "0x01",
    "b": "0x00",
    "a": "%v58"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x04"],
-   "guard": "%v59"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x04"], "guard": "%v59"},
   {"output": "%v60",
    "op": "cond_select",
    "bit": "%v59",
@@ -543,7 +507,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x04",
     "0x01",
     "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
@@ -585,7 +549,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x04",
     "0x01",
     "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
@@ -603,13 +567,7 @@
     "%v27"],
    "guard": "%v25"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x05"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x05"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -635,13 +593,7 @@
    "bit": "0x01",
    "b": "0x00",
    "a": "%v66"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x05"],
-   "guard": "%v67"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x05"], "guard": "%v67"},
   {"output": "%v68",
    "op": "cond_select",
    "bit": "%v67",
@@ -670,7 +622,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x05",
     "0x01",
     "0x20",
@@ -712,7 +664,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x05",
     "0x01",
     "0x20",
@@ -732,12 +684,7 @@
     "%v35"],
    "guard": "%v30"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -749,12 +696,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"],
    "guard": "0x01"},
   {"op": "impact",
    "inputs":
@@ -767,13 +709,7 @@
     "%v4"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x02"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x02"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -791,13 +727,7 @@
     "%v1"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x92"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x03"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x03"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -822,7 +752,7 @@
    "inputs":
    ["0x71",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x04",
     "0x01",
     "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
@@ -850,7 +780,7 @@
    "inputs":
    ["0x71",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x05",
     "0x01",
     "0x20",
@@ -877,13 +807,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x93"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -892,13 +816,7 @@
     "%v41"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -913,7 +831,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x02",
     "0x01",
     "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
@@ -931,7 +849,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x03",
     "0x01",
     "0x20",
@@ -952,7 +870,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x04",
     "0x01",
     "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
@@ -974,7 +892,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x05",
     "0x01",
     "0x20",

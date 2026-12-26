@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -612,13 +612,7 @@
    "a": "%input_observed_memoAmount"},
   {"op": "assert", "cond": "%v33"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"output": "%v34", "op": "mul", "b": "%input_owner_byte_30", "a": "0x0001"},
   {"output": "%v35", "op": "add", "b": "%v34", "a": "%input_owner_byte_29"},
   {"output": "%v36", "op": "mul", "b": "%v35", "a": "0x0001"},
@@ -695,13 +689,7 @@
    "bit": "0x01",
    "b": "0x00",
    "a": "%v95"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "%v96"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x00"], "guard": "%v96"},
   {"output": "%v97",
    "op": "cond_select",
    "bit": "%v96",
@@ -730,7 +718,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x01",
     "0x20",
@@ -835,7 +823,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x01",
     "0x20",
@@ -877,7 +865,7 @@
    "inputs":
    ["0x71",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x01",
     "0x20",
@@ -922,7 +910,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x01",
     "0x20",

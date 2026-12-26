@@ -1,20 +1,21 @@
 {"targetProfile":
- {"zkir": "3.2.1",
-  "zkStdlib": "2.4.0",
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
   "schemaVersion": 1,
-  "qualification": "selected-native-subset-qualified",
-  "proofServer": "9.0.0",
-  "onchainRuntime": "4.0.1",
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
   "nativeSource":
-  {"tag": "zkir-3.2.1",
-   "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
    "repository": "https://github.com/midnightntwrk/midnight-zkir",
-   "reportedCliVersion": "midnight-zkir 3.2.0",
-   "declaredCrateVersion": "3.2.0"},
-  "name": "midnight-ledger-9-zkir-3.2.1",
-  "ledger": "9.1.0.1",
-  "circuits": "7.3.0"},
- "target": "midnight-ledger-9-zkir-3.2.1",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state":
  [{"name": "scalarCell", "kind": {"cell": "JubjubScalar"}},
   {"name": "pointCell", "kind": {"cell": "JubjubPoint"}},
@@ -195,13 +196,15 @@
     "pushPath": false,
     "op": "index",
     "key":
-    {"value":
-     {"tag": "eq",
-      "right": {"value": true, "tag": "bool"},
-      "left": {"tag": "reference", "name": "scalarMapExists"}},
-     "tag": "let",
-     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxx",
-     "body": {"tag": "reference", "name": "owner"}}},
+    {"expression":
+     {"value":
+      {"tag": "eq",
+       "right": {"value": true, "tag": "bool"},
+       "left": {"tag": "reference", "name": "scalarMapExists"}},
+      "tag": "let",
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxx",
+      "body": {"tag": "reference", "name": "owner"}},
+     "alignment": "field"}},
    "op": "guarded",
    "guard":
    {"tag": "eq",
@@ -239,13 +242,15 @@
     "pushPath": false,
     "op": "index",
     "key":
-    {"value":
-     {"tag": "eq",
-      "right": {"value": true, "tag": "bool"},
-      "left": {"tag": "reference", "name": "pointMapExists"}},
-     "tag": "let",
-     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxx",
-     "body": {"tag": "reference", "name": "domain"}}},
+    {"expression":
+     {"value":
+      {"tag": "eq",
+       "right": {"value": true, "tag": "bool"},
+       "left": {"tag": "reference", "name": "pointMapExists"}},
+      "tag": "let",
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxx",
+      "body": {"tag": "reference", "name": "domain"}},
+     "alignment": "bytes32"}},
    "op": "guarded",
    "guard":
    {"tag": "eq",
@@ -765,7 +770,7 @@
   {"storage": false,
    "op": "push",
    "expression": {"value": "0", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "schema": "JubjubScalar",
    "op": "pushFields",
@@ -776,7 +781,7 @@
   {"storage": false,
    "op": "push",
    "expression": {"value": "1", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "schema": "JubjubPoint",
    "op": "pushFields",
@@ -876,7 +881,8 @@
   {"slot": 2,
    "pushPath": false,
    "op": "index",
-   "key": {"tag": "reference", "name": "owner"}},
+   "key":
+   {"expression": {"tag": "reference", "name": "owner"}, "alignment": "field"}},
   {"schema": "JubjubScalar",
    "op": "popeqFields",
    "expressions":
@@ -886,7 +892,9 @@
   {"slot": 3,
    "pushPath": false,
    "op": "index",
-   "key": {"tag": "reference", "name": "domain"}},
+   "key":
+   {"expression": {"tag": "reference", "name": "domain"},
+    "alignment": "bytes32"}},
   {"schema": "JubjubPoint",
    "op": "popeqFields",
    "expressions":

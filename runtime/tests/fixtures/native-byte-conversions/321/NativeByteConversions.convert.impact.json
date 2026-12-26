@@ -1,20 +1,21 @@
 {"targetProfile":
- {"zkir": "3.2.1",
-  "zkStdlib": "2.4.0",
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
   "schemaVersion": 1,
-  "qualification": "selected-native-subset-qualified",
-  "proofServer": "9.0.0",
-  "onchainRuntime": "4.0.1",
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
   "nativeSource":
-  {"tag": "zkir-3.2.1",
-   "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
    "repository": "https://github.com/midnightntwrk/midnight-zkir",
-   "reportedCliVersion": "midnight-zkir 3.2.0",
-   "declaredCrateVersion": "3.2.0"},
-  "name": "midnight-ledger-9-zkir-3.2.1",
-  "ledger": "9.1.0.1",
-  "circuits": "7.3.0"},
- "target": "midnight-ledger-9-zkir-3.2.1",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state":
  [{"name": "nativeResult", "kind": {"cell": "Native"}},
   {"name": "scalarResult", "kind": {"cell": "Native"}},
@@ -26,7 +27,7 @@
  [{"storage": false,
    "op": "push",
    "expression": {"value": "0", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
    "expression": {"tag": "reference", "name": "nativeValue"},
@@ -35,7 +36,7 @@
   {"storage": false,
    "op": "push",
    "expression": {"value": "1", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
    "expression": {"tag": "reference", "name": "scalarValue"},
@@ -44,7 +45,7 @@
   {"storage": false,
    "op": "push",
    "expression": {"value": "2", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
    "expression": {"tag": "reference", "name": "x"},
@@ -53,7 +54,7 @@
   {"storage": false,
    "op": "push",
    "expression": {"value": "3", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
    "expression": {"tag": "reference", "name": "y"},
@@ -69,17 +70,81 @@
     "type": "Native",
     "name": "nativeValue",
     "expression":
-    {"value": {"tag": "reference", "name": "fieldRaw"},
-     "type": "Native",
-     "tag": "fromBytes32"}},
+    {"tag": "lets",
+     "body":
+     {"tag": "assertThen",
+      "condition":
+      {"tag": "eq",
+       "right":
+       {"value": {"tag": "reference", "name": "$deserializeBytes"},
+        "tag": "bytesField",
+        "index": 0},
+       "left":
+       {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+        "tag": "bytesField",
+        "index": 0}},
+      "body":
+      {"tag": "assertThen",
+       "condition":
+       {"tag": "eq",
+        "right":
+        {"value": {"tag": "reference", "name": "$deserializeBytes"},
+         "tag": "bytesField",
+         "index": 1},
+        "left":
+        {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+         "tag": "bytesField",
+         "index": 1}},
+       "body": {"tag": "reference", "name": "$deserializeResult"}}},
+     "bindings":
+     [["$deserializeBytes", {"tag": "reference", "name": "nativeRaw"}],
+      ["$deserializeResult",
+       {"value": {"tag": "reference", "name": "$deserializeBytes"},
+        "type": "Native",
+        "tag": "fromBytes32"}],
+      ["$deserializeEncoded",
+       {"value": {"tag": "reference", "name": "$deserializeResult"},
+        "tag": "toBytes32"}]]}},
    {"visibility": "public",
     "type": "Native",
     "name": "scalarValue",
     "expression":
     {"value":
-     {"value": {"tag": "reference", "name": "fieldRaw"},
-      "type": "JubjubScalar",
-      "tag": "fromBytes32"},
+     {"tag": "lets",
+      "body":
+      {"tag": "assertThen",
+       "condition":
+       {"tag": "eq",
+        "right":
+        {"value": {"tag": "reference", "name": "$deserializeBytes"},
+         "tag": "bytesField",
+         "index": 0},
+        "left":
+        {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+         "tag": "bytesField",
+         "index": 0}},
+       "body":
+       {"tag": "assertThen",
+        "condition":
+        {"tag": "eq",
+         "right":
+         {"value": {"tag": "reference", "name": "$deserializeBytes"},
+          "tag": "bytesField",
+          "index": 1},
+         "left":
+         {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+          "tag": "bytesField",
+          "index": 1}},
+        "body": {"tag": "reference", "name": "$deserializeResult"}}},
+      "bindings":
+      [["$deserializeBytes", {"tag": "reference", "name": "scalarRaw"}],
+       ["$deserializeResult",
+        {"value": {"tag": "reference", "name": "$deserializeBytes"},
+         "type": "JubjubScalar",
+         "tag": "fromBytes32"}],
+       ["$deserializeEncoded",
+        {"value": {"tag": "reference", "name": "$deserializeResult"},
+         "tag": "toBytes32"}]]},
      "tag": "jubjubScalarToNative"}},
    {"visibility": "public",
     "type": "Native",
@@ -106,24 +171,89 @@
   [{"visibility": "private", "type": "Native", "name": "native"},
    {"visibility": "private", "type": "JubjubScalar", "name": "scalar"},
    {"visibility": "private", "type": "JubjubPoint", "name": "point"},
-   {"visibility": "private", "type": "Bytes<32>", "name": "fieldRaw"},
+   {"visibility": "private", "type": "Bytes<32>", "name": "nativeRaw"},
+   {"visibility": "private", "type": "Bytes<32>", "name": "scalarRaw"},
    {"visibility": "private", "type": "Bytes<32>", "name": "pointRaw"}],
   "file": "byteConversions.zkir",
   "constraints":
   [{"tag": "eq",
     "right": {"tag": "reference", "name": "native"},
     "left":
-    {"value":
-     {"value": {"tag": "reference", "name": "native"}, "tag": "toBytes32"},
-     "type": "Native",
-     "tag": "fromBytes32"}},
+    {"tag": "lets",
+     "body":
+     {"tag": "assertThen",
+      "condition":
+      {"tag": "eq",
+       "right":
+       {"value": {"tag": "reference", "name": "$deserializeBytes"},
+        "tag": "bytesField",
+        "index": 0},
+       "left":
+       {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+        "tag": "bytesField",
+        "index": 0}},
+      "body":
+      {"tag": "assertThen",
+       "condition":
+       {"tag": "eq",
+        "right":
+        {"value": {"tag": "reference", "name": "$deserializeBytes"},
+         "tag": "bytesField",
+         "index": 1},
+        "left":
+        {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+         "tag": "bytesField",
+         "index": 1}},
+       "body": {"tag": "reference", "name": "$deserializeResult"}}},
+     "bindings":
+     [["$deserializeBytes",
+       {"value": {"tag": "reference", "name": "native"}, "tag": "toBytes32"}],
+      ["$deserializeResult",
+       {"value": {"tag": "reference", "name": "$deserializeBytes"},
+        "type": "Native",
+        "tag": "fromBytes32"}],
+      ["$deserializeEncoded",
+       {"value": {"tag": "reference", "name": "$deserializeResult"},
+        "tag": "toBytes32"}]]}},
    {"tag": "eq",
     "right": {"tag": "reference", "name": "scalar"},
     "left":
-    {"value":
-     {"value": {"tag": "reference", "name": "scalar"}, "tag": "toBytes32"},
-     "type": "JubjubScalar",
-     "tag": "fromBytes32"}},
+    {"tag": "lets",
+     "body":
+     {"tag": "assertThen",
+      "condition":
+      {"tag": "eq",
+       "right":
+       {"value": {"tag": "reference", "name": "$deserializeBytes"},
+        "tag": "bytesField",
+        "index": 0},
+       "left":
+       {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+        "tag": "bytesField",
+        "index": 0}},
+      "body":
+      {"tag": "assertThen",
+       "condition":
+       {"tag": "eq",
+        "right":
+        {"value": {"tag": "reference", "name": "$deserializeBytes"},
+         "tag": "bytesField",
+         "index": 1},
+        "left":
+        {"value": {"tag": "reference", "name": "$deserializeEncoded"},
+         "tag": "bytesField",
+         "index": 1}},
+       "body": {"tag": "reference", "name": "$deserializeResult"}}},
+     "bindings":
+     [["$deserializeBytes",
+       {"value": {"tag": "reference", "name": "scalar"}, "tag": "toBytes32"}],
+      ["$deserializeResult",
+       {"value": {"tag": "reference", "name": "$deserializeBytes"},
+        "type": "JubjubScalar",
+        "tag": "fromBytes32"}],
+      ["$deserializeEncoded",
+       {"value": {"tag": "reference", "name": "$deserializeResult"},
+        "tag": "toBytes32"}]]}},
    {"tag": "eq",
     "right": {"tag": "reference", "name": "point"},
     "left":

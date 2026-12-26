@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": ["Scalar<BLS12-381>"],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -14,6 +14,12 @@
    "output": "%v1",
    "op": "from_bytes",
    "bytes": "%v0"},
+  {"output": "%v2", "op": "to_bytes", "input": "%v1"},
+  {"outputs": ["%v3", "%v4"], "op": "bytes_into_natives", "bytes": "%v2"},
+  {"output": "%v5", "op": "test_eq", "b": "0x00", "a": "%v4"},
+  {"op": "assert", "cond": "%v5"},
+  {"output": "%v6", "op": "test_eq", "b": "%input_value_byte_0", "a": "%v3"},
+  {"op": "assert", "cond": "%v6"},
   {"vals": ["%v1"], "op": "output"}],
  "inputs": [],
  "do_communications_commitment": true}

@@ -15,6 +15,7 @@
   "ledger": "10.1.0.0-rc.2",
   "circuits": "8.0.0-rc.2"},
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state":
  [{"name": "flag", "kind": {"cell": "Bool"}},
   {"name": "small", "kind": {"cell": "UIntRange<65536>"}},

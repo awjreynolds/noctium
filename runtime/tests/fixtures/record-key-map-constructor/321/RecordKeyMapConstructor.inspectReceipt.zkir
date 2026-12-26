@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": ["Scalar<BLS12-381>", "Scalar<BLS12-381>", "Scalar<BLS12-381>"],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -55,13 +55,7 @@
     "%input__noctium_bytes_id_1"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -85,7 +79,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x01",
     "0x02",
     "0x01",
@@ -100,13 +94,7 @@
    "b": "0x00",
    "a": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x0c",
-    "0x02",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "%v1",
-    "%input_receipt_code"],
+   "inputs": ["0x0c", "0x02", "0x01", "0x02", "%v1", "%input_receipt_code"],
    "guard": "0x01"},
   {"vals":
    ["%input_receiptPresent", "%input_receipt_accepted", "%input_receipt_code"],

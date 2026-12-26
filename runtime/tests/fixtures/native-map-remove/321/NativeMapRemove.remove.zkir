@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -94,15 +94,7 @@
    "b": "0x00",
    "a": "%input__noctium_bytes32_owner_high"},
   {"op": "impact",
-   "inputs":
-   ["0x71",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00",
-    "0x01",
-    "0x20",
-    "%v1",
-    "%v0"],
+   "inputs": ["0x71", "0x01", "0x01", "0x00", "0x01", "0x20", "%v1", "%v0"],
    "guard": "%input_enabled"},
   {"output": "%v2",
    "op": "cond_select",

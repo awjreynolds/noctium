@@ -1,1 +1,515 @@
-{"circuit":{"constraints":[],"inputs":[{"name":"enabled","type":"Bool","visibility":"public"},{"name":"owner","type":"Bytes<32>","visibility":"public"},{"name":"amount","type":"Native","visibility":"public"},{"name":"count","type":"UIntRange<65536>","visibility":"public"}],"name":"collectionUpdate","outputs":[]},"constructor":{"initializers":[],"parameters":[]},"contractName":"FlatCollections","entrypoint":"update","guards":[],"nativeCircuitFile":"FlatCollections.update.zkir","operations":[{"alignment":"field","expression":{"tag":"cast","type":"Native","value":{"name":"enabled","tag":"reference"}},"op":"push","storage":false},{"alignment":"field","expression":{"tag":"cast","type":"Native","value":{"name":"enabled","tag":"reference"}},"op":"popeq"},{"alignment":"bytes32","expression":{"name":"owner","tag":"reference"},"op":"push","storage":false},{"alignment":"bytes32","expression":{"name":"owner","tag":"reference"},"op":"popeq"},{"alignment":"field","expression":{"name":"amount","tag":"reference"},"op":"push","storage":false},{"alignment":"field","expression":{"name":"amount","tag":"reference"},"op":"popeq"},{"alignment":"field","expression":{"tag":"cast","type":"Native","value":{"name":"count","tag":"reference"}},"op":"push","storage":false},{"alignment":"field","expression":{"tag":"cast","type":"Native","value":{"name":"count","tag":"reference"}},"op":"popeq"},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"depth":4,"hash":{"body":{"length":38,"tag":"sha256","value":{"left":{"length":6,"tag":"bytesLiteral","values":[109,100,110,58,108,104]},"leftLength":6,"right":{"tag":"toBytes32","value":{"name":"amount","tag":"reference"}},"rightLength":32,"tag":"concatBytes"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"name":"enabled","tag":"reference"}},"op":"merkleTreeInsertHash","slot":7}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"depth":4,"hash":{"body":{"length":38,"tag":"sha256","value":{"left":{"length":6,"tag":"bytesLiteral","values":[109,100,110,58,108,104]},"leftLength":6,"right":{"tag":"toBytes32","value":{"name":"amount","tag":"reference"}},"rightLength":32,"tag":"concatBytes"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"name":"enabled","tag":"reference"}},"op":"merkleTreeInsertHash","slot":8}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"op":"index","pushPath":true,"slot":10}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"alignment":"bytes32","expression":{"body":{"name":"owner","tag":"reference"},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"name":"enabled","tag":"reference"}},"op":"push","storage":false}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"alignment":"field","expression":{"body":{"name":"amount","tag":"reference"},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"name":"enabled","tag":"reference"}},"op":"push","storage":true}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"n":2,"op":"insert"}},{"guard":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}},"op":"guarded","operation":{"keys":[{"alignment":"bytes32","expression":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","tag":"reference"},"no":{"tag":"bytes32Literal","values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"tag":"select","yes":{"name":"owner","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","tag":"let","value":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}}}}],"op":"indexPath","pushPath":true,"slot":11}},{"guard":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}},"op":"guarded","operation":{"alignment":"bytes32","expression":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","tag":"reference"},"no":{"tag":"bytes32Literal","values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"tag":"select","yes":{"name":"owner","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","tag":"let","value":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}}},"op":"push","storage":false}},{"guard":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}},"op":"guarded","operation":{"alignment":"bytes:8","expression":{"tag":"cast","type":"Native","value":{"body":{"tag":"cast","type":"UIntRange<18446744073709551616>","value":{"name":"count","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","tag":"let","value":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}}}},"op":"push","storage":true}},{"guard":{"body":{"condition":{"name":"_noctium_activity_guard_xxxxxxxx","tag":"reference"},"no":{"tag":"bool","value":false},"tag":"select","yes":{"name":"enabled","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"tag":"bool","value":true}},"op":"guarded","operation":{"n":3,"op":"insert"}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"expressions":[{"body":{"name":"amount","tag":"reference"},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"name":"enabled","tag":"reference"}}],"keys":[],"op":"listPushFront","schema":"Native","slot":12}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"keys":[],"op":"indexPath","pushPath":true,"slot":13}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"amount":{"body":{"tag":"cast","type":"UIntRange<4294967296>","value":{"name":"count","tag":"reference"}},"name":"_noctium_activity_guard_xxxxxxxx","tag":"let","value":{"name":"enabled","tag":"reference"}},"op":"addImmediate"}},{"guard":{"name":"enabled","tag":"reference"},"op":"guarded","operation":{"n":1,"op":"insert"}},{"depth":4,"destination":"full","op":"merkleTreeIsFull","slot":7},{"expression":{"name":"entries","tag":"reference"},"keys":[],"op":"mapSize","slot":10},{"expression":{"name":"noctiumListEmptyLength0","tag":"reference"},"keys":[],"op":"listLength","slot":12}],"reads":[{"name":"enabled","type":"Bool"},{"name":"owner","type":"Bytes<32>"},{"name":"amount","type":"Native"},{"name":"count","type":"UIntRange<65536>"},{"name":"full","type":"Bool"},{"name":"entries","type":"UIntRange<18446744073709551616>"},{"name":"noctiumListEmptyLength0","type":"UIntRange<18446744073709551616>"}],"returns":[{"expression":{"name":"full","tag":"reference"},"name":"fullOut","type":"Bool","visibility":"public"},{"expression":{"name":"entries","tag":"reference"},"name":"entriesOut","type":"UIntRange<18446744073709551616>","visibility":"public"},{"expression":{"left":{"name":"noctiumListEmptyLength0","tag":"reference"},"right":{"maximum":"18446744073709551615","tag":"uint","value":"0"},"tag":"eq"},"name":"emptyOut","type":"Bool","visibility":"public"}],"schemaVersion":1,"state":[{"kind":{"tree":{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}},"name":"coinSlot"},{"kind":{"tree":{"map":["Bytes<32>",{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}]}},"name":"coinMap"},{"kind":{"tree":{"map":["Bytes<32>",{"map":["Bytes<32>",{"map":["Bytes<32>",{"map":["Bytes<32>",{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}]}]}]}]}},"name":"deepCoinMap"},{"kind":{"tree":{"set":{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}}},"name":"coinSet"},{"kind":{"tree":{"map":["Bytes<32>",{"map":["Bytes<32>",{"map":["Bytes<32>",{"map":["Bytes<32>",{"set":{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}}]}]}]}]}},"name":"deepCoinSet"},{"kind":{"tree":{"list":{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}}},"name":"coinList"},{"kind":{"tree":{"map":["Bytes<32>",{"map":["Bytes<32>",{"map":["Bytes<32>",{"map":["Bytes<32>",{"list":{"composite":{"fields":[{"name":"nonce","type":"Bytes<32>"},{"name":"color","type":"Bytes<32>"},{"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}],"id":"FlatCollections.Coin"}}}]}]}]}]}},"name":"deepCoinList"},{"kind":{"merkleTree":4},"name":"claims"},{"kind":{"historic":true,"merkleTree":4},"name":"history"},{"kind":{"tree":{"map":["Bytes<32>",{"historic":true,"merkleTree":4}]}},"name":"archives"},{"kind":{"map":["Bytes<32>","Native"]},"name":"plain"},{"kind":{"tree":{"map":["Bytes<32>",{"map":["Bytes<32>",{"scalar":"UIntRange<18446744073709551616>"}]}]}},"name":"nested"},{"kind":{"tree":{"list":{"scalar":"Native"}}},"name":"queue"},{"kind":{"tree":{"counter":true}},"name":"total"}],"target":"midnight-ledger-10-zkir-4.0.0-rc.2","targetProfile":{"circuits":"8.0.0-rc.2","ledger":"10.1.0.0-rc.2","name":"midnight-ledger-10-zkir-4.0.0-rc.2","nativeSource":{"declaredCrateVersion":"4.0.0-rc.2","reportedCliVersion":"midnight-zkir 4.0.0-rc.2","repository":"https://github.com/midnightntwrk/midnight-zkir","revision":"57039d9cb4648424f563197b07be89dd198df704","tag":"zkir-4.0.0-rc.2"},"onchainRuntime":"5.0.0-rc.2","proofServer":"10.0.0-rc.2","qualification":"unqualified","schemaVersion":1,"zkStdlib":"3.0.0-rc.2","zkir":"4.0.0-rc.2"}}
+{"targetProfile":
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
+  "schemaVersion": 1,
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
+  "nativeSource":
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
+   "repository": "https://github.com/midnightntwrk/midnight-zkir",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
+ "state":
+ [{"name": "coinSlot",
+   "kind":
+   {"tree":
+    {"composite":
+     {"id": "FlatCollections.Coin",
+      "fields":
+      [{"type": "Bytes<32>", "name": "nonce"},
+       {"type": "Bytes<32>", "name": "color"},
+       {"type": "UIntRange<340282366920938463463374607431768211456>",
+        "name": "value"}]}}}},
+  {"name": "coinMap",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"composite":
+       {"id": "FlatCollections.Coin",
+        "fields":
+        [{"type": "Bytes<32>", "name": "nonce"},
+         {"type": "Bytes<32>", "name": "color"},
+         {"type": "UIntRange<340282366920938463463374607431768211456>",
+          "name": "value"}]}}]}}},
+  {"name": "deepCoinMap",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map":
+       ["Bytes<32>",
+        {"map":
+         ["Bytes<32>",
+          {"map":
+           ["Bytes<32>",
+            {"composite":
+             {"id": "FlatCollections.Coin",
+              "fields":
+              [{"type": "Bytes<32>", "name": "nonce"},
+               {"type": "Bytes<32>", "name": "color"},
+               {"type": "UIntRange<340282366920938463463374607431768211456>",
+                "name": "value"}]}}]}]}]}]}}},
+  {"name": "coinSet",
+   "kind":
+   {"tree":
+    {"set":
+     {"composite":
+      {"id": "FlatCollections.Coin",
+       "fields":
+       [{"type": "Bytes<32>", "name": "nonce"},
+        {"type": "Bytes<32>", "name": "color"},
+        {"type": "UIntRange<340282366920938463463374607431768211456>",
+         "name": "value"}]}}}}},
+  {"name": "deepCoinSet",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map":
+       ["Bytes<32>",
+        {"map":
+         ["Bytes<32>",
+          {"map":
+           ["Bytes<32>",
+            {"set":
+             {"composite":
+              {"id": "FlatCollections.Coin",
+               "fields":
+               [{"type": "Bytes<32>", "name": "nonce"},
+                {"type": "Bytes<32>", "name": "color"},
+                {"type": "UIntRange<340282366920938463463374607431768211456>",
+                 "name": "value"}]}}}]}]}]}]}}},
+  {"name": "coinList",
+   "kind":
+   {"tree":
+    {"list":
+     {"composite":
+      {"id": "FlatCollections.Coin",
+       "fields":
+       [{"type": "Bytes<32>", "name": "nonce"},
+        {"type": "Bytes<32>", "name": "color"},
+        {"type": "UIntRange<340282366920938463463374607431768211456>",
+         "name": "value"}]}}}}},
+  {"name": "deepCoinList",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map":
+       ["Bytes<32>",
+        {"map":
+         ["Bytes<32>",
+          {"map":
+           ["Bytes<32>",
+            {"list":
+             {"composite":
+              {"id": "FlatCollections.Coin",
+               "fields":
+               [{"type": "Bytes<32>", "name": "nonce"},
+                {"type": "Bytes<32>", "name": "color"},
+                {"type": "UIntRange<340282366920938463463374607431768211456>",
+                 "name": "value"}]}}}]}]}]}]}}},
+  {"name": "claims", "kind": {"merkleTree": 4}},
+  {"name": "history", "kind": {"merkleTree": 4, "historic": true}},
+  {"name": "archives",
+   "kind":
+   {"tree": {"map": ["Bytes<32>", {"merkleTree": 4, "historic": true}]}}},
+  {"name": "plain", "kind": {"map": ["Bytes<32>", "Native"]}},
+  {"name": "nested",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map": ["Bytes<32>", {"scalar": "UIntRange<18446744073709551616>"}]}]}}},
+  {"name": "queue", "kind": {"tree": {"list": {"scalar": "Native"}}}},
+  {"name": "total", "kind": {"tree": {"counter": true}}}],
+ "schemaVersion": 1,
+ "returns":
+ [{"visibility": "public",
+   "type": "Bool",
+   "name": "fullOut",
+   "expression": {"tag": "reference", "name": "full"}},
+  {"visibility": "public",
+   "type": "UIntRange<18446744073709551616>",
+   "name": "entriesOut",
+   "expression": {"tag": "reference", "name": "entries"}},
+  {"visibility": "public",
+   "type": "Bool",
+   "name": "emptyOut",
+   "expression":
+   {"tag": "eq",
+    "right": {"value": "0", "tag": "uint", "maximum": "18446744073709551615"},
+    "left": {"tag": "reference", "name": "noctiumListEmptyLength0"}}}],
+ "reads":
+ [{"type": "Bool", "name": "enabled"},
+  {"type": "Bytes<32>", "name": "owner"},
+  {"type": "Native", "name": "amount"},
+  {"type": "UIntRange<65536>", "name": "count"},
+  {"type": "Bool", "name": "full"},
+  {"type": "UIntRange<18446744073709551616>", "name": "entries"},
+  {"type": "UIntRange<18446744073709551616>",
+   "name": "noctiumListEmptyLength0"}],
+ "operations":
+ [{"storage": false,
+   "op": "push",
+   "expression":
+   {"value": {"tag": "reference", "name": "enabled"},
+    "type": "Native",
+    "tag": "cast"},
+   "alignment": "field"},
+  {"op": "popeq",
+   "expression":
+   {"value": {"tag": "reference", "name": "enabled"},
+    "type": "Native",
+    "tag": "cast"},
+   "alignment": "field"},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "owner"},
+   "alignment": "bytes32"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "owner"},
+   "alignment": "bytes32"},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "amount"},
+   "alignment": "field"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "amount"},
+   "alignment": "field"},
+  {"storage": false,
+   "op": "push",
+   "expression":
+   {"value": {"tag": "reference", "name": "count"},
+    "type": "Native",
+    "tag": "cast"},
+   "alignment": "field"},
+  {"op": "popeq",
+   "expression":
+   {"value": {"tag": "reference", "name": "count"},
+    "type": "Native",
+    "tag": "cast"},
+   "alignment": "field"},
+  {"operation":
+   {"slot": 7,
+    "op": "merkleTreeInsertHash",
+    "hash":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body":
+     {"value":
+      {"tag": "concatBytes",
+       "rightLength": 32,
+       "right":
+       {"value": {"tag": "reference", "name": "amount"}, "tag": "toBytes32"},
+       "leftLength": 6,
+       "left":
+       {"values": [109, 100, 110, 58, 108, 104],
+        "tag": "bytesLiteral",
+        "length": 6}},
+      "tag": "sha256",
+      "length": 38}},
+    "depth": 4},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation":
+   {"slot": 8,
+    "op": "merkleTreeInsertHash",
+    "hash":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body":
+     {"value":
+      {"tag": "concatBytes",
+       "rightLength": 32,
+       "right":
+       {"value": {"tag": "reference", "name": "amount"}, "tag": "toBytes32"},
+       "leftLength": 6,
+       "left":
+       {"values": [109, 100, 110, 58, 108, 104],
+        "tag": "bytesLiteral",
+        "length": 6}},
+      "tag": "sha256",
+      "length": 38}},
+    "depth": 4},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation": {"slot": 10, "pushPath": true, "op": "index"},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation":
+   {"storage": false,
+    "op": "push",
+    "expression":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body": {"tag": "reference", "name": "owner"}},
+    "alignment": "bytes32"},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation":
+   {"storage": true,
+    "op": "push",
+    "expression":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body": {"tag": "reference", "name": "amount"}},
+    "alignment": "field"},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation": {"op": "insert", "n": 2},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation":
+   {"slot": 11,
+    "pushPath": true,
+    "op": "indexPath",
+    "keys":
+    [{"expression":
+      {"value":
+       {"value": {"value": true, "tag": "bool"},
+        "tag": "let",
+        "name": "_noctium_activity_guard_xxxxxxxx",
+        "body":
+        {"yes": {"tag": "reference", "name": "enabled"},
+         "tag": "select",
+         "no": {"value": false, "tag": "bool"},
+         "condition":
+         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}},
+       "tag": "let",
+       "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "body":
+       {"yes": {"tag": "reference", "name": "owner"},
+        "tag": "select",
+        "no":
+        {"values":
+         [0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0],
+         "tag": "bytes32Literal"},
+        "condition":
+        {"tag": "reference",
+         "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+      "alignment": "bytes32"}]},
+   "op": "guarded",
+   "guard":
+   {"value": {"value": true, "tag": "bool"},
+    "tag": "let",
+    "name": "_noctium_activity_guard_xxxxxxxx",
+    "body":
+    {"yes": {"tag": "reference", "name": "enabled"},
+     "tag": "select",
+     "no": {"value": false, "tag": "bool"},
+     "condition":
+     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}}},
+  {"operation":
+   {"storage": false,
+    "op": "push",
+    "expression":
+    {"value":
+     {"value": {"value": true, "tag": "bool"},
+      "tag": "let",
+      "name": "_noctium_activity_guard_xxxxxxxx",
+      "body":
+      {"yes": {"tag": "reference", "name": "enabled"},
+       "tag": "select",
+       "no": {"value": false, "tag": "bool"},
+       "condition":
+       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "body":
+     {"yes": {"tag": "reference", "name": "owner"},
+      "tag": "select",
+      "no":
+      {"values":
+       [0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0],
+       "tag": "bytes32Literal"},
+      "condition":
+      {"tag": "reference",
+       "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+    "alignment": "bytes32"},
+   "op": "guarded",
+   "guard":
+   {"value": {"value": true, "tag": "bool"},
+    "tag": "let",
+    "name": "_noctium_activity_guard_xxxxxxxx",
+    "body":
+    {"yes": {"tag": "reference", "name": "enabled"},
+     "tag": "select",
+     "no": {"value": false, "tag": "bool"},
+     "condition":
+     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}}},
+  {"operation":
+   {"storage": true,
+    "op": "push",
+    "expression":
+    {"value":
+     {"value":
+      {"value": {"value": true, "tag": "bool"},
+       "tag": "let",
+       "name": "_noctium_activity_guard_xxxxxxxx",
+       "body":
+       {"yes": {"tag": "reference", "name": "enabled"},
+        "tag": "select",
+        "no": {"value": false, "tag": "bool"},
+        "condition":
+        {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}},
+      "tag": "let",
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "body":
+      {"value": {"tag": "reference", "name": "count"},
+       "type": "UIntRange<18446744073709551616>",
+       "tag": "cast"}},
+     "type": "Native",
+     "tag": "cast"},
+    "alignment": "bytes:8"},
+   "op": "guarded",
+   "guard":
+   {"value": {"value": true, "tag": "bool"},
+    "tag": "let",
+    "name": "_noctium_activity_guard_xxxxxxxx",
+    "body":
+    {"yes": {"tag": "reference", "name": "enabled"},
+     "tag": "select",
+     "no": {"value": false, "tag": "bool"},
+     "condition":
+     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}}},
+  {"operation": {"op": "insert", "n": 3},
+   "op": "guarded",
+   "guard":
+   {"value": {"value": true, "tag": "bool"},
+    "tag": "let",
+    "name": "_noctium_activity_guard_xxxxxxxx",
+    "body":
+    {"yes": {"tag": "reference", "name": "enabled"},
+     "tag": "select",
+     "no": {"value": false, "tag": "bool"},
+     "condition":
+     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}}},
+  {"operation":
+   {"slot": 12,
+    "schema": "Native",
+    "op": "listPushFront",
+    "keys": [],
+    "expressions":
+    [{"value": {"tag": "reference", "name": "enabled"},
+      "tag": "let",
+      "name": "_noctium_activity_guard_xxxxxxxx",
+      "body": {"tag": "reference", "name": "amount"}}]},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation": {"slot": 13, "pushPath": true, "op": "indexPath", "keys": []},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation":
+   {"op": "addImmediate",
+    "amount":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body":
+     {"value": {"tag": "reference", "name": "count"},
+      "type": "UIntRange<4294967296>",
+      "tag": "cast"}}},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"operation": {"op": "insert", "n": 1},
+   "op": "guarded",
+   "guard": {"tag": "reference", "name": "enabled"}},
+  {"slot": 7, "op": "merkleTreeIsFull", "destination": "full", "depth": 4},
+  {"slot": 10,
+   "op": "mapSize",
+   "keys": [],
+   "expression": {"tag": "reference", "name": "entries"}},
+  {"slot": 12,
+   "op": "listLength",
+   "keys": [],
+   "expression": {"tag": "reference", "name": "noctiumListEmptyLength0"}}],
+ "nativeCircuitFile": "FlatCollections.update.zkir",
+ "guards": [],
+ "entrypoint": "update",
+ "contractName": "FlatCollections",
+ "constructor": {"parameters": [], "initializers": []},
+ "circuit":
+ {"outputs": [],
+  "name": "collectionUpdate",
+  "inputs":
+  [{"visibility": "public", "type": "Bool", "name": "enabled"},
+   {"visibility": "public", "type": "Bytes<32>", "name": "owner"},
+   {"visibility": "public", "type": "Native", "name": "amount"},
+   {"visibility": "public", "type": "UIntRange<65536>", "name": "count"}],
+  "file": "collectionUpdate.zkir",
+  "constraints": []}}
