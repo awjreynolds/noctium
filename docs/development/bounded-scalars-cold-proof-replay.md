@@ -8,6 +8,18 @@ It uses the Ledger 9.1.0.1 and ZKIR 3.2.1 target profile. The lockfile pins
 and the `zkir-321` backend to `midnight-zkir` 3.2.0 at
 `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`.
 
+## Current source audit
+
+The [Ledger 10 audit](../../tests/bounded-scalars-audit-evidence.json) records a separate run.
+The two builders below used Ledger 9. Their results apply only to the earlier inputs.
+
+| Ledger 10 input | SHA-256 |
+| --- | --- |
+| Target profile | `3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871` |
+| Schema-3 manifest | `a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6` |
+| ZKIR | `8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f` |
+| Impact | `dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410` |
+
 ## Builders
 
 | Builder | Environment | Dependency preparation | Network isolation |
