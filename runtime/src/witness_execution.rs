@@ -1730,11 +1730,11 @@ mod tests {
         assert_eq!(operations.len(), 16);
         assert_eq!(
             operations["registerWithKey"]["verifierKeySha256"],
-            "c9f16d5a0bddb4253db0a5135235f286ad7e0e32b4efa83fb7ea747956a48cf4"
+            "a6cb7949a73503a01c71d78260fcf37a4435e125515369173c81dba608c3cdd7"
         );
         assert_eq!(
             operations["mint"]["verifierKeySha256"],
-            "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"
+            "1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6"
         );
         assert_eq!(
             artifacts::digest(include_bytes!(
