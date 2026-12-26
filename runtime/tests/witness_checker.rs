@@ -268,7 +268,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let impact = read("impact.json")?;
     assert_eq!(
         digest(&impact),
-        "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048"
+        "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let total =
@@ -492,8 +492,8 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     let (proved, proof_changes, key) = verify_claim(
         &execution,
         &circuit,
-        "6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8",
-        "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482",
+        "e69a6388abbc675bde16bf16f57747baf05ac5d25bbaeab9bf8530a22e3aed89",
+        "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
         0..22,
     )?;
     if let Some(path) = env::var_os("NOCTIUM_SCALAR_STATEMENT_FIXTURE") {

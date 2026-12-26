@@ -929,13 +929,13 @@ check covers the wire format and excludes ledger finality. The separate
 K9 test proves and verifies the three successful inspections.
 
 For each seed, the test builds an independent two-cell array containing the seed and a
-zero spent flag. Both paths use the Ledger 9 tagged serializer with default
+zero spent flag. Both paths use the Ledger 10 tagged serializer with default
 contract metadata. At seed 19, changing either value or reversing the cells
 changes the bytes. The initializer rejects 65536.
 
 In ascending order, the test hashes each seed and byte length as little-endian
 64-bit integers followed by the tagged contract state. The SHA-256 digest is
-`8964ad43904aaa838ddd09eae62a64100c77d28f80a1d1045ba8104691eb0b70`.
+`deb1c8c03578c45ace6053ef301773274879f976114098f6ef2ece7eaea07009`.
 This pins the shared encoding for the fixture. A real deployment includes
 installed keys and transaction data outside this check. The separate [constructor deployment comparison](sdk-operation-coverage.md#retained-deployment-identity)
 covers artifact bytes for this fixture. General deployment qualification

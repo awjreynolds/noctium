@@ -31,7 +31,7 @@ SUPPORT = {
     "scripts/proofs/check-sdk-inspect-frames.py": "673817b4b21678ea592a7e7895a3f1d76cc85ec36afaff60acdb7bedbd7eab3e",
     "scripts/proofs/check-sdk-inspect-runtime.sh": "c4a159db2c5202ef52ce28f6299030b11e7c4474dcb4b1693db620a3d29b8115",
     "sdk/typescript/test/generated/constructor-frames.mjs": "79bfb902ad8bcd6b189cc6cdac0a280acb4c6870b3394781a76d9e85b4aa0c4d",
-    "runtime/tests/constructor_preflight.rs": "da3f877223d6fe481c5dd9bf25c06c2b57b88086c87303d0e775757589d6289f",
+    "runtime/tests/constructor_preflight.rs": "86e0bd2fb1a8fc8f555899a5712db577f6d46b96753723a2806bc84504a44f40",
     "sdk/typescript/src/binding.ts": "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
     "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a"
 }

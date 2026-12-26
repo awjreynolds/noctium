@@ -296,7 +296,7 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     }
     assert_eq!(
         hex::encode(corpus.finalize()),
-        "8964ad43904aaa838ddd09eae62a64100c77d28f80a1d1045ba8104691eb0b70"
+        "deb1c8c03578c45ace6053ef301773274879f976114098f6ef2ece7eaea07009"
     );
     let actual = bytes(initialize(19)?);
     assert_ne!(actual, reference(18, 0));
