@@ -50,6 +50,18 @@ class SdkCounterFinalityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             CHECK["validate"](report, browser=browser)
 
+    def test_only_the_requested_output_roles_differ(self):
+        check = CHECK["check_metadata"]
+        bundled = {"roles": ["ledger", "witness"], "artifacts": ["plan"]}
+        emitted = {**bundled, "roles": [*bundled["roles"], "control", "typescriptBinding"]}
+        check(emitted, bundled)
+        for roles in (bundled["roles"], emitted["roles"][::-1], [*emitted["roles"], "extra"]):
+            with self.subTest(roles=roles), self.assertRaisesRegex(ValueError, "generated roles"):
+                check({**emitted, "roles": roles}, bundled)
+        for change in ({"roles": emitted["roles"]}, {"artifacts": []}, {"extra": True}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "generated metadata"):
+                check(emitted, {**bundled, **change})
+
     def test_map_stage_binds_source_verifier_and_srs(self):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch

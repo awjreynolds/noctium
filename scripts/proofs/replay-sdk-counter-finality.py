@@ -111,6 +111,12 @@ def validate_map_inputs(build, compiled):
             and digest(plan) == MAP_FIXTURE["planSha256"], "map proof inputs")
 
 
+def check_metadata(emitted, bundled):
+    roles = ["ledger", "witness"]
+    require(emitted["roles"] == [*roles, "control", "typescriptBinding"], "generated roles")
+    require({**emitted, "roles": roles} == bundled, "generated metadata")
+
+
 def stage(work, build, *, mapped=False):
     web = work / "counter-web"
     web.mkdir()
@@ -130,7 +136,7 @@ def stage(work, build, *, mapped=False):
                                  "sha256": digest(compiled / relative)})
     for entry in json.loads(manifest.read_bytes())["entries"]:
         if entry["role"] == "metadata":
-            require(emitted == json.loads((bundle / entry["path"]).read_bytes()), "generated metadata")
+            check_metadata(emitted, json.loads((bundle / entry["path"]).read_bytes()))
         if entry["role"] in {"plan", "witnessBinding", "witnessControl", "circuit"}:
             require(digest(compiled / entry["name"]) == entry["sha256"], "generated operation")
         payload = bundle / entry["path"]
