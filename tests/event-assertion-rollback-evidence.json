@@ -3,9 +3,10 @@
   "source": [
     "tests/EventAssertionRollback.lean"
   ],
+  "comparison": "Compact JavaScript, without proof and without ledger",
   "scope": "A failed assertion after an event leaves the state and publishes no event, and the same state accepts a retry. Compact and the Rust preparation run in memory: no transaction is made or finalized",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "ea9dbef7fa1d7b2aa5e99f89d6bf2c1d87c917c5",
+  "revision": "c5368ff89e587c77bf07fc94d9555b365457fd46",
   "recordedOn": "2026-12-26",
   "check": "event_assertion_rollback",
   "outcome": "passed",
