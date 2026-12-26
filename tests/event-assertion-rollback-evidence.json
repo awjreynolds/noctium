@@ -5,7 +5,7 @@
   ],
   "scope": "A failed assertion after an event leaves the state and publishes no event, and the same state accepts a retry. Compact and the Rust preparation run in memory: no transaction is made or finalized",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "revision": "ea9dbef7fa1d7b2aa5e99f89d6bf2c1d87c917c5",
   "recordedOn": "2026-12-26",
   "check": "event_assertion_rollback",
   "outcome": "passed",
