@@ -22,6 +22,7 @@ bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
 CLANG_MODULE_CACHE_PATH="$scratch/clang-cache" \
 SWIFTPM_MODULECACHE_OVERRIDE="$scratch/clang-cache" \
 XDG_CACHE_HOME="$scratch/swiftpm-cache" \
+NOCTIUM_CLAIM_BUNDLE_ROLE=fixture \
 NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE="$fixture" \
 NOCTIUM_SWIFT_CHAIN_PARAMETERS="$PWD/runtime/tests/fixtures/ledger-parameters/development.params" \
   swift test --disable-sandbox --package-path "$scratch/package" \

@@ -16,7 +16,7 @@ import zipfile
 K7 = runpy.run_path(str(Path(__file__).with_name("native_k7_android.py")))
 ROOT, SDK, PROOF = K7["ROOT"], K7["SDK"], K7["PROOF"]
 command = K7["command"]
-MANIFEST = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
+MANIFEST = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5"
 VERIFIER = "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84"
 HOST_PLAN = "bb0c9e63f621cad815872f2de67c70ebbd6d293f609c0318cda3b262ce1c4675"
 PACKAGE = K7["PACKAGE"]

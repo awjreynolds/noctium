@@ -81,6 +81,23 @@ final class WitnessSessionTests: XCTestCase {
         }
     }
 
+    private enum ClaimBundleRole: String {
+        case fixture
+        case deployment
+
+        static func accepts(_ name: String?, digest: String) -> Bool {
+            guard let name, let role = Self(rawValue: name) else { return false }
+            return digest == role.manifest
+        }
+
+        var manifest: String {
+            switch self {
+            case .fixture: return "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
+            case .deployment: return "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5"
+            }
+        }
+    }
+
     func testK9PrivateClaimProofOnly() throws {
         guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE"] else {
             throw XCTSkip("Set NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE to a generated K9 fixture")
@@ -100,7 +117,10 @@ final class WitnessSessionTests: XCTestCase {
             "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
         )
         XCTAssertEqual(target["trustedManifestSha256"] as? String, manifestDigest)
-        XCTAssertEqual(manifestDigest, "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c")
+        let roleName = ProcessInfo.processInfo.environment["NOCTIUM_CLAIM_BUNDLE_ROLE"]
+        guard ClaimBundleRole.accepts(roleName, digest: manifestDigest) else {
+            throw WitnessSession.Failure.invalidResult
+        }
 
         let schemaBytes = try Data(contentsOf: bundle.appendingPathComponent("schema/noctium.json"))
         let schema = try decode(schemaBytes)

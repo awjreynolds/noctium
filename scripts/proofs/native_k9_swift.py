@@ -81,6 +81,7 @@ def replay(work, fixture, cargo):
 
     def run(root, *, altered):
         env = {k: os.environ[k] for k in ("PATH", "DEVELOPER_DIR", "HOME", "TMPDIR") if k in os.environ}
+        env["NOCTIUM_CLAIM_BUNDLE_ROLE"] = "deployment"
         env["NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE"] = str(root)
         env["NOCTIUM_SWIFT_CHAIN_PARAMETERS"] = str(CHAIN_PARAMETERS)
         result = subprocess.run(["xcrun", "xctest", "-XCTest", SELECTOR, suite], cwd=work, env=env,

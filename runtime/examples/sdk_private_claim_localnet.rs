@@ -26,7 +26,7 @@ use zeroize::Zeroizing;
 
 const ENDPOINT: &str = "http://127.0.0.1:39944";
 const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
-const MANIFEST: &str = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c";
+const MANIFEST: &str = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5";
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const DUST_SRS: &str = "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
 const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";

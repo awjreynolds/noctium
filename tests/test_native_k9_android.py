@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("android", ROOT / "scripts/proofs/native_k9_android.py")
 ANDROID = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ANDROID)
-MANIFEST = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
+MANIFEST = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5"
 ENV = dict(ADB="adb", ANDROID_EMULATOR="emulator", ANDROID_SDK_ROOT="/sdk")
 PUBLIC = dict(status="proved", proofVerified=True, operation="PrivateClaim.claim",
               profile="midnight-ledger-10-zkir-4.0.0-rc.2", k=9, manifestSha256=MANIFEST,
@@ -34,6 +34,28 @@ def stream(row=ROW):
 
 
 class AndroidK9(unittest.TestCase):
+    def test_claim_bundle_roles_differ_only_in_abi(self):
+        directory = ROOT / "tests/fixtures/claim-manifests"
+        fixture = (directory / "fixture.json").read_bytes()
+        deployment = (directory / "deployment.json").read_bytes()
+        fixture_pin = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
+        self.assertEqual(sha256(fixture).hexdigest(), fixture_pin)
+        self.assertEqual(sha256(deployment).hexdigest(), ANDROID.MANIFEST)
+        self.assertNotEqual(fixture_pin, ANDROID.MANIFEST)
+        left, right = json.loads(fixture), json.loads(deployment)
+        for manifest, abi in ((left, ROOT / "runtime/include/noctium_native.h"),
+                              (right, directory / "abi.schema.json")):
+            [entry] = [item for item in manifest["entries"] if item["role"] == "abi"]
+            payload = abi.read_bytes()
+            self.assertEqual(entry.pop("name"), abi.name)
+            self.assertEqual(entry.pop("path"), "schema/" + abi.name)
+            self.assertEqual(entry.pop("size"), len(payload))
+            self.assertEqual(entry.pop("sha256"), sha256(payload).hexdigest())
+        self.assertEqual(left, right)
+        self.assertEqual(json.loads((directory / "abi.schema.json").read_bytes()),
+                         {"abiVersion": 1, "profile": left["profile"]})
+
+
     def refuse(self, output, text):
         with self.assertRaisesRegex(ValueError, f"Android K9 {text}$") as err:
             ANDROID.instrumentation(output)
