@@ -8,9 +8,9 @@
       "edited": "a47f9e6f2bcc19b18a2a2283a9cd40c119bb1f32ce7475586cd4cdab7ef71e15"
     },
     "editedArtifactSha256": {
-      "noctium.json": "83df14e5300da81783a645788354d688852a6fbacfcab6e48833323a083dc650",
-      "PrivateClaim.claim.impact.json": "6847c3396ce4912a797f92bcf49d979db693ede9b1a2b2aad4c11a01c8c1b9ab",
-      "PrivateClaim.claim.zkir": "61a7aa4d8c2f7d951267059bbcb33818f455d29f00c4598a318b99042d90d4fa"
+      "noctium.json": "db4660f2c33f1d9b85cb0e118c1a6bf0e6ecca40161a7d484184825c202f9c6b",
+      "PrivateClaim.claim.impact.json": "a866ed33978b7f0364cbf3ce576b8e391eed2c8d37d3bff48c7d30c840423ad1",
+      "PrivateClaim.claim.zkir": "1cecc7a5c6c950e1ceee67d2dff67804e8ad4471e073398c8c98f08feec57305"
     },
     "sequencesSha256": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "initial": {
@@ -98,13 +98,13 @@
     "edit": "forget-old-supply",
     "source": "examples/openzeppelin/ConfidentialToken.lean",
     "sourceSha256": {
-      "reviewed": "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
-      "edited": "191ffa3267cf5081e9a32997ed4ab34cfb9c0c3936ddac1672eb221aece66a51"
+      "reviewed": "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
+      "edited": "a7165ec8284861622790406e02ef5553fe4d4908ab9306724f025e4670af9ea6"
     },
     "editedArtifactSha256": {
-      "noctium.json": "8e9e9b382e55a52fbf6e84d92da5846bcea83c1f9f21f70b456d53f6085f3cfd",
-      "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "935b42670ca39208522a249b26269a73d4d116f97421affa8a119ac42036d159",
-      "OpenZeppelinPort.ConfidentialToken.mint.zkir": "c9e9f1f135d07496f19713abeae55366a5bdeb9f1c532a9efcf6fc6ff0d173b3"
+      "noctium.json": "e69ab789b78531666986ba87dc5e0cea990126cc543e9a0bd0cd4846c45bfc0b",
+      "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "940c66e5a39a98027dfc5bc8303c8af8ee6659e9be95eec758af677186cb0b7a",
+      "OpenZeppelinPort.ConfidentialToken.mint.zkir": "30ded2d017f93bae5b8736a6f83cdc329cda03043b2e0cc8bca2496fb5c52bfe"
     },
     "sequencesSha256": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "initial": {
@@ -190,11 +190,11 @@
       "edited": "d65bea87dda61bc1fed6aede5c7c2299c004e16e7aa8c08988520930e2b65e07"
     },
     "editedArtifactSha256": {
-      "noctium.json": "0c1a871d1a8c4e7ee9fba30953ddd8da1e9ea636ccb3f7d0fcc8089a86cfb47d",
-      "EligibilityRegistry.authorize.impact.json": "872851da83d183b2747592de73cfeae121aa34eb141a3628d69352a7dd0f5b9d",
-      "EligibilityRegistry.authorize.zkir": "63ab31a1779c171f13159470d65375cad3066493802cca549a07da9bc76b4004",
-      "EscrowVault.release.impact.json": "656956a1a478ac5f1e5421e90b61189bfd1ed27b4b78bcc49943593f16263f19",
-      "EscrowVault.release.zkir": "58e003a6bc70e61849fcba01f69b2d1fe4c144cbdb35d994b6749d0d7a2a16f5"
+      "noctium.json": "e6b631627d8a2f5e5fc91b3905e4abc705952048b76933712d078f0b4922455b",
+      "EligibilityRegistry.authorize.impact.json": "06b680b177d42ba129922b0e4373dee56188ce38778b2f896e86b0b8559533b1",
+      "EligibilityRegistry.authorize.zkir": "61ddd866cf55d72f28d91e57da081f9392a151aa34d728cfc8ff7e7d450e075b",
+      "EscrowVault.release.impact.json": "69e036162bbc3a3f629d260db44e3870a29b3c0dd3550ef20a757803d3aa775b",
+      "EscrowVault.release.zkir": "06b35cafc02931083f8750498efd41ab0eef45a3557ebf51901c14b0ab0cbcb8"
     },
     "sequencesSha256": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "initial": {
