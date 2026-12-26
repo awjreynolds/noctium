@@ -12,7 +12,7 @@ FIELDS = CHECK["FIELDS"]
 GENESIS = AUDIT["GENESIS"]
 PINNED_STATES = CHECK["retained_runs"]()[2]
 RETAINED_AUDIT = ROOT / "docs/development/sdk-pair-witness-audit.json"
-RETAINED_AUDIT_PIN = "1658eb33d7f962688d798837deaead9bc1de3eeeb6a2885f44974a8b3aa88d2b"
+RETAINED_AUDIT_PIN = "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
 
 
 def digest(number):
@@ -32,8 +32,8 @@ def host_report(seed, browser=False):
         "finalizedHash": digest(seed + 6), "extrinsicHash": digest(seed + 7), "extrinsicIndex": 1,
         "contractStateSha256": PINNED_STATES["Call"],
     }
-    deployment["contractStateBytes"] = 1482
-    call["contractStateBytes"] = 1482
+    deployment["contractStateBytes"] = 1486
+    call["contractStateBytes"] = 1486
     report = {"deployment": deployment, "call": call, "broadcasts": 1, "recoveries": 1}
     if browser:
         report.update(passed=True, workerRestarted=True)

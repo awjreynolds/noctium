@@ -152,7 +152,7 @@ def run(work, bundle, registry, env, *, preflight=False):
 
 
 RETAINED = "docs/development/sdk-pair-witness-call.json"
-REPORT_PIN = "75dc64f9571239fad44c905a125e9948683faaaa01f58678b494a5c577e1a95f"
+REPORT_PIN = "59a561d3dbf8ab44e97371bd5800d771bf7980473ca3ebe119033c2c059a5642"
 
 
 def check_retained(source, *, root=ROOT):
@@ -165,7 +165,7 @@ def check_retained(source, *, root=ROOT):
     start = report.pop("start")
     files = source["files"]
     validate_report(report, {
-        "compilerDigest": "8d3d63107564a363cbacdc29966e0b0188310fc20356fef716c8f8c516e95b93",
+        "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
         "source": source["sourceSha256"], "metadata": source["manifestSha256"],
         "plan": files[OPERATION + ".impact.json"], "circuit": files[OPERATION + ".zkir"],
         "witnessBinding": files[OPERATION + ".witness.json"],

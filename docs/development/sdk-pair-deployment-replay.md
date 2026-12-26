@@ -48,11 +48,8 @@ python3 -B scripts/proofs/build-sdk-pair-deployments.py \
   --output "$w/pair-deploy-bundles"
 ```
 
-The original run used the reviewed registry and compiler artifacts under
-`build/experiments/bb11`. A fresh emission from the existing compiler matched
-`scalar-conformance/first` byte for byte before bundle assembly. The registry
-SHA-256 is
-`64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac`.
+Two builds produced the same registry and bundle files. The registry SHA-256 is
+`8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275`.
 The builder checks the source, full compiler metadata, operation Impact
 plan, ZKIR and TypeScript bytes against the registry. It also checks the
 witness binding and witness control bytes for each claim. All three bundles
@@ -112,13 +109,9 @@ python3 -B scripts/proofs/replay-sdk-pair-finality.py \
 
 The runner verifies three ordered deployment receipts, the
 installed verifier bytes, initial totals of zero, and the caller route
-pointing to the deployed PairCallArguments contract. Two independent builds produced identical bundle files. Three fresh
-ledgers finalized all three deployments, first at heights 12, 15 and 18
-then at 5, 8 and 11, and finally at 5, 8, 11. Each run used three new
-addresses. All three produced the same verifier digests. The [retained third
-run](sdk-pair-finality.json) includes the three addresses, block and
-extrinsic identities and final state digests. The claim states each occupied
-1,482 bytes. The caller state occupied 1,552 bytes.
+pointing to the deployed PairCallArguments contract. The [retained run](sdk-pair-finality.json)
+finalized the three deployments at heights 5, 8 and 11. Each claim state
+occupied 1,486 bytes. The caller state occupied 1,556 bytes.
 
 The Python runner rechecked starting and finalized block identities, exact
 extrinsic positions and state bytes at inclusion and finality. The ledger
@@ -141,10 +134,10 @@ python3 -B scripts/proofs/replay-sdk-pair-witness-call.py \
 ```
 
 The [retained call](sdk-pair-witness-call.json) used a new ledger. The
-deployment finalized at height 9 and the call at 12. The typed provider
+deployment finalized at height 5 and the call at 8. The typed provider
 ran once. The client dropped the submission acknowledgement, reopened
 its journal and recovered the original transaction without rebroadcast.
-The Rust host verified the K7 proof against the installed key and checked
+The Rust host verified the K9 proof against the installed key and checked
 20 Impact fields before the private commit. The ledger total reached 14.
 The reopened journal confirmed a single commit after finality. The report
 records the equality check without exporting the private value or revision.
@@ -163,8 +156,8 @@ python3 -B scripts/proofs/replay-sdk-pair-finality.py \
 ```
 
 The [retained run](sdk-pair-callee-recovery.json) deployed PairCallArguments
-at block 10 and PairCaller at block 13 on a separate Ledger 9 network. One
-intent called forward and claim in order at block 16. Rust checked the transaction
+at block 4 and PairCaller at block 7 on a separate Ledger 10 network. One
+intent called forward and claim in order at block 10. Rust checked the transaction
 binding and one event per contract. The caller kept its route. The callee
 total rose from 0 to 14. Both installed verifier keys matched their bundles.
 
@@ -209,8 +202,8 @@ trust the local development node for finality.
 ## Independent PairWitness receipt and proof audit
 
 The [retained PairWitness audit](sdk-pair-witness-audit.json) covers
-deployment at block 5 and claim at block 8 on a new development ledger.
-The auditor checked the proof with the pinned K7 parameters and the
+deployment at block 4 and claim at block 7 on a new development ledger.
+The auditor checked the proof with the pinned K9 parameters and the
 ledger verifier parameters. It then changed each of the 22 public fields
 separately and confirmed rejection. The deployed identity section of the
 [SDK coverage report](sdk-operation-coverage.md) links this audit only
@@ -375,8 +368,7 @@ the callee address from route slot 0. The replay uses the existing
 bundle. The private caller bundle has its own config and manifest pin
 outside the six-operation SDK registry.
 
-Use the cached Lean compiler corresponding to revision
-`1b9e9e3e8d8e0986dabdb279459957ae4e08db4d` and the same native ZKIR and
+Use the Lean compiler from this checkout and the same native ZKIR and
 bundle tools as above. The source check compares the caller's emitted
 claim and route read with the standard caller and checks the witness
 binding, private write and constrained reply.
@@ -408,22 +400,21 @@ the pinned K9 parameters before generating keys.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Private caller bundle manifest | `3a6a0a9f14474190345ce86e26e6e81bec52e75b93a9c1f6930cd6a8c2043ff5` |
-| Private caller verifier key | `21d3a1055b36414bb483e4d7e58868cc06111c24afe8f2941ee54872d78359f4` |
+| Private caller bundle manifest | `597db899a0e74585330fcb0cfe2616619f582f4c20e72342eb50be7ca53c4968` |
+| Private caller verifier key | `486563b925b3f1820294a46ac42b544966b92c07f4fad9f23d8a8bf90a46a456` |
 | `tests/PairPrivateCaller.lean` | `6856d66d61595ae3060944393972b507b744f306edc08cffe0a6c4604a587d04` |
 | Imported `tests/WitnessSource.lean` | `2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8` |
-| Caller compiler metadata | `091d52dfd3741eb0e43073d2c4514bd82fbc7cdbeda09665805e559e161f9eb5` |
-| Caller ZKIR | `32edd62b6348f21d67dcb074b589ef8567bce24aba510f8526f7162dd3675184` |
-| Caller Impact plan | `d67d485a16840a84a413c715baa16fe085e889cbf7dc8e1f6cdbf6749a55de3f` |
-| Caller witness binding | `4e6e1cbc58f554b03a2ea133f8c2441eab8d4cc60081fccbc07b0b3a20f8c1ea` |
-| Caller witness control | `0a70034cb02fc07bc729c879d494480c7139e516fe9c825c5349a0771540a4b2` |
-| Ledger 9 ZKIR 3.2.1 target | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
-| Runtime ABI header | `551b849cf4c3d05efd9efc498369fa301b14d9d12bf16e0649f1c19fff7eaa0e` |
-| Ledger parameters | `6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679` |
-| Local native ZKIR build manifest | `57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b` |
-| K8 proving parameters | `909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933` |
-| Existing callee bundle manifest | `67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1` |
-| Existing callee verifier key | `89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad` |
+| Caller compiler metadata | `2df7d65e928e46cdeb40c088a91a43e68ecc96ec2eadd6985301df2e03d17dd6` |
+| Caller ZKIR | `00bc65b746d6b04de69d9e4bcadcc526817da3f047c1981040b2afa99f69ee7f` |
+| Caller Impact plan | `3bd6e21fc38848c9f412fd6cdeb0581b9c8db2870845e2658cde607b13bfe204` |
+| Caller witness binding | `f213ec1fa010e6dcadc762bbd3699d0db88b7b5aa30e93d47df71adccbe5bb52` |
+| Caller witness control | `21602a33c5773022642e9cc753e6b09431f312702c32ba21cb10be6f0692c2e6` |
+| Ledger 10 ZKIR 4.0.0-rc.2 target | `3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871` |
+| Runtime ABI header | `5378ce6a1fca470af460a58164872612ac3a6a6c3fc5f388465ca8e04ce84e84` |
+| Local native ZKIR build manifest | `fbdc52edfc3e677ea27c4281951ad9df0ac4cc15992c00433269958bc12e4ec9` |
+| K9 proving parameters | `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd` |
+| Existing callee bundle manifest | `8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274` |
+| Existing callee verifier key | `3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3` |
 
 Preflight checks the registry, bundle files, development parameters and
 native witness paths without starting a node. The live command also
@@ -458,9 +449,9 @@ fixture trusts the local node for finality and the private recovery
 directory for authority. Power-loss durability and deployed-network
 qualification require separate evidence.
 
-The [20 December development run](sdk-private-pair-finality.json)
-deployed the callee at height 5 and the caller at height 8. Their shared
-call finalized at height 11. The three recovery processes issued 1, 2
+The [26 December development run](sdk-private-pair-finality.json)
+deployed the callee at height 4 and the caller at height 7. Their shared
+call finalized at height 10. The three recovery processes issued 1, 2
 and 0 store exchanges. The second process retrieved the first receipt
 without advancing the caller revision again. Both revisions ended at r1.
 
@@ -476,7 +467,7 @@ python3 -B tests/test_private_pair_finality.py
 ```
 
 The [interruption record](sdk-private-pair-interruption.json) covers a
-different transaction at the same development heights 5, 8 and 11.
+different transaction at heights 5, 8 and 11.
 After one successful exchange, the writer checked the caller at r1
 and the callee at r0. The parent matched the sync marker to its child
 PID and required a SIGKILL exit. The next process checked both pending

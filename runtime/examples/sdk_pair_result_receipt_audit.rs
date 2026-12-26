@@ -3,8 +3,8 @@
 
 mod pair_audit;
 
-const DEPLOY_SHA: &str = "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb";
-const CALL_SHA: &str = "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52";
+const DEPLOY_SHA: &str = "43c22194aba3d22fd55ab4465f9586c37e996196fee07a73e6825950f9897f23";
+const CALL_SHA: &str = "b67e0d6e86966377659800bd37fe7c16dacb20fbe7a401fd10ba4a1c3b76520f";
 const KEY_SHA: &str = "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3";
 
 fn main() -> anyhow::Result<()> {

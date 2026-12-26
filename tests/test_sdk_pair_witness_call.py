@@ -43,7 +43,7 @@ class PairWitnessCallTest(unittest.TestCase):
                       (".impact.json", "impactSha256"), (".zkir", "circuitSha256"),
                       (".witness.json", "witnessBindingSha256"), (".witness.control.json", "witnessControlSha256"))}}
         checked = DRIVER["check_retained"](source)
-        self.assertEqual(checked["receipt"]["height"], "12")
+        self.assertEqual(checked["receipt"]["height"], "8")
         for field in ("privateValue", "privateRevision"):
             self.assertNotIn(field, checked)
         for key in source["files"]:

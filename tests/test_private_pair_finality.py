@@ -335,9 +335,9 @@ class PrivatePairReplay(unittest.TestCase):
 class PrivatePairRetained(unittest.TestCase):
     INTERRUPTED = False
     PATH = ROOT / "docs/development/sdk-private-pair-finality.json"
-    PIN = "e8c71950979c33b62707f12b268ba8270f18e64a4104c5d8d2fb7d9e78b148b7"
+    PIN = "5e70aa90b3e9dd3780a64897a972f1ebef0d51ff852d9e12c51ebae2a63ade29"
     REFERENCE = ROOT / "docs/development/sdk-pair-callee-recovery.json"
-    REFERENCE_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
+    REFERENCE_PIN = "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
 
     def setUp(self):
         self.raw = self.PATH.read_bytes()
@@ -420,7 +420,7 @@ class PrivatePairRetained(unittest.TestCase):
 
 class InterruptedPairRetained(PrivatePairRetained):
     PATH = ROOT / "docs/development/sdk-private-pair-interruption.json"
-    PIN = "7f95130171d6be03deb9819d03416a9eee1e3001edccdc64760f439bd713dab8"
+    PIN = "edec538cb61a2b69826099ba6f0c8a26a8f0e2dee95d996e9d0ad32aa685ceb7"
     INTERRUPTED = True
 
     def test_rejects_wrong_exit_and_checkpoint(self):

@@ -546,12 +546,12 @@ PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
 PAIR_AUDIT = runpy.run_path(str(HERE / "audit-sdk-pair-witness.py"))
 PAIR_FUNDED = PAIR_AUDIT["REPLAY"]
 PAIR_AUDIT_PATH = "docs/development/sdk-pair-witness-audit.json"
-PAIR_AUDIT_PIN = "1658eb33d7f962688d798837deaead9bc1de3eeeb6a2885f44974a8b3aa88d2b"
+PAIR_AUDIT_PIN = "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
 RECOVERY_PATH = "docs/development/sdk-pair-callee-recovery.json"
-RECOVERY_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
+RECOVERY_PIN = "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
 INTERRUPT_PATH = "docs/development/sdk-pair-callee-interruption.json"
-INTERRUPT_PIN = "531b42ec2bede80052230f852a4edfef5eccab6574dd40a94cf8b9f85896f60c"
-PAIR_FINALITY_PIN = "1b8ada96d20c13f0e1c600cc240c3246dfbeef4b6ccc8a9d02ba4cdb9eb86be8"
+INTERRUPT_PIN = "cba6615b8329ad54af915d9410b5b6c47641025f9143914aa2d9fae41069e46a"
+PAIR_FINALITY_PIN = "fa5b4bd52b34e49e2c2508093657df0e251540d028adecc0832b1b60df8c412e"
 
 
 def retained_pair_identities(index, target, registry, root):

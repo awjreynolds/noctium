@@ -24,8 +24,8 @@ DRIVERS = {"pair.ts": HERE / "proof/pair-result.ts", "pair-config.mjs": HERE / "
 RECOVERY_DRIVERS = {**DRIVERS, "pair.ts": HERE / "proof/pair-result-recovery.ts",
                     "pair.mjs": ROOT / "sdk/node/tests/pair-result-recovery.mjs",
                     "witness-smoke.js": ROOT / "sdk/web/tests/pair-result-recovery.mjs"}
-STATES = {"Deploy": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb",
-          "Call": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52"}
+STATES = {"Deploy": "43c22194aba3d22fd55ab4465f9586c37e996196fee07a73e6825950f9897f23",
+          "Call": "b67e0d6e86966377659800bd37fe7c16dacb20fbe7a401fd10ba4a1c3b76520f"}
 
 
 def inputs(prepared, installed, target, *, recorded=True):
@@ -123,7 +123,7 @@ def validate(report, browser, start, *, recovery=False):
     for key, event in (("deployment", "Deploy"), ("call", "Call")):
         row = report[key]
         require(type(row) is dict and row.keys() == AUDIT["FIELDS"] | {"contractStateBytes"}, "receipt fields")
-        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1482, "state length")
+        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1486, "state length")
         pair[key] = {field: row[field] for field in AUDIT["FIELDS"]}
         AUDIT["validate_row"](pair[key], event, STATES[event])
     AUDIT["after_start"](pair, start)

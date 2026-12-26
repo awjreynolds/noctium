@@ -14,7 +14,7 @@ FIELDS = AUDIT["FIELDS"]
 HOST_FIELDS = {"deployment", "call", "broadcasts", "recoveries"}
 BROWSER_FIELDS = HOST_FIELDS | {"passed", "workerRestarted"}
 RETAINED_AUDIT = "docs/development/sdk-pair-witness-audit.json"
-RETAINED_AUDIT_PIN = "1658eb33d7f962688d798837deaead9bc1de3eeeb6a2885f44974a8b3aa88d2b"
+RETAINED_AUDIT_PIN = "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
 
 
 def require(condition, message):
