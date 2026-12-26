@@ -1,20 +1,22 @@
 {
   "artifactSha256": {
-    "TypedWitness.PairCallArguments.claim.impact.json": "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab",
-    "TypedWitness.PairCallArguments.claim.witness.control.json": "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d",
-    "TypedWitness.PairCallArguments.claim.witness.json": "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544",
-    "TypedWitness.PairCallArguments.claim.zkir": "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc",
-    "bindings/typescript/TypedWitness.PairCallArguments.claim.ts": "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3",
-    "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+    "TypedWitness.PairCallArguments.claim.impact.json": "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e",
+    "TypedWitness.PairCallArguments.claim.witness.control.json": "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b",
+    "TypedWitness.PairCallArguments.claim.witness.json": "1c7c89294d23e070ad44929888b53a4558170701aa89c09211439dda1865b5c0",
+    "TypedWitness.PairCallArguments.claim.zkir": "5eccda5d14b9530a773e6c5114746c5335ab86d6758727e182bd4da10b66c2da",
+    "bindings/typescript/TypedWitness.PairCallArguments.claim.ts": "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791",
+    "noctium.json": "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c"
   },
   "clientSha256": {
-    "dist/TypedWitness.PairCallArguments.claim.js": "56b8e9143ad27ebddfd4596478c3a5e5466136961a20a03ec03ec33a673df128",
-    "dist/TypedWitness.PairWitness.claim.js": "c5745021ecb4a9c8c81a92216c3a4b172d96a1d567aebc4a062af05de5fbb19f",
-    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44",
-    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
+    "dist/TypedWitness.PairCallArguments.claim.js": "75a3d57ac0571a18fb4bb1ed166953b7b1bb0719022f73ccca918768fe0cd10c",
+    "dist/TypedWitness.PairWitness.claim.js": "503882f84c6494a9222b3e27c51f7d0a7b7fb933a2b81a693cd89a19cc2a5820",
+    "node_modules/@noctium/sdk/dist/binding.js": "4820a2ac3d6c07981fc7d1e5d2e3f9db411d7204e5894b1862b1d58f5bb688cc",
+    "node_modules/@noctium/sdk/dist/index.js": "0d9a93b67ed8037988ae1c320c23a9a028ccb1bb4db83ee73c11c478512bde09",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
     "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
   },
+  "commit": "666d833ce9105d31756770cf100d1dd66fb77164",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "count": 131072,
   "framesSha256": "b5aa787d8b3c77fe398858c63184d9f634fcaeb5db5542401a1830c3722eaf23",
   "operation": "TypedWitness.PairCallArguments.claim",
@@ -33,5 +35,9 @@
       "generated_pair_claims_reject_each_wrong_reply"
     ]
   },
-  "schemaVersion": 1
+  "schemaVersion": 2,
+  "targetProfile": {
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+  }
 }
