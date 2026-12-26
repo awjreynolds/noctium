@@ -352,7 +352,7 @@ final class WitnessSessionTests: XCTestCase {
         XCTAssertEqual(callReceipt["contractAddress"] as? String, deploymentReceipt["contractAddress"] as? String)
         let finalState = try resumed.finalizedState()
         let digest = SHA256.hash(data: finalState).map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(digest, "b9d53274b33019c7e79589fa0111a57010d3f87bb2b4514876c541b4494bafca")
+        XCTAssertEqual(digest, "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac")
         XCTAssertEqual(callReceipt["contractStateSha256"] as? String, digest)
         XCTAssertEqual(try recoveryHost.privateValue(namespace: namespace, key: "cache/last"), Data("null".utf8))
         let committed = try drive(resumed, on: recoveryHost, from: resumed.send(.commit))

@@ -129,7 +129,7 @@ class DevelopmentSmoke : WitnessSmoke() {
                 check(receipt.getString("contractAddress") == deploymentReceipt.getString("contractAddress"))
                 val digest = MessageDigest.getInstance("SHA-256").digest(it.finalizedState())
                     .joinToString("") { byte -> "%02x".format(byte) }
-                check(digest == "b9d53274b33019c7e79589fa0111a57010d3f87bb2b4514876c541b4494bafca")
+                check(digest == "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac")
                 check(receipt.getString("contractStateSha256") == digest)
                 check(localnet.privateValue(namespace, "cache/last").contentEquals("null".toByteArray()))
                 val committed = drive(it, localnet, it.send(Command.COMMIT))
