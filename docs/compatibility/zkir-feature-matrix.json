@@ -76,7 +76,7 @@
         "valueTypeVariants": 3
       },
       "checker": {
-        "instructionVariants": 14,
+        "instructionVariants": 15,
         "valueTypeVariants": 3
       },
       "proof": {
@@ -330,12 +330,12 @@
     },
     "E-NOCTIUM321-COPY": {
       "kind": "executed-native-checker-test",
-      "zkirPin": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "zkirPin": "57039d9cb4648424f563197b07be89dd198df704",
       "keygen": false,
       "checker": true,
       "proof": false,
       "ledger": false,
-      "description": "The pinned 3.2.1 runtime test checks a direct Lean contract fixture containing 36 Copy instructions. It accepts two valid witness sets and rejects one changed public assertion operand.",
+      "description": "The pinned 4.0.0-rc.2 runtime test checks a direct Lean contract fixture containing 36 Copy instructions. It accepts two valid witness sets and rejects one changed public assertion operand.",
       "scope": "Checker-only evidence for the exact NativeCopy.store artifacts and test. It does not establish key generation, proof, ledger execution, or complete Copy overload qualification.",
       "checkerObservation": {
         "fixtureInstructionCount": 118,
@@ -346,13 +346,13 @@
       "artifacts": {
         "zkir": {
           "path": "../../runtime/tests/fixtures/native-copy/321/NativeCopy.store.zkir",
-          "bytes": 10539,
-          "sha256": "d0ac701d3e5c4c1d25f9a2250a952f617ddc6edcd0e639ad3d881e8bdc76a5ff"
+          "bytes": 10458,
+          "sha256": "01d5e0a32c5f7d40f189e46762a342476d4b769173dcecfeeab3ecacd254df29"
         },
         "impact": {
           "path": "../../runtime/tests/fixtures/native-copy/321/NativeCopy.store.impact.json",
-          "bytes": 4518,
-          "sha256": "b89a7ab4cdc7a39bad7dee5545f9e651061c13fbcae86251aa15b8f3a17fbbf5"
+          "bytes": 4622,
+          "sha256": "1570af57f0f5f7676623adf53023483df29147ace22543c6a21c8806c7793b85"
         }
       },
       "refs": [
@@ -1109,7 +1109,7 @@
         },
         {
           "signature": "Bool",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/boolean-gates/321/BooleanGates.andEager.zkir",
           "test": "runtime/tests/native_boolean_gates.rs::typed_boolean_gates_bind_truth_tables_and_eager_assertions",
           "theorem": null,
@@ -1117,7 +1117,7 @@
         },
         {
           "signature": "Byte",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.zkir",
           "test": "runtime/tests/native_bytes32_witness_output.rs::disclosed_bytes32_helper_result_binds_the_full_native_ledger_key",
           "theorem": null,
@@ -1143,7 +1143,7 @@
         },
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-witness/321/CurveWitness.claim.zkir",
           "test": "runtime/tests/witness_control.rs::typed_curve_witnesses_keep_private_values_and_feed_the_native_relation",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -1151,7 +1151,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-point-keccak/321/TypedPointKeccak.hash.zkir",
           "test": "runtime/tests/typed_point_keccak.rs::typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output",
           "theorem": null,
@@ -1159,7 +1159,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-call-arguments/321/TypedCaller.claim.zkir",
           "test": "runtime/tests/typed_call_arguments.rs::typed_arguments_use_committed_field_order_without_private_transcript_duplication",
           "theorem": null,
@@ -1167,7 +1167,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1175,7 +1175,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1183,7 +1183,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1191,7 +1191,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1199,7 +1199,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -1207,7 +1207,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -1215,7 +1215,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-scalar-arithmetic/321/Curve25519ScalarArithmetic.arithmetic.zkir",
           "test": "runtime/tests/curve25519_scalar_arithmetic.rs::curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
           "theorem": null,
@@ -1297,7 +1297,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.zkir",
           "test": "runtime/tests/native_bytes.rs::general_bytes_preserve_chunk_boundaries_types_and_committed_returns",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -1376,7 +1376,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/issue43-membership/321/Issue43MapMembership.initOnce.zkir",
           "test": "runtime/tests/map_membership.rs::membership_read_initializes_only_absent_map_keys_and_binds_native_result",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -1384,7 +1384,7 @@
         },
         {
           "signature": "Bool",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/boolean-gates/321/BooleanGates.andEager.zkir",
           "test": "runtime/tests/native_boolean_gates.rs::typed_boolean_gates_bind_truth_tables_and_eager_assertions",
           "theorem": null,
@@ -1428,7 +1428,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -1436,7 +1436,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1444,7 +1444,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1452,7 +1452,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1460,7 +1460,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1468,7 +1468,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -1476,7 +1476,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -1484,7 +1484,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -1492,7 +1492,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -1573,7 +1573,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir",
           "test": "runtime/tests/nested_fixed_byte_record_map.rs::nested_fixed_byte_record_maps_match_compact_and_isolate_parent_buckets",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -1649,7 +1649,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/field-zero-range-cast/321/FieldZeroRangeCast.narrow.zkir",
           "test": "runtime/tests/field_zero_range_cast.rs::field_zero_range_cast_binds_exclusive_bound_one",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -1863,7 +1863,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.zkir",
           "test": "runtime/tests/native_bytes.rs::general_bytes_preserve_chunk_boundaries_types_and_committed_returns",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -1923,7 +1923,7 @@
           "E-NOCTIUM321-COPY"
         ],
         "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
+        "checkerWorkloadObserved": true,
         "proofWorkloadObserved": false,
         "ledgerWorkloadObserved": false,
         "completeOverloadQualification": false
@@ -1938,7 +1938,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-copy/321/NativeCopy.store.zkir",
           "test": "runtime/tests/native_copy.rs::copied_values_preserve_checks_disclosure_and_guarded_effects",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -1973,7 +1973,7 @@
         },
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -1981,7 +1981,7 @@
         },
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -1989,7 +1989,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -1997,7 +1997,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-copy/321/NativeCopy.store.zkir",
           "test": "runtime/tests/native_copy.rs::copied_values_preserve_checks_disclosure_and_guarded_effects",
           "theorem": null,
@@ -2005,7 +2005,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2013,7 +2013,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2021,7 +2021,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2029,7 +2029,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2037,7 +2037,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2045,7 +2045,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2053,7 +2053,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -2132,7 +2132,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir",
           "test": "runtime/tests/nested_fixed_byte_record_map.rs::nested_fixed_byte_record_maps_match_compact_and_isolate_parent_buckets",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -2140,7 +2140,7 @@
         },
         {
           "signature": "Scalar<BLS12-381> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/issue43/321/Issue43ConditionalWrites.apply.zkir",
           "test": "runtime/tests/conditional_writes.rs::source_guarded_cell_and_map_writes_match_native_activity",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -2213,7 +2213,7 @@
       "overloads": [
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-helpers/321/CurveHelpers.encrypt.zkir",
           "test": "runtime/tests/witness_control.rs::witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -2221,7 +2221,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -2229,7 +2229,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -2237,7 +2237,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -2311,7 +2311,7 @@
       "overloads": [
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/hash-to-curve/321/HashToCurve.inspect.zkir",
           "test": "runtime/tests/hash_to_curve.rs::native_hash_to_curve_binds_ordered_fields_and_typed_results",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -2319,7 +2319,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -2327,7 +2327,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -2335,7 +2335,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -2406,7 +2406,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/hash-to-curve/321/HashToCurve.inspect.zkir",
           "test": "runtime/tests/hash_to_curve.rs::native_hash_to_curve_binds_ordered_fields_and_typed_results",
           "theorem": null,
@@ -2479,7 +2479,7 @@
       "overloads": [
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-witness/321/CurveWitness.claim.zkir",
           "test": "runtime/tests/witness_control.rs::typed_curve_witnesses_keep_private_values_and_feed_the_native_relation",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -2487,7 +2487,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -2495,7 +2495,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -2503,7 +2503,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -2576,7 +2576,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-witness/321/CurveWitness.claim.zkir",
           "test": "runtime/tests/witness_control.rs::typed_curve_witnesses_keep_private_values_and_feed_the_native_relation",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -2584,7 +2584,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -2592,7 +2592,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -2600,7 +2600,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -3334,7 +3334,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/transient-hash/321/TransientHash.hash.zkir",
           "test": "runtime/tests/transient_hash.rs::transient_hash_binds_order_length_legacy_form_and_cached_operand_assertions",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -3406,7 +3406,7 @@
       "overloads": [
         {
           "signature": "field atom",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/issue70-hash-preimages/321/Issue70HashPreimages.register.zkir",
           "test": "runtime/tests/hash_preimages.rs::source_ordered_hash_preimages_match_native_vectors_and_bind_keys",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -3414,7 +3414,7 @@
         },
         {
           "signature": "bytes atom",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/issue70-persistent-hash/321/Issue70PersistentHash.register.zkir",
           "test": "runtime/tests/persistent_hash.rs::source_persistent_hash_matches_known_account_vectors_and_binds_ledger_keys",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -3486,7 +3486,7 @@
       "overloads": [
         {
           "signature": "field atom",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-point-keccak/321/TypedPointKeccak.hash.zkir",
           "test": "runtime/tests/typed_point_keccak.rs::typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output",
           "theorem": null,
@@ -3494,7 +3494,7 @@
         },
         {
           "signature": "bytes atom",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-point-keccak/321/TypedPointKeccak.hash.zkir",
           "test": "runtime/tests/typed_point_keccak.rs::typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output",
           "theorem": null,
@@ -3570,7 +3570,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/321/Issue66OutputState.apply.zkir",
           "test": "runtime/tests/generic_state.rs::computed_circuit_output_binds_the_write_and_later_read",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -3605,7 +3605,7 @@
         },
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-witness/321/CurveWitness.claim.zkir",
           "test": "runtime/tests/witness_control.rs::typed_curve_witnesses_keep_private_values_and_feed_the_native_relation",
           "theorem": null,
@@ -3613,7 +3613,7 @@
         },
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-witness/321/CurveWitness.claim.zkir",
           "test": "runtime/tests/witness_control.rs::typed_curve_witnesses_keep_private_values_and_feed_the_native_relation",
           "theorem": null,
@@ -3621,7 +3621,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -3629,7 +3629,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-copy/321/NativeCopy.store.zkir",
           "test": "runtime/tests/native_copy.rs::copied_values_preserve_checks_disclosure_and_guarded_effects",
           "theorem": null,
@@ -3637,7 +3637,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -3645,7 +3645,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -3653,7 +3653,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -3661,7 +3661,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -3669,7 +3669,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -3677,7 +3677,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -3685,7 +3685,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -3759,7 +3759,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/321/Issue66OutputState.apply.zkir",
           "test": "runtime/tests/generic_state.rs::computed_circuit_output_binds_the_write_and_later_read",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -3767,7 +3767,7 @@
         },
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/hash-to-curve/321/HashToCurve.inspect.zkir",
           "test": "runtime/tests/hash_to_curve.rs::native_hash_to_curve_binds_ordered_fields_and_typed_results",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -3788,7 +3788,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -3796,7 +3796,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -3804,7 +3804,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -3812,7 +3812,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -3820,7 +3820,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -3828,7 +3828,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -3836,7 +3836,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -3844,7 +3844,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -3852,7 +3852,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-scalar-arithmetic/321/Curve25519ScalarArithmetic.arithmetic.zkir",
           "test": "runtime/tests/curve25519_scalar_arithmetic.rs::curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
           "theorem": null,
@@ -3926,7 +3926,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/contract-caller/321/ForwardingCaller.forward.zkir",
           "test": "runtime/tests/native_composition.rs::ledger_caller_guard_accepts_only_the_parent_in_the_call_forest",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -3947,7 +3947,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -3955,7 +3955,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -3963,7 +3963,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -3971,7 +3971,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -3979,7 +3979,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -3987,7 +3987,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-scalar-arithmetic/321/Curve25519ScalarArithmetic.arithmetic.zkir",
           "test": "runtime/tests/curve25519_scalar_arithmetic.rs::curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
           "theorem": null,
@@ -4061,7 +4061,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/openzeppelin-supply/321/OpenZeppelinPort.PublicSupply.subSupply.zkir",
           "test": "runtime/tests/openzeppelin_supply.rs::source_supply_blocks_preserve_128_bit_accounting",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -4078,7 +4078,7 @@
         },
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-helpers/321/CurveHelpers.encrypt.zkir",
           "test": "runtime/tests/witness_control.rs::witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key",
           "theorem": null,
@@ -4099,7 +4099,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4107,7 +4107,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4115,7 +4115,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4123,7 +4123,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4131,7 +4131,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4139,7 +4139,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4147,7 +4147,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -4155,7 +4155,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -4163,7 +4163,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-scalar-arithmetic/321/Curve25519ScalarArithmetic.arithmetic.zkir",
           "test": "runtime/tests/curve25519_scalar_arithmetic.rs::curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
           "theorem": null,
@@ -4235,7 +4235,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-inverse/321/NativeInverse.invert.zkir",
           "test": "runtime/tests/native_inverse.rs::native_and_scalar_inverse_keep_zero_rejection_and_safe_inactive_guards",
           "theorem": null,
@@ -4243,7 +4243,7 @@
         },
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-inverse/321/NativeInverse.invert.zkir",
           "test": "runtime/tests/native_inverse.rs::native_and_scalar_inverse_keep_zero_rejection_and_safe_inactive_guards",
           "theorem": null,
@@ -4251,7 +4251,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4259,7 +4259,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -4267,7 +4267,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -4275,7 +4275,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -4283,7 +4283,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -4291,7 +4291,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -4365,7 +4365,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-inverse/321/NativeInverse.invert.zkir",
           "test": "runtime/tests/native_inverse.rs::native_and_scalar_inverse_keep_zero_rejection_and_safe_inactive_guards",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -4440,7 +4440,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/field-wrapped-narrow/321/FieldWrappedNarrow.narrow.zkir",
           "test": "runtime/tests/field_wrapped_narrow.rs::wrapped_field_sum_narrows_to_exclusive_eleven",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -4514,7 +4514,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve-witness/321/CurveWitness.claim.zkir",
           "test": "runtime/tests/witness_control.rs::typed_curve_witnesses_keep_private_values_and_feed_the_native_relation",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -4595,7 +4595,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir",
           "test": "runtime/tests/nested_fixed_byte_record_map.rs::nested_fixed_byte_record_maps_match_compact_and_isolate_parent_buckets",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -4658,7 +4658,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -4666,7 +4666,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -4674,7 +4674,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -4682,7 +4682,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -4690,7 +4690,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -4698,7 +4698,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -4706,7 +4706,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -4714,7 +4714,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -4722,7 +4722,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -4730,7 +4730,7 @@
         },
         {
           "signature": "Scalar<BLS12-381> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/generic-state/issue43-guarded-reads/321/Issue43GuardedReads.update.zkir",
           "test": "runtime/tests/guarded_reads.rs::guarded_reads_default_inactive_values_and_bind_current_native_reads",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -4793,7 +4793,7 @@
         },
         {
           "signature": "Point<Secp256k1> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -4801,7 +4801,7 @@
         },
         {
           "signature": "Base<Secp256k1> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-storage/321/ForeignStorage.update.zkir",
           "test": "runtime/tests/foreign_storage.rs::foreign_cells_and_map_values_roundtrip_through_native_state",
           "theorem": null,
@@ -4809,7 +4809,7 @@
         },
         {
           "signature": "Scalar<Secp256k1> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-storage/321/ForeignStorage.update.zkir",
           "test": "runtime/tests/foreign_storage.rs::foreign_cells_and_map_values_roundtrip_through_native_state",
           "theorem": null,
@@ -4817,7 +4817,7 @@
         },
         {
           "signature": "Point<Secp256r1> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-storage/321/ForeignStorage.update.zkir",
           "test": "runtime/tests/foreign_storage.rs::foreign_cells_and_map_values_roundtrip_through_native_state",
           "theorem": null,
@@ -4825,7 +4825,7 @@
         },
         {
           "signature": "Base<Secp256r1> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-storage/321/ForeignStorage.update.zkir",
           "test": "runtime/tests/foreign_storage.rs::foreign_cells_and_map_values_roundtrip_through_native_state",
           "theorem": null,
@@ -4833,7 +4833,7 @@
         },
         {
           "signature": "Scalar<Secp256r1> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-storage/321/ForeignStorage.update.zkir",
           "test": "runtime/tests/foreign_storage.rs::foreign_cells_and_map_values_roundtrip_through_native_state",
           "theorem": null,
@@ -4841,7 +4841,7 @@
         },
         {
           "signature": "Point<Curve25519> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -4849,7 +4849,7 @@
         },
         {
           "signature": "Base<Curve25519> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -4857,7 +4857,7 @@
         },
         {
           "signature": "Scalar<Curve25519> if guard",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -4948,7 +4948,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.zkir",
           "test": "runtime/tests/native_bytes.rs::general_bytes_preserve_chunk_boundaries_types_and_committed_returns",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -5011,7 +5011,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-point-keccak/321/TypedPointKeccak.hash.zkir",
           "test": "runtime/tests/typed_point_keccak.rs::typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output",
           "theorem": null,
@@ -5019,7 +5019,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-call-arguments/321/TypedCaller.claim.zkir",
           "test": "runtime/tests/typed_call_arguments.rs::typed_arguments_use_committed_field_order_without_private_transcript_duplication",
           "theorem": null,
@@ -5027,7 +5027,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5035,7 +5035,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5043,7 +5043,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5051,7 +5051,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5059,7 +5059,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -5067,7 +5067,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -5075,7 +5075,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-scalar-arithmetic/321/Curve25519ScalarArithmetic.arithmetic.zkir",
           "test": "runtime/tests/curve25519_scalar_arithmetic.rs::curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
           "theorem": null,
@@ -5302,7 +5302,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/constructor-metadata/321/ConstructorMetadata.inspect.zkir",
           "test": "runtime/tests/constructor_metadata.rs::constructor_binds_public_metadata_and_rejects_sealed_mutation",
           "theorem": "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
@@ -5517,7 +5517,7 @@
       "overloads": [
         {
           "signature": "Bytes<n>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::ethereum_address_binds_the_key_concatenation_and_the_digest_slice",
           "theorem": null,
@@ -5589,7 +5589,7 @@
       "overloads": [
         {
           "signature": "Bytes<n>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.zkir",
           "test": "runtime/tests/native_bytes32_witness_output.rs::disclosed_bytes32_helper_result_binds_the_full_native_ledger_key",
           "theorem": null,
@@ -5670,7 +5670,7 @@
         },
         {
           "signature": "Bytes<n>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::ethereum_address_binds_the_key_concatenation_and_the_digest_slice",
           "theorem": null,
@@ -5751,7 +5751,7 @@
         },
         {
           "signature": "Bool",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/boolean-gates/321/BooleanGates.andEager.zkir",
           "test": "runtime/tests/native_boolean_gates.rs::typed_boolean_gates_bind_truth_tables_and_eager_assertions",
           "theorem": null,
@@ -5793,7 +5793,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -5801,7 +5801,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-copy/321/NativeCopy.store.zkir",
           "test": "runtime/tests/native_copy.rs::copied_values_preserve_checks_disclosure_and_guarded_effects",
           "theorem": null,
@@ -5809,7 +5809,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5817,7 +5817,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5825,7 +5825,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5833,7 +5833,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-transport/321/ForeignTransport.inspect.zkir",
           "test": "runtime/tests/foreign_transport.rs::typed_foreign_inputs_constants_selection_and_results_match_native",
           "theorem": null,
@@ -5841,7 +5841,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -5849,7 +5849,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -5857,7 +5857,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-tree/321/ForeignTree.update.zkir",
           "test": "runtime/tests/foreign_tree.rs::foreign_tree_leaves_roundtrip_on_nested_native_maps",
           "theorem": null,
@@ -5935,7 +5935,7 @@
       "overloads": [
         {
           "signature": "field atom",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -5943,7 +5943,7 @@
         },
         {
           "signature": "bytes atom",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/byte-hashes/321/ByteHashes.inspect.zkir",
           "test": "runtime/tests/byte_hashes.rs::source_hashes_bind_full_preimages_and_typed_digest_results",
           "theorem": null,
@@ -6014,7 +6014,7 @@
       "overloads": [
         {
           "signature": "Bool",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/boolean-gates/321/BooleanGates.andEager.zkir",
           "test": "runtime/tests/native_boolean_gates.rs::typed_boolean_gates_bind_truth_tables_and_eager_assertions",
           "theorem": null,
@@ -6085,7 +6085,7 @@
       "overloads": [
         {
           "signature": "Bool",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/boolean-gates/321/BooleanGates.orEager.zkir",
           "test": "runtime/tests/native_boolean_gates.rs::typed_boolean_gates_bind_truth_tables_and_eager_assertions",
           "theorem": null,
@@ -6156,7 +6156,7 @@
       "overloads": [
         {
           "signature": "Bool",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/boolean-gates/321/BooleanGates.truthTable.zkir",
           "test": "runtime/tests/native_boolean_gates.rs::typed_boolean_gates_bind_truth_tables_and_eager_assertions",
           "theorem": null,
@@ -6229,7 +6229,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-byte-reverse/321/NativeByteReverse.inspect.zkir",
           "test": "runtime/tests/native_byte_reverse.rs::reverse_octets_across_raw_hash_serialized_and_selected_bytes",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -6237,7 +6237,7 @@
         },
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-byte-conversions/321/NativeByteConversions.discard.zkir",
           "test": "runtime/tests/native_byte_conversions.rs::typed_byte_conversions_refuse_every_encoding_but_the_canonical_one",
           "theorem": null,
@@ -6245,7 +6245,7 @@
         },
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-byte-conversions/321/NativeByteConversions.convert.zkir",
           "test": "runtime/tests/native_byte_conversions.rs::typed_byte_conversions_refuse_every_encoding_but_the_canonical_one",
           "theorem": null,
@@ -6253,7 +6253,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -6261,7 +6261,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -6269,7 +6269,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -6277,7 +6277,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -6285,7 +6285,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -6293,7 +6293,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_conversions_match_known_values_and_reject_changed_witnesses",
           "theorem": null,
@@ -6301,7 +6301,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -6309,7 +6309,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -6317,7 +6317,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-reduce-64/321/Curve25519Reduce64.reduce.zkir",
           "test": "runtime/tests/curve25519_reduce_64.rs::full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result",
           "theorem": null,
@@ -6390,7 +6390,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/byte-pack-zero-padding/321/BytePackZeroPadding.decode.zkir",
           "test": "runtime/tests/native_byte_packing.rs::mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values",
           "theorem": null,
@@ -6398,7 +6398,7 @@
         },
         {
           "signature": "Point<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-byte-conversions/321/NativeByteConversions.discard.zkir",
           "test": "runtime/tests/native_byte_conversions.rs::typed_byte_conversions_refuse_every_encoding_but_the_canonical_one",
           "theorem": null,
@@ -6406,7 +6406,7 @@
         },
         {
           "signature": "Scalar<Jubjub>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/scalar-from-bytes/321/ScalarFromBytes.decode.zkir",
           "test": "runtime/tests/scalar_from_bytes.rs::scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions",
           "theorem": null,
@@ -6414,7 +6414,7 @@
         },
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -6422,7 +6422,7 @@
         },
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -6430,7 +6430,7 @@
         },
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -6438,7 +6438,7 @@
         },
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -6446,7 +6446,7 @@
         },
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/foreign-operations/321/ForeignOperations.inspect.zkir",
           "test": "runtime/tests/foreign_operations.rs::source_foreign_operations_match_native_and_preserve_partial_failures",
           "theorem": null,
@@ -6454,7 +6454,7 @@
         },
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/signature-helpers/321/SignatureChecks.verify.zkir",
           "test": "runtime/tests/signature_helpers.rs::signature_helpers_match_known_vectors_and_reject_invalid_preconditions",
           "theorem": null,
@@ -6462,7 +6462,7 @@
         },
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -6470,7 +6470,7 @@
         },
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519/321/Curve25519.inspect.zkir",
           "test": "runtime/tests/curve25519.rs::curve25519_source_operations_storage_and_guard_match_native",
           "theorem": null,
@@ -6478,7 +6478,7 @@
         },
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/curve25519-reduce-64/321/Curve25519Reduce64.reduce.zkir",
           "test": "runtime/tests/curve25519_reduce_64.rs::full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result",
           "theorem": null,
@@ -6549,7 +6549,7 @@
       "overloads": [
         {
           "signature": "Bytes<n>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-byte-packing/321/NativeBytePacking.pack.zkir",
           "test": "runtime/tests/native_byte_packing.rs::typed_byte_packing_preserves_chunk_order_and_committed_results",
           "theorem": null,
@@ -6622,7 +6622,7 @@
       "overloads": [
         {
           "signature": "Bytes<n>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-point-keccak/321/TypedPointKeccak.hash.zkir",
           "test": "runtime/tests/typed_point_keccak.rs::typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output",
           "theorem": "Noctium.EffectCall.iff_source",
@@ -6696,7 +6696,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/byte-pack-zero-padding/321/BytePackZeroPadding.decode.zkir",
           "test": "runtime/tests/native_byte_packing.rs::mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values",
           "theorem": null,
@@ -7045,7 +7045,7 @@
       "overloads": [
         {
           "signature": "Scalar<BLS12-381>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/native-returns/321/NativeReturns.advance.zkir",
           "test": "runtime/tests/native_composition.rs::native_intent_assembles_a_call_forest_and_rejects_unmatched_claims",
           "theorem": null,
@@ -7471,7 +7471,7 @@
       "overloads": [
         {
           "signature": "Point<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -7539,7 +7539,7 @@
       "overloads": [
         {
           "signature": "Base<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/typed-call-arguments/321/TypedCallArguments.store.zkir",
           "test": "runtime/tests/typed_call_arguments.rs::typed_arguments_use_committed_field_order_without_private_transcript_duplication",
           "theorem": null,
@@ -7607,7 +7607,7 @@
       "overloads": [
         {
           "signature": "Scalar<Secp256k1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -7675,7 +7675,7 @@
       "overloads": [
         {
           "signature": "Point<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -7743,7 +7743,7 @@
       "overloads": [
         {
           "signature": "Base<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -7811,7 +7811,7 @@
       "overloads": [
         {
           "signature": "Scalar<Secp256r1>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -7879,7 +7879,7 @@
       "overloads": [
         {
           "signature": "Point<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -7947,7 +7947,7 @@
       "overloads": [
         {
           "signature": "Base<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,
@@ -8015,7 +8015,7 @@
       "overloads": [
         {
           "signature": "Scalar<Curve25519>",
-          "status": "only-on-zkir-3.2.1",
+          "status": "tested",
           "fixture": "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir",
           "test": "runtime/tests/zkir_overloads.rs::compiled_typed_arguments_copy_exact_values_and_reject_other_encodings",
           "theorem": null,

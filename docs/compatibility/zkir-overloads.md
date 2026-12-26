@@ -6,8 +6,7 @@ Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads
 
 | Status | Rows | Meaning |
 | --- | ---: | --- |
-| `tested` | 0 | The compiler emits the overload in the named retained relation. The named test runs that relation on the pinned executor with accepted and rejected inputs. |
-| `only-on-zkir-3.2.1` | 201 | The compiler emitted the overload in the named retained relation for ZKIR 3.2.1, and the named test passed there. The compiler has not emitted the relation for ZKIR 4.0.0-rc.2, so the named test does not pass there. The operation itself has run on ZKIR 4.0.0-rc.2 in circuits that the [admission test](../../runtime/tests/zkir_overload_admission.rs) builds. The row becomes `tested` when the relation is compiled again for the pinned profile and its test passes. |
+| `tested` | 201 | The compiler emits the overload in the named retained relation. The named test runs that relation on the pinned executor with accepted and rejected inputs. |
 | `redundant` | 80 | The compiler does not emit the overload. `replacement` names the operations it uses and `note` gives the reason. |
 | `deprecated` | 25 | Upstream has deprecated the operation. `replacement` names the current operations. |
 | `missing` | 5 | No source operation reaches the overload. `implementation` lists the source, lowering, validation and test work. The [implementation note](../development/zkir-missing-overloads.md) gives the edits and a recommendation for each. |
@@ -17,7 +16,7 @@ Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads
 
 ## Proofs
 
-`proof` names the test that proves a row, or is null. 104 rows have one: 84 `only-on-zkir-3.2.1`, 8 `redundant`, 7 `deprecated` and all 5 `missing`. They cover every operation that Noctium offers and all three foreign curves. These tests passed with ZKIR 4.0.0-rc.2. They build their own circuits. For the 84 rows they show that the operation proves on ZKIR 4.0.0-rc.2, and nothing about the relation that the compiler emits. Of the other 220 rows, 207 rest on execution and synthesis only. These include curve multiplication on Secp256r1 and Curve25519. The 13 `later` rows were read from the source and never run.
+`proof` names the test that proves a row, or is null. 104 rows have one: 84 `tested`, 8 `redundant`, 7 `deprecated` and all 5 `missing`. They cover every operation that Noctium offers and all three foreign curves. These tests passed with ZKIR 4.0.0-rc.2. They build their own circuits. For the 84 rows they show that the operation proves on ZKIR 4.0.0-rc.2, and nothing about the relation that the compiler emits. Of the other 220 rows, 207 rest on execution and synthesis only. These include curve multiplication on Secp256r1 and Curve25519. The 13 `later` rows were read from the source and never run.
 
 The [proof tests](../../runtime/tests/zkir_constraint_proofs.rs) join rows into 11 circuits from K9 to K14. For each circuit they generate keys, prove an accepted case and verify it. They then check that:
 
