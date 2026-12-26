@@ -52,7 +52,8 @@ class KeptRuns(unittest.TestCase):
             "runs": dict.fromkeys(("hosts", "native", "native-loss"), "signed")})
 
     def test_an_unsigned_missing_or_changed_run_is_an_error(self):
-        self.assertIn("source part of the ScalarWitness review is not signed", self.run_command()[0])
+        with synthetic.signed_parts(synthetic.UNSIGNED):
+            self.assertIn("source part of the ScalarWitness review is not signed", self.run_command()[0])
         raws = self.raws()
         for run in raws:
             others = {name: raw for name, raw in raws.items() if name != run}

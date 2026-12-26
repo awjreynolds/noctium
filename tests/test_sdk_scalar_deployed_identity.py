@@ -197,7 +197,7 @@ class DeployedIdentityTest(unittest.TestCase):
         raws = self.evidence.raws()
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with self.assertRaisesRegex(
+            with synthetic_run.signed_parts(synthetic_run.UNSIGNED), self.assertRaisesRegex(
                 scalar_review.NotSigned, "the source part of the ScalarWitness review is not signed"
             ):
                 self.evidence.check(root)
