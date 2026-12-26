@@ -38,7 +38,7 @@ SUPPORT = {
 }
 CLIENT = {
     **NAMED["CLIENT"],
-    "dist/TypedWitness.ScalarWitness.claim.js": "1e1d6d525ec82786f5f2b5717d38e66976279514d6133bdedb178ba467bdee78",
+    "dist/TypedWitness.ScalarWitness.claim.js": "2ccaa90a5c750fef5b7a513a4c0cecd8d0d1d638f863b0e0537950198a11905c",
 }
 
 

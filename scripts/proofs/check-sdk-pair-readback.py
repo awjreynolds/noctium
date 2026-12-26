@@ -115,8 +115,8 @@ def audit(directory, exporter):
 
 CLIENT = {
     **NAMED["CLIENT"],
-    "dist/TypedWitness.PairWitness.claim.js": "c5745021ecb4a9c8c81a92216c3a4b172d96a1d567aebc4a062af05de5fbb19f",
-    "dist/TypedWitness.PairCallArguments.claim.js": "56b8e9143ad27ebddfd4596478c3a5e5466136961a20a03ec03ec33a673df128",
+    "dist/TypedWitness.PairWitness.claim.js": "503882f84c6494a9222b3e27c51f7d0a7b7fb933a2b81a693cd89a19cc2a5820",
+    "dist/TypedWitness.PairCallArguments.claim.js": "75a3d57ac0571a18fb4bb1ed166953b7b1bb0719022f73ccca918768fe0cd10c",
 }
 CASES = {
     "sdk_pair_readback": ["generated_pair_claims_abi_readback", "generated_pair_claims_reject_each_wrong_reply"],
