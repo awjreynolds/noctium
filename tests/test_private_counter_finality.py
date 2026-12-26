@@ -94,7 +94,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
                        lambda bad: bad.update(compilerDigest="A" * 64)):
             self.reject(change, "the record names no compiler digest")
 
-    def run_with_bundle_of(self, compiler):
+    def run_with_bundle_of(self, compiler, *, result_lines=1):
         """Run the program with a bundle of this compiler and return what it prints."""
         external, check = subprocess.run, Mock()
 
@@ -111,7 +111,9 @@ class PrivateCounterFinalityTest(unittest.TestCase):
                 report = {key: value for key, value in self.report.items()
                           if key != "compilerDigest"}
                 report["manifestSha256"] = options["env"]["NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256"]
-                output = CHECK["MARKER"] + json.dumps(report)
+                selected = command[command.index("--") - 1]
+                output = CHECK["MARKER"] + json.dumps(report) + "\n"
+                output += f"test {selected} ... ok\n" * result_lines
             return subprocess.CompletedProcess(command, 0, output)
 
         printed = io.StringIO()
@@ -127,6 +129,11 @@ class PrivateCounterFinalityTest(unittest.TestCase):
             CHECK["main"]()
         check.assert_called_once()
         return json.loads(printed.getvalue())
+
+    def test_requires_exactly_one_success_for_the_selected_counter(self):
+        for count in (0, 2):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "counter test selection"):
+                self.run_with_bundle_of(COMPILER, result_lines=count)
 
     def test_a_run_takes_the_compiler_from_its_bundle(self):
         self.assertEqual(self.run_with_bundle_of(COMPILER)["compilerDigest"], COMPILER)
