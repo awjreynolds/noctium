@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f`.
+`10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
@@ -238,7 +238,7 @@ whole block again after every change in `Noctium/`.
 ```sh
 lake build Noctium $(git ls-files 'Noctium/*.lean' | sed 's/\.lean$//; s#/#.#g')
 python3 -B scripts/proofs/check-bounded-scalars-policy.py \
-  --trusted-model-sha256 b36cdb3035f2a4c530b4fa08f826015a56928e707f144fbb67cfb4dcdc7fdaa6
+  --trusted-model-sha256 3386e9013dc0a6732b372fbe8fac95995abbe4440bb70cd81ee6a3a9ea9bd64d
 ```
 
 The Foundation checker
@@ -272,7 +272,7 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 fe2a2052541e79a590c7755bbee1e2ce52b57e03239ec60d325730383d3db7af \
+  --trusted-model-sha256 0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f \
   --output-dir build/experiments/bounded-replay
 ```
 
