@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, env, fs, fs::File, path::Path, path::PathBuf};
 
 const SECP_PROJECTIONS_K: u8 = 10;
 const SECP_PROJECTIONS_RELATION_SHA256: &str =
-    "69ca97ac286d3e464e40f49265ef66f22e7aabfcd9085c34eaf8ca73ebb23c68";
+    "325371a3a2345a415c4887f44ae4427e4d0e913486788bcdd4d4214310f9f1c8";
 const OFFICIAL_K10_SRS_SHA256: &str =
     "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
 

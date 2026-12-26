@@ -54,7 +54,7 @@ const COMPILER_MANIFEST_SHA: &str =
 const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
 const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const VK_SHA: &str = "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326";
+const VK_SHA: &str = "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978";
 
 fn sha(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))

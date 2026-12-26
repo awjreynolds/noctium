@@ -46,8 +46,8 @@ const ZKIR_SHA: [&str; 2] = [
     "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb",
 ];
 const VK_SHA: [&str; 2] = [
-    "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
-    "971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda",
+    "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
+    "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c",
 ];
 const NAMES: [&str; 2] = ["baseline", "optimized"];
 

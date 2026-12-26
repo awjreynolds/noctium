@@ -25,7 +25,7 @@ const SOURCE_NAME: &str = "ReadableIterationBlock";
 const ENTRYPOINT: &str = "run";
 const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 const PROOF_K: u8 = 9;
-const RELATION_SHA256: &str = "ebc341570a89fd0530660dbbd0e0583c2f6d3fd45087011aa3982702d32685fe";
+const RELATION_SHA256: &str = "9245a221c4451c202544947ab60e883d0fd1ce670a203b6672300da6f86819e0";
 const OFFICIAL_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 

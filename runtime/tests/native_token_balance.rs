@@ -17,7 +17,7 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 const BALANCE_HELPERS_K: u8 = 9;
 const BALANCE_HELPERS_RELATION_SHA256: &str =
-    "e87255cc5e3917eead87106b2e674785d8affea9a5bfd31ff34f5b6f8476ec78";
+    "f40e66d1eaead0c077c11d9d757b4189b08218370f195c1fe3dacfa35fd8ad30";
 const OFFICIAL_K9_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 

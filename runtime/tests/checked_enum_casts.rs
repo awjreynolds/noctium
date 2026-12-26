@@ -18,9 +18,9 @@ use transient_crypto::{
 
 const PROOF_K: u8 = 9;
 const CONVERT_RELATION_SHA256: &str =
-    "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857";
+    "ae27e1e2fc8737ee7a38feeb84d4f72dcfc0f8c8445c8748b5b4dfc82794c36d";
 const STAGED_NARROW_RELATION_SHA256: &str =
-    "f330b4e348a48dd9d233d5e4c8c3b39c3adaee87680b4c654b7adfd5ba7a987b";
+    "10872b0a47202155bdaa06a95434ade6d716d1621a9547f9a3ef46dfb387a4b9";
 const OFFICIAL_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 

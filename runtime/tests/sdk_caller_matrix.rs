@@ -216,11 +216,11 @@ impl CallerProver {
         tagged_serialize(&verifier_key, &mut verifier_bytes)?;
         assert_eq!(
             digest(&prover_bytes),
-            "0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e"
+            "c6687e3900557816f1d9670495fa42e234f02618fddcca8f3e8f7750cd24c3dd"
         );
         assert_eq!(
             digest(&verifier_bytes),
-            "a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c"
+            "265bfa262023386eadac0a04662b70a84cf4a2289fbc890667f835966eff0369"
         );
         Ok(Self {
             parameters,

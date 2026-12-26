@@ -312,8 +312,8 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
     verify_claim(
         &execution,
         &circuit,
-        "6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45",
-        "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd",
+        "74595fb4ecdd2fe180d02b321c721c709ac4845d5b3fa43303e835496bff0990",
+        "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe",
         [6],
     )?;
     Ok(())

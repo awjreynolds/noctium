@@ -238,11 +238,11 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let mutant_circuit_bytes = fs::read(mutant_dir.join("EscrowVault.release.zkir"))?;
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_plan_bytes)),
-        "a52b53984b3dd5ca3e913f48df7d75b2619600cf06b3e36e383a31d8127f808a"
+        "324f667a2959f278599d7487dcef3893e1536d094d254695b3409e77f4b36002"
     );
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_circuit_bytes)),
-        "db9c71a31445bdbcb3ab024c561961760bc88e0ab9d280a5107e2edb4d633051"
+        "c328178c155fcf6cb9fd01dfde874af7bb0ebdc0f582521ee8c5f40b93667983"
     );
     let mutant_plan: Plan = serde_json::from_slice(&mutant_plan_bytes)?;
     let mutant_circuit = IrSource::load(mutant_circuit_bytes.as_slice())?;

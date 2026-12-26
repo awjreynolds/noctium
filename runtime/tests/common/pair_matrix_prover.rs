@@ -35,14 +35,14 @@ impl MatrixProver {
         let (contract, prover_digest, verifier_digest) = if has_call_arguments {
             (
                 "PairCallArguments",
-                "a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc",
-                "89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad",
+                "d715ce2c8a058c0240f82d5b536ea54eb4213854d816022f693701aff5870a39",
+                "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3",
             )
         } else {
             (
                 "PairWitness",
-                "6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45",
-                "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd",
+                "74595fb4ecdd2fe180d02b321c721c709ac4845d5b3fa43303e835496bff0990",
+                "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe",
             )
         };
         let k = circuit.k();

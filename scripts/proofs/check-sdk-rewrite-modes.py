@@ -106,8 +106,8 @@ def timing_summary(log: Path) -> dict:
         "manifestSha256": list(MANIFESTS.values()), "impactSha256": IMPACT,
         "zkirSha256": list(CIRCUITS.values()),
         "verifierKeySha256": [
-            "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
-            "971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda",
+            "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
+            "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c",
         ],
         "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         "statementSha256": "de2581236f18a02a86d50e51fe3c3aee11f25d6a184cd4de8006c121dc5e7d54",

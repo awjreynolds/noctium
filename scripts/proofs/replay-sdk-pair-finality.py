@@ -42,13 +42,13 @@ HEADER = {
 PINS = {
     "TypedWitness.PairWitness.claim": (
         "05539d4d5eab3c198e2d4862269b1948aa960e9d29e8c5cb67cf6678350ba666",
-        "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd"),
+        "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe"),
     "TypedWitness.PairCallArguments.claim": (
         "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1",
-        "89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad"),
+        "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3"),
     "TypedWitness.PairCaller.forward": (
         "a3dcfb907ac77c4016d5bc4c7a8045f3db590ab9fbafa1ef4745721f7a00454c",
-        "a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c"),
+        "265bfa262023386eadac0a04662b70a84cf4a2289fbc890667f835966eff0369"),
 }
 
 

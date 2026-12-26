@@ -2444,11 +2444,11 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     tagged_serialize(&vk, &mut vk_bytes)?;
     assert_eq!(
         digest(&pk_bytes),
-        "a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc"
+        "d715ce2c8a058c0240f82d5b536ea54eb4213854d816022f693701aff5870a39"
     );
     assert_eq!(
         digest(&vk_bytes),
-        "89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad"
+        "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3"
     );
 
     // Five unguarded Impact operations follow the two public header fields.
@@ -2651,11 +2651,11 @@ fn prove_pair_caller(
     tagged_serialize(&vk, &mut vk_bytes)?;
     assert_eq!(
         digest(&pk_bytes),
-        "0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e"
+        "c6687e3900557816f1d9670495fa42e234f02618fddcca8f3e8f7750cd24c3dd"
     );
     assert_eq!(
         digest(&vk_bytes),
-        "a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c"
+        "265bfa262023386eadac0a04662b70a84cf4a2289fbc890667f835966eff0369"
     );
     let (proof, proved, activity) = block_on(circuit.prove(OsRng, &params, pk, preimage))?;
     assert_eq!(activity, [None; 12]);

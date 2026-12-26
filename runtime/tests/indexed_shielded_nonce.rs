@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, env, fs, fs::File, path::PathBuf};
 
 const INDEXED_SHIELDED_NONCE_K: u8 = 9;
 const INDEXED_SHIELDED_NONCE_RELATION_SHA256: &str =
-    "75c49e96fcfe08babd2666a17420821480be5fe2705c25c78984dd3c9640e82e";
+    "bfd80b7b06b3aa317a6e9b8e6512d5cc79cf834bdecf2873285d537b111377b1";
 const OFFICIAL_K9_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const INDEXED_SHIELDED_NONCE_DIGEST_AT_ZERO: &str =

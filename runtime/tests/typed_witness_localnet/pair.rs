@@ -14,7 +14,7 @@ const CIRCUIT: &str = "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a
 const PLAN: &str = "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048";
 const BINDING: &str = "366ea68324ae21ccfc31cd1896f3b5ee3e181e6af4b31f778c5d8ea030c8dfcb";
 const CONTROL: &str = "0a8ee7d1bd3d313303fce2e2c68c54ab6a5f04abb8c9db8ad579823c972300df";
-const VERIFIER: &str = "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd";
+const VERIFIER: &str = "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe";
 const PROVIDER: (&str, &str, &str, &str) = ("pair", "noctium.pair.v1", "pair", "Aggregate:t0");
 const TOTAL: &str = "14";
 

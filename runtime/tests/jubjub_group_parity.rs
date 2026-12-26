@@ -15,9 +15,9 @@ use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine};
 
 const JUBJUB_PROOF_K: u8 = 9;
 const JUBJUB_PROJECTION_RELATION_SHA256: &str =
-    "153c6e451fc5eb9e8e87221b0ec9074c0af9c91d5b69b9c6a8238d81454a7a21";
+    "8809e2ac84a72cf3dcc5de142a2ccbdce581dbd58b9600ca99b795332550764e";
 const JUBJUB_CONSTRUCTION_RELATION_SHA256: &str =
-    "cc672020d14bcffbbc526c9925a151c036baa9f751200c7b658beb400e9bb270";
+    "a211530653a075990a8bf001aa6b3446f4f06aa9c687acb12e659db20750e735";
 const OFFICIAL_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const JUBJUB_BASE_MODULUS_MINUS_ONE: &str =

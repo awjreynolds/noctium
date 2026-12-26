@@ -32,7 +32,7 @@ PINS = {
     "zkirSha256":"8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
     "impactSha256":"dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410",
     "srsSha256":"b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-    "verifierKeySha256":"d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
+    "verifierKeySha256":"d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
 }
 committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
 PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))

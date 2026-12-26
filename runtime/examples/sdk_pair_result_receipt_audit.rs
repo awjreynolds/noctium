@@ -5,7 +5,7 @@ mod pair_audit;
 
 const DEPLOY_SHA: &str = "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb";
 const CALL_SHA: &str = "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52";
-const KEY_SHA: &str = "89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad";
+const KEY_SHA: &str = "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3";
 
 fn main() -> anyhow::Result<()> {
     pair_audit::run()

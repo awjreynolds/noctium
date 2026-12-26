@@ -29,7 +29,7 @@ use transient_crypto::{
 
 const WITNESS: &str = "OpaqueByteWitnessCell.readPrivateBytes";
 const OPERATION: &str = "noctium.witness.OpaqueByteWitnessCell.readPrivateBytes.v1";
-const BINDING: &str = "d26e8571ae5c808b7451f8c155cfcadaeebaa69310ef56e36975c4dc7769610a";
+const BINDING: &str = "df6bd546a78df4b52b97d6595fce308625a006e1e8ef588d1d470fc7949490c0";
 
 fn opaque(bytes: &[u8]) -> Json {
     json!({"kind": "opaqueBytes", "values": bytes})
@@ -169,7 +169,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     };
     let control: Json = serde_json::from_slice(&artifact(
         "publish.witness.control.json",
-        "64ff8a4befd6ea987b660bb3fd4e32bcf9de3900308dd43896dee836ebd4a1eb",
+        "e1a491f07c7d8fd4b163908cf0ad385c6708fd95f1768dd97daa94ce9d676293",
     )?)?;
     assert_eq!(
         control["binding"].as_str().unwrap().as_bytes(),
@@ -177,22 +177,22 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     );
     let plan: Plan = serde_json::from_slice(&artifact(
         "publish.impact.json",
-        "3063503bc10b91f0585a7b817832c0462b34fb36c52e11976e63a57a7ec901b4",
+        "76ece78629cbde281ef370fb6fd0de9458575064dcec5057d849a4cec42bf21e",
     )?)?;
     let zkir = artifact(
         "publish.zkir",
-        "c4a8ff06e68fd3930c12953de26633bf2a3bafa4ac303747322ab95efd02c621",
+        "d1303175d5f72054d8cf3c067d66a4749b161a49fcb821915954590a189b4e12",
     )?;
     let circuit = IrSource::load(zkir.as_slice())?;
     let relation = serde_json::from_slice(&zkir)?;
     let read: Plan = serde_json::from_slice(&artifact(
         "readBytes.impact.json",
-        "7fa00138223b850dbf07ebb614cf3a0b11515ed9e4c0c23b37fa9faa13f2cbac",
+        "20f5cd5c30cd38e6807195cf53587d029d008224f30fa80217f8b3dba7ae6f8e",
     )?)?;
     let read_circuit = IrSource::load(
         artifact(
             "readBytes.zkir",
-            "edde98001556a82595641ba6e9ca8a31b38b0a41a2e7ad4966cda553c893dc24",
+            "df213d94a6e43fcc43dd861b1bdd4282742dfd7ec447bd2b23780f2945c5d94b",
         )?
         .as_slice(),
     )?;

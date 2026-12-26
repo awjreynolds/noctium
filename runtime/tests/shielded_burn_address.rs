@@ -16,7 +16,7 @@ const BURN_RELATION_K: u8 = 9;
 // The production rangeAndAssertions pass retains one assertion for the
 // repeated zero-byte equality in the two address arms.
 const BURN_RELATION_SHA256: &str =
-    "d0748b15895a10817a6a73a1eab36e8556d0c3c2a28f338d576801bd524159e0";
+    "e070b40d78d1bc86018b724bf785f0065dab4c39b9f0267d251f6dfcb9070737";
 const OFFICIAL_K9_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 

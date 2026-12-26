@@ -587,7 +587,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     // Independently generated with the pinned ZKIR compiler for this 78-row circuit.
     assert_eq!(
         digest(&encoded(&pk)),
-        "2fb3cbf72ff4b751805d2a81397ac782642caa6e0cea9d57f911557efcb5423e"
+        "59344223d3bbab01e8db146747db9a728911c700d5bbcc922db81b7e3f0c6274"
     );
     assert_eq!(
         digest(&encoded(&vk)),
