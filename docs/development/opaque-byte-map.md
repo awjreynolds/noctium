@@ -98,7 +98,7 @@ The [four policy statements](../../proofs/OpaqueByteWitnessPolicy.lean)
 cover authorized publication, equal release in two runs, the decoded
 transcripts and the ordinary Cell write/read relation. An independent
 export with Lean 4.35.0 and lean4export 3.1.0 produced model SHA-256
-`4f083d4e9c2a4519d4569435a02001ddfdb9c125df3c01eee69f889807efc7b0`.
+`b975073bd45cbc219bfd45190927b9d59fce21379e1e9a082029a5e78060a176`.
 The model contains none of the four candidate theorem roots.
 
 The [kernel audit](../../scripts/proofs/AuditOpaqueByteWitness.lean)
