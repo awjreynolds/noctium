@@ -112,10 +112,10 @@ The [guarded checkpoint calls](guarded-two-checkpoints-localnet-receipt.json) bo
 
 The [timed fixture](../../tests/NativeCheckpointPartial.lean) prepares a call
 before its cutoff and submits the signed bytes after the cutoff. Its ordered
-suffix writes make the continuation exceed the live Ledger 9 guaranteed
+suffix writes make the continuation exceed the live Ledger 10 guaranteed
 budget. The Rust SDK checks the actual split before submitting.
 
-The pinned node finalized `TxPartialSuccess` at block 139. Replay showed
+The pinned node finalized `TxPartialSuccess` at block 25. Replay showed
 segment 0 and the funding segment succeeded, and call segment 1 failed.
 `firstMark` advanced to 1 and `secondMark` stayed at 0. The finalized
 contract bytes matched the guaranteed-prefix prediction exactly. Reopening the
@@ -208,7 +208,12 @@ count toward it.
 The runtime counts them when it splits the call, so the whole call can end up
 in the fallible part. `FailedInPart` then reports a call that failed there.
 
-Finalized calls need evidence on Ledger 10.
+The [signed user call](native-user-caller-localnet-receipt.json) used K9 and 166 rows. The [failed claim](failed-user-call-localnet-receipt.json) returned `FailedInPart`. [Claim fixture](../../tests/UserClaim.lean)
+
+After such a failure, the contract keeps the state that it had. The user gets the full amount back as a new coin and loses the Dust fee. The old coin is spent, so select a coin again from a fresh snapshot before a retry. This can happen when another transaction changes the contract first.
+
+In the two records, the finalized `observe` call and the failed claim ran in the fallible part. Only offline tests cover a user call in the guaranteed part, before the fee.
+
 [Lean fixture](../../tests/NativeUserCaller.lean)
 
 ## Bound a UInt128 read
