@@ -80,7 +80,7 @@ This source integration uses scalar cell/map values and scalar or Unit results. 
 
 State-dependent witness implementation revision: `4b3b37e018ed5f8406caa3a91bcbf3428d9925a5`. Four focused runtime cases and two existing guarded-witness cases pass. The compiler and source export pass.
 
-## Nested hosted branches on Ledger 9
+## Nested hosted branches on Ledger 10
 
 The [guarded fixture](../../tests/GuardedLedgerLocalnet.lean) explicitly releases two private activity flags. The active path narrows an input, writes a marker, reads the balance for a typed provider, writes and rereads the balance, and stages the provider result. The other branches mark their selection and skip the provider and stage.
 
@@ -88,16 +88,16 @@ The native bundle validator now observes the ordered scope of grouped `let` bind
 
 The [Compact oracle](../../tests/compact/GuardedLedger.compact) and [runner](../../tests/compact/guarded-ledger.mjs) exercise the same three public state transitions and two active failures using Compact 0.38.0 and runtime 0.23.0. The Rust fixture uses Noctium's Lean artifacts, native prover and transaction SDK.
 
-The pinned Ledger 9 node finalized the deployment and all three calls at one address. The SDK matched the full predicted contract bytes at each inclusion block. The active call committed its staged private write after finality. The two inactive calls staged zero writes.
+The [Ledger 10 node](guarded-ledger-localnet-receipts.json) finalized the deployment and all three calls at one address. The SDK matched the full predicted contract bytes at each inclusion block. The active call committed its staged private write after finality. The two inactive calls staged zero writes.
 
 | Finalized block | Outer guard | Inner guard | Balance | Mark | Provider calls |
 | ---: | --- | --- | ---: | ---: | ---: |
-| 75 | Deployment | | 3 | 0 | 0 |
-| 78 | True | True | 10 | 1 | 1 |
-| 81 | True | False | 10 | 2 | 0 |
-| 84 | False | True | 10 | 3 | 0 |
+| 455 | Deployment | | 3 | 0 | 0 |
+| 459 | True | True | 10 | 1 | 1 |
+| 462 | True | False | 10 | 2 | 0 |
+| 465 | False | True | 10 | 3 | 0 |
 
-The active native transcript wrote the mark, read the original balance, wrote the updated balance, then read it for the assertion and the return. Inactive calls only wrote the mark and read the balance for the return. The fixture also rejects an active narrowing overflow, a failed active assertion, and a changed proof transcript. Finalized calls need evidence on Ledger 10.
+The active native transcript wrote the mark, read the original balance, wrote the updated balance, then read it for the assertion and the return. Inactive calls only wrote the mark and read the balance for the return. The fixture also rejects an active narrowing overflow, a failed active assertion, and a changed proof transcript.
 
 One command compiles the fixture, makes the keys and repeats the run on a disposable node.
 

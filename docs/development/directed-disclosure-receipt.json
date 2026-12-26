@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "source": [
+    "examples/DirectedDisclosure.lean"
+  ],
+  "sourceSha256": {
+    "examples/DirectedDisclosure.lean": "53ae5400d0bb3ce60bdddef0d40979ea23334ce69abc6c2bac0938539b77ffb2"
+  },
+  "revision": "fd35e9651862ca4108296ca5cc41fd57fa69fc4e",
+  "runtimeSources": {
+    "sha256": "4cb344aae9645928334071bd9c4a6123e4f87382bfc717d61b15b5611241c481",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
+  },
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/4125fa0a99ccf662/out/directed_disclosure-4125fa0a99ccf662",
+    "sha256": "d9dee758904d6c2d501d82defa5fd709f66810b476e7e7d4d28f55e194b8af2d"
+  },
+  "recordedOn": "2026-12-26",
+  "test": "directed_disclosure_on_localnet",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "network": {
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "publish": {
+      "source": "examples/DirectedDisclosure.lean",
+      "entrypoint": "DirectedDisclosure.Inbox.publish",
+      "manifestSha256": "615c3bcf20c4feca1230fc8cca973d8b9b4feaee7d924c72d5699b15a5dc6931",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
+      "k": 12,
+      "rows": 2076,
+      "circuitSha256": "92b34ad853041152bbd204fac7d3c1a71355f35f214d737d3577a5fb0bc364e8",
+      "impactPlanSha256": "8c827103bc950d3d131366636a294982d6d81f657f63c4a173f2ca54b6b72e14",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "7e13981c023c59de3b3d25a6e09ef089b27bb77a98fbf31d80755c4a1a82d839",
+      "verifierKeySha256": "19450284e06f2ff0ac85e16949158ad03f2a9605c880c262ca89afeea949e5a7"
+    }
+  },
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 448,
+      "blockHash": "1db7da330c149dd1f2fa87f9d936c7bc62f6be61fb6c6275c35e9cb17d66679e",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "380a6e4c3cdeac1d485cec855acf8e474c8c4bfafbe9af6fd885bb0d75227bbf",
+      "transactionId": "3de7ffbf496f14648724d19d8ca9e74b984e5bc13c6cfcc286894e466256f6bd",
+      "contractAddress": "30545bfa3abfe5040ebd2377c2db9feeca32a3725529a9998502aa17ac37df86",
+      "stateBytes": 2015,
+      "stateSha256": "8023c8b382a12341533e45c6f07592978527c80a45d5225f7ae962a6570f54c8"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 451,
+      "blockHash": "171512fc20b0aaebf8c67495dff3c689a0e6e59e3288c97806b3663d25df24e2",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "6bba1b64e260884e4cbb15af2818c255f11129d38da7d969b962caa796b91c97",
+      "transactionId": "2de20f4d741f57ed7ee2d5a69caabd9f66272260bc05cbd03c8cb98c9d3d488a",
+      "contractAddress": "30545bfa3abfe5040ebd2377c2db9feeca32a3725529a9998502aa17ac37df86",
+      "stateBytes": 2311,
+      "stateSha256": "90fa34713398bad5b571a2a124d896bfb76edb7b3b93869cd91b5eb32cfd6791"
+    }
+  ],
+  "checks": {
+    "recipientRecovered": true,
+    "wrongKeyRejected": true
+  },
+  "ciphertext": [
+    "48557235154431397097067123870279894665670391472516027631472647289482796046849",
+    "24897947183211265704359925622393468020131962818958178548055338696271136295213"
+  ],
+  "ephemeral": [
+    "15001502957582222671368688071077535966154891112407496054411821073695459975426",
+    "19097549670265287402085689751051099877064434235589543463647028264634623812614"
+  ],
+  "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+  "k": 12,
+  "manifestSha256": "615c3bcf20c4feca1230fc8cca973d8b9b4feaee7d924c72d5699b15a5dc6931",
+  "parametersSha256": "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8",
+  "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "receipts": [
+    {
+      "blockHash": "1db7da330c149dd1f2fa87f9d936c7bc62f6be61fb6c6275c35e9cb17d66679e",
+      "contractAddress": "30545bfa3abfe5040ebd2377c2db9feeca32a3725529a9998502aa17ac37df86",
+      "event": "Deploy",
+      "height": 448,
+      "transactionId": "3de7ffbf496f14648724d19d8ca9e74b984e5bc13c6cfcc286894e466256f6bd"
+    },
+    {
+      "blockHash": "171512fc20b0aaebf8c67495dff3c689a0e6e59e3288c97806b3663d25df24e2",
+      "contractAddress": "30545bfa3abfe5040ebd2377c2db9feeca32a3725529a9998502aa17ac37df86",
+      "event": "Call",
+      "height": 451,
+      "transactionId": "2de20f4d741f57ed7ee2d5a69caabd9f66272260bc05cbd03c8cb98c9d3d488a"
+    }
+  ],
+  "receiver": [
+    "16827724475775646817464036582159000260353701469526893325788649359360731655092",
+    "44031289517654383275236023968950953006749154478578562892906183459209162884018"
+  ],
+  "refused": {
+    "a recipient that is not the receiver": "noctium_proof_InvalidPrivateInput",
+    "a zero nonce": "noctium_proof_InvalidPrivateInput"
+  },
+  "stateSha256": "90fa34713398bad5b571a2a124d896bfb76edb7b3b93869cd91b5eb32cfd6791"
+}

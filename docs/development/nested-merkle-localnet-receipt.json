@@ -6,105 +6,105 @@
   "sourceSha256": {
     "tests/NestedMerkle.lean": "fcefcf14020b6bd92a96b728632f6a736e4fd3a7c04bf0f16380c8e20e14e829"
   },
-  "revision": "2caf0e0c4da62a61f14179b70d5b3e3e437f25d2",
+  "revision": "fd35e9651862ca4108296ca5cc41fd57fa69fc4e",
   "runtimeSources": {
-    "sha256": "3e6ea3288d6df172d5c982b2db30e38a7917a27ea62e285714425caa5f398a33",
+    "sha256": "4cb344aae9645928334071bd9c4a6123e4f87382bfc717d61b15b5611241c481",
     "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
   },
   "program": {
     "targetDirectory": "build/native-220/target",
     "path": "debug/examples/native_client",
-    "sha256": "7ee646e18c2886ad9cff615983b479f81a757c989e1fb27937bf7bbfa11d6a78"
+    "sha256": "112d04e26695d98b89745bd5f82eaa8ae8af8cd896ed47204a731d219239b2ec"
   },
-  "recordedOn": "2026-12-23",
+  "recordedOn": "2026-12-26",
   "test": "native_client",
-  "target": "midnight-ledger-9-zkir-3.2.1",
-  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
   "network": {
-    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-    "specVersion": 2001100,
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
     "transactionVersion": 4
   },
   "artifacts": {
     "call": {
       "source": "tests/NestedMerkle.lean",
       "entrypoint": "NativeNestedMerkle.setupAndAppend",
-      "manifestSha256": "1afdd1a8b88829d5f2af9f338286c80bbe0d9c4574d82f30984ffab2759472de",
-      "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "manifestSha256": "4cb4d7544c38041a5196d3824612261492b233097be92cdfb4df8b1c0576bee8",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
       "k": 13,
-      "rows": 2621,
-      "circuitSha256": "53b6a68bcb18c0ee5ccde7c7c76ffe9688ea346defc8e251f0fb7ad64bcd7309",
-      "impactPlanSha256": "9a5a1d291585c8c9937ad5a667810e22cbdbd4edc9f6a27fffbb9d4250ac6bd4",
-      "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-      "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
-      "proverKeySha256": "1d9aca2f25d413ff6321e02f5e10effa33eb79b3e65d56875391ad7bcbce9f26",
-      "verifierKeySha256": "b6aed02b029dba2856be2afbc43d4650ce49051ed5f9931aa249259f53beea29"
+      "rows": 2378,
+      "circuitSha256": "1c343c5243bd0732990d0979a8f92680c7b567ce5a8f90e208ec0dcc2016fcf8",
+      "impactPlanSha256": "635378fce8d21f7061887454949ee1866659e929a67c77575e6745a0ce296efe",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "df6cb2018901a725a159ea1ec1b205426e2b5c8196dcd15efe98ccf235603bc0",
+      "verifierKeySha256": "c6ec11e1f09ee4d1c4b59313d28b75c4df45e20b1096521509951b958a596085"
     }
   },
   "transactions": [
     {
       "event": "ContractDeploy",
       "outcome": "TxApplied",
-      "height": 6,
-      "blockHash": "b0b91247cd2375c733cbb11f1ced585a558215fceac1328969b6026c673a5c5f",
+      "height": 306,
+      "blockHash": "d26fa53f000e0d93714078b65c5d1817cabd9093cbd6f912b8c46a598bb235fe",
       "extrinsicIndex": 4,
-      "extrinsicHash": "0d8783e5467edce87c178b5f914034d455db120592ff4a5d4acff3740ba66a2b",
-      "transactionId": "8fd8887dad7c7f4641ab722f0ab1cc7ae919fa9e4110baed355b77e480a4373c",
-      "contractAddress": "f588bb9fe76cbdb6f98aecb7da0d6d8a767bf3553d96a9eaac59eb84c98c4e83",
-      "stateBytes": 2289,
-      "stateSha256": "8012352c038b81e86fcd4939daab02195cceba621c8631bea7de59d9a831444e"
+      "extrinsicHash": "25e1c7cf96655747898f3f4990b78675de4dfd01accb6713d9760aaa2c957c86",
+      "transactionId": "ba62e5b9a9ad4040b703a6413a773f9ad0caf24be148577c845a6291ef3f7b5a",
+      "contractAddress": "46f7b6750af520ae86c1c7da3593efdb760a6e214c98be6cc5a35010908f93a8",
+      "stateBytes": 2293,
+      "stateSha256": "fb2936bcbe4ac6161ec267cda48e13af2797f40f41097d3509bc95d04a3c3436"
     },
     {
       "event": "ContractCall",
       "outcome": "TxApplied",
-      "height": 9,
-      "blockHash": "ea57eecbd00bb4fd55ea242bbd304c4bbd87c0aa02de20538c8f90de4fb08f89",
+      "height": 309,
+      "blockHash": "e59bd5cbc79f4b9e7159f08f76d8a486573dd9cfa1f0c6a54846ace09716950c",
       "extrinsicIndex": 4,
-      "extrinsicHash": "d870975f4bd5d13af821d4a8d605e32a6a66953962597bcf9e67ed7a54516901",
-      "transactionId": "0826f9f42fc32aa6d5dd24c01595f254b8e051319c94083cc87dcb9c80dadb90",
-      "contractAddress": "f588bb9fe76cbdb6f98aecb7da0d6d8a767bf3553d96a9eaac59eb84c98c4e83",
-      "stateBytes": 3956,
-      "stateSha256": "346bf676aaad497b9299c91d696762b2ed89db177fb1f46573dc3fd4bacd3c1c"
+      "extrinsicHash": "6fe558b528e7575ace0ff5f3d00c37a7139d2b1efe4d111bee912a51d50a4b10",
+      "transactionId": "ae02ea5b33f4115cf2ec7bfc2d0ef9dd198ccda3ee414f19ed26bb4ec614aec2",
+      "contractAddress": "46f7b6750af520ae86c1c7da3593efdb760a6e214c98be6cc5a35010908f93a8",
+      "stateBytes": 3960,
+      "stateSha256": "e02b1f4d127987e1c51202b1a5afa8fecccb1e37d0f6eb8184c786c6facf9932"
     }
   ],
   "steps": [
     {
-      "attemptId": "9e1c22a3453d09fae6e4e04a36f836f703480a7f6e549f711de8619c81172ce8",
-      "contractAddress": "f588bb9fe76cbdb6f98aecb7da0d6d8a767bf3553d96a9eaac59eb84c98c4e83",
+      "attemptId": "6715f0134cdc525083fdffbe7b89bc86186d841ee4e581bf2feaeb11a81af650",
+      "contractAddress": "46f7b6750af520ae86c1c7da3593efdb760a6e214c98be6cc5a35010908f93a8",
       "phase": "Prepared",
-      "transactionId": "8fd8887dad7c7f4641ab722f0ab1cc7ae919fa9e4110baed355b77e480a4373c"
+      "transactionId": "ba62e5b9a9ad4040b703a6413a773f9ad0caf24be148577c845a6291ef3f7b5a"
     },
     {
-      "attemptId": "9e1c22a3453d09fae6e4e04a36f836f703480a7f6e549f711de8619c81172ce8",
+      "attemptId": "6715f0134cdc525083fdffbe7b89bc86186d841ee4e581bf2feaeb11a81af650",
       "balances": {},
-      "blockHash": "b0b91247cd2375c733cbb11f1ced585a558215fceac1328969b6026c673a5c5f",
-      "contractAddress": "f588bb9fe76cbdb6f98aecb7da0d6d8a767bf3553d96a9eaac59eb84c98c4e83",
+      "blockHash": "d26fa53f000e0d93714078b65c5d1817cabd9093cbd6f912b8c46a598bb235fe",
+      "contractAddress": "46f7b6750af520ae86c1c7da3593efdb760a6e214c98be6cc5a35010908f93a8",
       "event": "Deploy",
-      "height": 6,
+      "height": 306,
       "privateCommitted": true,
       "privateRevision": "r1",
-      "stateBytes": 2289,
-      "stateSha256": "8012352c038b81e86fcd4939daab02195cceba621c8631bea7de59d9a831444e",
-      "transactionId": "8fd8887dad7c7f4641ab722f0ab1cc7ae919fa9e4110baed355b77e480a4373c"
+      "stateBytes": 2293,
+      "stateSha256": "fb2936bcbe4ac6161ec267cda48e13af2797f40f41097d3509bc95d04a3c3436",
+      "transactionId": "ba62e5b9a9ad4040b703a6413a773f9ad0caf24be148577c845a6291ef3f7b5a"
     },
     {
-      "attemptId": "48744af2323794ed31c4f4c7c2fd80221464a1ce50c947fcd9052c1467368dd9",
-      "contractAddress": "f588bb9fe76cbdb6f98aecb7da0d6d8a767bf3553d96a9eaac59eb84c98c4e83",
+      "attemptId": "d5bd57848d0ee1e73d2eec4191d1126e504b10cc2f198d9a3685a0ad6edbe35f",
+      "contractAddress": "46f7b6750af520ae86c1c7da3593efdb760a6e214c98be6cc5a35010908f93a8",
       "phase": "Prepared",
-      "transactionId": "0826f9f42fc32aa6d5dd24c01595f254b8e051319c94083cc87dcb9c80dadb90"
+      "transactionId": "ae02ea5b33f4115cf2ec7bfc2d0ef9dd198ccda3ee414f19ed26bb4ec614aec2"
     },
     {
-      "attemptId": "48744af2323794ed31c4f4c7c2fd80221464a1ce50c947fcd9052c1467368dd9",
+      "attemptId": "d5bd57848d0ee1e73d2eec4191d1126e504b10cc2f198d9a3685a0ad6edbe35f",
       "balances": {},
-      "blockHash": "ea57eecbd00bb4fd55ea242bbd304c4bbd87c0aa02de20538c8f90de4fb08f89",
-      "contractAddress": "f588bb9fe76cbdb6f98aecb7da0d6d8a767bf3553d96a9eaac59eb84c98c4e83",
+      "blockHash": "e59bd5cbc79f4b9e7159f08f76d8a486573dd9cfa1f0c6a54846ace09716950c",
+      "contractAddress": "46f7b6750af520ae86c1c7da3593efdb760a6e214c98be6cc5a35010908f93a8",
       "event": "Call",
-      "height": 9,
+      "height": 309,
       "privateCommitted": true,
       "privateRevision": "r2",
-      "stateBytes": 3956,
-      "stateSha256": "346bf676aaad497b9299c91d696762b2ed89db177fb1f46573dc3fd4bacd3c1c",
-      "transactionId": "0826f9f42fc32aa6d5dd24c01595f254b8e051319c94083cc87dcb9c80dadb90"
+      "stateBytes": 3960,
+      "stateSha256": "e02b1f4d127987e1c51202b1a5afa8fecccb1e37d0f6eb8184c786c6facf9932",
+      "transactionId": "ae02ea5b33f4115cf2ec7bfc2d0ef9dd198ccda3ee414f19ed26bb4ec614aec2"
     }
   ]
 }

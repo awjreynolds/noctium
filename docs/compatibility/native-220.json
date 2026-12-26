@@ -4612,7 +4612,8 @@
         "tests/ContractInterfaceWidth.lean",
         "docs/research/contract-interface-width.md",
         "runtime/tests/typed_contract_reference.rs",
-        "docs/development/named-interface-stateful-composition-receipt.json"
+        "docs/development/named-interface-stateful-composition-receipt.json",
+        "docs/development/typed-reference-record-key-localnet-receipt.json"
       ],
       "owner": "Typed contract calls",
       "dependencies": [],

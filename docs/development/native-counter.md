@@ -35,7 +35,7 @@ expression amounts in both directions. The
 [Compact 0.38.0 oracle](../../tests/compact/counter-amounts.mjs) checks
 the same accepted amounts and state transitions with the pinned runtime.
 
-Ledger 9.1.0.1 finalized a funded deployment with total 10, then accepted
+Ledger 10 finalized a funded deployment with total 10, then accepted
 increments of zero and three and a decrement of two. The final standalone
 Counter held 11 and the nested Counter held 1. Preparation rejected a
 reduction on an absent nested Counter and preserved the state token.
@@ -60,7 +60,7 @@ state. It also checks reset to zero, creation of a missing child under an
 existing parent, preservation of its sibling, and rejection of a missing
 parent. [Lean source](../../tests/NativeCounter.lean) · [Compact oracle](../../tests/compact/native-counter.mjs) · [Native checker](../../runtime/tests/native_counter.rs)
 
-Ledger 9.1.0.1 finalized the standalone read, the two reset operations and
+Ledger 10 finalized the standalone read, the two reset operations and
 the nested read. Both reads
 preserved the exact finalized state. The nested read bound both zero values.
 An active reset with a missing parent and a read of a missing leaf each
@@ -108,7 +108,7 @@ NOCTIUM_COUNTER_TRANSITIONS_NODE=http://127.0.0.1:29944 \
 
 The comparison uses the pinned `Counter_less_than` opcode sequence and sees updates earlier in the entrypoint. Compact 0.38.0 and the native checker agree for thresholds 299, 300, 301 and UInt64 maximum on standalone and nested counters. The native checker also tests equality against an actual UInt64-maximum counter and rejects malformed storage alignment. [Lean source](../../tests/CounterCompare.lean) · [Compact oracle](../../tests/compact/counter-compare.mjs) · [Native checker](../../runtime/tests/counter_compare.rs)
 
-Ledger 9.1.0.1 finalized the standalone comparison, and the nested comparison after seeding its path. Both final counters held 300. The nested read left the finalized state bytes unchanged. An active call on the unseeded path rejected during preparation and preserved its admitted state token. [Funded receipt](native-counter-compare-localnet-receipt.json)
+Ledger 10 finalized the standalone comparison, and the nested comparison after seeding its path. Both final counters held 300. The nested read left the finalized state bytes unchanged. An active call on the unseeded path rejected during preparation and preserved its admitted state token. [Funded receipt](native-counter-compare-localnet-receipt.json)
 
 Compile the fixture with `--emit ledger`. Prepare the authenticated `inspect`, `seedNested` and `inspectNested` bundles under a single directory and pass their manifest digests as a JSON object keyed by entrypoint name. Run the test on the funded isolated development chain. [Bundle assembly](portable-artifacts.md)
 

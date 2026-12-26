@@ -151,7 +151,7 @@ Use `insertLeaf claims := disclose(eligible)` to append,
 index, and `insertLeafDefault claims at position` to write a hashed default.
 These use the declared FAB byte layout and the ledger leaf hash. The explicit
 `insertHash` and `insertHashIndex` forms accept a precomputed digest.
-[Source example](../../tests/TypedMerkleLeaves.lean)
+The funded test makes five writes on one deployment: an append, a write at an index, a default at an index, a prehashed leaf at an index, and a second write at an index that replaces the last leaf of the full tree. [Finalized receipt](merkle-writes-localnet-receipt.json) · [Source example](../../tests/TypedMerkleLeaves.lean)
 
 Declare a fieldless enum with `noctium_enum`, then use its name as the leaf
 type in `historicMerkleTree history : 2 of LeafMarker`. An `insertLeaf` accepts

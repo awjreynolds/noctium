@@ -1,30 +1,97 @@
 {
+  "schemaVersion": 2,
+  "source": [
+    "tests/NativeCheckpoint.lean"
+  ],
+  "sourceSha256": {
+    "tests/NativeCheckpoint.lean": "bb48ee790ee7ecd75dbf15cc45758837908b5c0ab45551d1df40b962f99621f8"
+  },
+  "revision": "fd35e9651862ca4108296ca5cc41fd57fa69fc4e",
+  "runtimeSources": {
+    "sha256": "4cb344aae9645928334071bd9c4a6123e4f87382bfc717d61b15b5611241c481",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
+  },
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/f4c73897a5f33cbb/out/noctium_runtime-f4c73897a5f33cbb",
+    "sha256": "a7d638f2a4969b785abf318b4ed11cf8cfd738356575b37798fb0bb47d362aaf"
+  },
+  "recordedOn": "2026-12-26",
+  "test": "checkpoint_bundle_binds_proof_key_and_finalized_call",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "network": {
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "apply": {
+      "source": "tests/NativeCheckpoint.lean",
+      "entrypoint": "NativeCheckpoint.apply",
+      "manifestSha256": "666c71f2e336a0b5ca34ee42749d94542e18508cbdaa66b6eab208645606b758",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
+      "k": 9,
+      "rows": 29,
+      "circuitSha256": "1d8d1e23f90365f1e478c87b83036859a1d8683cae5ef0320f75c0f107da0d86",
+      "impactPlanSha256": "13b9d0b38f3a79761e7b5f4c35226b950460abe4b3c16961e423c666d2bdd9f1",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "b8a0489025ae8160bbfc4a67763433aa317836a03a5b1c83e87eaad56b0e90d3",
+      "verifierKeySha256": "62209c92bbc5682949f43c1039828598def01d1c421d05fc4555183cb3af6a99"
+    }
+  },
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 57,
+      "blockHash": "b4a32a0bda5cdfde7e7bda0bb88a239705bcb38da69650c49965f51ccc1f308a",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "d97a4aec52c6350ceb6d8dacf6f6c64a6922e4c446ddbfd3373285ec376f9810",
+      "transactionId": "92374727579b08d344735be349e3ee97d5a96018de4b2412828acb04119c5706",
+      "contractAddress": "9e71c283de5c79c087f4d5c1568b38293179479d5a55300e07fef18b6483ae83",
+      "stateBytes": 1522,
+      "stateSha256": "c2851a71df5045887f4d6f6ef9abff7027e7c951ef5bea9ab95da3ec15fe8d64"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 60,
+      "blockHash": "8281f7059ace30362ee218c97f8901ee65442d6d0e3982ba6c399b1f4a1e097d",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "caca2a603cd9d3ffcb4c9de56e19be4fd61ccac393e9f80c4c69ed76f3a59a30",
+      "transactionId": "d55c436f19452aebfad0f8d33c9bbff7fd30b754f7e61e6a327a6fdf40ea756e",
+      "contractAddress": "9e71c283de5c79c087f4d5c1568b38293179479d5a55300e07fef18b6483ae83",
+      "stateBytes": 1530,
+      "stateSha256": "3caa193414a55890a9e2089e9913553f198147c11815492a5ba2a1297c2c0d9c"
+    }
+  ],
   "call": {
-    "blockHash": "22acf53036331169494edc9736287ec9939a6c64c3b761daf75da1a0086576db",
-    "height": 49804,
-    "stateSha256": "9de2bdf23c6b8f5393d485b101ccec194c9169630eba3786598f58b2ebe34546",
-    "transactionId": "62cb687b2cd722f4162d4a6b214faa6c98ee1973217c3f881e67d92d4b99f8e7"
+    "blockHash": "8281f7059ace30362ee218c97f8901ee65442d6d0e3982ba6c399b1f4a1e097d",
+    "height": 60,
+    "stateSha256": "3caa193414a55890a9e2089e9913553f198147c11815492a5ba2a1297c2c0d9c",
+    "transactionId": "d55c436f19452aebfad0f8d33c9bbff7fd30b754f7e61e6a327a6fdf40ea756e"
   },
   "changedStatementRejected": true,
   "checkerAccepted": true,
-  "circuitSha256": "c1f93eaf27fb62a6bd105f878917ddc8e637d371ce7d9e639141c025b0d35754",
-  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "circuitSha256": "1d8d1e23f90365f1e478c87b83036859a1d8683cae5ef0320f75c0f107da0d86",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "deployedVerifierMatchesBundle": true,
   "deployment": {
-    "blockHash": "677de727e7811656e43e35029a5b98eb1115ba5d9da6e952f0fa22ca6f2321c2",
-    "height": 49801,
-    "stateSha256": "3fa778ade19d5a46e242638ed21455ea1ea88afc97acfa12d5b8f8f479d34f8a",
-    "transactionId": "52d4011a072b0c136ee21b07c3a25d1d0cc3808dafc3f870053e10fdd71e0dee"
+    "blockHash": "b4a32a0bda5cdfde7e7bda0bb88a239705bcb38da69650c49965f51ccc1f308a",
+    "height": 57,
+    "stateSha256": "c2851a71df5045887f4d6f6ef9abff7027e7c951ef5bea9ab95da3ec15fe8d64",
+    "transactionId": "92374727579b08d344735be349e3ee97d5a96018de4b2412828acb04119c5706"
   },
   "entrypoint": "apply",
-  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-  "k": 7,
-  "manifestSha256": "a61b5888f483bc44657f428323c3c1890faf822103e2f556e6b6040179efd7d6",
+  "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+  "k": 9,
+  "manifestSha256": "666c71f2e336a0b5ca34ee42749d94542e18508cbdaa66b6eab208645606b758",
   "otherOperationKeyRejected": true,
-  "planSha256": "3ed52fe8bbc93e4b8fdf93a0f7c7d4da24af7c764b1fa7de9c018b17fe86d456",
-  "profile": "midnight-ledger-9-zkir-3.2.1",
-  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-  "sourceSha256": "bb48ee790ee7ecd75dbf15cc45758837908b5c0ab45551d1df40b962f99621f8",
-  "verifierKeySha256": "3f97f13a5fa2869aa13a2e4ece9037ac0cd79cb0bf2c06528eccf05b3d3b9584",
+  "planSha256": "13b9d0b38f3a79761e7b5f4c35226b950460abe4b3c16961e423c666d2bdd9f1",
+  "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+  "verifierKeySha256": "62209c92bbc5682949f43c1039828598def01d1c421d05fc4555183cb3af6a99",
   "wrongProfileRejected": true
 }

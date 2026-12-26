@@ -332,5 +332,5 @@ one zero-width item. It also compares empty and populated record Lists beneath
 two Map keys. The active read through an absent parent rejects in Compact and
 native preflight. A disabled guard skips the path and returns false.
 
-Finalized calls need evidence on Ledger 10. [Lean fixture](../../tests/ListIsEmptyParity.lean) ·
+All five Boolean results matched. Inspection preserved the 4,383 seeded bytes. The active missing path failed before submission. [Finalized receipt](list-isempty-localnet-receipt.json) [Lean fixture](../../tests/ListIsEmptyParity.lean) ·
 [Compact oracle](../../tests/compact/list-isempty-parity.mjs)

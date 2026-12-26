@@ -15,7 +15,7 @@ Midnight's roadmap schedules its own directed-disclosure feature for Q1 2027. St
 
 ## Localnet result
 
-The Rust test proves the call, decodes the ledger state and recovers the synthetic value 42 with the intended key. It rejects an unrelated decryption key, a changed recipient during call preparation and a zero nonce. A separate Lean compile rejects a type-correct plaintext write to a public cell and emits no artifacts. A finalized run on Ledger 10 needs evidence. [Rust test](../../runtime/tests/directed_disclosure.rs)
+The Rust test proves the call, decodes the ledger state and recovers the synthetic value 42 with the intended key. It rejects an unrelated decryption key, a changed recipient during call preparation and a zero nonce. A separate Lean compile rejects a type-correct plaintext write to a public cell and emits no artifacts. The [Ledger 10 call](directed-disclosure-receipt.json) used K12. [Rust test](../../runtime/tests/directed_disclosure.rs)
 
 ## Reproduce
 

@@ -125,7 +125,7 @@ run the Rust case. Other Map layouts remain open.
 [Compact oracle](../../tests/compact/sealed-map-constructor.mjs) ·
 [Native checker](../../runtime/tests/sealed_map_constructor.rs)
 
-A finalized deployment and read need evidence on Ledger 10.
+The funded read returned 42 for key 5 and preserved the adjacent empty Map. [Finalized receipt](sealed-map-localnet-receipt.json)
 
 ## Seed a Counter and a scalar List
 
@@ -154,7 +154,7 @@ native `inspect` relation uses the K9 parameters.
 [Compact oracle](../../tests/compact/sealed-counter-list-constructor.mjs) ·
 [Native checker](../../runtime/tests/sealed_counter_list_constructor.rs)
 
-A finalized deployment and read need evidence on Ledger 10.
+The deployed state matched the constructor output. Inspection preserved every byte. [Finalized receipt](sealed-counter-list-localnet-receipt.json)
 
 ## Seed a Set
 
@@ -177,7 +177,7 @@ checks an absent key. The native relation uses the K9 parameters.
 [Compact oracle](../../tests/compact/sealed-set-constructor.mjs) ·
 [Native checker](../../runtime/tests/sealed_set_constructor.rs)
 
-A finalized deployment and read need evidence on Ledger 10.
+Inspection left the deployed Set unchanged. [Finalized receipt](sealed-set-localnet-receipt.json)
 
 ## Guard a Set insert
 
@@ -210,7 +210,7 @@ The compiler rejects substituting another alias or a raw UInt for a nominal
 field. [Lean fixture](../../tests/RecordConstructor.lean) · [Compact 0.38.0 comparison](../../tests/compact/nominal-uint.mjs)
 
 The native constructor and the pinned Compact fixture agree on the selected
-fields. A finalized deployment and read need evidence on Ledger 10.
+fields. The Cell and Map both returned amount 19, count 7 and an active flag. The read preserved the state. [Finalized receipt](record-constructor-localnet-receipt.json)
 
 Use `when enabled insert positions[key] := fields(...)` for a guarded record
 Map insertion. The constructor evaluates the Bool guard before the key and
@@ -233,7 +233,7 @@ Compact 0.38.0 and the native checker read back the exact fields. The
 neighboring `touch` entrypoint writes 37 to an ordinary Cell while the sealed
 record's serialized bytes stay identical. Lean and Compact reject a direct
 write to the record, and the native runtime rejects a forged write plan.
-Finalized calls need evidence on Ledger 10.
+The finalized call changed the neighboring Cell to 37 and preserved the sealed bytes. [Finalized receipt](sealed-nested-bytes40-localnet-receipt.json)
 [Lean fixture](../../tests/SealedNestedBytes40Cell.lean) · [Compact comparison](../../tests/compact/sealed-nested-bytes40-cell.mjs) · [Native replay](../../runtime/tests/sealed_nested_bytes40.rs) · [Funded test](../../runtime/tests/sealed_nested_bytes40_localnet.rs)
 
 ## Initialize a nested record Cell

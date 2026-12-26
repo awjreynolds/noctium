@@ -137,11 +137,11 @@ development node at `127.0.0.1:29944`. Run one funded test at a time.
 
 ### Deployed root Cells
 
-Ledger 9.1.0.1 deployed both empty Cells on localnet. The store
+Ledger 10 deployed both empty Cells on localnet. The store
 finalized with the exact UTF-8 string and bytes. The
 proof-bound reads finalized and preserved the full
-state bytes. The store circuit used K7 and 66 rows. Each read used K6
-and 34 rows. [Finalized receipts](opaque-cells-localnet-receipt.json)
+state bytes. The store circuit used K9 and 28 rows. Each read used K9
+and 23 rows. [Finalized receipts](opaque-cells-localnet-receipt.json)
 
 Use `when enabled reset text` or `when enabled reset bytes` to clear a
 mutable root Cell. The active write stores a canonical empty Compress atom.
@@ -149,9 +149,9 @@ The inactive call preserves the existing value. The fixture reads both
 Cells in the same call and binds both opaque returns to the proof. Compact
 0.38.0 and the native checker agree on both guard outcomes.
 
-On Ledger 9.1.0.1, the inactive call preserved the seeded
+On Ledger 10, the inactive call preserved the seeded
 state bytes. The active call restored the exact deployed empty
-state. The clear relation used K7 and 98 rows.
+state. The clear relation used K9 and 71 rows.
 [Lean fixture](../../tests/OpaqueCellReset.lean) ·
 [Compact oracle](../../tests/compact/opaque-cell-reset.mjs) ·
 [Finalized receipts](opaque-cell-reset-localnet-receipt.json)

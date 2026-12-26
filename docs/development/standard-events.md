@@ -33,7 +33,7 @@ Lean emits two Impact groups per event. The first pushes the version, tag and en
 
 ## Focused qualification
 
-On Ledger 9.1.0.1 and ZKIR 3.2.1, native key generation reported K13 and 4,917 rows for the eleven-event call. The pinned Compact 0.38.0 toolchain and its 0.23.0 runtime produced the reference values. Noctium's native checker matches all eleven versions, tags, declared widths and SHA-256 digests of the full-width payloads. The fixtures exercise a 128-bit amount with the high bit set, both address branches, and a wide payload with a trailing zero. Lean rejects an undisclosed private event flag, missing or duplicate fields, and a non-Boolean flag. The helper event test checks active and inactive branches, event ordering around the helper call, its disclosed payload, and rejection of a private guard, an undisclosed payload, or a substituted public tape.
+On Ledger 10 and ZKIR 4.0.0-rc.2, native key generation reported K13 and 4,123 rows for the eleven-event call. The pinned Compact 0.38.0 toolchain and its 0.23.0 runtime produced the reference values. Noctium's native checker matches all eleven versions, tags, declared widths and SHA-256 digests of the full-width payloads. The fixtures exercise a 128-bit amount with the high bit set, both address branches, and a wide payload with a trailing zero. Lean rejects an undisclosed private event flag, missing or duplicate fields, and a non-Boolean flag. The helper event test checks active and inactive branches, event ordering around the helper call, its disclosed payload, and rejection of a private guard, an undisclosed payload, or a substituted public tape.
 
 The Compact runner executes the same catalog inputs and checks the retained reference consumed by the Rust test. Pass the compiler binary and the Compact Runtime package directory. [Compact source](../../tests/compact/StandardEventCatalog.compact) · [Reference payloads](../../tests/standard-event-catalog-compact.json)
 
@@ -49,6 +49,8 @@ The catalog checks reject a 255-byte `Misc` memo and an amount of `2^128` on bot
 
 The pinned Compact 0.38.0 runner and runtime 0.23.0 retain 24 ordered event digests. The ZKIR 3.2.1 native test checks the same four cases against the exact emitted Impact plan and ZKIR circuit. It compares version, catalog tag, order, aligned width, and SHA-256 over each full padded event payload. Replacing the false/false case's public flag tape with the true/true tape fails native checking. This is checker-only flag-branch evidence. It does not establish proof generation or ledger acceptance.
 
+The [assertion rollback check](../../tests/event-assertion-rollback-evidence.json) ran in memory. A failed assertion after emission published no event and preserved the state for a retry. The test made no transaction.
+
 ```sh
 node tests/compact/standard-event-flag-branches.mjs "$COMPACTC" "$COMPACT_RUNTIME"
 lake exe noctium compile tests/StandardEventFlagBranches.lean \
@@ -59,7 +61,7 @@ NOCTIUM_EVENT_FLAG_ARTIFACTS="$PWD/build/experiments/1061-event-flags" \
   --ignored --exact standard_event_optional_and_address_flags_match_pinned_compact
 ```
 
-The first catalog used a bytewise public prologue for the 256-byte memo. On 19 November 2026 the transaction pool of the isolated local network, then on Ledger 9.1.0.1, refused its 19,217-byte call with error 111, `TransactionTooLarge`. That result is history. It does not describe Ledger 10. A committed memo argument qualified at 9,918 bytes and 5,000 rows. The current compiler packs an ordinary public memo into nine fields and one push/readback pair.
+The first catalog used a bytewise public prologue for the 256-byte memo. On 19 November 2026 the transaction pool of the isolated local network, then on Ledger 9.1.0.1, refused its 19,217-byte call with error 111, `TransactionTooLarge`. The [Ledger 10 catalog call](../../tests/standard-event-catalog-localnet-evidence.json) finalized at block 10 with a packed public memo. A committed memo argument qualified at 9,918 bytes and 5,000 rows. The current compiler packs an ordinary public memo into nine fields and one push/readback pair.
 
 The table compares the layouts as measured when the packed input was introduced.
 
@@ -71,7 +73,7 @@ The table compares the layouts as measured when the packed input was introduced.
 
 The same full-width payload digests passed with each layout. [Public byte inputs](fixed-bytes.md#public-byte-arguments) · [Committed call arguments](committed-returns.md#native-call-arguments) · [Node error codes](https://docs.midnight.network/nodes/error-codes) · [Issue 74](https://github.com/awjreynolds/noctium/issues/74)
 
-The funded isolated Ledger 9 localnet accepted the catalog deployment and proved call. The checked helper also finalized on Ledger 9.1.0.1. Replay of the exact accepted transaction checked the ordered version 1 logs and their payload bytes. The active call emitted `Paused`, `ShieldedSpend` with the 32-byte nullifier, and `Unpaused`. The inactive call emitted `Paused` and `Unpaused`. The pinned Compact and fresh Noctium checks reject 31- and 33-byte nullifiers. Fresh `logHelperSpend` output matches the archived ZKIR and Impact plan hashes. [Finalized helper receipts](../../tests/standard-helper-event-localnet-evidence.json)
+The funded Ledger 10 localnet finalized the catalog deployment at block 7 and the proved call at block 10. Both helper calls also finalized on Ledger 10. Replay of the exact accepted transaction checked the ordered version 1 logs and their payload bytes. The active call emitted `Paused`, `ShieldedSpend` with the 32-byte nullifier, and `Unpaused`. The inactive call emitted `Paused` and `Unpaused`. The pinned Compact and fresh Noctium checks reject 31- and 33-byte nullifiers. Fresh `logHelperSpend` output matches the archived ZKIR and Impact plan hashes. [Finalized helper receipts](../../tests/standard-helper-event-localnet-evidence.json)
 
 The offline comparison reads the committed receipt of the helper run, a fixture that the same program copied from that receipt, and freshly compiled `logHelperSpend` artifacts. It checks the source, Impact plan and ZKIR digests against the receipt, then compares the transaction ID, block hash, height, event tag, order, width and full payload digest of the copy with the receipt. Six altered copies are refused: a changed nullifier byte, a wrong transaction ID, a wrong block hash, a wrong height, reordered logs and another compiler digest. It reads no node and no indexer, so it is no evidence of a delivery.
 
@@ -89,7 +91,7 @@ After a new helper run, add `--record` to copy the receipt into the fixture.
 
 [Copied fixture](../../tests/standard-helper-event-delivery.json) · [Offline comparison](../../scripts/check-standard-helper-event-delivery.py) · [Compact helper oracle](../../tests/compact/standard-helper-events.mjs)
 
-Delivery by the [pinned development indexer](../../midnight-releases.json) needs evidence on Ledger 10. The check deploys `logHelperSpend` on a disposable loopback chain and finalizes both calls. The active call must deliver `Paused`, `ShieldedSpend` and `Unpaused`, the inactive call `Paused` and `Unpaused`. The consumer filters by the exact contract address, transaction hash and block height, then checks the returned block hash against node RPC. It compares each raw record, ordered type, version and nullifier with the fresh native receipt and the pinned Compact helper reference. A wrong address, transaction or block filter must return no events. Changed typed and raw nullifier bytes, and a mismatched receipt block, must fail the check.
+The [pinned development indexer](../../midnight-releases.json) delivered all five helper events on Ledger 10. The check deploys `logHelperSpend` on a disposable loopback chain and finalizes both calls. The active call must deliver `Paused`, `ShieldedSpend` and `Unpaused`, the inactive call `Paused` and `Unpaused`. The consumer filters by the exact contract address, transaction hash and block height, then checks the returned block hash against node RPC. It compares each raw record, ordered type, version and nullifier with the fresh native receipt and the pinned Compact helper reference. A wrong address, transaction or block filter must return no events. Changed typed and raw nullifier bytes, and a mismatched receipt block, must fail the check.
 
 The [live receipt driver](../compatibility/native-220.md#repeat-a-live-run) starts the node and the indexer, repeats the funded test and runs this consumer before it writes the evidence:
 
@@ -98,9 +100,9 @@ python3 -B scripts/replay-live-receipts.py standard-helper-event-indexer-evidenc
   --cache PARAMETERS
 ```
 
-The committed [indexer record](../../tests/standard-helper-event-indexer-evidence.json) is from a Ledger 9 run. It retains the five raw records, exact receipt identifiers, source hash, bundle artifact digests, and the pinned indexer image. The funded test `localnet::tests::standard_event_helper_finalizes_logs` produced the receipt from three verified `StandardEvents.Token` bundles. Its helper circuit and Impact plan hashes equal those in the helper receipt.
+The committed [indexer record](../../tests/standard-helper-event-indexer-evidence.json) comes from a separate Ledger 10 run. It retains the five raw records, exact receipt identifiers, source hash, bundle artifact digests, and the pinned indexer image. The funded test `localnet::tests::standard_event_helper_finalizes_logs` produced the receipt from three verified `StandardEvents.Token` bundles. Its helper circuit and Impact plan hashes equal those in the helper receipt.
 
-An authenticated bundle deployed and finalized the catalog call. All eleven logs matched the pinned Compact reference in order, version, tag, aligned width, and full-width payload digest. The receipt records the bundle, source, profile, and tested optional and address flags. Other flag combinations have no ledger run. [Finalized catalog receipt](../../tests/standard-event-catalog-localnet-evidence.json)
+The authenticated catalog bundle deployed on Ledger 10. Its call left the contract state unchanged. All eleven logs matched the pinned Compact reference in order, version, tag, aligned width, and full-width payload digest. The receipt records the bundle, source, profile, and tested optional and address flags. Other flag combinations have no ledger run. [Finalized catalog receipt](../../tests/standard-event-catalog-localnet-evidence.json)
 
 ```sh
 lake build noctium
@@ -123,4 +125,4 @@ python3 -B scripts/replay-live-receipts.py standard-event-catalog-localnet-evide
 ```
 
 
-The same variable-flag entrypoint finalized all four input pairs on the isolated Ledger 9.1.0.1 chain. Deployment finalized at block 84455, followed by calls at 84458, 84461, 84464 and 84467. The twelve optional-event logs and twelve address-choice logs matched Compact in order and full padded payload digest. The bundle records all source, key, ledger parameter and toolchain hashes. [Finalized flag-branch receipts](../../tests/standard-event-flag-branches-localnet-evidence.json)
+The same variable-flag entrypoint finalized all four input pairs on the isolated Ledger 10 chain. Deployment finalized at block 14, followed by calls at 17, 20, 23 and 26. The twelve optional-event logs and twelve address-choice logs matched Compact in order and full padded payload digest. The bundle records all source, key, ledger parameter and toolchain hashes. [Finalized flag-branch receipts](../../tests/standard-event-flag-branches-localnet-evidence.json)

@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
-  "sourceReceiptSha256": "8a0ea681c6b0aea2bd2c41116e948f7f2f37c2d6e3b8f6b16dc9f96b1023a510",
-  "contractAddress": "2f269dbb7df23c6aef466e997a9d30e1f0efdb1d1225a90d1f146571ae0cd39b",
+  "sourceReceiptSha256": "2054c9f451663800ffc35e15a9281e1e114c49da06d53bf2b42f025439a205d8",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "contractAddress": "5b391fcfc6dae1ad21674a537455d9f2a3f3cca0fa052b1e7c62a0f97b7d9f46",
   "entrypoint": "logHelperSpend",
   "calls": {
     "active": {
-      "height": 54,
-      "blockHash": "d01bf50488ca7b3389b14d7e8cf5b68366659ffeae967e4b34719cff21a7132a",
-      "transactionId": "053463cf712afcb6a41e6fe30cbe5961df124d220c96812a6b5d6b954e3ae39d",
+      "height": 33,
+      "blockHash": "ad237374780a20c2ef5ee828de3430e0e6486964e346dc65ff4552b3e7b1c76d",
+      "transactionId": "b5104ba0358a8810259847ec3718953951047d105e2cb9eb9c5d7ada25cb3a07",
       "events": [
         {
           "version": 1,
@@ -27,9 +28,9 @@
       ]
     },
     "inactive": {
-      "height": 57,
-      "blockHash": "83837d90cd2cdf537eb13f108caa012c0ad5226a1c8eb5fb9172440b0617c942",
-      "transactionId": "b0c5fc1fb5b834e21ec42771a44d2315b2794d8ec58cd83fec50f81ba6ff69c3",
+      "height": 36,
+      "blockHash": "cbc77e6837ab86d7a9fed992676dcb313648da26c20c8e92dcb8abc5c122e698",
+      "transactionId": "cf30d967973734b6c5cec855927ca8ed5edb0553970a3ad720debeef86175aaf",
       "events": [
         {
           "version": 1,

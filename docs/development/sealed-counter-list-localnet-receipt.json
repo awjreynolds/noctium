@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 2,
+  "source": [
+    "tests/SealedRootCounterListConstructor.lean"
+  ],
+  "sourceSha256": {
+    "tests/SealedRootCounterListConstructor.lean": "8be091aba89b111c01c7e2b8456be1ee13d7b26f2ea74fc5bc948fbf8e9b2f3e"
+  },
+  "revision": "fd35e9651862ca4108296ca5cc41fd57fa69fc4e",
+  "runtimeSources": {
+    "sha256": "4cb344aae9645928334071bd9c4a6123e4f87382bfc717d61b15b5611241c481",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
+  },
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/f4c73897a5f33cbb/out/noctium_runtime-f4c73897a5f33cbb",
+    "sha256": "a7d638f2a4969b785abf318b4ed11cf8cfd738356575b37798fb0bb47d362aaf"
+  },
+  "recordedOn": "2026-12-26",
+  "test": "sealed_counter_list_constructor_finalizes_exact_immutable_state",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "network": {
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "inspect": {
+      "source": "tests/SealedRootCounterListConstructor.lean",
+      "entrypoint": "SealedCounterListConstructor.inspect",
+      "manifestSha256": "c7bcebdad92c9a85aa04191e24a39682d9b8051b869ca6808655414f3322a9e2",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
+      "k": 9,
+      "rows": 78,
+      "circuitSha256": "aedad9723fc39ebdb7d17c8d0bb12603ad88c16d79cd36d8b2f660016ac7a7a6",
+      "impactPlanSha256": "24bd19476b4bdf85cf1e32ae99df4e7ad9a563ea937e84965a3d2b7d0e11f6e8",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "bf106ab3fac70371f6a2999fcf95bb9a771ce201498e04a3476ccc345daa2d62",
+      "verifierKeySha256": "2fff40c2cd21f110d28cb587bb8ab780883e7a3916d6f4e71bd317329b467612"
+    }
+  },
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 565,
+      "blockHash": "6b7e6617d496530727b01e8104b59054aab8f57b6e5e29598ca0fe13516771ab",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "6dcc39f52ea971ce323968bb8b1a09a4e08869d22155abfde4a4f9bd94999ae9",
+      "transactionId": "b9475af954751bc5e19b41e84af3bd2972d86d27ecb73749b200f822b834e10f",
+      "contractAddress": "364c01427ca5e766be5dd4715dbca29fac458d191b2d6c90f56b8a4899396e5b",
+      "stateBytes": 1997,
+      "stateSha256": "596a8290dc60fa7d3e0ec6817c9419156dbc1f071d04e7bbafe8f8840ab0c91b"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 568,
+      "blockHash": "399f6edb1eab08d4feae4aa947c424bfa735b97b08b95cc42b412f020bf80377",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "111f565e1516a9236fa83a49330a2f86bf53d7f42374c9912556e44752099920",
+      "transactionId": "ba9e423c5b26c71c41c809aaba721fe31aa1c2f903aaa414cd59e1efc25138bf",
+      "contractAddress": "364c01427ca5e766be5dd4715dbca29fac458d191b2d6c90f56b8a4899396e5b",
+      "stateBytes": 1997,
+      "stateSha256": "596a8290dc60fa7d3e0ec6817c9419156dbc1f071d04e7bbafe8f8840ab0c91b"
+    }
+  ],
+  "bundleManifestSha256": "c7bcebdad92c9a85aa04191e24a39682d9b8051b869ca6808655414f3322a9e2",
+  "constructStateMatchedDeployment": true,
+  "contractAddress": "364c01427ca5e766be5dd4715dbca29fac458d191b2d6c90f56b8a4899396e5b",
+  "degree": 9,
+  "deploymentReceipt": {
+    "blockHash": "6b7e6617d496530727b01e8104b59054aab8f57b6e5e29598ca0fe13516771ab",
+    "finalizedHash": "6b7e6617d496530727b01e8104b59054aab8f57b6e5e29598ca0fe13516771ab",
+    "finalizedHeight": 565,
+    "height": 565,
+    "transactionId": "b9475af954751bc5e19b41e84af3bd2972d86d27ecb73749b200f822b834e10f"
+  },
+  "inspectPreservedExactStateBytes": true,
+  "inspectReceipt": {
+    "blockHash": "399f6edb1eab08d4feae4aa947c424bfa735b97b08b95cc42b412f020bf80377",
+    "finalizedHash": "399f6edb1eab08d4feae4aa947c424bfa735b97b08b95cc42b412f020bf80377",
+    "finalizedHeight": 568,
+    "height": 568,
+    "transactionId": "ba9e423c5b26c71c41c809aaba721fe31aa1c2f903aaa414cd59e1efc25138bf"
+  },
+  "scope": "deploy SealedCounterListConstructor(amount=5, first=17), then one no-input inspect"
+}

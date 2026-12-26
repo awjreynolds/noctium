@@ -6,143 +6,143 @@
   "sourceSha256": {
     "tests/NativeBlockTime.lean": "50b1a97e66b8af852cd5dae919d45be2a376621a20c857fc35daaa6e7fb29c6f"
   },
-  "revision": "2caf0e0c4da62a61f14179b70d5b3e3e437f25d2",
+  "revision": "fd35e9651862ca4108296ca5cc41fd57fa69fc4e",
   "runtimeSources": {
-    "sha256": "85942d7ffa5689ff3395c1c0d5966b07ba3bd7e3e146831958a67bcce4f42ec2",
+    "sha256": "4cb344aae9645928334071bd9c4a6123e4f87382bfc717d61b15b5611241c481",
     "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
   },
   "program": {
     "targetDirectory": "build/native-220/target",
-    "path": "debug/build/noctium-runtime/584b322dd2d9fb6c/out/noctium_runtime-584b322dd2d9fb6c",
-    "sha256": "01cee061e2e769326cf374a50e96aac42efe9806ac57c7431129e6b23c040e3d"
+    "path": "debug/build/noctium-runtime/f4c73897a5f33cbb/out/noctium_runtime-f4c73897a5f33cbb",
+    "sha256": "a7d638f2a4969b785abf318b4ed11cf8cfd738356575b37798fb0bb47d362aaf"
   },
-  "recordedOn": "2026-12-23",
+  "recordedOn": "2026-12-26",
   "test": "native_block_time_strict_edges_finalize_without_state_changes",
-  "target": "midnight-ledger-9-zkir-3.2.1",
-  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
   "network": {
-    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-    "specVersion": 2001100,
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
     "transactionVersion": 4
   },
   "artifacts": {
     "checkTime": {
       "source": "tests/NativeBlockTime.lean",
       "entrypoint": "NativeBlockTime.checkTime",
-      "manifestSha256": "546fb10dc18dbb4b17d147806a4782597540a35c85d15ff7bd61a6cc9889355a",
-      "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-      "k": 8,
-      "rows": 230,
-      "circuitSha256": "37caead1bb15f831a62e17e78cfb7c5c607529234e594b5a10a2392142ab112a",
-      "impactPlanSha256": "1ed223a85970ecd2f80d0ead88f14e5d008596aae9abd705a72fd8d619e56da0",
-      "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-      "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
-      "proverKeySha256": "63b8f863fea5652ffc3a1bfe4994fcd78603d66356e78f82487c86c4a14b75bf",
-      "verifierKeySha256": "2672a208da34e0bdb2e38f9e1389026c5dbfdd70379f29067d7625b0a8d68f10"
+      "manifestSha256": "ab6b86d556e6413e6ffaa12997641beaa73aba07cd7eb20cc18964c1a8f9f9b7",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
+      "k": 9,
+      "rows": 204,
+      "circuitSha256": "a7d0fd3de6d2cc57ae67f935e4eec058873d41bb529e2b98956c0f1ee1ea5642",
+      "impactPlanSha256": "d92b6441914e7f3f232b173856524ab7ebfc42018bf52b4b8e927d4659318b5d",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "3a295a8f7b96fd3621b35bb40d4b5c665673dad9f4e0b6e428cc28ad22463dd8",
+      "verifierKeySha256": "b342119cfcac3f6bc759607bcac75d11f8d25cfa415e0ad1567305412a549170"
     }
   },
   "transactions": [
     {
       "event": "ContractDeploy",
       "outcome": "TxApplied",
-      "height": 60,
-      "blockHash": "2a69313c593339a3db403537e65dc6c076e516f9297973600bd237c8fdb79651",
+      "height": 139,
+      "blockHash": "e5cd27beec79a3c1ee4657451518afc61f97b2cf5e83fe99460c14ff0c09043b",
       "extrinsicIndex": 4,
-      "extrinsicHash": "278addf9cc258126990f3c776435d7f16b65ed0d758cedbfe90c932270425946",
-      "transactionId": "95f220ddc50b4db78effd10cacaa8b8e6c061601c7bd2d17432e359c500a3246",
-      "contractAddress": "07321f27081ea6901596bad30796eb3273a5bf05cdc32784d67a9b7cdbbf1bd6",
-      "stateBytes": 1463,
-      "stateSha256": "77c9fbaffa80c969c74fc235991564a71d9cb2725811a0304f54e98bf71b66ad"
+      "extrinsicHash": "61f59c68f678a36ea3e685f017222a139840630130e4d8384499f89bf160acc3",
+      "transactionId": "5da49ed6f58b6dd45aa92ae46e5eb2e0ddaf49aefed58598356d8322b83da40d",
+      "contractAddress": "1182ffd692655394e59f76214475eaccf96b9ef380bf07e41e75459534b371ed",
+      "stateBytes": 1467,
+      "stateSha256": "1ca390ba12f81d0b4a246e5f885d92fd0787e58ca49820f94b7ebf54bb665644"
     },
     {
       "event": "ContractCall",
       "outcome": "TxApplied",
-      "height": 63,
-      "blockHash": "da7bf396457b12e3322e4872453bed1a4e9388d95d4646b584dccb1467873bf7",
+      "height": 142,
+      "blockHash": "39d80cec5b6378b853d851dfcb592b8048d6cc272cad571a83fa1ab443b6e82c",
       "extrinsicIndex": 4,
-      "extrinsicHash": "1b7b0d09bda4048da8d982580b3bf5c9d47ee66a88167feb0ec7110e1e5a1e9e",
-      "transactionId": "10ef0dab93b3bd41e4cdbfef4821e522da1cf38285a15c6209498fe97e7fa65e",
-      "contractAddress": "07321f27081ea6901596bad30796eb3273a5bf05cdc32784d67a9b7cdbbf1bd6",
-      "stateBytes": 1463,
-      "stateSha256": "77c9fbaffa80c969c74fc235991564a71d9cb2725811a0304f54e98bf71b66ad"
+      "extrinsicHash": "dc80f970b65d00632a5a11bd54959c3a81a4e7d2ed6d6f1212b3c42cc464524f",
+      "transactionId": "ed22876589879c6aca622b60766f8b9781a239547687d1f923388fa2bb58791d",
+      "contractAddress": "1182ffd692655394e59f76214475eaccf96b9ef380bf07e41e75459534b371ed",
+      "stateBytes": 1467,
+      "stateSha256": "1ca390ba12f81d0b4a246e5f885d92fd0787e58ca49820f94b7ebf54bb665644"
     },
     {
       "event": "ContractDeploy",
       "outcome": "TxApplied",
-      "height": 66,
-      "blockHash": "05e1b734987ef5c29d84ff3590795ba1a5d26aaf523c8f8896d9af6cafaf7eec",
+      "height": 145,
+      "blockHash": "b7be62f7a54b003244c5452301d92bce2a195aea1260f797182dd1c87d752a25",
       "extrinsicIndex": 4,
-      "extrinsicHash": "7c91c7fad7a941d1dc5b431a9ea95d3d09e27a510f7707e03f2c591e254c03bc",
-      "transactionId": "d269a0d6971440e61d1cee11d49d90d14969db3b89f3dc881c4a115f16e6b3a3",
-      "contractAddress": "31a99ad01e714c3aec21fbc18b65df95084facde548551bbd0df601a5344b946",
-      "stateBytes": 1463,
-      "stateSha256": "77c9fbaffa80c969c74fc235991564a71d9cb2725811a0304f54e98bf71b66ad"
+      "extrinsicHash": "2d3739eaa4264c972cf8e1c473f99134556ae82e69d37cd190c5b15af030cbef",
+      "transactionId": "5f47837b73d0e3beeab720c89fc814760a57a7fe49ad944ea8a99d01f4c123c6",
+      "contractAddress": "6e969c9209432bbe914aa0fb5b5c07f37d4311efd02a3214b5c0949a8a17b25b",
+      "stateBytes": 1467,
+      "stateSha256": "1ca390ba12f81d0b4a246e5f885d92fd0787e58ca49820f94b7ebf54bb665644"
     },
     {
       "event": "ContractCall",
       "outcome": "TxApplied",
-      "height": 69,
-      "blockHash": "9ab99ba4df6369f40d4c905bcbf7f98ddb2aa1e322d20c75400b126719e60aab",
+      "height": 148,
+      "blockHash": "97286c7b5a5753ddf1b7a30bb61dca2a427c617f8ae5c9a62ce405e2f54990f1",
       "extrinsicIndex": 4,
-      "extrinsicHash": "1d2b61d7771dd8255aa4b3dbaaf250bc1b89eb229c1d6b4d765fabfe9659d3ae",
-      "transactionId": "08d02138c99db37b593d6f695ff56e5db8d64ecb7a040e11e09788d8d98a6600",
-      "contractAddress": "31a99ad01e714c3aec21fbc18b65df95084facde548551bbd0df601a5344b946",
-      "stateBytes": 1463,
-      "stateSha256": "77c9fbaffa80c969c74fc235991564a71d9cb2725811a0304f54e98bf71b66ad"
+      "extrinsicHash": "7cbe113c565aefe790cf3d7ccfbdb10320ec60a3f8070d25030544795c644627",
+      "transactionId": "571082e2749c1591794dda6c2173a18fafe6afe444822515605faa58a6844699",
+      "contractAddress": "6e969c9209432bbe914aa0fb5b5c07f37d4311efd02a3214b5c0949a8a17b25b",
+      "stateBytes": 1467,
+      "stateSha256": "1ca390ba12f81d0b4a246e5f885d92fd0787e58ca49820f94b7ebf54bb665644"
     },
     {
       "event": "ContractDeploy",
       "outcome": "TxApplied",
-      "height": 72,
-      "blockHash": "8e1ee814125db45919fc2a4bab41027757bf17635a8ff0fbff16d27366eaaee9",
+      "height": 151,
+      "blockHash": "7be03528ad9e029fea1f03c62145cc83243d00adffff38a173972eeaa7e0b98a",
       "extrinsicIndex": 4,
-      "extrinsicHash": "98ca4f2e85711226faabc15dbba6eb565c160bcca1a6c59417f97172efccf966",
-      "transactionId": "e041bb6b40587315fb8be270db02184e46a6dcec21fbd15a5d4c3c842528e592",
-      "contractAddress": "acd351ac2c0975b6a6439d2b27b84a74ad579f729b44030b6c04192c5154f0a9",
-      "stateBytes": 1463,
-      "stateSha256": "77c9fbaffa80c969c74fc235991564a71d9cb2725811a0304f54e98bf71b66ad"
+      "extrinsicHash": "1d9e44c62b949e492fb80166336d384a8235dfc988661d3d9b004715a072c29a",
+      "transactionId": "73d1fac9226fa270839d8f503a410ab93f2ab6ede9f16c3ebece047a18ea5bf4",
+      "contractAddress": "b6b51aa704ce4cc1987a6dac63d64fa2303d97c51270484e91ad3cec21e7cc6f",
+      "stateBytes": 1467,
+      "stateSha256": "1ca390ba12f81d0b4a246e5f885d92fd0787e58ca49820f94b7ebf54bb665644"
     },
     {
       "event": "ContractCall",
       "outcome": "TxApplied",
-      "height": 75,
-      "blockHash": "9a613789bd2a889395ec2366bbe4cbcd3916323f33ad9f9f1b372fd1e6544364",
+      "height": 154,
+      "blockHash": "79bde1b1c68d4cd7ceba423ddc1a89829b96d8a48ed71194aa3cd6759861c357",
       "extrinsicIndex": 4,
-      "extrinsicHash": "02a3d2b1c08d8e1191f56e42e27dc47c022ec341c131e53090b68257be11c00e",
-      "transactionId": "bd42a3bf2df38b8983c0813ac6aa7f9fff2c6b54fd6b618e968485191996dd24",
-      "contractAddress": "acd351ac2c0975b6a6439d2b27b84a74ad579f729b44030b6c04192c5154f0a9",
-      "stateBytes": 1463,
-      "stateSha256": "77c9fbaffa80c969c74fc235991564a71d9cb2725811a0304f54e98bf71b66ad"
+      "extrinsicHash": "677de7cd91599e9bc5567e4593495339022111c5154bdf34f2db8df05e90f275",
+      "transactionId": "91e6b00136fb7173f77d4b72fe01354d4df32178836271cd36ce155b991a683b",
+      "contractAddress": "b6b51aa704ce4cc1987a6dac63d64fa2303d97c51270484e91ad3cec21e7cc6f",
+      "stateBytes": 1467,
+      "stateSha256": "1ca390ba12f81d0b4a246e5f885d92fd0787e58ca49820f94b7ebf54bb665644"
     }
   ],
   "bundleManifestSha256": {
-    "checkTime": "546fb10dc18dbb4b17d147806a4782597540a35c85d15ff7bd61a6cc9889355a"
+    "checkTime": "ab6b86d556e6413e6ffaa12997641beaa73aba07cd7eb20cc18964c1a8f9f9b7"
   },
   "finalizedTip": {
-    "blockHash": "9a613789bd2a889395ec2366bbe4cbcd3916323f33ad9f9f1b372fd1e6544364",
-    "height": 75,
-    "timestamp": "1798064316"
+    "blockHash": "79bde1b1c68d4cd7ceba423ddc1a89829b96d8a48ed71194aa3cd6759861c357",
+    "height": 154,
+    "timestamp": "1798262976"
   },
   "operation": "checkTime",
   "records": [
     {
       "call": {
-        "blockHash": "da7bf396457b12e3322e4872453bed1a4e9388d95d4646b584dccb1467873bf7",
-        "finalizedHash": "da7bf396457b12e3322e4872453bed1a4e9388d95d4646b584dccb1467873bf7",
-        "finalizedHeight": 63,
-        "height": 63,
-        "timestamp": "1798064244",
-        "transactionId": "10ef0dab93b3bd41e4cdbfef4821e522da1cf38285a15c6209498fe97e7fa65e"
+        "blockHash": "39d80cec5b6378b853d851dfcb592b8048d6cc272cad571a83fa1ab443b6e82c",
+        "finalizedHash": "39d80cec5b6378b853d851dfcb592b8048d6cc272cad571a83fa1ab443b6e82c",
+        "finalizedHeight": 142,
+        "height": 142,
+        "timestamp": "1798262904",
+        "transactionId": "ed22876589879c6aca622b60766f8b9781a239547687d1f923388fa2bb58791d"
       },
       "case": "inactive",
       "cutoff": "0",
       "deployment": {
-        "blockHash": "2a69313c593339a3db403537e65dc6c076e516f9297973600bd237c8fdb79651",
-        "finalizedHash": "2a69313c593339a3db403537e65dc6c076e516f9297973600bd237c8fdb79651",
-        "finalizedHeight": 60,
-        "height": 60,
-        "timestamp": "1798064226",
-        "transactionId": "95f220ddc50b4db78effd10cacaa8b8e6c061601c7bd2d17432e359c500a3246"
+        "blockHash": "e5cd27beec79a3c1ee4657451518afc61f97b2cf5e83fe99460c14ff0c09043b",
+        "finalizedHash": "e5cd27beec79a3c1ee4657451518afc61f97b2cf5e83fe99460c14ff0c09043b",
+        "finalizedHeight": 139,
+        "height": 139,
+        "timestamp": "1798262886",
+        "transactionId": "5da49ed6f58b6dd45aa92ae46e5eb2e0ddaf49aefed58598356d8322b83da40d"
       },
       "enabled": false,
       "nativeStateUnchanged": true,
@@ -150,27 +150,27 @@
       "sourceOracle": {
         "afterDeadline": false,
         "beforeDeadline": false,
-        "finalizedContextTimestamp": "1798064202"
+        "finalizedContextTimestamp": "1798262862"
       }
     },
     {
       "call": {
-        "blockHash": "9ab99ba4df6369f40d4c905bcbf7f98ddb2aa1e322d20c75400b126719e60aab",
-        "finalizedHash": "9ab99ba4df6369f40d4c905bcbf7f98ddb2aa1e322d20c75400b126719e60aab",
-        "finalizedHeight": 69,
-        "height": 69,
-        "timestamp": "1798064280",
-        "transactionId": "08d02138c99db37b593d6f695ff56e5db8d64ecb7a040e11e09788d8d98a6600"
+        "blockHash": "97286c7b5a5753ddf1b7a30bb61dca2a427c617f8ae5c9a62ce405e2f54990f1",
+        "finalizedHash": "97286c7b5a5753ddf1b7a30bb61dca2a427c617f8ae5c9a62ce405e2f54990f1",
+        "finalizedHeight": 148,
+        "height": 148,
+        "timestamp": "1798262940",
+        "transactionId": "571082e2749c1591794dda6c2173a18fafe6afe444822515605faa58a6844699"
       },
       "case": "minimum",
       "cutoff": "0",
       "deployment": {
-        "blockHash": "05e1b734987ef5c29d84ff3590795ba1a5d26aaf523c8f8896d9af6cafaf7eec",
-        "finalizedHash": "05e1b734987ef5c29d84ff3590795ba1a5d26aaf523c8f8896d9af6cafaf7eec",
-        "finalizedHeight": 66,
-        "height": 66,
-        "timestamp": "1798064262",
-        "transactionId": "d269a0d6971440e61d1cee11d49d90d14969db3b89f3dc881c4a115f16e6b3a3"
+        "blockHash": "b7be62f7a54b003244c5452301d92bce2a195aea1260f797182dd1c87d752a25",
+        "finalizedHash": "b7be62f7a54b003244c5452301d92bce2a195aea1260f797182dd1c87d752a25",
+        "finalizedHeight": 145,
+        "height": 145,
+        "timestamp": "1798262922",
+        "transactionId": "5f47837b73d0e3beeab720c89fc814760a57a7fe49ad944ea8a99d01f4c123c6"
       },
       "enabled": true,
       "nativeStateUnchanged": true,
@@ -178,27 +178,27 @@
       "sourceOracle": {
         "afterDeadline": true,
         "beforeDeadline": false,
-        "finalizedContextTimestamp": "1798064244"
+        "finalizedContextTimestamp": "1798262904"
       }
     },
     {
       "call": {
-        "blockHash": "9a613789bd2a889395ec2366bbe4cbcd3916323f33ad9f9f1b372fd1e6544364",
-        "finalizedHash": "9a613789bd2a889395ec2366bbe4cbcd3916323f33ad9f9f1b372fd1e6544364",
-        "finalizedHeight": 75,
-        "height": 75,
-        "timestamp": "1798064316",
-        "transactionId": "bd42a3bf2df38b8983c0813ac6aa7f9fff2c6b54fd6b618e968485191996dd24"
+        "blockHash": "79bde1b1c68d4cd7ceba423ddc1a89829b96d8a48ed71194aa3cd6759861c357",
+        "finalizedHash": "79bde1b1c68d4cd7ceba423ddc1a89829b96d8a48ed71194aa3cd6759861c357",
+        "finalizedHeight": 154,
+        "height": 154,
+        "timestamp": "1798262976",
+        "transactionId": "91e6b00136fb7173f77d4b72fe01354d4df32178836271cd36ce155b991a683b"
       },
       "case": "maximum",
       "cutoff": "18446744073709551615",
       "deployment": {
-        "blockHash": "8e1ee814125db45919fc2a4bab41027757bf17635a8ff0fbff16d27366eaaee9",
-        "finalizedHash": "8e1ee814125db45919fc2a4bab41027757bf17635a8ff0fbff16d27366eaaee9",
-        "finalizedHeight": 72,
-        "height": 72,
-        "timestamp": "1798064298",
-        "transactionId": "e041bb6b40587315fb8be270db02184e46a6dcec21fbd15a5d4c3c842528e592"
+        "blockHash": "7be03528ad9e029fea1f03c62145cc83243d00adffff38a173972eeaa7e0b98a",
+        "finalizedHash": "7be03528ad9e029fea1f03c62145cc83243d00adffff38a173972eeaa7e0b98a",
+        "finalizedHeight": 151,
+        "height": 151,
+        "timestamp": "1798262958",
+        "transactionId": "73d1fac9226fa270839d8f503a410ab93f2ab6ede9f16c3ebece047a18ea5bf4"
       },
       "enabled": true,
       "nativeStateUnchanged": true,
@@ -206,7 +206,7 @@
       "sourceOracle": {
         "afterDeadline": false,
         "beforeDeadline": true,
-        "finalizedContextTimestamp": "1798064280"
+        "finalizedContextTimestamp": "1798262940"
       }
     }
   ],

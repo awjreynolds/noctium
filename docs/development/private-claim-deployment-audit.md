@@ -246,7 +246,7 @@ The retained `audit.json` records the parent's completed replay against that his
 
 ## Evidence and assumptions
 
-A qualified deployment and claim need evidence on Ledger 10.
+The [trusted-node run](private-claim-deployment-audit-receipt.json) finalized deployment at height 490 and the selected claim at 493. The public audit checked 15 refusals. This run did not independently replay the source certificate.
 
 The guarantee assumes qualified native key generation, the selected parser/VM/prover/verifier implementations and their cryptographic assumptions. SRS ceremony provenance and pairing relations remain externally trusted. The host supplies trusted toolchain and durable-store capabilities. Finality, canonical history, parameter/state reads and runtime-code identity rely on the selected trusted node; this adapter supplies no consensus light-client proof.
 

@@ -7,7 +7,7 @@ Results here that name Ledger 9 or ZKIR 3.2 come from
 seeds `1 → 19` and `2 → 23`. Compact 0.38.0 returns false for membership and
 zero for size after reset. Its final Map contains neither key. [Lean source](../../tests/NativeMapReset.lean) · [Compact oracle](../../tests/compact/native-map-reset.mjs)
 
-Ledger 9.1.0.1 finalized the two inserts and then accepted the exact empty
+Ledger 10 finalized the two inserts and then accepted the exact empty
 Map state. The funded case uses a
 root `Map<Field, Field>`. [Finalized receipt](native-map-reset-localnet-receipt.json)
 
@@ -29,7 +29,7 @@ NOCTIUM_MAP_RESET_NODE=http://127.0.0.1:29944 \
 ## Nested Map reset
 
 `reset nestedValues[disclose(owner)]` replaces the selected inner Map with
-an empty Map and keeps the outer entry. Compact 0.38.0 and Ledger 9.1.0.1
+an empty Map and keeps the outer entry. Compact 0.38.0 and Ledger 10
 both initialized empty owner 30 on an active reset. The inactive reset kept
 the state unchanged. Clearing owner 10 left owner 20’s `3 → 31` untouched.
 All three calls finalized. [Finalized receipt](nested-map-reset-localnet-receipt.json)

@@ -28,7 +28,7 @@ The pinned Compact oracle and native checker agree on deleting a present
 child, repeating an absent-child deletion, preserving sibling records,
 rejecting an absent parent, and skipping an inactive path. [Lean source](../../tests/NativeMapRemove.lean) · [Compact oracle](../../tests/compact/native-map-remove.mjs) · [Native checker](../../runtime/tests/native_map_remove.rs)
 
-Ledger 9.1.0.1 finalized leaf removal and whole-map entry
+Ledger 10 finalized leaf removal and whole-map entry
 removal. The leaf removal preserved both sibling records. The
 whole-map removal deleted the first owner's nested map and retained the
 second owner's exact record. Repeated and inactive removals preserved the

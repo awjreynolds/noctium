@@ -104,7 +104,7 @@ branch records no claim. [Lean fixture](../../tests/ContractCaller.lean) ·
 [Native test](../../runtime/tests/native_composition.rs) ·
 [Compact source](../../tests/compact/HelperContractCall.compact)
 
-Finalized calls need evidence on Ledger 10.
+The [single-transaction run](native-composition-receipt.json) finalized at block 391. The caller stayed unchanged. The callee recorded balance 13 and count 1. Swapping proofs failed.
 
 ### Share a named call interface
 
@@ -151,7 +151,7 @@ passed a grouped `UInt 8` and `Bool` through a named interface. The caller read
 the callee address from a ledger cell. One localnet transaction finalized both
 proofs and advanced both counters from zero to one. The native assembly step
 rejected a caller that expected amount `8` from a callee returning `7`.
-The receipt uses the ZKIR 3.2.1 target with `--emit ledger --emit witness`
+The [stateful pair receipt](named-interface-stateful-composition-receipt.json) uses ZKIR 4.0.0-rc.2 with `--emit ledger --emit witness`
 and `--dedup-range-checks`.
 [Stateful composition receipt](named-interface-stateful-composition-receipt.json)
 
@@ -206,7 +206,7 @@ checker rejects a key reference from a different interface.
 
 The funded case deploys the checked root Map state and calls `update(7)`
 through the stored value. The harness rejects a changed target, method selector
-and expected result before proving. Finalized calls need evidence on Ledger 10.
+and expected result before proving. The [finalized call](typed-reference-record-key-localnet-receipt.json) left the caller unchanged and stored 7 in the callee.
 [Funded test](../../runtime/tests/native_composition.rs)
 
 A method's nominal UInt parameters and results keep their declared types
@@ -240,7 +240,7 @@ address and rejects the stale address and a wrong operation. [Midnight selector 
 
 The native proof SDK checks each selected bundle against the verifier installed
 at its address and operation. The routed calls before and after a registry
-update need evidence on Ledger 10.
+update finalized at heights 404 and 410. The [registry rotation](native-registry-receipt.json) finalized at 407. The second route stored 200.
 
 ### Require the immediate contract caller
 
@@ -268,7 +268,7 @@ The pinned ledger does not supply a parent operation name to the callee.
 In-process checks reject a missing caller, a user address with identical bytes,
 and a host-supplied parent that differs from the call forest. The inactive
 guard skips all three Impact operation groups and the five caller value fields.
-Finalized calls need evidence on Ledger 10.
+The [parent guard](native-caller-receipt.json) finalized at height 420 with callee balance 13.
 
 ## Assemble a native call forest
 
@@ -306,7 +306,7 @@ Automatic bundle discovery and claim statements inside helper bodies remain
 open. The reference state interpreter rejects active call claims.
 
 In the hosted pair-argument fixture, the provider receives the typed record and
-returns a private reply. Finalized calls need evidence on Ledger 10.
+returns a private reply. This hosted case still needs a finalized call. The [aggregate composition](native-aggregate-composition-receipt.json) finalized K9 and K10 proofs at height 444. Both states stayed unchanged. Exchanged proofs failed.
 
 ## Reproduce a strict block-time callee claim
 
@@ -412,7 +412,7 @@ in one process. [Separate-owner receipt](independent-composition-receipt.json)
 Two processes can each generate their credential preimage and communication
 opening, fetch their own contract state and prove their own slot. The checks
 reject an altered draft digest, a wrong owner slot and replay under a different
-intent commitment. Finalized calls need evidence on Ledger 10.
+intent commitment. The [independent Rust processes](independent-composition-receipt.json) finalized two 2,993-byte K9 proofs at height 363. The caller stayed unchanged and the callee recorded balance 13 and count 1.
 
 One command repeats the funded run with two processes on a disposable node.
 
@@ -447,7 +447,7 @@ python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
 Durable composition recovery and foreign coordinator APIs remain open.
 
 The linked C++ callee rejects the wrong slot and an altered draft, proves its
-own slot and rejects a second proof. Finalized calls need evidence on Ledger 10.
+own slot. The [Rust and C++ run](composition-cpp-localnet-receipt.json) finalized at height 377 with two 2,993-byte K9 proofs. The receipt does not separately establish refusal of a second proof.
 
 ## Fund and observe on localnet
 

@@ -104,7 +104,7 @@ The generic record Cell fixture has a disabled update, an enabled update and a
 separate read. Finalized calls need evidence on Ledger 10.
 
 The generic Jubjub point Cell stores the generator point and checks both
-coordinates in the read circuit. Finalized calls need evidence on Ledger 10.
+coordinates in the read circuit. The [funded update](generic-jubjub-point-cell-localnet-receipt.json) stored the generator. The native read used the fetched finalized state. A funded read still needs evidence.
 
 ## Generic record Maps
 

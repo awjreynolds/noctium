@@ -116,14 +116,14 @@ After the typed provider completes, `Node::prepare_contract_witness_proof` fetch
 
 The focused guard test rejects missing block context, a mismatched policy, an independently valid snapshot from a different chain, and mismatched contract state. The same completed invocation then prepares successfully with the matching snapshot.
 
-The live test proves and finalizes `TypedWitnessBlockTime.checkTime`, which writes `total = 14`. It first asks for a proof without the finalized block and requires the refusal. Finalized calls need evidence on Ledger 10. One command compiles the contract, makes its keys and runs the test on a disposable node. `PARAMETERS` is a trusted proof parameter cache:
+The live test proves and finalizes `TypedWitnessBlockTime.checkTime`, which writes `total = 14`. It first asks for a proof without the finalized block and requires the refusal. One command compiles the contract, makes its keys and runs the test on a disposable node. `PARAMETERS` is a trusted proof parameter cache:
 
 ```sh
 python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
   docs/development/typed-witness-block-time-localnet-receipt.json
 ```
 
-[Contract](../../tests/TypedWitnessBlockTime.lean)
+[Contract](../../tests/TypedWitnessBlockTime.lean) · [Finalized receipt](typed-witness-block-time-localnet-receipt.json)
 
 ## Limits
 

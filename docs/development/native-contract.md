@@ -103,10 +103,10 @@ paths. The [native test](../../runtime/tests/native_checkpoint.rs) reads the
 actual emitted ZKIR and Impact plan, checks the ordered marker and rejects a
 changed marker.
 
-Ledger 9 localnet finalized the deployment at height 4 and the
-active-checkpoint call at height 7. Both receipts matched the
-predicted state bytes. The relation used k=7 and 68 rows.
+Ledger 10 finalized the deployment at height 482 and the active checkpoint at 485. Both states matched the predicted bytes. The circuit used K9 and 29 rows.
 [Localnet receipt](native-checkpoint-localnet-receipt.json)
+
+The [guarded checkpoint calls](guarded-two-checkpoints-localnet-receipt.json) both returned 3. One emitted two markers and the other emitted one.
 
 ### Finalize and recover a checkpoint prefix
 
@@ -163,10 +163,10 @@ the missing path, and the native relation rejects a flipped public result.
 The native VM and ZKIR checker replayed the Compact transitions with fresh
 Lean artifacts. The read-only `isEmpty` case produced the same public
 transcript for two different nonempty cardinalities. The Rust SDK
-finalized a first insertion into both sets on a Ledger 9.1.0.1
-localnet. The observed state matched the exact prediction, and the
-relation measured K9 and 440 rows. The remaining differential cases ran
+finalized the deployment at height 313 and the first insertion into both sets at 316 on Ledger 10. The state matched the prediction. The circuit used K9 and 313 rows. The remaining differential cases ran
 off chain. SDK host enumeration remains separate. [Native fixture](../../runtime/tests/native_set.rs) · [Localnet receipt](native-set-localnet-receipt.json)
+
+In the [fixed-byte Set](root-fixed-byte-record-set-localnet-receipt.json), removing the first member preserved the member differing in a late byte. The [nominal record Set](nominal-field-record-set-localnet-receipt.json) reported membership in order as false, true and false.
 
 ## Read the ledger caller
 
@@ -190,9 +190,8 @@ adapter with explicit caller support. [Midnight caller semantics](https://docs.m
 [Native checker](../../runtime/tests/native_caller.rs)
 
 The contract and user variants run in the native VM and the Compact runtime.
-Finalized calls need evidence on Ledger 10.
 
-A composed call finalized on a local Ledger 9 node. The parent bound the
+A composed call finalized on a local Ledger 10 node. The parent bound the
 child's four typed caller results through the communication commitment and
 stored the child-reported contract address. The finalized value matched the
 parent's address. A mismatched expected address failed assembly before
@@ -269,10 +268,10 @@ UInt64, Native/Field, Boolean and Bytes4 cells. Run the
 The scalar fixture covers both guard outcomes. Aggregate Cell defaults and
 other type combinations need separate equivalence evidence.
 
-Ledger 9.1.0.1 finalized the seed, the inactive reset and the active
+Ledger 10 finalized the seed, the inactive reset and the active
 reset. The inactive call preserved the exact
 finalized bytes. The active call wrote the canonical UInt64, Field, Bool and
-Bytes4 defaults. The `clear` circuit uses the K9 parameters.
+Bytes4 defaults. The `clear` circuit used K9 and 143 rows.
 [Finalized receipt](native-cell-reset-localnet-receipt.json)
 
 An ordinary checked record Cell with two Native fields resets both fields
@@ -285,7 +284,7 @@ Other aggregate layouts remain open.
 [Native checker](../../runtime/tests/flat_record_cell.rs)
 
 A combined contract seeds a Bool/UInt16 Cell and a Bool/Bytes4/UInt16 Cell
-through matching Lean and Compact constructors. Finalized calls need evidence on Ledger 10.
+through matching Lean and Compact constructors. The [funded calls](mixed-record-cell-reset-localnet-receipt.json) preserved the state with the guard off and cleared both Cells with the guard on.
 [Lean fixture](../../tests/MixedRecordCellReset.lean) ·
 [Compact oracle](../../tests/compact/mixed-record-cell-reset.mjs)
 
@@ -307,7 +306,7 @@ The [Lean fixture](../../tests/NativeStandaloneMints.lean) and
 [Compact reference fixture](../../tests/compact/StandaloneMints.compact)
 exercise guarded minting, separate effects and the accumulation limit.
 
-Finalized calls need evidence on Ledger 10.
+The [two-domain mint](shielded-mint-totals-localnet-receipt.json) finalized at height 668 with totals of 19 and 3. The contract state stayed unchanged.
 
 ## Mint an unshielded token to a tagged recipient
 
@@ -340,8 +339,7 @@ resulting output-only offer, and signing preserves it. Native ledger validation
 checks the proof and matching output before submission. Self-credit uses
 ordinary transaction preparation.
 
-A mint to the contract tag and a mint to the user tag with the same recipient
-bytes need evidence on Ledger 10.
+The [contract-tagged mint](native-unshielded-recipient-mint-localnet-receipt.json) raised the contract balance to 7. A user-tagged mint of 7 to the same recipient bytes left the contract balance at 7.
 
 For a second contract recipient, the host composes `mint` on the issuer and
 `acceptMint` on the recipient in one guaranteed intent. The issuer records the
@@ -367,11 +365,11 @@ fails the equality check. [Lean fixture](../../tests/NativeContractAddress.lean)
 [Compact oracle](../../tests/compact/contract-address.mjs) ·
 [Native checker](../../runtime/tests/native_contract_address.rs)
 
-Ledger 9.1.0.1 finalized the active call and stored the
+Ledger 10 finalized the active call and stored the
 target's deployment address in `lastAddress`. The inactive call finalized
 with the same contract state bytes. The native checker also rejects
 wrong-address replay and a changed address output. The `identify` circuit
-uses the K9 parameters. [Finalized receipt](native-contract-address-localnet-receipt.json)
+used K9 and 138 rows. [Finalized receipt](native-contract-address-localnet-receipt.json)
 
 ## Derive token colors
 
@@ -467,11 +465,11 @@ The [source fixture](../../tests/NativeBlockTime.lean),
 check the strict boundaries. A hosted SDK path that does not provide a
 block context still requires integration.
 
-Ledger 9.1.0.1 finalized the inactive call and active calls at cutoff zero
+Ledger 10 finalized the inactive call and active calls at cutoff zero
 and UInt64 maximum. Each exact contract state was unchanged. The receipt
 records the oracle results and the observed inclusion times. Native checking covers exact equality and replay
 across the deadline. These funded proofs use explicit prospective block
-context. The `checkTime` circuit uses the K9 parameters.
+context. The `checkTime` circuit used K9 and 204 rows.
 [Finalized receipt](native-block-time-localnet-receipt.json)
 
 ## Settle tagged token inputs and outputs
@@ -529,8 +527,7 @@ address bytes equal the current contract's. The contract and user claims remain
 separate. The pinned [Compact comparison](../../tests/compact/tagged-recipient-collision.mjs)
 and [native checker](../../runtime/tests/native_tagged_recipient_collision.rs)
 compare four exact claims, a skipped transfer, and a changed public recipient
-tag. A funded transaction that pairs the two other-contract claims with their
-receive calls needs evidence on Ledger 10.
+tag. The [funded transaction](tagged-recipient-collision-localnet-receipt.json) paired the other-contract claims with their receive calls and finalized all four claims and the user output.
 
 The [zero self-send fixture](../../tests/NativeUnshieldedSendZero.lean) checks
 three calls through one entrypoint. An active zero send retains the unshielded
@@ -559,8 +556,10 @@ NOCTIUM_UNSHIELDED_SEND_ZERO_DIR="$PWD/build/experiments/unshielded-send-zero" \
 ## Root record-key Maps on the development ledger
 
 `RecordMapCollections.update` uses flat Bool and UInt16 record keys in a
-scalar-valued Map and a flat-record-valued Map. Finalized calls need evidence on Ledger 10.
+scalar-valued Map and a flat-record-valued Map. The five finalized calls return sizes 1, 1, 2, 2 and 0 for both Maps. The second call writes the same key and value again, so the size stays 1. The inactive call keeps the exact state bytes, and the reset restores the constructor bytes. [Finalized receipt](record-map-collections-localnet-receipt.json)
 [Lean fixture](../../tests/RecordMapCollections.lean)
+
+The [two-parent Map update](two-parent-record-map-funded-localnet-receipt.json) stored code 41 and preserved the sibling values 22 and 99.
 
 One command compiles the contract, makes the keys and runs the test on a disposable node:
 
