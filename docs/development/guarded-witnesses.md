@@ -326,19 +326,18 @@ on exit. This test drops a client inside one running process. A machine
 restart, disk failure and loss of the private recovery context fall
 outside this check.
 
-On 16 December 2026, revision `f23a20254c58b177a94387ee0ebef8e7d4681579`
-produced bundle manifest SHA-256
-`2f3132527843911979ce8da03b1a2b79f5cb23928f7bfec01a1646a179966e90`.
+The local run on 26 December 2026 produced bundle manifest SHA-256
+`d8af160fcd03bbd611cf783a65be6082c6d2eea42ec1b6693eb469c85c26cd07`.
 The following identifiers belong to one disposable chain. A fresh run
 generates new transactions.
 
 | Action | Block | Private revision | Transaction ID |
 | --- | ---: | --- | --- |
-| Deploy | 5 | r1 | `dff79be60e62048e8ef92e304357e6579da13b67c3a4ee16e4951846feaca6ae` |
-| Yes, recovered | 8 | r2 | `bcab7e7f74b0bba4067bbabf770618da2dac49fbcaeea47b6c3d74a62e93991f` |
-| No | 11 | r3 | `de74c2e9f827d8863086ef26619e6bc4045582662a2d8fe6fe81b5bb8a6369fc` |
+| Deploy | 5 | r1 | `f12594c5044ec3cb22b282b182304520ca5aa70182f54723b6a0117f6edfbed4` |
+| Yes, recovered | 8 | r2 | `98ea7a363664205b33eb84282e154661f9e4e907cbc7ddae3c5ccbb127974b12` |
+| No | 11 | r3 | `501cae91f6b6a994933c75f4af6711da4943baee3e0d123b8673737256a46d1a` |
 
 The finalized contract state at total 7 had SHA-256
-`6b057f18f73e819cbb113c8b093ae783522686172b3ea952186dd427e5a48ac2`.
+`92fa9f4bf4b60c4ac3fbe5d0bc2ad05404b45eea32e07f1c2e659c6ba657c02b`.
 Deployment and the final call both produced the zero-state digest
-`e2f912181d33b45f16389c59fcaeeef10031f87a270c9f9e5138aa608e98908c`.
+`3b67323fb179f2597819d5fb4b8c287032f584c2bd2cbcb5ef36c54d65dfec80`.
