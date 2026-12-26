@@ -34,6 +34,8 @@ def row(event, height, block):
             "contractStateSha256": hashlib.sha256(STATES[event]).hexdigest()}
 
 
+ENVIRONMENT = {"system": "macOS", "version": "15.1", "architecture": "arm64",
+               "chrome": "Google Chrome 148.0.0.1"}
 BROWSER = {
     "passed": True, "workerRestarted": True, "recovered": True, "privateCommits": 1,
     "dropAck": False, "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
@@ -106,7 +108,7 @@ class Reconciliation(unittest.TestCase):
     def fixture(self):
         artifacts = record["bundle_digests"](self.work)
         browser = {**copy.deepcopy(BROWSER), "manifestSha256": artifacts["manifestSha256"]}
-        value = record["fixture"](browser, artifacts, 1, "0" * 40)
+        value = record["fixture"](browser, artifacts, 1, "0" * 40, ENVIRONMENT.copy())
         return value | {"nodeEndpoint": self.endpoint, "indexerEndpoint": self.endpoint}
 
     def reconcile(self, value, container="n"):
@@ -126,8 +128,16 @@ class Reconciliation(unittest.TestCase):
         with self.assertRaisesRegex(live["ReplayError"], message):
             self.reconcile(value, container)
 
+    def test_the_environment_is_required(self):
+        for field in ENVIRONMENT:
+            with self.subTest(field=field):
+                value = self.fixture()
+                value["environment"][field] = "other"
+                self.refuse(value, f"invalid {field}")
+
     def test_the_receipt_satisfies_the_row_comparison(self):
         value = self.reconcile(self.fixture())
+        self.assertEqual(value["environment"], ENVIRONMENT)
         self.assertEqual(value.get("transactions"), self.transactions)
         self.assertEqual((value["stateBytes"], value["stateSha256"]), (1486, BROWSER["digest"]))
         self.assertEqual(value["fixtureSha256"],
@@ -229,7 +239,8 @@ class Recording(unittest.TestCase):
             bundle.mkdir()
             (bundle / "manifest.json").write_text('{"entries": []}')
             words = "--web w --provider p --parameters q --chrome c".split()
-            calls = {"browser_call": lambda *_: BROWSER, "check_inclusion": lambda *_: None,
+            calls = {"browser_environment": lambda _: ENVIRONMENT,
+                     "browser_call": lambda *_: BROWSER, "check_inclusion": lambda *_: None,
                      "reconcile": lambda path, name: {"of": path.name, "container": name}} | changes
             with patch.dict(live, replay=tools, disposable_ledger=lambda *_: ledger), \
                     patch.dict(SCOPE, calls), patch.object(sys, "argv", [

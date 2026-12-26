@@ -71,7 +71,12 @@ function confirm({ receipt, indexedState, nodeState, finalizedHeight, blockHash 
 
 const digest = /^[0-9a-f]{64}$/
 const unrelatedAddress = '0'.repeat(64)
-const { browser } = fixture
+const { browser, environment } = fixture
+assert.deepEqual(Object.keys(environment).sort(), ['architecture', 'chrome', 'system', 'version'])
+assert.match(environment.system, /^(macOS|Linux)$/, 'invalid system')
+assert.match(environment.version, /^\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?$/, 'invalid version')
+assert.match(environment.architecture, /^(arm64|aarch64|x86_64)$/, 'invalid architecture')
+assert.match(environment.chrome, /^Google Chrome(?: for Testing)? \d+(?:\.\d+){3}$/, 'invalid chrome')
 const { deployment, call: receipt } = browser.finality
 const { claim } = fixture.artifacts
 // The page sets each flag only after its own check. See sdk/web/tests/transaction-replay.mjs.
@@ -164,6 +169,7 @@ console.log(JSON.stringify({
   source: fixture.source,
   sourceSha256: fixture.sourceSha256,
   revision: fixture.revision,
+  environment,
   target: fixture.target,
   genesis,
   nodeImage: fixture.nodeImage,

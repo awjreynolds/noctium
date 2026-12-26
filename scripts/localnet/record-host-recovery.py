@@ -179,9 +179,8 @@ def join(arguments, identity, rust, browser, measured):
 
 def measure(arguments, revision):
     """Identify the browser, its WebAssembly module and the provider that this run starts."""
-    version = subprocess.run([arguments.chrome, "--version"], capture_output=True, text=True,
-                             check=True, timeout=60).stdout.strip()
-    return {"revision": revision, "browser": version,
+    environment = indexed["browser_environment"](arguments.chrome)
+    return {"revision": revision, "browser": environment["chrome"], "environment": environment,
             "browserWasmSha256": digest(arguments.package / WASM),
             "providerSha256": digest(arguments.provider)}
 

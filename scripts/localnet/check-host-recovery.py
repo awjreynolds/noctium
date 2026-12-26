@@ -113,6 +113,17 @@ def compare(record, states):
     rust, browser = record["rust"], record["browserResult"]
     localnet = browser["localnet"]
     check_subject(record, rust, browser, states)
+    environment = record["environment"]
+    if type(environment) is not dict:
+        raise RecoveryError("invalid browser environment")
+    same("browser version", record["browser"], environment["chrome"])
+    patterns = {"system": "macOS|Linux", "architecture": "arm64|aarch64|x86_64",
+                "version": r"[0-9]+(?:\.[0-9]+){1,3}(?:[-+][\w.-]+)?",
+                "chrome": r"Google Chrome(?: for Testing)? [0-9]+(?:\.[0-9]+){3}"}
+    same("environment fields", sorted(environment), sorted(patterns))
+    for field, pattern in patterns.items():
+        if type(environment[field]) is not str or not re.fullmatch(pattern, environment[field]):
+            raise RecoveryError(f"invalid browser environment {field}")
     check_transactions("Rust", rust["deployment"], rust["receipt"],
                        record["nodeStates"]["rust"], states)
     check_transactions("browser", localnet["deployment"], localnet["receipt"],

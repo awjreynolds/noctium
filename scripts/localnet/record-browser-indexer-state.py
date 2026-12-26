@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import platform
 import re
 import runpy
 import shutil
@@ -78,11 +79,20 @@ def bundle_digests(bundle):
                if item["role"] in roles}}
 
 
-def fixture(browser, artifacts, port, revision):
+def browser_environment(chrome):
+    version = subprocess.run([chrome, "--version"], capture_output=True, text=True,
+                             check=True, timeout=60).stdout.strip()
+    system = platform.system()
+    return {"system": "macOS" if system == "Darwin" else system,
+            "version": platform.mac_ver()[0] if system == "Darwin" else platform.release(),
+            "architecture": platform.machine(), "chrome": version}
+
+
+def fixture(browser, artifacts, port, revision, environment):
     """Describe the browser run for the check that queries the node and the indexer."""
     return {"schemaVersion": 2, "source": [SOURCE],
             "sourceSha256": {SOURCE: live["replay"]["digest_path"](ROOT / SOURCE)},
-            "revision": revision, "target": live["PROFILE"], "genesis": live["GENESIS"],
+            "environment": environment, "revision": revision, "target": live["PROFILE"], "genesis": live["GENESIS"],
             "nodeEndpoint": f"http://127.0.0.1:{port}",
             "indexerEndpoint": f"http://127.0.0.1:{port + 1}/api/v4/graphql",
             "nodeImage": live["NODE_IMAGE"], "indexerImage": live["INDEXER_IMAGE"],
@@ -107,7 +117,10 @@ def reconcile(path, container):
     if result.returncode:
         raise live["ReplayError"](f"the indexer check failed:\n{result.stderr[-1500:]}")
     receipt = json.loads(result.stdout)
-    endpoint = json.loads(path.read_bytes())["nodeEndpoint"]
+    measured = json.loads(path.read_bytes())
+    if receipt["environment"] != measured["environment"]:
+        raise live["ReplayError"]("browser environment differs from fixture")
+    endpoint = measured["nodeEndpoint"]
     deployment, call = receipt["deployment"], receipt["call"]
     observed = live["observe"](endpoint, int(deployment["height"]) - 1)
     live["check_report"]({"expect": {}}, [deployment, call], observed)
@@ -146,13 +159,14 @@ def main():
     parser.add_argument("--port", type=int, default=live["PORT"])
     arguments = parser.parse_args()
     revision = live["replay"]["committed_revision"]()
+    environment = browser_environment(arguments.chrome)
     arguments.output.mkdir()
     with live["disposable_ledger"](arguments.port, True) as (endpoint, container):
         browser = browser_call(arguments, endpoint)
         check_inclusion(endpoint, browser)
         path = arguments.output / FIXTURE
         live["replay"]["write_json"](path, fixture(
-            browser, bundle_digests(arguments.bundle), arguments.port, revision))
+            browser, bundle_digests(arguments.bundle), arguments.port, revision, environment))
         live["replay"]["write_json"](arguments.output / RECEIPT, reconcile(path, container))
 
 

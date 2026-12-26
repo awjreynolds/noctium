@@ -4,6 +4,7 @@ import copy
 import hashlib
 import io
 import json
+import platform
 from pathlib import Path
 import runpy
 import subprocess
@@ -122,6 +123,8 @@ class HostRecovery(unittest.TestCase):
             "profile": profile, "entries": entries, "compiler": {"sourceDigest": "1" * 64}}))
 
     def start(self, command, **options):
+        if command == [Path(sys.executable), "--version"]:
+            return subprocess.CompletedProcess(command, 0, "Google Chrome 148.0.0.1\n")
         if command[0] == "cargo":
             return None
         if "--race" in command:
@@ -168,7 +171,14 @@ class HostRecovery(unittest.TestCase):
         self.assertEqual(value["bundleVerifierKeySha256"], sha256(KEY))
         self.assertEqual(value["nodeStates"]["browser"]["call"],
                          {"bytes": 1486, "sha256": RECORDED["callSha256"]})
-        self.assertIn("Python", value["browser"])
+        self.assertEqual(value["browser"], "Google Chrome 148.0.0.1")
+        self.assertEqual(value["environment"]["chrome"], value["browser"])
+        environment = value["environment"]
+        self.assertEqual(environment["architecture"], platform.machine())
+        if platform.system() == "Darwin":
+            self.assertEqual((environment["system"], environment["version"]), ("macOS", platform.mac_ver()[0]))
+        else:
+            self.assertEqual((environment["system"], environment["version"]), (platform.system(), platform.release()))
 
     def test_a_failed_race_of_two_workers_leaves_no_record(self):
         self.record()
