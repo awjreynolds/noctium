@@ -11,7 +11,7 @@ test("PairWitness config matches the authenticated funded fixture", () => {
   assert.equal(pairKey, "cache/last")
   assert.equal(pairNamespace, "noctium")
   assert.equal(pairSchema, "Aggregate:t0")
-  assert.equal(pairPlanSha256, "a291ec9c3a0aca6e8f8f9c233a1cd17ad6c7b7a169b5201b5da686e293fb7b72")
+  assert.equal(pairPlanSha256, "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92")
 
   const context = pairHostContext()
   assert.deepEqual(context, {

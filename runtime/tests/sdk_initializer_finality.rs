@@ -47,7 +47,7 @@ use std::{
 };
 
 const SEEDS: [u64; 3] = [0, 19, 65535];
-const ADDRESS_CORPUS: &str = "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc";
+const ADDRESS_CORPUS: &str = "d4ec7815aeec61fc0b01a48324073d9015070583df22d543ef614716dd0fc9e9";
 
 fn check_state(
     state: &ContractState<Db>,

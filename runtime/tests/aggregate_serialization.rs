@@ -323,10 +323,10 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
     use transient_crypto::proofs::{ProverKey, VerifierKey};
 
     const DEFAULT_RELATION_SHA256: &str =
-        "a70f2f66bfb89f48e76ed482170b1a6e6db273ff322c534271d718d9482dc2a2";
+        "6c04854a7680fb793b715a68ee984fb1dee216869dde9714c403d1d0ad3136bc";
     const COMPARISON_RELATION_SHA256: &str =
-        "9f7494528fcb49e07b74a116a3300b1ccfd8fa0fec91f04e05b134a96c2602fa";
-    const IMPACT_SHA256: &str = "65cce3f9c946bc3954f79bff52a2bfafc665ec95306e47ba2c43edcd5e8d5336";
+        "25afb43f3e164db82c8f9a346518946bfcacc6293290c6f0d79fcb56491a703a";
+    const IMPACT_SHA256: &str = "8d7e9436fc2ab02a5c386e56cb5f9dc70448974e4e833403036fa0b38de3d0f7";
     const K9_SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
     const K10_SRS_SHA256: &str = "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
 

@@ -207,7 +207,7 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     assert_eq!(
         digest(&impact),
-        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let parse = |state: &str| {
@@ -563,15 +563,15 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     assert_eq!(
         digest(&fs::read(dir.join("noctium.json"))?),
-        "7fd3d47b57219e1bbbb7a3f7bec265612459e068d8dc5664a2426b683b449cf2"
+        "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
     );
     assert_eq!(
         digest(&impact),
-        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
     );
     assert_eq!(
         digest(&zkir),
-        "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+        "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let circuit = IrSource::load(zkir.as_slice())?;
@@ -591,7 +591,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     assert_eq!(
         digest(&encoded(&vk)),
-        "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+        "6947f823f5085f4b5dd02b705dba3f62a0f1e945820504bab3f4f6bc6395f553"
     );
 
     let f = Fr::from;

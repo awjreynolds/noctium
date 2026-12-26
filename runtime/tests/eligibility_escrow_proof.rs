@@ -18,8 +18,8 @@ use transient_crypto::{
     proofs::{ParamsVerifier, Zkir},
 };
 
-const ZKIR_SHA: &str = "9afccff3bee112fa5dea590acb11569a44e48527c34a320882c689955f71dfc4";
-const IMPACT_SHA: &str = "370e4c4810e1f6886080434df3a0cad960031b4efb1889c0320c4094374a4a6a";
+const ZKIR_SHA: &str = "c479d2b7ae27c52dabfd9f8a53a564d94a182f2ef7374e9c47c4d0897377fae3";
+const IMPACT_SHA: &str = "def71612980a1d85c800a75504639077bc8d8f42830e5f02bb9fe0b206dd3f1b";
 
 fn srs_pin(k: u8) -> &'static str {
     match k {

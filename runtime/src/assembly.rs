@@ -1907,11 +1907,11 @@ mod tests {
         let circuit = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
         assert_eq!(
             digest(&impact),
-            "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+            "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
         );
         assert_eq!(
             digest(&circuit),
-            "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+            "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
         );
         let plan: Plan = serde_json::from_slice(&impact)?;
         let circuit = IrSource::load(circuit.as_slice())?;
@@ -1923,7 +1923,7 @@ mod tests {
         let (_, vk) = futures::executor::block_on(circuit.keygen(&params))?;
         assert_eq!(
             digest(&bytes(&vk)?),
-            "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+            "6947f823f5085f4b5dd02b705dba3f62a0f1e945820504bab3f4f6bc6395f553"
         );
 
         // Only test data uses fixed entropy. Compare both production paths
@@ -2027,7 +2027,7 @@ mod tests {
         }
         assert_eq!(
             hex::encode(corpus.finalize()),
-            "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
+            "d4ec7815aeec61fc0b01a48324073d9015070583df22d543ef614716dd0fc9e9"
         );
         if let Some((_, path)) = sdk {
             let mut directory = OutputDirectory::new(path)?;

@@ -47,11 +47,11 @@ fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Re
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "96c822ab3a3c9ff53ab5202edb003d5e5884fef6819be494b6d0c062183627be"
+        "197afd1369f84535a8b90879b8ece46228d8e6e7c704cd96e36d2e92b3f0bab3"
     );
     assert_eq!(
         artifacts::digest(RELATION),
-        "74db0d8b08543c17b951c950a8bfee052ad0781a8f46ea8cfce2a9f60cbf54af"
+        "06465133bec8543f31120e86416aa71015d81afa0fa2b6e8313b4fd665b37200"
     );
 
     let plan_json: Json = serde_json::from_slice(PLAN)?;

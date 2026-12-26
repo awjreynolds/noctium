@@ -86,11 +86,11 @@ def main (args : List String) : IO Unit := do
       throw (IO.userError s!"wrong ScalarWitness {suffix} SHA-256")
     let some text := String.fromUTF8? bytes | throw (IO.userError "invalid UTF-8")
     pure text
-  let binding ← loadArtifact "witness.json" "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5"
-  let control ← loadArtifact "witness.control.json" "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6"
-  let plan ← loadArtifact "impact.json" "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
-  let call ← loadArtifact "zkir" "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
-  let ts ← loadArtifact "ts" "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"
+  let binding ← loadArtifact "witness.json" "4afb063d50f51cca3de404e24e2142c9ce1068c3700122071c17acb659f37b3f"
+  let control ← loadArtifact "witness.control.json" "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3"
+  let plan ← loadArtifact "impact.json" "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+  let call ← loadArtifact "zkir" "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
+  let ts ← loadArtifact "ts" "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750"
   IO.ofExcept do
     let parsedControl ← Json.parse control
     let parsedPlan ← Json.parse plan

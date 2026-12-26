@@ -25,7 +25,7 @@ const TYPE_ID: &str = "NamedEnumMembers.RecipientKind";
 const MODULE_TYPE_ID: &str = "OtherModule.RecipientKind";
 const MODULE_ENUM_K: u8 = 9;
 const MODULE_ENUM_RELATION_SHA256: &str =
-    "152f9f74ce36f3cabae5b39f87d13a75c56463b3103cd13d285fe1f668efc4cd";
+    "0cc6badd2af2203f16691d135c01213391ab13716c5dcf18997f318ef4f6cdac";
 const OFFICIAL_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 

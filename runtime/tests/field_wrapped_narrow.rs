@@ -33,11 +33,11 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "30a9ef1274da1783c75a1e5d3974d30e7d74f2d8214a5ae906e145e54c834aed"
+        "d35d826911e53e189a3e75775433c5fe00cc7656d821cff14892eff331ab33da"
     );
     assert_eq!(
         artifacts::digest(RELATION),
-        "04638a3f14fadca208747e5981c0e02d26b469bbb6f76eabf53a7c7eeb07b87c"
+        "f9f084a706f7df8cda5872d1f9cde90e90240fad4fc878d55e6d9bb92bfaeb8c"
     );
     assert_eq!(oracle["outputType"], "Uint<0..11>");
     assert_eq!(oracle["accepted"].as_array().unwrap().len(), 2);

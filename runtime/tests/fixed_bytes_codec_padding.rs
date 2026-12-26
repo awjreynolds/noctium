@@ -43,7 +43,7 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
     let relation_bytes = fs::read(directory.join("FixedBytesCodecPadding.normalize.zkir"))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "5276462f30d6acdef17633580f168fe5b10bfa994848b9974a73200d76e0722a"
+        "f0105dc82b9a4987078b84d839adc0adbc8227b25a026412990d20b7558243a6"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),

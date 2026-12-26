@@ -39,11 +39,11 @@ fn field_zero_range_cast_binds_exclusive_bound_one() -> Result<()> {
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "5780bd247f69799cd53274ae3b1b3499df687932e34d8936d7a9dd3663f80246"
+        "610c579d42c79bc24b41706d7bab3b0e42edaeaeb043225f6138e4211f6df964"
     );
     assert_eq!(
         artifacts::digest(RELATION),
-        "850c41abcce6e47a0242466026870860e0f97e337950d81bb68e132f83afe721"
+        "8418e8a7d362d03a1b0ed85bcdf7e7443acad0123ac699be4b5af00da5fa1e37"
     );
 
     let plan_json: Json = serde_json::from_slice(PLAN)?;

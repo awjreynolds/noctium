@@ -2363,24 +2363,24 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     let artifacts = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let read = |name: &str| {
         let pin = match name {
-            "noctium.json" => "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+            "noctium.json" => "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
             "TypedWitness.PairCallArguments.claim.impact.json" => {
-                "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab"
+                "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e"
             }
             "TypedWitness.PairCallArguments.claim.witness.control.json" => {
-                "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d"
+                "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b"
             }
             "TypedWitness.PairCallArguments.claim.witness.json" => {
-                "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544"
+                "1c7c89294d23e070ad44929888b53a4558170701aa89c09211439dda1865b5c0"
             }
             "TypedWitness.PairCallArguments.claim.zkir" => {
-                "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc"
+                "5eccda5d14b9530a773e6c5114746c5335ab86d6758727e182bd4da10b66c2da"
             }
             "TypedWitness.PairCaller.forward.impact.json" => {
-                "e96479a39fb6c8c841dc6fc10258e1829e3e2bc2632b6026b0e6d3701a68d391"
+                "d9dafccb4e53bda21439462badb7fac5d5f199ffcf612426f2015a05425569c3"
             }
             "TypedWitness.PairCaller.forward.zkir" => {
-                "17f67e8a40aa0396941dc22f7a63ed05a88ac986481c3356d5378825f83a9efa"
+                "bfb0d1703b39d18ee266304cadf7984bd70de1a60af15a5229e09e4fa4ec6725"
             }
             _ => panic!("unreviewed artifact {name}"),
         };

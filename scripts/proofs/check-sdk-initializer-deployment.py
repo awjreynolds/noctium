@@ -13,9 +13,9 @@ require, digest = ART["require"], ART["sha256"]
 CONTRACT = "ConstructorPreflight"
 SEEDS = (0, 19, 65535)
 REPLAY_TEST = "assembly::tests::constructor_deployment_bytes_match_the_sdk_frames"
-ADDRESS_CORPUS = "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
+ADDRESS_CORPUS = "d4ec7815aeec61fc0b01a48324073d9015070583df22d543ef614716dd0fc9e9"
 K9_SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
-INSPECT_VERIFIER = "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+INSPECT_VERIFIER = "6947f823f5085f4b5dd02b705dba3f62a0f1e945820504bab3f4f6bc6395f553"
 
 
 def check_artifacts(registry, artifacts):

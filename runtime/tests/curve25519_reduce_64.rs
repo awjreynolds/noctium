@@ -31,11 +31,11 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "c25279232c2edc3687834f4412f7637a3993c7562828dcec6e51f25d278c09b0"
+        "01ff20b9197d388c4fb8bf9ddeeed0d95de14a62cfbf097bd0b27a02fcf902de"
     );
     assert_eq!(
         artifacts::digest(CIRCUIT),
-        "4cc26d522b2989663e7a43393aae3dba86a4e2a8a24a925a4789e442fd7b920e"
+        "456b21e9d32cf86bfeaa128d5003371f41bf92c3e94035973e6d015851470ce5"
     );
 
     let plan_json: Json = serde_json::from_slice(PLAN)?;

@@ -8,7 +8,7 @@ const pairCapability = "pair"
 export const pairKey = "cache/last"
 export const pairSchema = "Aggregate:t0"
 export const pairNamespace = "noctium"
-export const pairPlanSha256 = "a291ec9c3a0aca6e8f8f9c233a1cd17ad6c7b7a169b5201b5da686e293fb7b72"
+export const pairPlanSha256 = "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
 
 export function pairHostContext({baseRevision = "r0", namespace = pairNamespace, attemptId} = {}) {
   return {

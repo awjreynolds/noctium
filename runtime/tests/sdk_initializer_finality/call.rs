@@ -45,7 +45,7 @@ impl InspectMaterial {
         ensure!(
             digest(&impact) == super::read::INSPECT_PLAN_SHA256
                 && digest(&zkir)
-                    == "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0",
+                    == "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
             "wrong inspect relation"
         );
         let plan: Plan = serde_json::from_slice(&impact)?;

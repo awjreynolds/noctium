@@ -72,14 +72,14 @@ SOURCE_PINS = {
 # source model and proof exports use the current pins above.
 ARTIFACT_PINS = {
     "PrivateClaim.claim": {
-        "noctium.json": "e33208e7c23d9446cf1db66c69e6329f5296ab8afcac5fac555f054956a66f51",
-        "PrivateClaim.claim.impact.json": "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c",
-        "PrivateClaim.claim.zkir": "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e",
+        "noctium.json": "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7",
+        "PrivateClaim.claim.impact.json": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
+        "PrivateClaim.claim.zkir": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
     },
     "BoundedScalars.apply": {
-        "noctium.json": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
-        "BoundedScalars.apply.impact.json": "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c",
-        "BoundedScalars.apply.zkir": "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
+        "noctium.json": "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
+        "BoundedScalars.apply.impact.json": "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410",
+        "BoundedScalars.apply.zkir": "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
     },
 }
 

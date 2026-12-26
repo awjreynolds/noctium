@@ -36,14 +36,14 @@ const PROFILE: &[u8] =
 const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const MANIFEST_SHA: [&str; 2] = [
-    "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
-    "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
+    "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
+    "d8c659d69ea3565df972007aead83f9c83a2fbd48fbae3ca49b612e079ae2d7e",
 ];
-const IMPACT_SHA: &str = "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c";
+const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const ZKIR_SHA: [&str; 2] = [
-    "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
-    "7dc1f3afba1e67d76f8fbfa0229b599f1a654a0974e7a0b91e2c19f0b34a66f6",
+    "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
+    "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb",
 ];
 const VK_SHA: [&str; 2] = [
     "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",

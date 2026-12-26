@@ -24,7 +24,7 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     for (role, pin) in [
         (
             Role::Circuit,
-            "ae9c1dfd4c301dec377089e4512645313677e304f72efc2b8f2821cd8fe36001",
+            "7596d194bc4b75c4fa01bdfc50d7e91676e6459b012356a8363fdb8c63a72dff",
         ),
         (
             Role::Plan,
@@ -36,7 +36,7 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
         ),
         (
             Role::WitnessControl,
-            "1ad46259922e34880380e948d0c9bf690c88657a68e390a6c319a67dca96775e",
+            "bb670600aef175736df57fc4584b08367f6a2ac50b4913c55fc7af50c1a9dc33",
         ),
         (Role::VerifierKey, VERIFIER_PIN),
     ] {

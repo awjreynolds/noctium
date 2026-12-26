@@ -32,8 +32,8 @@ SOURCE_PIN = "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201"
 PROFILE_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 FIXTURE_PIN = "779e88b169ec3b9fbcfb32e52a9ec8432eac91ca2d19560c74b3af9aebe51bdc"
 BASELINE = {
-    "impact.json": "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c",
-    "zkir": "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e",
+    "impact.json": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
+    "zkir": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
 }
 
 

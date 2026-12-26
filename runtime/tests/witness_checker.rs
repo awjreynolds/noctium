@@ -170,20 +170,20 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let control_bytes = read("witness.control.json")?;
     assert_eq!(
         digest(&control_bytes),
-        "e7b50e68dab10019d65ed30376c4acc3125731d2211b02822bab2102dd359eeb"
+        "0a8ee7d1bd3d313303fce2e2c68c54ab6a5f04abb8c9db8ad579823c972300df"
     );
     let control: Json = serde_json::from_slice(&control_bytes)?;
     let binding = read("witness.json")?;
     let binding_digest = digest(&binding);
     assert_eq!(
         binding_digest,
-        "3546da7ec46ddb5def530d194b0f1c4f85a3c2874aaf7308aa3dc537f441f7ad"
+        "366ea68324ae21ccfc31cd1896f3b5ee3e181e6af4b31f778c5d8ea030c8dfcb"
     );
     assert_eq!(control["binding"], std::str::from_utf8(&binding)?);
     let circuit = read("zkir")?;
     assert_eq!(
         digest(&circuit),
-        "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab"
+        "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a55669c2"
     );
     let relation: Json = serde_json::from_slice(&circuit)?;
     assert_eq!(
@@ -348,11 +348,11 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     let bytes = read("zkir")?;
     assert_eq!(
         digest(&impact),
-        "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
+        "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
     );
     assert_eq!(
         digest(&bytes),
-        "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+        "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let circuit = IrSource::load(bytes.as_slice())?;

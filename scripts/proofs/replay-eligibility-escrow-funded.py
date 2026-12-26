@@ -28,11 +28,11 @@ SRS = {k: PARAMETERS["SRS"][k] for k in (9, 10, 12, 15)}
 DUST = PARAMETERS["DUST"]
 RELATIONS = {
     "registry": ("EligibilityRegistry.authorize", 9,
-                 "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
-                 "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78"),
+                 "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
+                 "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca"),
     "vault": ("EscrowVault.release", 9,
-              "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a",
-              "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76"),
+              "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
+              "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac"),
 }
 
 
