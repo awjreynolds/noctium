@@ -206,6 +206,7 @@ def prepare_browser_site(work, bundles, source, pin):
     subprocess.run([str(tools / "esbuild"), "node_modules/@noctium/sdk/web/transaction.mjs", "--bundle",
                     "--format=esm", "--platform=browser", "--outfile=web/transaction.mjs"],
                    cwd=work, check=True, stdout=sys.stderr, timeout=120)
+    shutil.copyfile(work / "params/bls_midnight_2p9", site / "srs")
     for name in ("maintenance.html", "maintenance-replay.mjs", "browser-localnet.ts"):
         shutil.copyfile(tests / name, site / name)
     subprocess.run([str(tools / "tsc"), "--strict", "--target", "ES2022", "--module", "ES2022",

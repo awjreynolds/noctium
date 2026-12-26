@@ -109,6 +109,8 @@ async function propose(config, journal) {
   await importRecords(journal, config.records)
   stage = "restore_target"
   const target = await openTarget(config, journal)
+  stage = "check_keys"
+  target.checkKeys(await asset("./srs"), 9, "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd")
 
   // Each accepted signature consumes a state, so refused approvals need a fresh one.
   async function calledState(from) {

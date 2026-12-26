@@ -512,6 +512,14 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         with patch.object(sys, "path", [str(directory), *sys.path]):
             return runpy.run_path(str(directory / "run-maintenance.py"))
 
+    def test_browser_checks_restored_keys_before_proposing(self):
+        worker = (ROOT / "sdk/web/tests/maintenance-replay.mjs").read_text()
+        restore = worker.index("const target = await openTarget(config, journal)")
+        proposal = worker.index("authorizeBrowserMaintenance(", restore)
+        parameters = REPLAY["COUNTER"]["FUNDS"]["SRS"][9]
+        self.assertIn(f'target.checkKeys(await asset("./srs"), 9, "{parameters}")',
+                      worker[restore:proposal])
+
     def test_browser_runner_counts_broadcasts_and_hides_failure_details(self):
         runner = self.browser_runner()
         agent = "Mozilla/5.0 HeadlessChrome/141.0.0.0 Safari/537.36"
