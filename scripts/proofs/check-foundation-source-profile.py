@@ -631,14 +631,14 @@ def operation_paths(values: list[str], label: str) -> dict[str, Path]:
 ELABORATION = {
     "PrivateClaim.claim": {
         "report": ROOT / "docs/development/private-claim-elaboration.json",
-        "reportPin": "1da92c2452e471da4b4bacc63be4655ef593ecc2424928d7f41e586c5b8b2e98",
+        "reportPin": "6a105683098e6177c9a51b26dae1d703ef6311a40fce0dade3f04664d536d01c",
         "source": "proofs/PrivateClaimElaboration.lean",
         "sourcePin": "bc398799fbcf9390b72275226bcd510122ee58de985fb968fc03bfb415b57f34",
         "scope": "Canonical inputs and stored root and campaign below the field modulus",
     },
     "BoundedScalars.apply": {
         "report": ROOT / "docs/development/bounded-scalars-elaboration.json",
-        "reportPin": "3247d19e7afd975a2d9de8b5a6ca720bf0733b7f13d74c94fcac2475990f6fcd",
+        "reportPin": "85a4b3c696ad832df0d0a49ff16dfd04d3af2ff963d7d17ab15f12c7c1eb7cb9",
         "source": "proofs/BoundedScalarsElaboration.lean",
         "sourcePin": "f23d021f73a0775f6601a71f6eb1d5d1aa2c6017ef32a079ddc59ae35ccfefec",
         "scope": "Typed declaration and bounded evaluator after parsing",
