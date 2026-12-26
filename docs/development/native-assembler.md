@@ -78,11 +78,11 @@ The output parent directory must already exist. The selected output directory mu
 
 The stdout summary contains the contract address, public artifact/state digests, operation counts, expiry, source revisions and qualification flags. It omits witness values and private configuration digests. Private configuration parse errors retain numeric locations and discard value-bearing parser causes, including under full Rust error-chain formatting. The constructor check is recorded separately from proof generation and ledger acceptance. This tool does neither. A native toolkit step supplies fees, proving, signing and submission later.
 
-The current bound is one call with no explicit circuit input/output payload beyond the compiler-owned transcript representation. Native state-map initialization and reads-after-writes retain the evaluator's existing restrictions. Each assembler build targets the pinned ledger revision and one matching native source, ZKIR 4.0.0-rc.2. Profile labels cannot switch the linked implementation. The page on [selectable profiles](zkir-3.2.1-integrated.md) describes the earlier targets.
+The current bound is one call with no explicit circuit input/output payload beyond the compiler-owned transcript representation. Native state-map initialization and reads-after-writes retain the evaluator's existing restrictions. Each assembler build targets the pinned ledger revision and one matching native source, ZKIR 4.0.0-rc.2. Profile labels cannot switch the linked implementation.
 
 ## Verification
 
-Focused unit tests check real constructor preimage validation, fresh addresses and communication randomness across runs, intent serialization roundtrips, wrong-sum rejection, private output permissions, rollback and exclusive creation. A real-key run of the final source-generated unsigned sample on ZKIR 3.2.0 used native k8 keys, eight guaranteed operations, no fallible operations and a predicted state SHA-256 of `af3582afe2dfe37f8ffb362286cee7a1e0de035c481e63594b0fde25c609d9cf`.
+Focused unit tests check real constructor preimage validation, fresh addresses and communication randomness across runs, intent serialization roundtrips, wrong-sum rejection, private output permissions, rollback and exclusive creation.
 
 The real-key executable ran with `PATH=/usr/bin:/bin`. A second run produced a different address and call intent with the same predicted state. Wrong-sum input rejected without creating an output directory or echoing witness values. Reusing an existing destination rejected and preserved its bytes. The original Native/Bool claim and linked unsigned provider harness remain regression checks.
 
@@ -104,13 +104,7 @@ noctium-runtime PRIVATE_ARTIFACT_DIRECTORY --check-state FETCHED_STATE.bin --exp
 
 This mode decodes the supplied `ContractState`, then requires execution or official checking to reject against its data. It returns public JSON containing `rejected: true`, the supplied state digest and an unchanged-state check. An accepted execution exits unsuccessfully, as do file, parse, trailing-byte and input-schema failures. The mode does not reconstruct `config.state` or load the golden initial/predicted state files. The `supplied_state` integration test exercises these distinctions through the executable.
 
-The ZKIR 3.2.1 PrivateClaim regression derives a spent state from an
-accepted synthetic claim. Changing only the secret fails circuit checking
-on fresh state. Both inputs fail native preparation on spent state. They
-return byte-identical public refusal JSON and leave the supplied bytes
-unchanged.
-
-The original private one-time claim also passed real-key native assembly with 21 guaranteed operations, k9, no fallible operations and predicted state SHA-256 `d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3`. Its reassembled directory passed the native runtime's five invalid cases and replay check, with no Node invocation or additional deployment.
+The private-claim regression checks altered-secret rejection, refusal against spent state, and unchanged input bytes. These retained test cases cover the native boundary without a new deployment.
 
 The `verified_assembly` real-key qualification test is opt-in because its key bundle and private execution configuration are external fixtures. Set `MIDNIGHT_PP`, `NOCTIUM_TEST_BUNDLE`, `NOCTIUM_TEST_MANIFEST_SHA256` and `NOCTIUM_TEST_PRIVATE_CONFIG`, then run:
 

@@ -60,7 +60,7 @@ try {
 }
 ```
 
-Preparing a proof consumes the completed witness session. The worker uses Web Crypto entropy, runs the native prover and verifies against the frozen statement. The public intent contains the commitment to the private binding value. To fund and submit the call, pass the proved object to the browser transaction client in the same worker.
+Preparing a proof consumes the completed witness session. The worker uses Web Crypto entropy, runs the native prover and verifies against the frozen statement. The public intent contains the commitment to the private binding value. Proof generation alone does not establish submission. See the [transaction limits](#submit-and-recover-a-browser-proved-call).
 
 ## Reproduce the browser test
 

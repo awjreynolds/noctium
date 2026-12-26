@@ -45,12 +45,9 @@ The final qualification stages are:
 4. Assemble public bundles recording compiler revision 41482a1. Verify each trusted manifest digest before reading private configuration or building native transaction intents.
 5. Prove and submit the verified native artifacts on the isolated development ledger, compare exact fetched state bytes, reject invalid cases and check replay against the fetched state.
 
-Public bundle manifest digests from this exact compiler commit are:
-
-| Selected entrypoint | Manifest SHA-256 |
-| --- | --- |
-| PrivateClaim.claim | `963f742b2e4f959685ad1667a31da3b71a56c053af532ebc8801c76d81e8c365` |
-| BoundedScalars.apply | `e16984ee8832ea06b6dc9982e72edf9017f9ef9c12b22b9831e95efa5bee4a93` |
+The public bundle manifests for this exact compiler commit are part of
+this historical qualification record. They do not provide current Ledger 10
+evidence.
 
 The source IR/plan bytes and public bundles carry no witness values. Private execution configuration and intents remain in separate restricted directories. The Node development harness orchestrates the native funding/proof toolkit and checks receipts. Source evaluation, constructor preimage checking, state execution and replay use the matching native Rust consumer, without a Compact dependency.
 

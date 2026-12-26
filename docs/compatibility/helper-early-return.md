@@ -16,11 +16,7 @@ CARGO_HOME="$MAIN_CHECKOUT/build/toolchains/cargo" CARGO_TARGET_DIR="$PWD/runtim
 
 The committed native fixture comes from the compile command above. SHA-256 identities:
 
-| Artifact | SHA-256 |
-| --- | --- |
-| `tests/HelperEarlyReturn.lean` | `a7d35d1296bd78c35fdbd28fd5694ddb42b72d62e9d2a413dbde3d1a02e1cb37` |
-| `tests/compact/HelperEarlyReturn.compact` | `0a630ede065a1ad20389eed6b4da028c5ec648d2c57d958a9d37c6d054084bb5` |
-| `HelperEarlyReturn.evaluate.impact.json` | `1cb0f18dda6c92548896d93346cb8fbc74f446ff89bdbc8fcd1ec8409ae86098` |
-| `HelperEarlyReturn.evaluate.zkir` | `e9fdea32e753964c40e3350f72753834c66a59e7dab296f61a3975e8f3b0faec` |
+Artifact digests from this historical run are omitted.
+
 
 The evidence uses a local native checker. It does not add a proof, key, deployment or ledger receipt.

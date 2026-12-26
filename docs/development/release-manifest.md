@@ -6,6 +6,8 @@ reviewable release record and for upgrades that name what they invalidate. The
 composed route. It is **not approved for release**, and no command here can
 approve it.
 
+The release manifest describes the Ledger 9 commit it names and was not rebuilt for this change.
+
 ## What existed and what this adds
 
 | Requirement | Already present | Added |

@@ -67,9 +67,8 @@ not repeated on the current build. The [SDK replay guide](typescript-sdk-replay.
 lists three of them with their archive. The records of the other five are deleted: these
 runs need new evidence on Ledger 10. All eight are history and close no gate.
 
-The Node receipt record covered three fresh K7 ledgers with archive
-`8d139957b9251843cbf53637bf74e0a432208b3b148bfee142b54ee0f9b92897`.
-It was of Ledger 9 and is deleted.
+The Node receipt record covered three fresh K7 ledgers on Ledger 9. The
+record is deleted.
 The parallel package build used the reviewed six-operation reports
 and regenerated coverage. Its preflight refused 23 altered inputs
 and three invalid readback sets. The native auditor checked the
@@ -115,16 +114,13 @@ The [mutation checks](big-bang-11-mutations.md#named-result-ledger-retention)
 exercise build and evidence selection. The run adds development
 evidence only. All 24 strict findings remain open.
 
-The PairWitness rerun passed on Node and Chrome
-with the package of that day, archive `3574cc3d`. The native receipt auditor
-checked both
-proofs. The separate PairWitness inventory covers six deployments and
+The PairWitness rerun passed on Node and Chrome with the package of that
+day. The native receipt auditor checked both proofs. The separate PairWitness inventory covers six deployments and
 twelve receipts including the earlier SDK and native records. See the
 [mutation checks](big-bang-11-mutations.md#pairwitness-sdk-edition).
 
-A separate local package rebuild reproduced archive
-`3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`,
-all 32 build fields and all 26 installed files. The offline K7 comparison
+A separate local package rebuild reproduced all 32 build fields and all
+26 installed files. The offline K7 comparison
 matched eight inputs across the package and the Rust reference. Two
 fresh native ledgers finalized Rust and C++ deployments at height 5
 and calls at height 8. Both recovered after losing the submission
@@ -153,15 +149,16 @@ crash record belongs to the earlier package.
 
 The [independent named-call audit](typescript-sdk-replay.md#independent-named-call-audit)
 verified four new calls against their deployed keys using the package
-with the revised README, archive `3574cc3d` of 20 December 2026. It was not
-repeated on the current build. Both hosts deployed at 4 and called at 7
+with the revised README from 20 December 2026. It was not repeated on the
+current build. Both hosts deployed at 4 and called at 7
 in the control runs. Both recovered calls at 8 after deployment at 5.
 The offline check counted ten distinct deployments and twenty receipts
 across all three named-call records. Only the four new calls have this
 additional proof audit. See the [mutation results](big-bang-11-mutations.md#independent-named-call-audit).
 
 The [named recovery run](typescript-sdk-replay.md#recovering-a-named-call)
-checked four fresh deployments and eight receipts on archive 473f3e630e5d.
+checked four fresh deployments and eight receipts on the package prepared
+for that run.
 Both hosts recovered a lost acknowledgement with one broadcast and one
 private commit. The [mutation log](big-bang-11-mutations.md#named-result-recovery)
 covers the late cancellation fix and the corrected Node fixture.
@@ -460,16 +457,14 @@ passed. No new funded or Linux result accompanies this comparison.
 Both [pair operations](sdk-operation-coverage.md#pair-processor-comparison)
 matched the 128 Lean cases on native Rust and the Node-hosted WASM witness.
 Each K7 verifier accepted 32 proofs. The upstream prover rejected 96
-invalid assignments per operation. The wrapper rechecked the installed
-archive and the generated binding identities. The archive SHA-256 was
-`c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c`.
-This comparison used local previews and required no ledger.
+invalid assignments per operation. The wrapper rechecked the installed archive and generated binding
+identities. This comparison used local previews and required no ledger.
 
 ## Caller and inspect comparisons
 
 The [standalone comparison](sdk-operation-coverage.md#caller-and-inspection-processor-comparison)
-verified 72 caller proofs and six inspect proofs against the prepared SDK
-archive beginning `c72f6c5f`. The native checker and upstream K7 prover both rejected 18 inspect cases.
+verified 72 caller proofs and six inspect proofs against the SDK archive
+prepared for that run. The native checker and upstream K7 prover both rejected 18 inspect cases.
 The installed clients handled all 96 input frames with synthetic transport
 replies. See the [mutation results](big-bang-11-mutations.md#caller-and-inspection-processor-matrices).
 These tests ran separately from the integrated development replay.
@@ -554,8 +549,7 @@ at `b188c260` passed a separate kernel check and 12 replay cases.
 The combined run had already passed the callback stage when this
 additional check joined the script.
 
-After the schema downgrade fix, archive `e657a1ebaf65` passed installed
-and journal checks. Node recovered at heights 8 and 11 after deployment
+After the schema downgrade fix, the installed and journal checks passed. Node recovered at heights 8 and 11 after deployment
 at 5. Chrome recovered at 7 and 10 after deployment at 4. The retained
 map report belongs to this rebuilt archive. All 12 counter checks passed.
 

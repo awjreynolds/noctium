@@ -53,7 +53,7 @@ The fields are `behavior`, `domain`, `success`, `boundary` and `requiredWork`. [
 | C-ADT-SET-INSERTCOIN | `boundary` | There is no booking step, because the offer is built from the claims of the call. A received coin always belongs to the contract, so the statement has no recipient that could be wrong. This is weaker in one point: `knownCoin` stores a coin without a claim, and nothing checks that the contract owns it. The old rule refused a coin without a booking. |
 | C-ADT-SET-INSERTCOIN | `requiredWork` | The recipient checks are dropped, because a received coin always belongs to the contract; the fourteenth parent Map is still asked for. |
 | C-ARTIFACT-HOST | `domain` | K9 is the size of the Ledger 10 bundle and replaces the Ledger 9 value K7. |
-| C-ARTIFACT-HOST | `requiredWork` | A Ledger 10 record of the Rust and Swift comparison and the named Rust and C++ check are asked for in addition, because the present record is of Ledger 9. |
+| C-ARTIFACT-HOST | `requiredWork` | The corpus and input checks remain mandatory. The paused hosts still require same-bundle comparisons on Ledger 10. |
 | C-ARTIFACT-LEDGER | `requiredWork` | The text names the Ledger 10 value or record in place of the Ledger 9 one. Nothing less is asked for. |
 | C-ARTIFACT-MANIFEST | `requiredWork` | ZKIR 4 circuits are asked for in addition, because the committed ones are of ZKIR 3.2. |
 | C-ARTIFACT-ZKIR | `domain` | The target is now Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. |
@@ -67,7 +67,7 @@ The fields are `behavior`, `domain`, `success`, `boundary` and `requiredWork`. [
 | C-PRIVATE-STATE | `requiredWork` | The row now asks for a Ledger 10 record in place of the call at height 55361 and its compiler. "If inputs differ" went, because they do differ. |
 | C-SDK-INTEGRATION | `domain` | The witness circuit needs K9 on the new target. |
 | C-SDK-INTEGRATION | `success` | The recorded state size and digest replace the 1482 bytes of Ledger 9. |
-| C-SDK-INTEGRATION | `requiredWork` | The recovery and the indexed browser call must be recorded on Ledger 10. The other demands are unchanged. |
+| C-SDK-INTEGRATION | `requiredWork` | The fresh browser refusal leaves the row open. Rust and Chrome recovery still require current inputs and a separate indexed call at the exact receipt block. |
 | C-STATE-CONSTRUCTOR | `domain` | The limit is now 3375 state fields in place of 16 state slots, because Noctium nests the root of the state. The text says that this row covers no constructor proof, where it said that there was none on Ledger 9. That is a limit of the row. |
 | C-STATE-CONSTRUCTOR | `requiredWork` | The text names the Ledger 10 value or record in place of the Ledger 9 one. Nothing less is asked for. |
 | C-STATE-NESTED | `requiredWork` | The row now asks for a Ledger 10 record in place of block 7. A note on nesting in other collections is added. |
@@ -130,7 +130,7 @@ The fields are `behavior`, `domain`, `success`, `boundary` and `requiredWork`. [
 | C-STDLIB-SENDSHIELDED | `requiredWork` | No case is dropped. |
 | C-STDLIB-SENDUNSHIELDED | `requiredWork` | The demand is unchanged. The text names the Ledger 10 record that must show it and says that active zero is checked offline. |
 | C-STDLIB-SERIALIZE | `success` | The present codec writes two zero version bytes before the value. |
-| C-STDLIB-SERIALIZE | `requiredWork` | Compact 0.38.0 serializes JubjubScalar, so the text asks for a comparison with its 34 bytes. |
+| C-STDLIB-SERIALIZE | `requiredWork` | Compact now supports the scalar. Both implementations must agree on all 34 bytes, with independent native verification and rejection of a changed output. |
 | C-STDLIB-SHIELDEDCOININFO | `requiredWork` | The second native relation belonged to the record with an index, which is gone. |
 | C-STDLIB-TOKENTYPE | `requiredWork` | More is asked for: the only check of an altered argument must run on ZKIR 4, and the refusals must give their exact reason. |
 | C-STDLIB-ZSWAPCOINPUBLICKEY | `requiredWork` | A new run compared with current Compact output replaces an old receipt, so it asks for no less. |

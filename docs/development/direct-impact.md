@@ -214,11 +214,7 @@ Its SHA-256 over `state.toString()` is
 `e85e03a9af71af26ba99e1c845eabdb0ccfff3305041219c569f6bf288717443`
 before insertion and
 `3b6fcef2c1986b50aad5d0103a7516aaafad2536aee9d9f4e9f67c3463a67871`
-after insertion. The native test hashes tagged contract state bytes
-separately. Its empty-state SHA-256 is
-`380cafa47ee97b698b938da646b308ec4a66ed820e09f8c22e6f7450393206c5`,
-and its full-state SHA-256 is
-`b4b475f3dfbf623cc23b5440195beda64fa798323c7eb8438634fe69e55a0c4b`.
+after insertion. The native test hashes tagged contract state bytes separately.
 The Compact source compiler, selected Noctium emission and native VM checker
 admitted this sparse depth-32 case without a pinned capacity limit.
 

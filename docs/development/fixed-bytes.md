@@ -114,18 +114,7 @@ A packed prefix ending on a 31-byte boundary joins the suffix's existing
 chunks in Encode order. The independent producer still checks the canonical
 chunk bounds and the FAB return order.
 
-In the `AlignedByteConcat.joinTail` fixture, a public Bytes31 prefix joins a
-one-byte slice of a public Bytes2 value. On the pinned ZKIR 3.2.1
-`mock-compile`, the relation changed from 16 to 12 instructions and from
-149 to 132 rows. Both builds used K9. The Impact plans matched byte for byte.
-Both native runs accepted the same 32-byte result and rejected a changed
-public transcript output.
-[Lean fixture](../../tests/AlignedByteConcat.lean) · [Native check](../../runtime/tests/aligned_byte_concat.rs)
-
-The baseline relation SHA-256 was
-`feb44bcee7f5b1cdd4961b61073ca6fd7cf4fce17384c15009f67bc11b0e39fd`.
-The optimized relation SHA-256 is
-`45c70ed2375e1a03aa5b69f592749cbef2ffaa5e29eda4a35e35005af40b4543`.
+The `AlignedByteConcat.joinTail` fixture joins a public Bytes31 prefix to a one-byte slice of a public Bytes2 value. The native test checks the 32-byte result and rejects a changed public transcript output. [Lean fixture](../../tests/AlignedByteConcat.lean) · [Native check](../../runtime/tests/aligned_byte_concat.rs)
 
 ## Literal Bytes32 in typed hashes
 
@@ -134,14 +123,4 @@ a checked `Bytes32` literal in a typed FAB payload or persistent commitment
 opening. Symbolic fields still follow the ordinary packing path. The independent
 producer checks the same field order and retains every source bound and assertion.
 
-The pinned ZKIR 3.2.1 `mock-compile` measured the `CurveFabHashes.hash` entry
-from baseline `15568d51` and the optimized compiler. Instructions fell from 93 to
-33, relation JSON from 11,213 to 7,553 bytes, and native rows from 47,372 to
-47,312. Both builds used K16. The Impact plans matched byte for byte. The native
-checker returned the same digests and rejected a changed return commitment in
-both builds. This measures circuit size for the selected entry.
 [Mixed literal and symbolic guard](../../tests/NativeBytePacking.lean) · [Measured fixture](../../tests/CurveFabHashes.lean) · [Native check](../../runtime/tests/curve_fab_hashes.rs)
-
-The relation SHA-256 changed from
-`262e8e62464a0e7e1ab4d6d7722b33629acbc3a3b8d3d64f7a3d8879ea9e1e50` to
-`75dd277c4c9af3fefbe1a0bcdd687be610efe920e69b8b55e1a1ed4fca84406d`.

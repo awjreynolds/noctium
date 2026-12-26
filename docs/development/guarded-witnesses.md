@@ -94,14 +94,8 @@ IDs, reply contents and timing. The statement comparison excludes proof
 bytes, transaction headers and network activity. These results give no
 timing or cryptographic privacy guarantee.
 
-| Same in both builds | SHA-256 |
-| --- | --- |
-| Source | `ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66` |
-| ZKIR | `7596d194bc4b75c4fa01bdfc50d7e91676e6459b012356a8363fdb8c63a72dff` |
-| Impact | `a4311e2498a3cd6f2f337fba024b5e054b0947f8844ad4b1d08d39857b89aa5b` |
-| Witness binding | `65141669f0af25d983a572e761bc864dc22d874ca1e3225db8e6d04d06c21e05` |
-| Host control | `bb670600aef175736df57fc4584b08367f6a2ac50b4913c55fc7af50c1a9dc33` |
-| Manifest | `cca95a81d7babdd09133725c08bb2b980e0f83c23118986966d40a5a2c5200b6` |
+Run `scripts/proofs/replay-guarded-witness-comparison.sh` to print the digests of the emitted files.
+
 
 This check establishes byte identity for one source operation and profile.
 Mock compilation omits proof generation, verification and timing.
@@ -325,19 +319,3 @@ The replay removes the chain, journal, generated bundle and temporary keys
 on exit. This test drops a client inside one running process. A machine
 restart, disk failure and loss of the private recovery context fall
 outside this check.
-
-The local run on 26 December 2026 produced bundle manifest SHA-256
-`d8af160fcd03bbd611cf783a65be6082c6d2eea42ec1b6693eb469c85c26cd07`.
-The following identifiers belong to one disposable chain. A fresh run
-generates new transactions.
-
-| Action | Block | Private revision | Transaction ID |
-| --- | ---: | --- | --- |
-| Deploy | 5 | r1 | `f12594c5044ec3cb22b282b182304520ca5aa70182f54723b6a0117f6edfbed4` |
-| Yes, recovered | 8 | r2 | `98ea7a363664205b33eb84282e154661f9e4e907cbc7ddae3c5ccbb127974b12` |
-| No | 11 | r3 | `501cae91f6b6a994933c75f4af6711da4943baee3e0d123b8673737256a46d1a` |
-
-The finalized contract state at total 7 had SHA-256
-`92fa9f4bf4b60c4ac3fbe5d0bc2ad05404b45eea32e07f1c2e659c6ba657c02b`.
-Deployment and the final call both produced the zero-state digest
-`3b67323fb179f2597819d5fb4b8c287032f584c2bd2cbcb5ef36c54d65dfec80`.

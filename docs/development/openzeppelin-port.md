@@ -94,13 +94,7 @@ Changing either result rejected the proof. Changing only the discarded
 digest byte preserved its public statement. The check uses the declared
 native proof statement and the same communication randomness in each case.
 
-Compile the source using `--emit ledger`, then
-generate keys for `inspect` and assemble its public bundle. Compiler
-revision `e82c5d46f6a4e9052142fd8d39deda60450aace1` reproduced the plan
-and ZKIR bytes. The authenticated bundle
-digest was `d973ae638da5de85b667a8b1c49d6de1c2795bb655145b6905ba73e7549ec1bd`.
-Its K9 parameters digest was `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd`.
-[Bundle assembly](portable-artifacts.md)
+Compile the source using `--emit ledger`, then generate keys for `inspect` and assemble its public bundle. Its K9 parameters digest is `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd`. [Bundle assembly](portable-artifacts.md)
 
 ```sh
 NOCTIUM_HASH_DOMAIN_CONVERSIONS_DIR=PATH_TO_COMPILER_OUTPUT \

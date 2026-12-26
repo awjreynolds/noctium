@@ -8,7 +8,7 @@ macOS ARM64 machine and a GitHub-hosted Ubuntu x86-64 runner. The
 record from each.
 
 The [release manifest](release-manifest.md) covers this operation with the claim, the
-escrow pair, the constructor and the counter.
+escrow pair, the constructor and the counter. The release manifest describes the Ledger 9 commit it names and was not rebuilt for this change.
 
 ## Result on 23 December 2026
 

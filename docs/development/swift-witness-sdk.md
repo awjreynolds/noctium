@@ -138,40 +138,7 @@ Use a fresh `scratch` directory for each replay. The test skips when
 `NOCTIUM_COMPOSITE_EITHER_INPUT_DIR` is unset. A supplied directory must
 contain the fixture files.
 
-The records below are from ZKIR 3.2.1. The authenticated run used macOS 26.7.3 (25G342) ARM64, Xcode 27.2 (27B52),
-Swift 6.4.2, Lean 4.35.0, Rust 1.100.0, Compact 0.36.1 / Runtime 0.21.0,
-and Ledger 9.1.0.1 / ZKIR 3.2.1.
-
-The original host-only Swift run at `d7bcd6c52b6d267a954a3cf748405dd6b69efb51`
-recorded the SHA-256 values below. The authenticated run reproduced all 14
-values. Use `shasum -a 256` to check these identities after a new run.
-
-| File | SHA-256 |
-| --- | --- |
-| `profiles/midnight-ledger-9-zkir-3.2.1-target.json` | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
-| `tests/compact/composite-either-nested-maybe-cases.json` | `580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12` |
-| `tests/CompositeEitherInput.lean` | `2be9d3a5dcadd1f480d1b8d0a4134715fa73488e03354adc49b4b1eb5b4cbd93` |
-| `sdk/web/tests/NestedEitherControl.lean` | `163e818fae5d7e4bf5754b208d74c53b48f7a93073674594d39e97b762b94730` |
-| `$scratch/native/CompositeEitherInput.echoNested.impact.json` | `dacce6942d1503507fa095845ee3b5a878468ee726a053f8c8cbbdc22ad4ac76` |
-| `$scratch/native/CompositeEitherInput.echoNested.witness.json` | `c499ef35bab24ec30a08b0adf743615d1494a5816d3a94b09b8838076c7e55f7` |
-| `$scratch/native/CompositeEitherInput.echoNested.witness.control.json` | `171729e6bac88a30be74ce0c3cd284930875ceabfbac7aa0535d588bbd440652` |
-| `$scratch/native/CompositeEitherInput.echoNested.host.control.json` | `4a8b36f1a717c399d1aeb4a1b8bc8a64ba611fc1890ca3a15dfea5ecce63bc0b` |
-| `sdk/swift/Package.swift` | `cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b` |
-| `runtime/Cargo.lock` | `dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244` |
-| `$scratch/package/Package.swift` | `cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b` |
-| `$scratch/package/Tests/NoctiumTests/Fixtures/composite-either-nested-maybe-cases.json` | `580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12` |
-| `$scratch/package/CNoctium.xcframework/Info.plist` | `d8730c981fd07c2cc0b9543ab495f901c4043f1066e636f170301eb36f563407` |
-| `$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a` | `997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996` |
-
-The authenticated run also recorded these SHA-256 values.
-
-| Artifact | SHA-256 |
-| --- | --- |
-| Packaged SDK file manifest | `fc83c6e3a8cb7d133c2c28ccab3568c65115fcfe86ae8d367521fb15a2389038` |
-| Packaged `NestedEitherWitnessTests.swift` | `62ba0e55add1e53cab5fc3538c0c245118410a36a0d3c586b2e9845ac85a52b8` |
-| `$scratch/native/CompositeEitherInput.echoNested.zkir` | `e914af1bd6f7270ea5f402bf20fd11ea429b461d9e5be85f2777ee3352705f7f` |
-| Authenticated bundle manifest | `20af24be0e4b065b888300a02d2ccdb7cff0a8545f8f211adf5f6ae46c6334f3` |
-| Public K8 proof parameters, ZKIR 3.2.1 | `909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933` |
+The retained authenticated run used ZKIR 3.2.1. Its artifact digests are not current inputs for this target.
 
 The package file manifest lists SHA-256 and package-relative path in
 `shasum` output format. Sort by path and exclude SwiftPM build output.
@@ -406,13 +373,8 @@ native test with `NOCTIUM_GENERIC_RECORD_MAP_DIR` pointing at the fresh output.
 Set `NOCTIUM_SWIFT_GENERIC_RECORD_MAP_FIXTURE_DIR=1` to refresh the committed
 tagged state files. Package `aarch64-apple-darwin` with `sdk/swift/package.sh`,
 then run `swift test --package-path <packaged-sdk> --filter GenericRecordMapPageTests`.
-The pinned plan, state, and Compact bytes live in
+The plan, state, and Compact bytes remain in the retained
 [Fixtures/GenericRecordMap](../../sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap).
-The selected target profile SHA-256 is
-`02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
-The packaged `CNoctium.xcframework/macos-arm64/libnoctium_runtime.a` SHA-256
-from this check is
-`997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996`.
 The Swift test pins the plan, populated state, malformed state, and Compact
 oracle SHA-256 values alongside the page expectations.
 
@@ -430,16 +392,7 @@ wrong trusted state digest.
 
 The retained files are in
 [Fixtures/Bytes33Map](../../sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map).
-The plan, populated snapshot, and Compact oracle SHA-256 values are
-`a0f0247ad9bf67aae1dccff8b4ab0d88cc63cf826c5fdfb941ee465c2893ebb7`,
-`51da23c8f0b3b56539cc4287c96f32ec795c23861b29deb525e0bf42c3336d3b`,
-and `e3d7741069f3658a3f63d1dbb1ba062f7efe0b13bb13320635b7227913e66afe`.
-The `putWide` ZKIR SHA-256 is
-`566873a9891f0069f91f565c462cbbba9735f7c79a053fda4b5101d2bfbfded7`.
-The earlier Ledger 9.1.0.1 / ZKIR 3.2.1 target profile SHA-256 is
-`02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
-The packaged `aarch64-apple-darwin` static library SHA-256 is
-`997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996`.
+The plan, populated snapshot, and Compact oracle stay in the retained fixture directory. The Swift test checks those fixture bytes against its page expectations.
 
 ```sh
 set -eu
@@ -463,12 +416,7 @@ swift test --package-path "$scratch/package" --filter Bytes33MapPageTests
 
 ## Qualification
 
-The SDK accepts circuits up to K25, the largest size that Midnight proves. These reports record
-Swift proofs: [macOS](host-conformance/swift-macos.json), [iOS
-simulator](host-conformance/swift-ios-simulator.json) and a [K9 claim on
-macOS](private-claim-hosts-all-2026-12-26.json). Each names its host, target and circuit size.
-Larger circuits are allowed, but not yet proved on a phone or recorded here. No proof has run on a
-physical iPhone.
+Swift, Kotlin and C/C++ hosts are paused until after 1.0. The retained macOS and iOS simulator records remain tied to their named targets. They do not establish qualification for the current target.
 [Memory and time by circuit size](portable-artifacts.md#circuit-size-and-memory)
 
 The `SelectedRecordAssertionTests` macOS ARM64 package case uses a host-only
@@ -514,7 +462,7 @@ working folder with the package, the Swift build outputs, the module caches and
 the test log. The test accepts one pinned bundle digest. The proof-only test passed
 with the bundle from the current compiler.
 
-The development transaction test uses the same source witness. It deploys and calls the contract on the isolated chain, rejects an altered signing request, and requires durable detach. It reopens the journal with a fresh client and adapter using no wallet seed, checks the exact recovered sealed bytes, and commits staged private state after finality. The runs on macOS and in the iOS simulator need new evidence on Ledger 10.
+The development transaction test exercises deployment, call, recovery and private-state commit on its recorded target. Current Ledger 10 evidence needs a fresh macOS and iOS simulator run. Swift hosts are paused until after 1.0.
 
 To run this test, build with `--localnet`. Set `NOCTIUM_SWIFT_LOCALNET_FIXTURE` to the proof fixture directory with additional `client.json` and `localnet.json` files in the native header's formats. The test uses the funded public development seed and creates its own journal under the fixture directory. Use `TEST_RUNNER_NOCTIUM_SWIFT_LOCALNET_FIXTURE` with Xcode. Execute funded integration tests against the same seed serially.
 
@@ -524,7 +472,7 @@ Run `noctium-runtime ARTIFACT_DIRECTORY --check-state STATE_FILE --expect-reject
 
 The K9 claim in the iOS simulator needs evidence on Ledger 10.
 
-A 26 December Ledger 10 K9 receipt replay finalized a fresh Swift deployment at block 5 and claim at block 8 on its own disposable network. The live Rust auditor checked canonical inclusion, the submitted proof, and both public states before teardown. See the [receipt replay procedure](private-claim-receipt-replay.md), [mobile receipts](private-claim-receipts-2026-12-26.json), and [four-host receipt report](private-claim-desktop-receipts-2026-12-26.json).
+The retained K9 claim receipts document their recorded runs. The paused-host decision leaves current Swift host evidence open.
 
 The SDK has not run on a physical device. It has no interface for an application's own wallet, node or journal. [Swift smoke tests](../../sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift) · [Follow-up issue](https://github.com/awjreynolds/noctium/issues/87)
 

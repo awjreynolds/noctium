@@ -1,6 +1,6 @@
 # Reproduction runbook
 
-Run steps in order from the repository root. "Run" means the pack's author, a coding agent, ran the step at `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` on 22 December 2026 using macOS ARM64, Python 3.15.1 and Node 24.14.1. These results are not independent. A reviewer should repeat them in a separate environment and record the results in the [review record](findings-template.md#review-record).
+Run the steps in order from the repository root. Record the commit, tools and results in the [review record](findings-template.md#review-record). The earlier Ledger 9 timings do not apply to this target.
 
 ## Prerequisites
 
@@ -18,19 +18,15 @@ Obtain expected digests from the owner through a separate authenticated channel 
 
 ## 1. Identify the source
 
-**Run. Passed in under 2 seconds.**
-
 ```sh
 git rev-parse HEAD
-shasum -a 256 profiles/midnight-ledger-9-zkir-3.2.1-target.json
+shasum -a 256 profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 python3 -B scripts/check-branding.py
 ```
 
 Compare the commit, profile and operation source digests with [scope](scope.md). The branding script checks tracked files for retired project names. It is not a security check.
 
 ## 2. Check private-claim records
-
-**Run. Passed in under 1 second in total.**
 
 ```sh
 python3 -B tests/check-private-claim-current.py
@@ -48,8 +44,6 @@ Expected results:
 
 ## 3. Check mint records
 
-**Run. Passed in about 2 seconds in total.**
-
 ```sh
 python3 -B scripts/proofs/check-funded-mint-evidence-join.py
 python3 -B scripts/proofs/check-confidential-token-mint-case.py
@@ -62,8 +56,6 @@ The case checker reads 80 files. Expect status `pending_exact_head_replay`, `sam
 
 ## 4. Check escrow records
 
-**Run. Passed in under 1 second.**
-
 ```sh
 python3 -B tests/test_linked_escrow_sequence.py
 python3 -B tests/test_escrow_linked_policy_diff.py
@@ -73,8 +65,6 @@ These tests check the programs that read the escrow records. They verify no proo
 query no ledger.
 
 ## 5. Check SDK and maintenance records
-
-**Run. Passed in about 2 seconds, plus package installation.**
 
 ```sh
 python3 -B -m unittest discover -s tests -p test_sdk_policy_reviews.py
@@ -95,17 +85,11 @@ node scripts/zkir/check-layout-migration.mjs docs/development/sdk-layout-migrati
 
 `npm ci` downloads two locked packages. The other commands work offline.
 
-| Record | Expected SHA-256 |
-| --- | --- |
-| Browser inspection | `964e0d2432d216ae3b1d8a30db2f992b9c02bdeaa57071635770420da304a9a8` |
-| Node maintenance recovery | `eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92` |
-| Layout migration | `67c20c718393d489b3a7e5797de8bb9d9f7a3867cf942de8e7e0478d69df8e8f` |
+Compare the inspected files to the output of each replay.
 
 The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
 
 ## 6. Review one operation from a bundle
-
-**Run after the pack commit by its author. `review` took 70 seconds for the claim and 4 minutes for the mint, on macOS ARM64 without network access.**
 
 One command reviews the public evidence for one operation. It covers the private
 claim and the confidential token mint.

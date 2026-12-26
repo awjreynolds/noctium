@@ -790,18 +790,6 @@ byte for byte. The offline check relies on the live producer for canonical
 chain membership and extraction from the sealed transaction. It grants no
 release approval. The combined replay stays pending.
 
-The [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
-verified all four finalized receipts against the local node. The public
-report SHA-256 was
-`878daef09111ecff317b70d46cf9ee2f0ecbb00728d410c3441e67ff3ab5bde5`.
-The two calls in the mint transaction shared intent ID
-`a8ebbb808de5d3d67476a7b162d67be31f7874da84369f1a2da9538956806ebc`.
-
-| Slot | Operation | Installed verifier SHA-256 |
-| --- | --- | --- |
-| 0 | `claimMint` | `0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc` |
-| 1 | `mint` | `1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6` |
-
 Before releasing their proofs, [both owners](../../scripts/proofs/native/funded_fields.rs)
 replayed their instructions and skip positions. Lean reconstructed each
 binding and commitment and compared the caller and mint fields with
@@ -811,14 +799,6 @@ bound the transaction to both finalized states and checked both V4 proofs
 against the installed keys. The public receipt omits the private inputs.
 Each owner removed its temporary case before returning its proof.
 
-The 2026-11-22 run used Ledger 9.1.0.1 and ZKIR 3.2.1 on the development genesis
-`823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d`.
-Finalized block `86e48eaaddf1cdfede2c10808d56e5874dc3b82b3a5cbeaf910561ae14633a66`
-includes the composed mint. The caller was
-`5cc249283f623f3f4966ccfaa93c406f5c26c8cd7abd5a50d9234bcf2e3ef42e`
-and the token was
-`7fa59ac1f5dd9bfa9e8bcf5f87dcdb6c0d5132da034e4afc732daa9845ea3be9`.
-
 The separate-owner replay runs a caller child and a callee child on the same
 development host. The callee prepares the private registration and mint
 witnesses. Each child keeps its call preimage and proves its slot against the
@@ -827,10 +807,6 @@ post-states and detached proofs. The test supplies both children an agreed
 synthetic opening outside the public exchange. Swapping the proof slots fails
 before submission.
 
-Block 61787
-(`c1b69eb69ff24419c05c3b2653bf5e97d5c53a304016a5cd3fc9944688f31ae1`)
-finalized this replay at extrinsic index 4, with Blake2b-256
-`38daa915e845fc792432196836efb3737c765d518f97271e8664234948192840`.
 Both finalized states match the proof owners' checked transitions. Independent certification of both deployed operations remains in [issue 105](https://github.com/awjreynolds/noctium/issues/105).
 
 The current [funded observer](../../scripts/proofs/native/receipts.rs)
@@ -841,7 +817,7 @@ public report records each slot with its address, entrypoint, bundle
 profile digest, installed verifier digest, deployment state digest and
 linked intent ID. The checker compares these records with the pinned
 verifiers and four receipts. This local check relies on the host's
-finalized state observations. The older report above predates these records.
+finalized state observations.
 
 Local assurance changes use python3 -B scripts/proofs/run-native-assurance.py --localnet confidential_token with the chosen case and test arguments. This patches a temporary copy of the original driver after checking its pinned digest. Supply the bundle, SRS and loopback endpoint variables below. The fresh isolated node uses http://127.0.0.1:29944.
 

@@ -33,23 +33,17 @@ lake env lean -o "$scratch/FramedRecordVectorCodec.olean" tests/FramedRecordVect
 lake env sh -c 'LEAN_PATH="$1${LEAN_PATH:+:$LEAN_PATH}" lean --run runtime/tests/FramedRecordVectorControl.lean' \
   sh "$scratch" > "$scratch/decodeReadings.control.json"
 lake env lean --run NoctiumMain.lean compile tests/FramedRecordVectorCodec.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/native"
 
 cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --lib
+  --lib
 libdir="$CARGO_TARGET_DIR/debug"
 clang -std=c11 -Wall -Wextra -Werror runtime/tests/framed_record_vector_control_smoke.c \
   -L "$libdir" -lnoctium_runtime "-Wl,-rpath,$libdir" -o "$scratch/framed-record-smoke"
 "$scratch/framed-record-smoke" "$scratch/decodeReadings.control.json"
 NOCTIUM_FRAMED_RECORD_VECTOR_CODEC_DIR="$scratch/native" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test framed_record_vector_codec -- --ignored
+  --test framed_record_vector_codec -- --ignored
 python3 scripts/check-compact-capability-register.py
 ```
-
-| Output | SHA-256 |
-| --- | --- |
-| `decodeReadings.control.json` | `d65f65c25db94ab5c00416631268bc694d6ee1508742568819d3e7e40d843dd5` |
-| `FramedRecordVectorCodec.Codec.decodeReadings.impact.json` | `b5f9c0b11f311dd502ccea773656b35bd3b884a10f53b5425fba51132e9eb073` |
-| `FramedRecordVectorCodec.Codec.decodeReadings.zkir` | `35c58510f7858cadbdd42de986ac95a48804d022ca9bb6fc9dbcb1e127877d3e` |

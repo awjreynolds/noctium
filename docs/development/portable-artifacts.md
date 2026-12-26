@@ -246,13 +246,9 @@ The native assembler now accepts `noctium-assemble --bundle DIRECTORY --manifest
 
 Low-level explicit-input assembly and the C ABI retain their documented trusted-artifact boundary. Hashes and matching schemas do not prove circuit/plan semantic equivalence, executable provenance, or correspondence with a deployed verifier key. The external source revisions and native-tool hashes are recorded declarations, not build attestations. Native parameter/key decoding and official checker/prover/ledger acceptance remain separate gates.
 
-## Reproduced private-claim bundle
+## Earlier private-claim bundle
 
-On 2026-11-16, the compiler source was exported from immutable revision `0851aca03586164708981742e9e833c080897661` into an isolated directory and built with Lean 4.35.0. Fresh compilation of `examples/PrivateClaim.lean` produced circuit and plan objects equal to the accepted native private-claim artifacts. The bundle used those fresh compiler outputs, the matching source/header/profile, public ledger parameters, accepted prover/verifier keys and original native build provenance. No witness, runtime configuration, proof preimage or private-state file was selected.
-
-The output at `/private/tmp/noctium-public-bundle-0851aca` contains 10 payloads totaling 471,777 bytes, plus a 2,153-byte manifest. Its manifest SHA-256 is `17265934c3891263c3d7acb62abbb21777add0bf4131f28e3e909a1b3cb1d583`. A fresh native process with `env -i PATH=/usr/bin:/bin` verified the bundle against this external digest. No Node process participated. This packages previously accepted keys and parameters. It does not constitute a new deployment or proof run.
-
-Eleven focused Rust tests cover canonical/reordered assembly, retained bytes after file mutation, every payload role's tampering rejection, target/source pin and plan mismatches, known private files and unknown plan fields, traversal/path conflicts/shared directory casing/symlinks, Unicode logical-name rejection with UTF-8 source preservation, missing/extra files, unsupported schemas and external-digest authentication. Synthetic key fixtures test integrity behavior only. The real bundle above exercises the accepted claim materials.
+An earlier isolated build compared fresh compiler output with retained private-claim artifacts. It did not establish a new proof, deployment, or current release evidence. The focused artifact tests use synthetic keys for integrity checks.
 
 ## Generate TypeScript from Lean
 

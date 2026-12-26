@@ -18,7 +18,7 @@ These are the versions at that commit. The target has since moved to Ledger 10 w
 | Profile | SHA-256 | Use |
 | --- | --- | --- |
 | Ledger 9, ZKIR 3.2.1 target | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` | Main compilation target for this review |
-| [Foundation source policy](../../profiles/foundation-source-v1.json) | `173d14d714fdf89c29866a270c22aa06e85d326bbcf8954f947f4fb08c5730b4` | Limits the source and scoped privacy claims for two operations |
+| [Foundation source policy](../../profiles/foundation-source-v1.json) | This review used the policy to limit source and scoped privacy claims for two operations |
 
 The older Ledger 9 profile and the 3.3.0 continuation target are excluded.
 
@@ -32,7 +32,7 @@ The older Ledger 9 profile and the 3.3.0 continuation target are excluded.
 | --- | --- | --- |
 | Private claim | `PrivateClaim.claim` | [PrivateClaim.lean](../../examples/PrivateClaim.lean) `060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201` |
 | Bounded scalars | `BoundedScalars.apply` | [BoundedScalars.lean](../../examples/BoundedScalars.lean) `e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e` |
-| Confidential token | `registerWithKey`, `mint`, `sweep`, `transfer`, `_move`, `burn`, `clearMemos`, `totalSupply`, `isRegistered`, `balanceOf`, `pendingOf`, `computeAccountId`, `approve`, `allowance`, `transferFrom`, `burnFrom` | [ConfidentialToken.lean](../../examples/openzeppelin/ConfidentialToken.lean) `0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3` |
+| Confidential token | `registerWithKey`, `mint`, `sweep`, `transfer`, `_move`, `burn`, `clearMemos`, `totalSupply`, `isRegistered`, `balanceOf`, `pendingOf`, `computeAccountId`, `approve`, `allowance`, `transferFrom`, `burnFrom` | [ConfidentialToken.lean](../../examples/openzeppelin/ConfidentialToken.lean) |
 | Composed mint | `TokenMinter.claimMint` with `mint` | [ConfidentialTokenComposition.lean](../../examples/openzeppelin/ConfidentialTokenComposition.lean) |
 | Eligibility escrow | `EligibilityRegistry.authorize` with `EscrowVault.release` | [EligibilityEscrowComposition.lean](../../examples/EligibilityEscrowComposition.lean) |
 | SDK fixtures | `TypedWitness.ScalarWitness.claim`, `TypedWitness.PairWitness.claim`, `TypedWitness.PairCallArguments.claim`, `TypedWitness.PairCaller.forward` | [WitnessSource.lean](../../tests/WitnessSource.lean) `2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8` |

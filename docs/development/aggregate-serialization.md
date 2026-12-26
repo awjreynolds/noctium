@@ -54,7 +54,7 @@ The Compact 0.36.1 results below are for frames without version bytes, which `en
 
 The payment example contains a tuple, a fixed vector, a fieldless enum and a two-byte memo. Its input frame ends in `[200, 255]`. Both Noctium and Compact 0.36.1 return `[44, 1, 1, 0, 1, 1, 12, 42, 0, 0]` and reject a wrong UInt, Bool or ordinal in the prefix. The hosted helper and native checker agreed on the Native frame, and the host rejected the modulus encoding.
 
-The readable payment circuit emits the same ZKIR bytes as the prior helper program at `535bc33`. The authenticated host session and native checker agreed on the payment result and rejected the three malformed frames. Authoring also rejects an incorrect frame width and an output lacking explicit disclosure. [Focused Rust test](../../runtime/tests/aggregate_serialization.rs)
+The readable payment circuit and native checker exercise the payment result and reject malformed frames. Authoring also rejects an incorrect frame width and an output lacking explicit disclosure. [Focused Rust test](../../runtime/tests/aggregate_serialization.rs)
 
 For the approval entrypoint, Compact 0.36.1's pure evaluator and Noctium's authenticated host both returned 42 from `[44, 1, 1, 0, 1, 0, 12, 42, 200, 255]` and rejected changes at offsets 2, 4 and 5 to 0, 0 and 1 respectively. The pinned checker accepted the matching statement and rejected the same changes in the private preimage. It also rejected changing 42 to 43 while keeping the committed return. These results qualify the new entrypoint at the source and native checker boundaries. [Compact 0.36.1 release](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.36.1) · [Focused Rust test](../../runtime/tests/aggregate_serialization.rs)
 
@@ -62,21 +62,7 @@ The vector lookup returns 12, 42 and 88 for positions 0, 1 and 2. The Rust host 
 
 Compact 0.36.1 rejected direct `options[position]` with a runtime index. Its explicit three-case implementation with a bound assertion returned the same three values and rejected the same two invalid positions. This comparison covers behavior with the fixed vector and public frame used above. [Compact sequence reference rules](https://docs.midnight.network/compact/reference/compact-reference#tuple-vector-and-byte-vector-references)
 
-The selected `choose` entrypoint from compiler revision `8002a38` finalized on the pinned Ledger 9.1.0.1 localnet. The Rust client generated the ZKIR 3.2.1 proof, funded both transactions with the development wallet, and verified the exact finalized contract state. The authenticated manifest digest was `114b2a3901d9ef0393103a9f31d128452cd3fd06aeab71906cdb3705a6009f49`.
-
-| Vector lookup action | Finalized block | Transaction ID |
-| --- | ---: | --- |
-| Deploy | 31598 | `c5cd0bf53321868361ac621ba683756a2aeb27089b077ad768bbbbf7c7b9faed` |
-| Call | 31601 | `0cda6c71eb67593d3faf752e4602a932d20e35f2ff06df4a7eaea8aa592d8daf` |
-
-Using direct byte reads for the memo reduced the circuit from 1,025 to 987 rows and brought K from 11 to 10. The native proof finalized on the pinned Ledger 9.1.0.1 and ZKIR 3.2.1 localnet.
-
-| Action | Block | Transaction ID |
-| --- | ---: | --- |
-| Deploy | 31155 | `3c4a54af494cf956a776d86a932dca9dd13278ff100ce1fc9e2175bda2d5cb66` |
-| Call | 31158 | `897f87eb33d07d0627c0534cd6977283307c9027d9ee9600ca72a513a2b515d1` |
-
-The `readPayment` entrypoint returns the decoded record through `return payment`. Noctium's authenticated host and native call reconstruct the same record that the pinned Compact evaluator returns. The funded relation used K9 and 298 rows. Static byte slicing now reduces it to 275 rows at K9. [Named aggregate returns](committed-returns.md) · [Circuit sizes](oz-compile-performance.md#reuse-existing-byte-leaves)
+The `readPayment` entrypoint returns the decoded record through `return payment`. The native test checks the decoded record and its committed return. [Focused Rust test](../../runtime/tests/aggregate_serialization.rs) · [Named aggregate returns](committed-returns.md)
 
 The `inspectPayment` circuit emits a record, a vector, a Bool and a fixed byte string. Its entrypoint commits them in a different order and the Rust SDK returns each value by name. The native checker rejects changing the private frame under the original commitment. Payload-carrying wire enum variants and wider host qualification remain open.
 

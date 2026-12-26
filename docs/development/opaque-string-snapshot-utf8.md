@@ -1,8 +1,8 @@
 # OpaqueString Cell snapshot UTF-8 check
 
-This page records a run with Compact 0.36.1 on
-[an earlier target](../guide/README.md#the-target-profile). Its commands need the
-revision of that run. Compact 0.38.0 gives the same results.
+This page describes a historical run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands require the
+original tool and target versions. The page does not report a current-target result.
 
 Issue [#1900](https://github.com/awjreynolds/noctium/issues/1900) adds one scoped `C-ADT-CELL-READ` C ABI check. The source-emitted `OpaqueCells.store` operation produces the populated state, and `OpaqueCells.readText` checks the same state through the native relation. The pinned Compact 0.36.1 runner supplies the matching empty and populated text values.
 
@@ -10,16 +10,10 @@ The C `noctium_ledger_cell_get` result is an empty `opaqueString` for the initia
 
 The negative fixture replaces the second text byte with `28`, yielding `c3 28 00 ce bb`. It retains the five-byte atom, Compress alignment, canonical tagged serialization, and expected snapshot length. The request uses the new snapshot's SHA-256 digest. The getter returns `INVALID_ARGUMENT` (status 1) and zero result token. A second request supplies the empty snapshot digest for the valid populated snapshot and independently returns `INVALID_ARGUMENT` with zero token.
 
-| Artifact | SHA-256 |
-| --- | --- |
-| Lean source | `d7e988b4364be01412103f612b836e1f94f479ee90768ccc4bfea5212431de6e` |
-| Compact source | `e071e89f59eec972df0bc51b297ae9d21d36895cc7807c7be0e1bcfabe9f3126` |
-| selected `store` Impact plan | `c2f2f7ac22b978e5ba3bc1f254c6c2dc053a21306922089b5194bc3b022d5fc6` |
-| selected `store` native ZKIR | `644cb7e79c1b5f375e124923f9f5a2c1693789ac28f2076062adefa523d5a528` |
-| selected `readText` Impact plan | `07022852ad58dad33645ce94f19dbb863f59aa7fac5f6d7cc6a12e5870003076` |
-| selected `readText` native ZKIR | `ee7377efa39c229d07398d84341fe0d69633280fd898777027ab8bd4caee94e7` |
+Artifact digests from this historical run are omitted.
 
-The check ran from source revision `15098d9a5e7a78226bda872143c8189483d22d81`, using Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0, Lean 4.35.0, Rust 1.100.0, and the selected Ledger 9.1.0.1 / ZKIR 3.2.1 profile. Set `COMPACTC_0361` and `COMPACT_RUNTIME_0210` to those pinned tools. Run from the repository root:
+
+The checks below describe the historical run on the pinned Ledger 9 profile. They do not report a current-target result. Run from the repository root with the named historical tools:
 
 ```sh
 NOCTIUM_SHARED_ROOT="${NOCTIUM_SHARED_ROOT:-$(

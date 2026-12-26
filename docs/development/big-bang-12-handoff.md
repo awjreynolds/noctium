@@ -206,8 +206,6 @@ replacement at block 11 from `Submitted` and the lock at block 17 from
 `AwaitingCas`. Each first recovery issued one private compare-and-swap.
 Both terminal replays observed head 17 and issued none.
 
-The local macOS archive SHA-256 is
-`d2d9f292c75ee145abda9f8e719bb05a20dea4a0fc49207e2cd8faf020885dcb`.
 The runner checks the archive digest before installation, disables npm
 scripts, and builds the TypeScript output independently for comparison.
 The worker loads the installed Node adapter, transaction driver and addon.

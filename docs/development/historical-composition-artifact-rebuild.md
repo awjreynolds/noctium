@@ -57,16 +57,9 @@ mark both native relations unqualified, and list four artifacts with role
 
 ## Exact artifact hashes
 
-The hashes below match the corresponding caller and callee hashes in
-`independent-composition-receipt.json`.
-The complete output directories from the two compiler builds were byte-identical.
-
-| Artifact | SHA-256 |
-| --- | --- |
-| `IndependentCaller.claim.impact.json` | `449add20ec83c81628404e07f29cc1f7367387bc46f92eef581b2edb139bbe1d` |
-| `IndependentCaller.claim.zkir` | `a34ca6dfd66edf227ca6fa47e693c0f7211c5ffa95d1e7d4e07176857b1b5e2a` |
-| `IndependentCallee.advance.impact.json` | `aa17a5cf71a06f54a6c0164b795601186b8cf693e1b4ff50c38afa3fae5f6de7` |
-| `IndependentCallee.advance.zkir` | `60b1f448ad806bbeae706618acc943d5d5c8c208a9578217be527867823ef977` |
+The artifact hashes match the corresponding caller and callee hashes in
+`independent-composition-receipt.json`. The complete output directories from
+the two compiler builds were byte-identical.
 
 The JSON checks reused `strict_json_bytes` from
 `scripts/proofs/check-private-claim-lowering.py`. They verified the profile and
@@ -77,9 +70,8 @@ headers, and each plan-to-relation filename mapping.
 
 I changed `increment count by 1` to `increment count by 2` in a temporary copy
 of the 30556 source. The caller plan and relation kept their expected hashes.
-The callee plan changed from `aa17a5cf…e5f6de7` to
-`ed5b6200…bb2e0a9`, and its relation changed from `60b1f448…823ef977` to
-`c117c694…9b722902`. The source was restored after the build.
+The callee plan and relation changed after the source edit. The source was
+restored after the build.
 
 I also appended one newline byte to a copy of the caller relation. Strict JSON
 parsing still succeeded, but its digest no longer matched the receipt pin. This

@@ -51,8 +51,6 @@ accept the three valid points and refuse the 11 wrong pairs. Agreement with the 
 proved.
 
 From the repository root, use Python 3.11 or newer and the pinned Lean toolchain.
-The local statement export for this revision has SHA-256
-`294ff25bb3eae2e4e5ee5a67525e37669f8622bc57d2e754ea4b48d35c40499c`.
 Reviewers should inspect the model independently before accepting a pin.
 To produce the model for review, use a new file. The export is about 62 MiB.
 
@@ -94,6 +92,13 @@ source scripts/noctium-dev-env.sh
 python3 scripts/proofs/report-bounded-scalars.py \
   --output-dir build/experiments/bounded-scalars-report
 ```
+
+The 26 December 2026 replay used these SHA-256 digests for the Lean exports.
+
+| BoundedScalars export | SHA-256 |
+| --- | --- |
+| Source model | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` |
+| Compiled operation model | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` |
 
 The directory contains the existing detailed `report.json` and `report.md`,
 plus `proof-profile.json` and `proof-profile.md` from the shared contract.
@@ -364,8 +369,7 @@ This offline comparison neither replays the proofs nor checks finality.
 Each command removes the temporary exports and artifacts on exit. Redirect
 stdout to retain the JSON or Markdown.
 
-The 16 December local replay used model SHA-256
-`36890c6d154dfaee3a5afdc4543b802b6c1bed8a003a201a9572c4b2e7509a3b`.
+The 16 December local replay covered `EligibilityRegistry.authorize` only.
 The report covers `EligibilityRegistry.authorize` only. The
 `registry-preservation` check compiles the [operation proof](../../proofs/EligibilityRegistryOperation.lean)
 and compares both fresh files with the selected lowering and independent
@@ -434,21 +438,16 @@ binder names and reducibility hints. The audit runs
 to check the original byte limit and assertion updates starting from an
 empty list. The equivalence excludes arbitrary duplicate initial lists.
 
-On 24 December 2026 a fresh replay changed only the operation model and
-wrapper export digests again. Putting the two old digests back gives the old
-four files byte for byte. The compiler's coin list fix changed five definitions
-in the exported model and added two. None of them is a statement of this profile.
-
 The shared profile contains four
 roles. Each role has the exact axiom closure `[propext, Classical.choice,
 Quot.sound]`.
 
-| Role | Proof declaration | Proposition SHA-256 | Model SHA-256 | Proof-export SHA-256 |
-| --- | --- | --- | --- | --- |
-| `functional` | `Noctium.BoundedScalarsVerification.functional` | `686224e5e672bdeca2008ea8f9a4cb77889362d2419d41e76ed8a4766ab6ec5f` | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` | `3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7` |
-| `privacy` | `Noctium.BoundedScalarsVerification.privacy` | `eae82866076eb4e52f13c35e1fdb2a5fa46ba5f93a3b557a353eab34b00a3577` | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` | `3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7` |
-| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` | `50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef` |
-| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` | `50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef` |
+| Role | Proof declaration |
+| --- | --- |
+| `functional` | `Noctium.BoundedScalarsVerification.functional` |
+| `privacy` | `Noctium.BoundedScalarsVerification.privacy` |
+| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` |
+| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` |
 
 The operation rows name the audited wrapper declarations. Each wrapper has the
 original theorem's type and a proof term referring to that theorem. The
@@ -462,19 +461,9 @@ Only the two operation roles include the receipt, bundle, K7 parameter and
 verifier-key digests as related evidence. The source roles carry no receipt
 dependency.
 
-The [development chain run](bounded-scalars-finality.md) rejected 509 before
-submission and finalized 510 at block 8. The report does not repeat the
-network audit. Native semantic preservation, host ABI, finalized ledger
-identity and whole-compiler preservation remain open in this profile.
-
-The four output files have the following SHA-256 digests.
-
-| Output | SHA-256 |
-| --- | --- |
-| `report.json` | `7ef6d0f1fe8dba3d0899aa3a90faad791965fea6d3a46ee014f05e7d994bb571` |
-| `report.md` | `fbfae9fa71ed378ae84219b0151de60b6ac4f5724d7a4847ee1d2155983b1c33` |
-| `proof-profile.json` | `3200a21051f29d6861d3d1922e6ad5874a2f63830f1da29fee9b7672d6f41bcf` |
-| `proof-profile.md` | `63159d30158fd54794e2d71793bcf53a836f8e1db8086d820629953bb5267c68` |
+A separate [Ledger 10 development-chain run](bounded-scalars-funded-receipt.json)
+changed the total from 0 to 510. Native semantic preservation, host ABI and whole-compiler
+preservation remain open in this profile.
 
 On 16 December 2026 the sequential replay took about 448 seconds. The
 parallel replay took 210 seconds on the same 48 GiB Mac. All four files
@@ -668,13 +657,7 @@ accepted the original statement and rejected a change to its first public
 push from 14 to 13. The test also rejected a mismatched reply amount and
 a false flag. A separate run on ZKIR 3.2.1 rejected K8 parameters.
 
-| Input or product | SHA-256 |
-| --- | --- |
-| 3.2.1 CLI | `79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc` |
-| Call | `7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab` |
-| K7, ZKIR 3.2.1 | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
-| Prover key | `6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45` |
-| Verifier key | `09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd` |
+The K7 proof and keys belong to this historical ZKIR 3.2.1 run.
 
 To repeat the independent key generation, put the K9 file named
 `bls_midnight_2p9` and the generated call in a fresh directory. From
@@ -756,11 +739,7 @@ python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar build/expe
 
 The replay runs all named Rust tests. It stops when one of the parameter files is missing.
 
-| Product on ZKIR 3.2.1 | Callee K7 | Caller K8 |
-| --- | --- | --- |
-| Rows | 108 | 234 |
-| Prover key SHA-256 | `a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc` | `0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e` |
-| Verifier key SHA-256 | `89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad` | `a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c` |
+The saved K7/K8 outputs belong to this historical ZKIR 3.2.1 run.
 
 These proofs cover one assembled intent. They establish neither settlement
 nor a general caller preservation theorem. The SDK report keeps processor,
@@ -953,9 +932,7 @@ the pinned circuit and checks its digest against the CLI key. Both builders
 match the tagged bytes of a separately constructed two-cell state with
 the inspect key and a fixed test nonce. The test also checks the tagged
 decode and re-encode and compares each returned address with the SHA-256
-digest of the raw bytes. The SHA-256 digest of the three concatenated
-raw addresses in seed order is
-`408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc`.
+digest of the raw bytes. The three addresses were derived from the historical Ledger 9 serialization.
 
 Changing the amount, removing the key from inspect or changing the nonce
 changes each address. The comparison uses the same Ledger 9 serializer on both paths. The

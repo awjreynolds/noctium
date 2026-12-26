@@ -98,8 +98,7 @@ first run. Both observations stayed in the sample. Host load varied.
 These results support neither a general speedup nor a general slowdown.
 They exclude key generation time, deployment costs and ledger execution.
 
-All 42 proofs per run verified against the same ordered statement,
-SHA-256 `de2581236f18a02a86d50e51fe3c3aee11f25d6a184cd4de8006c121dc5e7d54`.
+All 42 proofs per run verified against the same ordered statement.
 Each child rejected a changed public field, an incorrect expected result
 of 509 and a stale total. The local log validator checks the test outcome,
 input and key digests, pair order, warmups, proof flags, units and positive

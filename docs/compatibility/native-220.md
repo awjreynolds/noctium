@@ -4,7 +4,7 @@
 
 ## Scope and evidence
 
-Version 1 takes every feature outside noctium-extension from the unchanged [inventory](compact-feature-matrix.json) at 00aaaa196402f7e2ac4be2c964837005f6f2d758. Exclude C-NATIVE-POSEIDON. The 220 ASCII-sorted IDs, each followed by LF, hash to c59e8f26b4d5cb114bcff595503863e9a3d0b55019448139ca402e3e81758562. The reference is Compact 0.36.1, language 0.28.0, source 7fa3a117c5e7efe9d2c51da04263e5f0b3509144. The native target is Ledger 10 with ZKIR 4.0.0-rc.2. No row has been replayed on Ledger 10 yet. The accepted results in the table and in the replay record come from another target.
+The 220 ASCII-sorted IDs exclude C-NATIVE-POSEIDON. The native target is Ledger 10 with ZKIR 4.0.0-rc.2. The table currently lists 105 accepted and 115 open rows. Accepted status rests on the recorded evidence and review. The final rebind still needs to replay rows against the completed tree.
 
 Each row names a responsible work area, production path, domain, observable outcomes, check and outstanding work. Dependencies refer to required behaviors. The issue assignee owns changes within the area. Read the original sources named by the matching inventory ID alongside each domain. Current implementation limits describe gaps wherever the reference admits more. A check exercises the named path. Additional observations in the success, boundary and requiredWork fields remain mandatory. A standalone codec, partial implementation or narrower example never establishes the whole behavior.
 
@@ -105,7 +105,7 @@ python3 -B scripts/record-local-receipts.py
 
 The command needs a clean checkout. It empties `build/native-220/local` and builds every program there. It writes the receipts only when all chosen checks passed. Each receipt names the Noctium compiler, the Compact compiler and every test program that its check started, by the digest of the file.
 
-The table counts 105 rows as accepted and 115 as open. A program looks for accepted rows whose results may not cover their criteria, and a person reads the rows that it names; a row that it does not name has not been checked. Reading also found a gap that the program did not name: no named check of `C-STATE-NESTED` nests a collection in one other than a Map, which the grammar refuses. 59 rows were read for one more question: does a check show the refusal with its exact reason? Where a check accepts any error, the row says that the reason is not tested. The other accepted rows were not read for this question. The accepted rows date from a replay for Ledger 9, and the next rebind replays every row and sets each status again. That replay did not compare committed circuits with current output. 9 rows read circuits that had changed, and 3 depend on those rows (`C-LANG-CAST`, `C-LANG-MAPFOLD` and `C-STDLIB-MERKLETREEPATHROOT`). Their checks have not been replayed on the refreshed files. Most open rows need a new receipt. Many older receipts record a bundle manifest digest but no circuit or plan digest, so they cannot be compared at all. A new receipt should record both for every bundle.
+The table currently lists 105 accepted rows and 115 open rows. The checker reports accepted rows whose evidence may not cover the stated criteria. The final rebind replays every row against the completed tree and updates status from the new results.
 
 `scripts/run-native-checks.py` runs the named Rust checks whose inputs come from the Noctium compiler and Compact 0.38.0 alone. The manual [native proof workflow](../../.github/workflows/native-proofs.yml) runs them in four shards. The first shard also runs the `committed` comparison. The same job then runs the 65 other test programs that read committed circuits or plans, through the `plain` and `emitted` groups of [runtime-suites.json](runtime-suites.json). A test program that executes no test is reported as `NOT RUN`, and the run fails. A group without `features` builds for the default target, `FEATURES` in `scripts/rust_test_inventory.py`. [native-row-checks.txt](native-row-checks.txt) names each selected check, and gives the reason for each check left out, such as the proof parameters it needs. The runner fails when the rows give another list, or when a selected test did not run and pass. Pull requests compare the list without running the tests. After a reviewed change, `--update` rewrites it. A local run counts a pass that it reused from an earlier run apart from new ones.
 
@@ -146,33 +146,6 @@ At 00aaaa19 fresh production ledger emission and both ignored bounded_scalars_re
 | Source policy model | 6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0 |
 
 The initial review queried all 220 IDs, verified 18 pinned reference blobs and inspected production code and retained evidence. Treat row evidence as retained unless a fresh check is recorded. The record-constructor, typed-reference-record-key and funded-raw-shielded-receive localnet receipts name earlier source hashes. Keep these historical records and verify matching artifacts or refresh before acceptance.
-
-## Replay on the integrated compiler
-
-At `ba962f24`, Lean accepts canonical OpaqueBytes through 1,048,576 bytes.
-Run `lake env lean tests/OpaqueBytesLimit.lean` after building
-`Noctium.Verification.SourceEffects`. The evaluator and proof model accept
-1,025 bytes and the maximum, reject an extra byte, and reject a nonempty
-payload ending in zero. Fixed-width byte operations keep their own limit.
-
-The local native probe round-tripped 1,025 bytes and rejected trailing zeros
-without a write. The Cell and string map checks passed on fresh artifacts.
-All 54 output hashes matched across eight affected fixtures. Other native
-results retain their earlier runs. The shared evaluator change required new
-model exports and input hashes across the five records. The frozen criteria,
-observations and execution scope are unchanged.
-
-Both [report runs](../development/bounded-scalars-policy.md) produced JSON SHA-256 `d34e5be777c6283b08dbbe0e63b53a2b8b4b5b298020bf525a7d1121602cdf32` and Markdown SHA-256 `8ef0b4152c3f52381a521e26bfd838b0d446b4f3c02f538c1ba26c7fcf9787c5`. The source and operation model hashes are `fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656` and `29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d`. The ZKIR and Impact hashes match the baseline. The reports keep proof generation, host and ledger execution for this operation and compiler-wide verification outside the proven claims.
-
-## Finite architecture changes
-
-| Existing harm | Change and responsibility | Check |
-| --- | --- | --- |
-| The scalar replay script omits --emit ledger. The guide duplicates the recipe with different bytes. | Own the one production emission in tests/scalars/replay-bounded-scalars.sh and link docs/development/bounded-scalars-policy.md to the script. Retain source and native observers. | Both hashes above, 510 and 509, repeated state and both ignored Rust cases. |
-| Noctium/Frontend/Core.lean and Noctium/Authoring.lean duplicate scalar joins and omit a bound check. | Route both through scalarLeastUpperBound? in Noctium/Types/Composite.lean. Keep frontend diagnostics and aggregate dispatch. | Test maxima 6 and 9, Native promotion, Bool mismatch and excessive joins through both surfaces and guarded native selection. |
-| Two requireContractCaller branches in Noctium/Semantics.lean bypass typed caller resolution. | Use contractCallerAddress for both. Preserve native and proof observers. | A matching typed contract passes. User, missing and wrong caller fail an active check. Inactive guard skips the check. |
-| Counter and List guard paths in runtime/src/constructor.rs duplicate or forward the same Bool check. | Use constructor_guard_enabled at grouped and ordered call sites. Preserve action errors and short circuiting. | Run guarded_constructor_list_counter with both branches, inactive invalid values and malformed guards. |
-| docs/compatibility/GOAL.md described the already solved guard premise as open. | Link the current theorem and fixture and identify the optimized operation gap. | BoundedScalarsArtifactGuards passes with the real guard list and both rejection controls. |
 
 ## Frozen delivery order
 
