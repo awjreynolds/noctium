@@ -6,7 +6,7 @@ The kernel checks a proposition under its assumptions. A reviewer must decide wh
 
 Does the native VM accept exactly the coordinate pairs accepted by the Lean membership predicate?
 
-Yes, for every pair tested. No proof covers all pairs. The [coordinate controls](../development/mint-proof.md#coordinate-admission), at `4c976bee`, test 14 pairs on ZKIR 4.0.0-rc.2: three valid points and 11 wrong pairs. Four of the wrong pairs change only the x of a valid point.
+Yes, for every pair tested. No proof covers all pairs. The [coordinate controls](../development/mint-proof.md#coordinate-admission) test 14 pairs on ZKIR 4.0.0-rc.2: three valid points and 11 wrong pairs. Four of the wrong pairs change only the x of a valid point.
 
 - **Off-circuit check.** When `check` runs `from_coordinates`, the native code tests the curve equation with both coordinates, then the subgroup. It rejects all 11 wrong pairs.
 - **Real proofs.** The prover stops at the same check, so it builds no proof for a wrong pair. The proofs for the three valid points verify.

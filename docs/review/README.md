@@ -6,7 +6,7 @@ The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 Decem
 
 - The first [`burnFrom` equivalence](evidence-index.md#confidential-token), replayed at `5c4452d0`.
 - The [later token equivalences](evidence-index.md#later-token-equivalences) for every entrypoint except `mint`: `approve` at `53627e56`, `transfer` at `ca763462`, `registerWithKey`, `sweep` and `transferFrom` at `f0cb7996`, and the other ten at `bf95fcd6`. These ten include second theorems for `burn` and `burnFrom`.
-- The [Jubjub coordinate controls](specification-questions.md#1-jubjub-coordinate-admission) for ZKIR 4.0.0-rc.2, at `4c976bee`.
+- The [Jubjub coordinate controls](specification-questions.md#1-jubjub-coordinate-admission) for ZKIR 4.0.0-rc.2.
 
 The [bundle review command](runbook.md#6-review-one-operation-from-a-bundle) and the operation sequences and revision comparison in runbook section 7 were also added later. Other later work is not described.
 

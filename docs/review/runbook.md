@@ -220,7 +220,7 @@ None of these was run for this pack.
 | ---: | --- | --- | --- |
 | 6 | [BoundedScalars profile](../development/proof-profiles.md#verified-boundedscalars-snapshot) | 448 s serial or 210 s parallel, on a 48 GiB Mac. Cache effects are included. | Four historical output digests are in the guide |
 | 7 | [Mint proof and artifact checks](../development/mint-proof.md#offline-verification) | Not recorded there | Emitted digests in the next table. The verifier rejects changed public fields. |
-| 8 | [Jubjub point controls](../development/mint-proof.md#jubjub-points) and [coordinate admission](../development/mint-proof.md#coordinate-admission), the second at `4c976bee` for ZKIR 4.0.0-rc.2 | Not recorded | Six admission tests pass and match the [coordinate table](../development/mint-proof.md#coordinate-admission) |
+| 8 | [Jubjub point controls](../development/mint-proof.md#jubjub-points) and [coordinate admission](../development/mint-proof.md#coordinate-admission) for ZKIR 4.0.0-rc.2 | Not recorded | Six admission tests pass and match the [coordinate table](../development/mint-proof.md#coordinate-admission) |
 | 9 | [Clean ScalarWitness build](../development/sdk-clean-build.md) | See the guide's stage table | Matches the reviewed edition, using about 2 GiB |
 | 10 | [Linux SDK qualification](../development/typescript-sdk-replay.md#linux-qualification-results) | Retained runs took 2 h 1 min 34 s and 1 h 29 min 28 s | `ScalarWitness.claim` only |
 | 11 | [Clean mint localnet replay](../development/mint-proof.md#clean-local-network-replay) and [escrow replay](../development/eligibility-escrow.md#atomic-pair-evidence) | Not recorded as a full duration here | New finalized receipts for the frozen commit |
