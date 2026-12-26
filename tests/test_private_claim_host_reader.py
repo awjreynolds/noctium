@@ -151,12 +151,12 @@ def controls(raw, **options):
 class PrivateClaimReaderTests(unittest.TestCase):
     def test_retained_report_of_all_hosts(self):
         """test_all_hosts_and_scopes covers the other modes with made-up reports."""
-        pin = "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"
-        raw = (HERE.parent / "docs/development/private-claim-hosts-all-2026-12-18.json").read_bytes()
+        pin = "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895"
+        raw = (HERE.parent / "docs/development/private-claim-hosts-all-2026-12-26.json").read_bytes()
         options = dict(
             mode="all",
-            android_aar_sha256="63b111f12e5fd68c33a92304f567ac063bcc4f88d71cec06f7ea361d600d0169",
-            cpp_library_sha256="ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3")
+            android_aar_sha256="e720e76c29650821ccd8d7c669edcd95aefda6f52ed6bd34450b060daf0018e5",
+            cpp_library_sha256="d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce")
         self.assertEqual(CHECK(raw, report_sha256=pin, **options), pin)
         self.assertGreater(controls(raw, **options), 300)
 

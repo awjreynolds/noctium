@@ -4,23 +4,23 @@ The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exer
 
 ## Retained development evidence
 
-The [18 December mobile replay](private-claim-receipts-2026-12-18.json) used separate
+The [26 December mobile replay](private-claim-receipts-2026-12-26.json) used separate
 disposable networks. Swift deployed at block 5 and called at block 8.
 Android deployed at block 9 and called at block 12. In a separate
-[desktop replay](private-claim-desktop-receipts-2026-12-18.json), Rust
+[desktop replay](private-claim-desktop-receipts-2026-12-26.json), Rust
 and C++ each deployed at block 5 and called at block 8. All four addresses
 and all eight transaction IDs were distinct. The live Rust auditor
 checked canonical inclusion, the submitted proof and both public states on
 each network. The runner checked separately measured executable and package hashes.
 
-The [Rust recovery replay](private-claim-rust-recovery-2026-12-18.json)
+The [Rust recovery replay](private-claim-rust-recovery-2026-12-26.json)
 deployed at block 4 and called at block 7 on a fifth disposable network.
 Four more disposable ledgers exercised lost submission replies. The
-[Rust](private-claim-rust-recovery-suffix-2026-12-18.json),
-[C++](private-claim-cpp-recovery-suffix-2026-12-18.json) and
-[Swift](private-claim-swift-recovery-suffix-2026-12-18.json) runs each
+[Rust](private-claim-rust-recovery-suffix-2026-12-26.json),
+[C++](private-claim-cpp-recovery-suffix-2026-12-26.json) and
+[Swift](private-claim-swift-recovery-suffix-2026-12-26.json) runs each
 deployed at block 5 and called at block 8. The
-[Android emulator](private-claim-android-recovery-suffix-2026-12-18.json)
+[Android emulator](private-claim-android-recovery-suffix-2026-12-26.json)
 deployed at block 9 and called at block 12. Each driver dispatched one
 call submission, withheld the reply, then loaded the same sealed call
 without a wallet seed. The shared auditor verified each complete proof.
@@ -42,11 +42,11 @@ record and the reviewed deployment. The records agree on the operation,
 manifest, K9 parameters and state digests. Offline comparison does not repeat
 proof verification or establish identical binaries or proof statements.
 These runs cover three macOS hosts and an Android emulator on development networks.
-It grants no release approval.
+These runs grant no release approval.
 
 ## Offline preflight
 
-Use Python 3.11 or later and the [reviewed deployment audit directory](private-claim-deployment-audit.md). In this worktree the directory is `build/experiments/bb9-claim-deploy`. The runner checks the reviewed record, native bundle, public K9 proving parameters, and pinned synthetic fixture. It also checks K12 funding parameters and the three `dust/11/spend.*` files under the audit directory's `params/`. Supply `--funding-cache` if the funding files live elsewhere.
+Use Python 3.11 or later and the [reviewed deployment audit directory](private-claim-deployment-audit.md). The runner checks the reviewed record, native bundle, public K9 proving parameters, and pinned synthetic fixture. It also checks K12 funding parameters and the three `dust/11/spend.*` files under the audit directory's `params/`. Supply `--funding-cache` if the funding files live elsewhere.
 
 ```sh
 claim_raw="$PWD/build/experiments/bb9-claim-deploy"
@@ -252,19 +252,19 @@ one shared auditor digest and the archived 75-field digest.
 
 ```sh
 python3 -B scripts/proofs/check-private-claim-receipt-batches.py \
-  --mobile-receipts docs/development/private-claim-receipts-2026-12-18.json \
-  --mobile-receipts-sha256 4a089e2300a60b6d65c8c915d7346a55dfd45601c4d00988173c94089231c395 \
-  --mobile-auditor-sha256 58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c \
-  --mobile-binary-sha256 swiftRuntime=18325899f5c5cf9bfbf473b705ca2567ae8676fb109ffe83da86c9f8f7778d13 \
-  --mobile-binary-sha256 swiftTests=d6dcaf404829a8611695ab36ba036581e5cf6c7db8be32889e01a48616e64408 \
-  --mobile-binary-sha256 androidAar=0a3759323c265ec942faacc3ab8850829f369b90d959f9e71bbde26b7b22fd68 \
-  --mobile-binary-sha256 androidApk=e29bc4ea4ed6a559e4690c5cd5139af42a7487560d072f07b1e84a7e22d73d95 \
-  --desktop-receipts docs/development/private-claim-desktop-receipts-2026-12-18.json \
-  --desktop-receipts-sha256 cf3cc44dd3ec8c6d2cbb396c16d94e4a8e584fc31f40cbb9106375564b49f7fd \
-  --desktop-auditor-sha256 58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c \
-  --desktop-binary-sha256 rustTests=80bc68e0a046f8ce3800cb1bc50ad59b8e8a1814adeead076ab634d3183fa3b4 \
-  --desktop-binary-sha256 cppTests=c449d81f51c72593802f7775ad6de9598cbac7baa569f3935243939f7a53e3d5 \
-  --desktop-binary-sha256 cppRuntime=ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3 \
+  --mobile-receipts docs/development/private-claim-receipts-2026-12-26.json \
+  --mobile-receipts-sha256 bfaa295d2edd6a19c1627302a61883c4cf3935971b6c415f8298f35c1eb07351 \
+  --mobile-auditor-sha256 8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874 \
+  --mobile-binary-sha256 swiftRuntime=807062bdadbc3796152080134af7188e846608a03a87cb56702374963f340b90 \
+  --mobile-binary-sha256 swiftTests=21c2d6186445445f1ceb733531e10029a43b499d67f983be6b871a131f4ce137 \
+  --mobile-binary-sha256 androidAar=93760d67f3344e8d8cf01ec1b38aa4a5d8fb97c6a2c293eb3881b5c42ccfa9e4 \
+  --mobile-binary-sha256 androidApk=24b0af08a775d607883619387a83d9ef99b278cb8e0c61257e095c2af093858c \
+  --desktop-receipts docs/development/private-claim-desktop-receipts-2026-12-26.json \
+  --desktop-receipts-sha256 b9817963fcd221eabdd3b30e9047d68d3d38745b4359d67131907be112eb8ddd \
+  --desktop-auditor-sha256 8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874 \
+  --desktop-binary-sha256 rustTests=66f413a3ce37aa0aee47d5bdf0fafd4ff2d50662ddefc43595450109cc6901a4 \
+  --desktop-binary-sha256 cppTests=d9376f352f296db4b9732a0854df60e24d60d448448a89053d81cfd9c2b21053 \
+  --desktop-binary-sha256 cppRuntime=d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce \
   --require-all-public-suffixes \
   --recovery-report rust-recovery-suffix "$desktop/rust-recovery.json" "$rust_report_sha256" \
     "$claim_auditor_sha256" "rustTests=$rust_sha256" \
@@ -280,8 +280,7 @@ The recovery mode must match its host and suffix setting. The checker rejects
 duplicate modes, crossed report types, changed report bytes, a changed suffix
 pin, and reused receipt identities.
 Choose fresh report and hash values from each run, and review the executable,
-package, and auditor digests independently. The 18 December files above are
-historical retained evidence. They do not show a new host run. Any report
+package, and auditor digests independently. Any report
 created with these commands stays unverified until its bytes and binary pins
 receive independent review and the batch checker accepts it.
 

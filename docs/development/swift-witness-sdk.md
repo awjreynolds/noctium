@@ -463,8 +463,8 @@ swift test --package-path "$scratch/package" --filter Bytes33MapPageTests
 
 The SDK accepts circuits up to K25, the largest size that Midnight proves. These reports record
 Swift proofs: [macOS](host-conformance/swift-macos.json), [iOS
-simulator](host-conformance/swift-ios-simulator.json) and, on Ledger 9, a [K9 claim on
-macOS](private-claim-hosts-all-2026-12-18.json). Each names its host, target and circuit size.
+simulator](host-conformance/swift-ios-simulator.json) and a [K9 claim on
+macOS](private-claim-hosts-all-2026-12-26.json). Each names its host, target and circuit size.
 Larger circuits are allowed, but not yet proved on a phone or recorded here. No proof has run on a
 physical iPhone.
 [Memory and time by circuit size](portable-artifacts.md#circuit-size-and-memory)
@@ -520,9 +520,9 @@ The original one-time claim regression uses `NOCTIUM_SWIFT_PRIVATE_CLAIM_FIXTURE
 
 Run `noctium-runtime ARTIFACT_DIRECTORY --check-state STATE_FILE --expect-rejection` with the matching native profile. The artifact directory holds the bundle plan as `source-plan.json`, its `noctium.json`, the relation as `zkir/claim.zkir`, `ledger.params`, the original `runtime-config.json`, and `native-contract.json` with the finalized call's `address`. This re-executes the same claim against the Swift test's exported state in the native checker. [Private claim fixture workflow](native-contract.md#compile-the-actual-lean-source)
 
-The K9 claim on macOS and in the iOS simulator needs evidence on Ledger 10.
+The K9 claim in the iOS simulator needs evidence on Ledger 10.
 
-A separate 18 December K9 receipt replay finalized a fresh Swift deployment at block 5 and claim at block 8 on its own disposable network. The live Rust auditor checked canonical inclusion, the submitted proof, and both public states before teardown. This run needs evidence on Ledger 10. See the [receipt replay procedure](private-claim-receipt-replay.md), [mobile receipts](private-claim-receipts-2026-12-18.json), and [four-host receipt report](private-claim-desktop-receipts-2026-12-18.json).
+A 26 December Ledger 10 K9 receipt replay finalized a fresh Swift deployment at block 5 and claim at block 8 on its own disposable network. The live Rust auditor checked canonical inclusion, the submitted proof, and both public states before teardown. See the [receipt replay procedure](private-claim-receipt-replay.md), [mobile receipts](private-claim-receipts-2026-12-26.json), and [four-host receipt report](private-claim-desktop-receipts-2026-12-26.json).
 
 The SDK has not run on a physical device. It has no interface for an application's own wallet, node or journal. [Swift smoke tests](../../sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift) · [Follow-up issue](https://github.com/awjreynolds/noctium/issues/87)
 

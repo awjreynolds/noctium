@@ -12,13 +12,13 @@ join_claim_receipts() {
   local mode=$1
   shift
   python3 -B scripts/proofs/check-private-claim-evidence-join.py --receipt-mode "$mode" "$@" \
-    --offline-proofs docs/development/private-claim-hosts-all-2026-12-18.json \
-    --offline-proofs-sha256 6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0 \
+    --offline-proofs docs/development/private-claim-hosts-all-2026-12-26.json \
+    --offline-proofs-sha256 1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895 \
     --proof-mode all \
-    --proof-android-aar-sha256 63b111f12e5fd68c33a92304f567ac063bcc4f88d71cec06f7ea361d600d0169 \
-    --proof-cpp-library-sha256 ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3 \
+    --proof-android-aar-sha256 e720e76c29650821ccd8d7c669edcd95aefda6f52ed6bd34450b060daf0018e5 \
+    --proof-cpp-library-sha256 d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce \
     --deployment-evidence tests/private-claim-current.json \
-    --deployment-evidence-sha256 7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7
+    --deployment-evidence-sha256 3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9
 }
 
 compare_claim_receipts() {
@@ -35,30 +35,30 @@ compare_claim_receipts() {
 }
 
 compare_claim_receipts mobile both \
-  --receipts "docs/development/private-claim-receipts-2026-12-18.json" --receipts-sha256 "4a089e2300a60b6d65c8c915d7346a55dfd45601c4d00988173c94089231c395" \
-  --auditor-sha256 "58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c" \
-  --binary-sha256 "swiftRuntime=18325899f5c5cf9bfbf473b705ca2567ae8676fb109ffe83da86c9f8f7778d13" \
-  --binary-sha256 "swiftTests=d6dcaf404829a8611695ab36ba036581e5cf6c7db8be32889e01a48616e64408" \
-  --binary-sha256 "androidAar=0a3759323c265ec942faacc3ab8850829f369b90d959f9e71bbde26b7b22fd68" \
-  --binary-sha256 "androidApk=e29bc4ea4ed6a559e4690c5cd5139af42a7487560d072f07b1e84a7e22d73d95"
+  --receipts "docs/development/private-claim-receipts-2026-12-26.json" --receipts-sha256 "bfaa295d2edd6a19c1627302a61883c4cf3935971b6c415f8298f35c1eb07351" \
+  --auditor-sha256 "8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874" \
+  --binary-sha256 "swiftRuntime=807062bdadbc3796152080134af7188e846608a03a87cb56702374963f340b90" \
+  --binary-sha256 "swiftTests=21c2d6186445445f1ceb733531e10029a43b499d67f983be6b871a131f4ce137" \
+  --binary-sha256 "androidAar=93760d67f3344e8d8cf01ec1b38aa4a5d8fb97c6a2c293eb3881b5c42ccfa9e4" \
+  --binary-sha256 "androidApk=24b0af08a775d607883619387a83d9ef99b278cb8e0c61257e095c2af093858c"
 
 compare_claim_receipts desktop rust-cpp \
-  --receipts docs/development/private-claim-desktop-receipts-2026-12-18.json --receipts-sha256 cf3cc44dd3ec8c6d2cbb396c16d94e4a8e584fc31f40cbb9106375564b49f7fd \
-  --auditor-sha256 58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c \
-  --binary-sha256 rustTests=80bc68e0a046f8ce3800cb1bc50ad59b8e8a1814adeead076ab634d3183fa3b4 \
-  --binary-sha256 cppTests=c449d81f51c72593802f7775ad6de9598cbac7baa569f3935243939f7a53e3d5 \
-  --binary-sha256 cppRuntime=ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3
+  --receipts docs/development/private-claim-desktop-receipts-2026-12-26.json --receipts-sha256 b9817963fcd221eabdd3b30e9047d68d3d38745b4359d67131907be112eb8ddd \
+  --auditor-sha256 8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874 \
+  --binary-sha256 rustTests=66f413a3ce37aa0aee47d5bdf0fafd4ff2d50662ddefc43595450109cc6901a4 \
+  --binary-sha256 cppTests=d9376f352f296db4b9732a0854df60e24d60d448448a89053d81cfd9c2b21053 \
+  --binary-sha256 cppRuntime=d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce
 
-recovery_report=docs/development/private-claim-rust-recovery-2026-12-18.json
-recovery_pin=965da56f77ef7f558cafc6a413da29750507a72e1a8a095d7744e1d180f366bd
-recovery_auditor_pin=58f0ccc332acbe12e3e268494d8815b3556ffb51fbb8a78c52d8ded1d783a13c
-recovery_rust_binary=rustTests=6a6a9df79924cfb1b0050e350463889c5cfee431f5563ac98b35c0496181204d
+recovery_report=docs/development/private-claim-rust-recovery-2026-12-26.json
+recovery_pin=f244b37296cc33883d1d9a95b5c104d59adb25304520f98991ff08413db3408d
+recovery_auditor_pin=8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874
+recovery_rust_binary=rustTests=66f413a3ce37aa0aee47d5bdf0fafd4ff2d50662ddefc43595450109cc6901a4
 join_claim_receipts rust-recovery \
   --receipts "$recovery_report" --receipts-sha256 "$recovery_pin" \
   --auditor-sha256 "$recovery_auditor_pin" --binary-sha256 "$recovery_rust_binary"
 
 # Funded suffix comparisons use a separate, fixed auditor build.
-suffix_auditor=4fefd9930f1dc26fa31e8f52e0cede80bb12e2a0882c5691355b6d08ac74962b
+suffix_auditor=8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874
 compare_suffix() {
   local mode=$1 path=$2 pin=$3 binary
   shift 3
@@ -70,24 +70,24 @@ compare_suffix() {
   batch_args+=(--recovery-report "$mode" "$path" "$pin" "$suffix_auditor" "$@")
 }
 
-compare_suffix rust-recovery-suffix docs/development/private-claim-rust-recovery-suffix-2026-12-18.json \
-  2a9faf5c39fe32e7a47f5a46bb1225da4503ffaa2c681511c9687c2122d1d533 \
-  rustTests=ce16d2e3df07eb43de21a395f3b6c1a6cf3911f53882e39363990213f974485d
+compare_suffix rust-recovery-suffix docs/development/private-claim-rust-recovery-suffix-2026-12-26.json \
+  d918e81a2e72994201cbcc5feba4ebd3c55efcb567a073d7cbe8e0de0058fd56 \
+  rustTests=66f413a3ce37aa0aee47d5bdf0fafd4ff2d50662ddefc43595450109cc6901a4
 
-compare_suffix cpp-recovery-suffix docs/development/private-claim-cpp-recovery-suffix-2026-12-18.json \
-  2ec0a7b32e2e14a40194647852d9a8c28b8423fbbe772ba67499be893df22bed \
-  cppRuntime=3e9ff5879e597be112b8e2d26ec4e67a2745c0838acf102e9b2a73c018ee4c11 \
-  cppTests=f0ab5e9f0dfef13ca595d81505003941425679f4b6d557be4bbe4fa2d06f4d00
+compare_suffix cpp-recovery-suffix docs/development/private-claim-cpp-recovery-suffix-2026-12-26.json \
+  a7830731d5a23f70d09fb3719eb2f3af984f3df9f1efb9d646eb7c19eb16ec18 \
+  cppRuntime=d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce \
+  cppTests=d9376f352f296db4b9732a0854df60e24d60d448448a89053d81cfd9c2b21053
 
-compare_suffix swift-recovery-suffix docs/development/private-claim-swift-recovery-suffix-2026-12-18.json \
-  dfc6e78ae9991505211112b6a2fb03ee473d68871e36d31cfdf0a7dbe6bfd397 \
-  swiftRuntime=d35d2a724a3d83267766b98ba9cfe2d87565307ee7b74c18935c99cd359fb056 \
-  swiftTests=975c9e2c4c2e591f4b2f593f0f735333a20f31328eecbf563cc71fd9c4dffa05
+compare_suffix swift-recovery-suffix docs/development/private-claim-swift-recovery-suffix-2026-12-26.json \
+  0bba02c4acae95fb2d17d0fd3d7acc46d53b8fe471fe5f39a3c5e0d1b981692d \
+  swiftRuntime=807062bdadbc3796152080134af7188e846608a03a87cb56702374963f340b90 \
+  swiftTests=bd63de92db368948a97abbdc5e50e8425cd46a18d95ba493f470bd8786a8cea5
 
-compare_suffix android-recovery-suffix docs/development/private-claim-android-recovery-suffix-2026-12-18.json \
-  157db4c3c8a2c5cd6171405186823478669e0a4a5a5b2dc8aa49c8b868b5c908 \
-  androidAar=116de931aced70ce7e1a8402124c03694c3b910229434e7effbf11fd05ad91cd \
-  androidApk=b88808ec23c4a10c6bad25d66e402c9f96789795152185ca6cd5ab9233b63087
+compare_suffix android-recovery-suffix docs/development/private-claim-android-recovery-suffix-2026-12-26.json \
+  69563fede2355f2229e699cfeaea42d6bb615436db252b36d572d5c4632a3ff2 \
+  androidAar=48ecb369fa8a9fe7f1725e0793a6361cb0f656d4a636b9459a38be9475f5f38f \
+  androidApk=e0d4da5e0755675d7faddb0fba24c3c353bd964b0d2e9e5e328d31a40a2b402f
 
 python3 -B scripts/proofs/check-private-claim-receipt-batches.py --require-all-public-suffixes "${batch_args[@]}" \
   --recovery-report rust-recovery "$recovery_report" "$recovery_pin" "$recovery_auditor_pin" "$recovery_rust_binary"

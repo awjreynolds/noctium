@@ -155,7 +155,7 @@
      "check": "node scripts/zkir/check-second-authority-rotation.mjs tests/native-second-authority-rotation-state-fixture.json"}
   ],
   "hostArtifacts": [
-    {"operation": "PrivateClaim.claim", "file": "docs/development/private-claim-hosts-all-2026-12-18.json",
+    {"operation": "PrivateClaim.claim", "file": "docs/development/private-claim-hosts-all-2026-12-26.json",
      "binds": {"circuit": "/circuitSha256", "plan": "/planSha256", "proverKey": "/proverKeySha256",
                "verifierKey": "/verifierKeySha256"},
      "profile": "/profile", "hosts": "/hosts",

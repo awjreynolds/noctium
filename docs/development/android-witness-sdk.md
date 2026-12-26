@@ -160,8 +160,8 @@ noctium-runtime ARTIFACT_DIRECTORY --check-state STATE_FILE --expect-rejection
 ## Qualification
 
 These reports record Kotlin proofs on the Android 35 arm64 emulator: an [SDK
-call](host-conformance/android-emulator.json) and, on Ledger 9, a [K9
-claim](private-claim-hosts-all-2026-12-18.json). Each names its target and circuit size. Larger
+call](host-conformance/android-emulator.json) and a [K9
+claim](private-claim-hosts-all-2026-12-26.json). Each names its target and circuit size. Larger
 circuits are allowed, but not yet proved on a phone or recorded here. No proof has run on a physical
 Android phone.
 
@@ -174,6 +174,6 @@ On ZKIR 3.2.1 the default proof APK passed on the arm64 AOSP Android 35 emulator
 
 The transaction test of the development APK deploys and calls the typed-witness contract. It rejects an altered signing request and detach during active work. A fresh client and seedless adapter reopen the on-disk journal and recover the exact sealed transaction bytes. The private value is committed after finality. A finalized run needs evidence on Ledger 10. [Transaction instrumentation](../../sdk/android/tests/DevelopmentSmoke.kt)
 
-The one-time claim from Android needs evidence on Ledger 10. Physical Android hardware remains unverified.
+Physical Android hardware remains unverified.
 
-A separate 18 December K9 receipt replay finalized a fresh Android deployment at block 9 and claim at block 12 on its own disposable network. The live Rust auditor checked canonical inclusion, the submitted proof, and both public states before teardown. This run needs new evidence on Ledger 10. See the [receipt replay procedure](private-claim-receipt-replay.md), [mobile receipts](private-claim-receipts-2026-12-18.json), and [four-host receipt report](private-claim-desktop-receipts-2026-12-18.json). Physical Android hardware remains unverified.
+A 26 December Ledger 10 K9 receipt replay finalized a fresh Android deployment at block 9 and claim at block 12 on its own disposable network. The live Rust auditor checked canonical inclusion, the submitted proof, and both public states before teardown. See the [receipt replay procedure](private-claim-receipt-replay.md), [mobile receipts](private-claim-receipts-2026-12-26.json), and [four-host receipt report](private-claim-desktop-receipts-2026-12-26.json). Physical Android hardware remains unverified.
