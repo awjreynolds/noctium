@@ -45,7 +45,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "6bb640562c79702c033c2060dd5d1bb278a926b1fd3bd1eed5c3bbc68b99aa51"
+PROFILE_SHA256 = "14cb00ad52efed0fcfa531324c9319999944a7fe33e65cc2ea069cbf926374a9"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",

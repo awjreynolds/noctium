@@ -29,7 +29,7 @@
       "policy": "Noctium.BoundedScalarsVerification.policy",
       "functionalProof": "Noctium.BoundedScalarsVerification.functional",
       "privacyProof": "Noctium.BoundedScalarsVerification.privacy",
-      "modelPinSha256": "f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f",
+      "modelPinSha256": "10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b",
       "reportKind": "bounded-scalars-source-audit-v1",
       "sourceFile": "examples/BoundedScalars.lean",
       "replay": {
