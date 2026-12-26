@@ -13,23 +13,23 @@ CURRENT = HERE / "private-claim-current.json"
 
 # Independent pins from the retained public inputs and controller outputs.
 LEDGER_PIN = "b58c2af9cf4bdd98d340fafbbb4b1e4afc4eb84393f2580335b6a399c348b3bc"
-SPEC_PIN = "73a71d1ba0cb64bd353083f079ba1df3cef2499f878a76475e2fb9bd103aeacc"
-HELPER_PIN = "ed816548077a08591dd29c06a91e796ec9ad135d40851f8d9871944c8245f7a8"
-DEPLOYMENT_PIN = "8c805761163cb2c5584622f8a6010a7e76d631abf34b6e781f5474542b86b291"
-AUDIT_PIN = "fa3605e7be1d2dd2dcb177a3dd4678b35c42ad059c559b81ad00c9eea0559a73"
+SPEC_PIN = "309bd711037b5c801cf9bf9de4d188df7dea23416bb1d147619119e02b8fbba6"
+HELPER_PIN = "02050bebaec76aa8844fcdc179fda0b098d8e02853fed51f593c68a0a39f375a"
+DEPLOYMENT_PIN = "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400"
+AUDIT_PIN = "29becb92c1c1cd1c3f66b103d0db1021c59808662b377988a14aacc50fb42694"
 HEADER = {
     "schemaVersion": 1,
     "recordKind": "private-claim-development-deployment",
     "operation": "PrivateClaim.claim",
-    "operationSlot": "ContractOperation.v3",
+    "operationSlot": "ContractOperation.v4",
     "releaseApproved": False,
     "compiledContractVerified": False,
     "specificationSha256": SPEC_PIN,
-    "runtimeSourceCommit": "09c8596c686f95c88e0f6c18708659170c7de970",
-    "runtimeSourceTree": "f6fa144c9340df7510ff99c37f895020ccecdbe2",
-    "helperProvenanceSha256": "6678c1ffd6df2b77eb42f3fcb756d242816fb1757d7886f9cffa219341589794",
-    "materialManifestSha256": "46767569d5ddad92c51fcbad43de659e135055d05d3be5f004c9f4014c3642c8",
-    "keygenInvocationSha256": "9e5de6b4f80b736db822567e7adbfc6709f71cb7e138577f8b622e30cbd65f2d",
+    "runtimeSourceCommit": "f333a23a9815bcf3ab2423a54e0f26038d722f35",
+    "runtimeSourceTree": "3b9bd3164a6e6008718d8c8ec5a82f877abaef03",
+    "helperProvenanceSha256": "133ded306960c85ceb1727f190a0581f69a448fcf37b665b7fcc49e291d15adf",
+    "materialManifestSha256": "827fc0b7a89a11c0c6a579ce57e26a66430891d6a2a6908595d9bb759a21d9e1",
+    "keygenInvocationSha256": "a223dce93f33e232c3c65d439393da4d25cec8b30be5492a7afecd38b29e828c",
     "deploymentSha256": DEPLOYMENT_PIN,
     "auditSha256": AUDIT_PIN,
 }
@@ -76,14 +76,14 @@ def check(record, ledger):
     expected = {
         "externalAuthoritySha256": spec["authoritySha256"],
         "certificateSha256": ledger["certificateSha256"],
-        "nativeSourceRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-        "ledgerRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
-        "manifestSha256": "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523",
+        "nativeSourceRevision": "57039d9cb4648424f563197b07be89dd198df704",
+        "ledgerRevision": "e95ea686c5c586be7607af360b24f8e296cf6114",
+        "manifestSha256": "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5",
         "callCircuitSha256": ledger["ledgerSha256"]["PrivateClaim.claim.zkir"],
         "planSha256": ledger["ledgerSha256"]["PrivateClaim.claim.impact.json"],
-        "proverKeySha256": "6144bc9291c947d7be37f69aa5fcd4bd0ac679c315146ec48bb1b20614a6be7c",
-        "verifierKeySha256": "bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536",
-        "initialContractStateSha256": "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e",
+        "proverKeySha256": "2c0be1e27595ac05cfa9be161926d01196adfe259a7a645a198253bdbeda8438",
+        "verifierKeySha256": "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84",
+        "initialContractStateSha256": "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb",
         "ledgerParametersSha256": spec["ledgerParametersSha256"],
         "srsSha256": spec["srsSha256"],
         "independentRustKeyRegenerationMatched": True,
@@ -94,6 +94,7 @@ def check(record, ledger):
         "scope": "actual PrivateClaim 27-instruction scalar / 55-instruction call / 21-operation state plan",
         "remainingRequiredBridge": "issue57 key/deployment identity",
     }), "source audit")
+    require(audit["deploymentRecordSha256"] == DEPLOYMENT_PIN, "deployment record digest")
     require(audit["status"] == "selected-private-claim-deployment-identity-qualified"
             and audit["guaranteeVersion"] == spec["guaranteeVersion"]
             and audit["sourceAuthoritySha256"] == spec["authoritySha256"]
@@ -177,6 +178,8 @@ def check_raw(root, record):
 
 def controls(record, ledger):
     mutations = [
+        (("audit", "deploymentRecordSha256"), "0" * 64),
+        (("operationSlot",), "ContractOperation.v3"),
         (("schemaVersion",), True), (("releaseApproved",), True), (("privateConfig",), "excluded"),
         (("specification", "authoritySha256"), ledger["certificateSha256"]),
         (("material", "verifierKeySha256"), record["material"]["proverKeySha256"]),

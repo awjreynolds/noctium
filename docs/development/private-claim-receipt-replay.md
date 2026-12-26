@@ -233,7 +233,7 @@ statement fields, including each single-field mutation check. The auditor
 then fingerprints the 75 ordered operation fields after the two proof
 binding fields. The report carries only the suffix arity and its domain-bound
 SHA-256, not the field values. The fixed retained pin is arity 75 and
-`3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68`.
+`0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958`.
 The [archived proof test](../../runtime/examples/sdk_private_claim_receipt_audit.rs)
 checks this 75-field pin against its archived K9 claim. This pin summarizes
 those operation fields. It does not establish equality of the full statement

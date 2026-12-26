@@ -296,7 +296,7 @@ class DevelopmentSmoke : WitnessSmoke() {
         check(call.getString("contractAddress") == deployment.getString("contractAddress"))
         val digest = MessageDigest.getInstance("SHA-256").digest(finalized)
             .joinToString("") { byte -> "%02x".format(byte) }
-        check(digest == "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3")
+        check(digest == "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3")
         check(call.getString("contractStateSha256") == digest)
         val receipts = JSONObject().put("deployment", deployment).put("call", call)
         val marker = if (recovery == null) {

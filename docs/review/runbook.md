@@ -44,7 +44,7 @@ Expected results:
 - 14 changed current records and 18 changed restored records reject.
 - Restored audits report heights 60, 81 and 102.
 - Ten ledger-review tests pass.
-- The receipt check reports nine addresses, 18 receipts and suffix digest `3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68`. It reports `proofsReverified` as false.
+- The receipt check reports nine addresses, 18 receipts and suffix digest `0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958`. It reports `proofsReverified` as false.
 
 ## 3. Check mint records
 

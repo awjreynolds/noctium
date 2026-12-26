@@ -30,8 +30,8 @@ const MANIFEST: &str = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const DUST_SRS: &str = "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
 const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
-const DEPLOY_STATE: &str = "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e";
-const CLAIM_STATE: &str = "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3";
+const DEPLOY_STATE: &str = "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb";
+const CLAIM_STATE: &str = "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -534,7 +534,7 @@ impl Transaction {
             bytes.as_slice() == sealed.as_slice(),
             "recovered sealed call differs"
         );
-        recovered.finish(&adapter, CLAIM_STATE, 1_874, &id, "Uncertain")
+        recovered.finish(&adapter, CLAIM_STATE, 1_878, &id, "Uncertain")
     }
 
     fn finish(
@@ -719,7 +719,7 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
     let deployed = Transaction::start(&proof, &client, ContractEvent::Deploy)?.finalize(
         &adapter,
         DEPLOY_STATE,
-        1_689,
+        1_693,
     )?;
     let call = Transaction::start(&proof, &client, ContractEvent::Call)?;
     ensure!(
@@ -729,7 +729,7 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
     let called = if drop_call_submit {
         call.finalize_lost_call(adapter, &client, local_config, network, &journal)?
     } else {
-        call.finalize(&adapter, CLAIM_STATE, 1_874)?
+        call.finalize(&adapter, CLAIM_STATE, 1_878)?
     };
     ensure!(
         deployed.transaction_id != called.transaction_id

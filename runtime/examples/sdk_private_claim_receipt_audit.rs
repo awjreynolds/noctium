@@ -39,12 +39,12 @@ use transient_crypto::{
     repr::FieldRepr,
 };
 
-const DEPLOY_SHA: &str = "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e";
-const CALL_SHA: &str = "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3";
-const KEY_SHA: &str = "bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536";
+const DEPLOY_SHA: &str = "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb";
+const CALL_SHA: &str = "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3";
+const KEY_SHA: &str = "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84";
 const K9_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const DEPLOY_BYTES: usize = 1689;
-const CALL_BYTES: usize = 1874;
+const DEPLOY_BYTES: usize = 1693;
+const CALL_BYTES: usize = 1878;
 const K9_BYTES: u64 = 98_692;
 const INPUT_LIMIT: usize = 16_384;
 const CLAIM: &[u8] = b"claim";
@@ -857,13 +857,13 @@ mod tests {
         let mut bytes = Vec::new();
         File::open(raw.join("execution/deployment.json"))
             .unwrap()
-            .take(706_403)
+            .take(759_158)
             .read_to_end(&mut bytes)
             .unwrap();
-        assert_eq!(bytes.len(), 706_402);
+        assert_eq!(bytes.len(), 759_157);
         assert_eq!(
             digest(&bytes),
-            "8c805761163cb2c5584622f8a6010a7e76d631abf34b6e781f5474542b86b291"
+            "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400"
         );
         let archive: Value = serde_json::from_slice(&bytes).unwrap();
         let native_and_receipt = |role: &str, event: ContractEvent| {
@@ -906,7 +906,7 @@ mod tests {
         assert_eq!(suffix.arity, 75);
         assert_eq!(
             suffix.sha256,
-            "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68"
+            "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958"
         );
         reject_rebound_claims(&deployment, &proof_tx, &claimed, &before, &after, &params);
         reject_other_cell_forms(&proof_tx, &before, &after, &params);

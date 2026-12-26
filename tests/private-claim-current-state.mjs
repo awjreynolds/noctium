@@ -26,7 +26,7 @@ function pinned(bytes, digest) {
   return JSON.parse(bytes);
 }
 const summary = pinned(readFileSync(new URL('private-claim-current.json', import.meta.url)),
-  '7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7');
+  '3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9');
 const bytes = readFileSync(join(directory, 'execution', 'deployment.json'));
 const record = pinned(bytes, summary.deploymentSha256);
 const {audit, material, specification} = summary;

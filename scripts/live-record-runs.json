@@ -87,6 +87,46 @@
       ],
       "shares": "run",
       "reason": "The delivery record reads the events of this localnet run."
+    },
+    {
+      "records": [
+        "tests/deployment57-public/audit.json",
+        "tests/deployment57-public/deployment.json"
+      ],
+      "shares": "run",
+      "reason": "The audit reads the transactions of this deployment."
+    },
+    {
+      "records": [
+        "tests/deployment57-public/audit.json",
+        "tests/private-claim-current.json"
+      ],
+      "shares": "run",
+      "reason": "It holds this audit."
+    },
+    {
+      "records": [
+        "tests/deployment57-public/deployment.json",
+        "tests/private-claim-current.json"
+      ],
+      "shares": "run",
+      "reason": "It pins this deployment."
+    },
+    {
+      "records": [
+        "docs/development/release-manifest/manifest.json",
+        "tests/deployment57-public/audit.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
+    },
+    {
+      "records": [
+        "docs/development/release-manifest/manifest.json",
+        "tests/deployment57-public/deployment.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
     }
   ],
   "repeats": [

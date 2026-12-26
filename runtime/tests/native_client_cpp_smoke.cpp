@@ -650,11 +650,11 @@ static int private_claim(const std::filesystem::path& fixture, bool drop_call_su
     const auto source = prove_source(proof_descriptor, config, chain, parameters);
     wipe(config);
     const auto deployment = finalize_private_claim(
-        source, 0, client, host, "Deploy", 1689,
-        "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e");
+        source, 0, client, host, "Deploy", 1693,
+        "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb");
     const auto call = finalize_private_claim(
-        source, 1, client, host, "Call", 1874,
-        "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3",
+        source, 1, client, host, "Call", 1878,
+        "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3",
         drop_call_submit ? &recovery_config : nullptr, field(deployment, "contractAddress"));
     assert(field(deployment, "contractAddress") == field(call, "contractAddress"));
     require_ok(noctium_native_free(source), "free PrivateClaim proof session");

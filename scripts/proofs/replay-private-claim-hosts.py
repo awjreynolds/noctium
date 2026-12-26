@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 AUDIT = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
-RECORD = "7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7"
+RECORD = "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9"
 SYNTHETIC = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
 LEDGER_PACKAGE = next(release for release in json.loads((ROOT / "midnight-releases.json").read_bytes())["releases"]
                       if release["name"] == "ledger")["npm"]["@midnightntwrk/ledger-v10"]

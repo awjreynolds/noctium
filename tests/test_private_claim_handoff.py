@@ -320,7 +320,7 @@ class HandoffTest(unittest.TestCase):
 
     def audit_envelope(self):
         return {"receipts": self.pair, "publicStatementSuffix": {
-            "arity": 75, "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68",
+            "arity": 75, "sha256": "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958",
         }}
 
     def test_audit_selects_the_requested_output_envelope(self):

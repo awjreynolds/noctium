@@ -14,7 +14,7 @@ import private_claim_handoff as handoff
 EXPERIMENTS = handoff.ROOT / "build/experiments"
 BUNDLE = "material/native-bundle"
 INPUT_COUNT = 24
-SOURCE_PROVENANCE_PIN = "3d1c52f765c9d1e3752b0d074db6541522c66dd7a50162789d42a2bb4146559f"
+SOURCE_PROVENANCE_PIN = "68f8b3c58022779bd5ef0928abc8ff844a7e2973a3993b6e0a05f58b03301b47"
 
 
 def raw_pins(raw, record):

@@ -150,7 +150,7 @@ class RetainedReceiptTest(unittest.TestCase):
     def test_rust_producer_stdout_requires_the_matching_reader_cli_mode(self):
         recovery = {"boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
                     "recoveredSameTransaction": True, "seedless": True}
-        suffix = {"arity": 75, "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68"}
+        suffix = {"arity": 75, "sha256": "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958"}
         self.hosts["rust"] = FIXTURE["host_record"]("rust") | {"recovery": recovery}
         modes = {
             "rust": (False, False),

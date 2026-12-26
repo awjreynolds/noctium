@@ -11,7 +11,7 @@ import re
 import sys
 
 HERE = Path(__file__).resolve().parent
-RECORD = "7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7"
+RECORD = "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9"
 INPUTS = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 MODES = {"swift": ("swift",), "both": ("swift", "android"), "rust-cpp": ("rust", "cpp"),

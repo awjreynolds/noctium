@@ -1,5 +1,5 @@
 {
-  "address": "d1a8d4c7866ef9f670232ae4f084a42e7555d7c98677b373550ba3c5e69c7092",
+  "address": "93b15b1fbf6c7ea918ea57d72d27b15cabde26e4bdd855ed01450d6d72e06bc9",
   "assumptions": [
     "qualified native key generation and selected Rust/parser/prover implementations",
     "SRS provenance and ceremony relations",
@@ -7,32 +7,34 @@
     "trusted node canonical history and finality, not a consensus light client",
     "public initialization is caller-specified, not an unconditional business specification"
   ],
-  "auditorRustHelperSha256": "b10d0d3070d03c19c76c548f65382795fc490e1f8e84db3dbcaa026ac54ce6d3",
+  "auditorRustHelperSha256": "02050bebaec76aa8844fcdc179fda0b098d8e02853fed51f593c68a0a39f375a",
   "businessSpecificationReviewed": false,
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "consensusLightClient": false,
-  "currentFinalizedHash": "231bce54531a3f41480836b92196ca844f748778fd0e8c26c83a7411ae8f6ea9",
-  "currentFinalizedHeight": 5851,
+  "currentFinalizedHash": "7ef43dacdbe6d928da39856d89d6c3895c373e394012d23b9e438461e6c6cc77",
+  "currentFinalizedHeight": 38,
   "currentOperationRevisionMatched": true,
+  "deploymentRecordSha256": "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400",
   "guaranteeVersion": "PrivateClaimDeploymentIdentity/v1",
   "nativeKeygenAndImplementationAssumptionsRequired": true,
   "observations": [
     {
-      "blockHash": "43f8f8e285f46f99707edb534b8dfd1a25884ecbe2e635e4819247bcea5ca0f7",
-      "contractStateSha256": "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e",
+      "blockHash": "028cd039997dc96eff2f38b6ec5cff94555e3e30aeeac3eaf13edacc1eb539a9",
+      "contractStateSha256": "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb",
       "event": "Deploy",
-      "extrinsicHash": "6800e63c0e43f8e71b972d94fd6d289451df7eff727e37f4c75681d803cb101a",
+      "extrinsicHash": "071a7c6a6b4a28ae232812138d3982dfc28295fd57a526b241de6e1d60d5351e",
       "extrinsicIndex": 4,
-      "height": 5764,
-      "transactionId": "76eef236718b449f4e252c19c59e981afb85f912d2d6fcd33df8dbbaed28d145"
+      "height": 25,
+      "transactionId": "ae524b6f496179862f30ee72704fb403db7c43c84044fc1e8cf52358ff0e416d"
     },
     {
-      "blockHash": "110815920b16437b5d6ce393d0bf1475bfe224978627058d48c280267a5e7153",
-      "contractStateSha256": "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3",
+      "blockHash": "831e35eac8f82e18b51500f1e477e90cd3f92752ca1892d4e25e8a69daa2c2c2",
+      "contractStateSha256": "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3",
       "event": "Call",
-      "extrinsicHash": "410c2d0630bf82170789c900c1a4c2358912fb936cccb14bd20a0921cf4c3a40",
+      "extrinsicHash": "d8b1e2e223e7629985745d9f1b522137f222e70aa954eac3601845f4d9532206",
       "extrinsicIndex": 4,
-      "height": 5767,
-      "transactionId": "23d9483cd74c9659a536235cd4a0a4d003d48d7f2463b156e4f2fec31a347ed8"
+      "height": 28,
+      "transactionId": "1eaad74243a7b017c9e501d24abf241a9c8befa88b878151ed7f087c2750811d"
     }
   ],
   "publicOnly": true,
@@ -51,7 +53,7 @@
     "eligibleSourceCompletenessChecked": true,
     "exactArtifactByteBuildBindingVerified": true,
     "externalAuthorityKernelMatched": true,
-    "externalAuthoritySha256": "5911db364d99b11fdaab6af215264fc59e8c8f8f86d13d2981eb7c246d2ca9eb",
+    "externalAuthoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
     "finalBindingImplementationAgreementRequired": true,
     "hashAndNativeImplementationAgreementRequired": true,
     "nativePrivacyChecked": true,
@@ -62,24 +64,17 @@
     "reproduciblePublicBuildChecked": true,
     "retainedBytesKernelMatched": true,
     "scope": "actual PrivateClaim 27-instruction scalar / 55-instruction call / 21-operation state plan",
-    "sourceCommit": "925164d0e17d994038d77d3b2b71c410619557d3",
+    "sourceCommit": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
     "sourceFunctionalChecked": true,
     "sourcePrivacyChecked": true,
-    "sourceTree": "380ced01c6ced4409c7aedf59a9985d21b50f582",
+    "sourceTree": "a55e028f2d4e9f362455e97b86e980c34d787b9b",
     "specificationReviewVerified": false,
     "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
     "successfulValidExecutionsOnly": true,
     "toolchainSha256": "86091fb262b7dced37da8f094acc64f4e10589728b947425d445e82f5297bb3e"
   },
-  "sourceAuthoritySha256": "5911db364d99b11fdaab6af215264fc59e8c8f8f86d13d2981eb7c246d2ca9eb",
+  "sourceAuthoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
   "status": "selected-private-claim-deployment-identity-qualified",
   "trustedNodeFinalityRequired": true,
-  "universalCompilerVerified": false,
-  "historicalDisplayOnly": true,
-  "originalRecordSha256": "b51ad4f399c55c95aba31fcf0155f8f315e04543b5d51a29132a2048478854f7",
-  "originalRecordCommit": "d30745c936ed04f90135ee7cb6c2dc6e1b45dae0",
-  "originalRecordPath": "tests/deployment57-public/audit.json",
-  "originalRecordUrl": "https://github.com/awjreynolds/noctium/blob/d30745c936ed04f90135ee7cb6c2dc6e1b45dae0/tests/deployment57-public/audit.json",
-  "currentSourceQualified": false,
-  "historicalScopeNote": "Paths and labels are normalized for current branding. Retained hashes and qualification claims apply to the original record and its pinned source and implementation commits, not to the current renamed source tree."
+  "universalCompilerVerified": false
 }

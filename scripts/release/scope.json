@@ -27,6 +27,8 @@
       ],
       "receipts": [{
         "file": "tests/private-claim-current.json",
+        "linked": [{"file": "tests/deployment57-public/audit.json", "digest": "/auditSha256"},
+                   {"file": "tests/deployment57-public/deployment.json", "digest": "/deploymentSha256"}],
         "operation": "/operation",
         "network": {"genesis": "/specification/policy/genesis", "networkId": "/specification/policy/networkId",
                     "profile": "/specification/policy/profile"},

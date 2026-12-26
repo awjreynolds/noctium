@@ -242,8 +242,8 @@ final class WitnessSessionTests: XCTestCase {
         let digest = SHA256.hash(data: state).map { String(format: "%02x", $0) }.joined()
         guard receipt["event"] as? String == "Call",
               let address = receipt["contractAddress"] as? String, address == deployment["contractAddress"] as? String,
-              state.count == 1_874, receipt["contractStateBytes"] as? Int == state.count,
-              digest == "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3",
+              state.count == 1_878, receipt["contractStateBytes"] as? Int == state.count,
+              digest == "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3",
               receipt["contractStateSha256"] as? String == digest else { throw WitnessSession.Failure.invalidResult }
     }
 
