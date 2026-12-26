@@ -21,10 +21,10 @@ OPERATION = "TypedWitness.ScalarWitness.claim"
 MODEL = "043712de12ccd7628ccbaa1473e393f44726c332a6535e70a133fb68f40e7241"
 PROOFS = "8ac82a18325b0af0b05605a53c7fbe847760ffc78a5d6fff4ec155a6fb5acfe6"
 RETAINED = "docs/development/sdk-scalar-registration.json"
-REPORT = "e4cea3058627be2bfc87564498bbd2ca04ba15cacbc3b5ab7d4f30cbea789e2d"
+REPORT = "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b"
 DIAGNOSTIC = b"Scalar registration checked the selected claim, compiled control, five changes and five refusals.\n"
 REPLAY_RECEIPT = "docs/development/sdk-scalar-registration-replay.json"
-REPLAY_RECEIPT_SHA256 = "5e5fa4f3d6d81012b0b8cfa7bb2d730574f4064c9ddfd699463108c32b49856b"
+REPLAY_RECEIPT_SHA256 = "db4e0afe8ed9f3cb7d7695fad5864ea63edbc47ea92e8b123fa1dac533846c13"
 REPLAY_FILENAME = "replay.json"
 INPUTS = {
     RETAINED: REPORT,

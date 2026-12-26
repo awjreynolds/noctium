@@ -12,40 +12,40 @@ RENDER = runpy.run_path(str(Path(__file__).with_name("proof-profile-v1.py")))
 # Reviewed replays, never supplied by the report producer at verification time.
 PINS = {
     "TypedWitness.PairCaller.forward": (
-        "c18389c9ca4ec8712cfe4e8050ddacc48a2aa942d778af6a375dd3986bf6d2e0",
-        "c0a132240f432d7eb29637f1898ec4ed97445dff7443fb8265b3a59ce1cab74f",
+        "37ec347f2231177038058a2ab249daa99dc5576365634845f652862ca1d129e2",
+        "1196d2af62cfb331da4162eebdd91f1995d4dd58f57a6dc61173be1092e5ee5c",
     ),
     "ConstructorPreflight.constructor": (
-        "4d19695ab3af5cdbc9a129a9a982221fbd6337099c956e2521f54922bd183a9a",
-        "e4743a7038dde979b3ac3a1da388f326e1ba9dd9e63a568e6ca8050e92047c42",
+        "477f021564f6387ed20cf55662174b93e3f67ce28c3d0f4ace8dc49759aa51ea",
+        "9374b5871052f2c3a4aa5f39dce36d14a1ef135e2967310025582e83339ba802",
     ),
     "ConstructorPreflight.inspect": (
-        "5923c0ec9ee77fda5e4d7fa300b21bc11093fc1a4a4ba20597bec515d07a5e93",
-        "83fbc39214069a62b9537a6f9601e59d9df3682c8da94275296a66984307f526",
+        "20f2f0e7c01b549812a67f5e49420202e42a134e208e60a6cf4a73fbb32aa44b",
+        "2e553b01997674ed1181826b19ae4fd2453539ed75dfa36acba8ba4f985a495e",
     ),
     "TypedWitness.PairCallArguments.claim": (
-        "d4af7f7bdc72a74f3e3527eb807a1430d145547acce0b046a7685fccd5a3934c",
-        "6a82b37dcc704f2f4bf4543f41d15b0a6f801038bc060c2ef8313e613bbce01d",
+        "2b1dde7dc6912ecf655548e8b8614839c028dfea0d5469c03de8b9ab1a1ba498",
+        "26c54c03d854fc2e0d04694c19e5e26d40cec5e2210054f25fc6c138f1585997",
     ),
     "TypedWitness.PairWitness.claim": (
-        "1673760f9b8f4a2522bc7c7cb442eff7c96afaa327cba632244cf53a8da3f9c0",
-        "4674ee7c7b94f5b26980ce762a4022a39d0c7bf716f1138f8e580c3ccbc0039c",
+        "e78b45ef9072760780978e320eb45bde074a9a2afa9a6171512093ddb2754336",
+        "b1dc7a0a86560cb4531913265f38b426062826c4ab4acd5ea7cb57db5992ce91",
     ),
     "TypedWitness.ScalarWitness.claim": (
-        "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
-        "1e149dbb57e6f322b76f4fbe0c12b02f715f01d29b813731e8163d13eda1fa69",
+        "8c87e498c8d8ed611d6a4b335cfe49260f0d7edfe6412195c612c292ce03dffa",
+        "3007d5082b9fc354027570e8ac289f8cdd2a1e7516f02c1edcbf2346a3bd8133",
     ),
     "OpenZeppelinPort.ConfidentialToken.mint": (
-        "1498571af4b221bcacd627cc7b1ddd3f1e64cfb400eeb7a0ac17ee1bbe317e39",
-        "9f0be8973ba85c34031a022e20fa90dcda22aaae5475d1fffb6c984b2c6b98c2",
+        "3fb1847c54238770916444cbd780b05936b0b1e0f573ef9e5333c4d40f351623",
+        "6f7fda6d888c40f33d6e4af062f54242a45f868360eabfd99fae8be8d7694b69",
     ),
     "PrivateClaim.claim": (
-        "6f0959c8a5310a62cbd4277d04a0725ba7da8273ee1e37ef55942e31dc0bc5ab",
-        "1b407887304473edfe0fa0c2a10549a7c7677a9cf946f5ed859de7b8232f57f3",
+        "a16ebf8b61b6a89ead87e06275f6c40d2e436036d47a2c90b78f30cc332fae4a",
+        "e0b3f82ad4c11352d6e96bea9fa98f2511fa75884dd6db88b4428939a2917e56",
     ),
     "BoundedScalars.apply": (
-        "3200a21051f29d6861d3d1922e6ad5874a2f63830f1da29fee9b7672d6f41bcf",
-        "63159d30158fd54794e2d71793bcf53a836f8e1db8086d820629953bb5267c68",
+        "bef9672b405bdbcb8340c892185a0f251902a315d11f1e8a1ae8f765f5ca8867",
+        "6227231f269ec1cca6a4a1cd33a048d40fa695819fd004e93e71ddfac0f87e54",
     ),
 }
 

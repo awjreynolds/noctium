@@ -1012,9 +1012,10 @@ network identity or the deployment release gate.
 
 ## Agent reviews of the development policies
 
-[Six source reviews](sdk-policy-reviews.json), each by a separate agent, cover the inputs, success
-conditions, observer and exclusions for each operation at revision
-`22a96a09`. No human or outside review is recorded. The coverage
+Six agents separately reviewed the source, specification, admitted inputs,
+observer and proof scope. A further agent read the changes through the
+[reviewed revision](sdk-policy-reviews.json) and found no mismatch within
+those scopes. No human or outside review is recorded. The coverage
 checker verifies the review file, exact profile, functional and privacy
 declarations and supporting files. The existing profile verifier checks
 the source and proof provenance. A changed review or supporting file

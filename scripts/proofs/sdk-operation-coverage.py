@@ -71,8 +71,8 @@ REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments",
 EXPORTS = {
     **{op: (spec["PROOFS"], spec["NATIVE_PROOFS"]) for op, spec in DEDICATED["CHECKERS"].items()},
     INSPECT_OP: (INSPECT["PROOFS"], INSPECT["NATIVE_PROOFS"]),
-    OP: ("b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
-         "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef"),
+    OP: ("568c8cd28b9734a52d3f1f57f1c4b36a2895b91c83bc88fcd5c81f5a5d3c0344",
+         "b07a51e3afbdad8499a54c649de3a26e0281482a4a319d82bc24dc917f8de465"),
     PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
     ARGUMENT_OP: (ARGUMENTS["PROOFS"], ARGUMENTS["NATIVE_PROOFS"]),
 }
@@ -629,7 +629,7 @@ def apply_finality(index, target, operation, record):
 
 
 POLICY_REVIEWS = "docs/development/sdk-policy-reviews.json"
-POLICY_PIN = "4c66c51abb21d3927bebc20d2b7c4b9e284214e1c080c7d7da286cfb8ac52ea9"
+POLICY_PIN = "c1ff4a7a0b19c7a6ff68feffe0841c8889176db62abec5178fc92eea3c5ebe73"
 
 
 def check_policy_reviews(root, reports):
