@@ -1,48 +1,48 @@
 {
   "artifactSha256": {
-    "ConstructorPreflight.inspect.impact.json": "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998",
-    "ConstructorPreflight.inspect.zkir": "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0",
-    "bindings/typescript/ConstructorPreflight.inspect.ts": "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562",
-    "noctium.json": "7fd3d47b57219e1bbbb7a3f7bec265612459e068d8dc5664a2426b683b449cf2"
+    "ConstructorPreflight.inspect.impact.json": "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c",
+    "ConstructorPreflight.inspect.zkir": "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
+    "bindings/typescript/ConstructorPreflight.inspect.ts": "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a",
+    "noctium.json": "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
   },
   "constructorSchemaSha256": "9e6d0991b3f21e3b99a8a34d9740c73260e1b323e9ed84864f60cd798cc7c7ec",
   "operation": "ConstructorPreflight.constructor",
-  "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+  "registrySha256": "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275",
   "releaseCredit": false,
   "rustReplay": {
-    "inspectVerifierSha256": "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b",
-    "k": 7,
-    "srsSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-    "test": "assembly::tests::constructor_deployment_bytes_match_both_targets"
+    "inspectVerifierSha256": "6947f823f5085f4b5dd02b705dba3f62a0f1e945820504bab3f4f6bc6395f553",
+    "k": 9,
+    "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    "test": "assembly::tests::constructor_deployment_bytes_match_the_sdk_frames"
   },
   "schemaVersion": 1,
   "scope": "Development replay of the pinned SDK initializer and public tagged deploy actions.",
   "taggedDeployActions": {
-    "addressCorpusSha256": "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc",
+    "addressCorpusSha256": "d4ec7815aeec61fc0b01a48324073d9015070583df22d543ef614716dd0fc9e9",
     "cases": [
       {
-        "contractAddress": "33d592a2253e5e59d2f8239b025523fec00d1d049e7c41e44e910be415d21336",
+        "contractAddress": "a8755cf985d7c635b39206e990b5e5315a9d583f7d457af70df09d7c5353b13b",
         "seedValue": "0",
-        "taggedDeployBytes": 1553,
-        "taggedDeploySha256": "33d592a2253e5e59d2f8239b025523fec00d1d049e7c41e44e910be415d21336"
-      },
-      {
-        "contractAddress": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa",
-        "seedValue": "19",
-        "taggedDeployBytes": 1561,
-        "taggedDeploySha256": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa"
-      },
-      {
-        "contractAddress": "2ff0683984c2771008aca2fe7644636c947cc37f90698e3514f3cbf15cad0c2d",
-        "seedValue": "65535",
         "taggedDeployBytes": 1565,
-        "taggedDeploySha256": "2ff0683984c2771008aca2fe7644636c947cc37f90698e3514f3cbf15cad0c2d"
+        "taggedDeploySha256": "a8755cf985d7c635b39206e990b5e5315a9d583f7d457af70df09d7c5353b13b"
+      },
+      {
+        "contractAddress": "e3b8b7f96a1b164f2dd39ab6becd805838d10509589323087025854e3a3f7b85",
+        "seedValue": "19",
+        "taggedDeployBytes": 1565,
+        "taggedDeploySha256": "e3b8b7f96a1b164f2dd39ab6becd805838d10509589323087025854e3a3f7b85"
+      },
+      {
+        "contractAddress": "2ee13a91cc54aaeb676b3af9dc2c40620c2b6cbdd395dcf150e88997e090b9b5",
+        "seedValue": "65535",
+        "taggedDeployBytes": 1569,
+        "taggedDeploySha256": "2ee13a91cc54aaeb676b3af9dc2c40620c2b6cbdd395dcf150e88997e090b9b5"
       }
     ]
   },
   "targetProfile": {
-    "name": "midnight-ledger-9-zkir-3.2.1",
-    "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
   },
   "typescriptFrames": {
     "rows": 65536,

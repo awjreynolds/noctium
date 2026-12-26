@@ -21,7 +21,7 @@ AUDIT = COUNTER["AUDIT"]
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 BUILDER = runpy.run_path(str(HERE / "check-sdk-initializer-deployment.py"))
 DEPLOYMENTS = ROOT / "docs/development/sdk-initializer-deployment.json"
-DEPLOYMENT_PIN = "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc"
+DEPLOYMENT_PIN = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline",
          "--manifest-path", "runtime/Cargo.toml",
          "--features", "localnet", "--test", "sdk_initializer_finality"]

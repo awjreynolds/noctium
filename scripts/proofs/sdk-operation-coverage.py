@@ -324,7 +324,7 @@ def scalar_registration_trace(index, root):
                           "proposition": role["policyNormalizedProposition"]}]}
 
 
-DEPLOYMENT_REPORT = "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc"
+DEPLOYMENT_REPORT = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
 DEPLOYMENT_CORPUS = "54bb2e13c8cbed4b1dfc276eebff4f750419c78babff1c8f1112090f91f28f1a"
 
 
