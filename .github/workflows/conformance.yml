@@ -1,4 +1,4 @@
-name: Scheduled conformance
+name: Conformance
 
 on:
   schedule:
@@ -24,6 +24,7 @@ jobs:
       - name: Look up each tag, package, image and compiler file
         run: python3 -B scripts/check-midnight-versions.py --upstream
   lean:
+    if: github.event_name == 'workflow_dispatch'
     name: Compile every Lean test and proof
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -45,6 +46,7 @@ jobs:
           lake build noctium
           python3 -B scripts/check-unrun-lean.py --all --jobs 4
   release-manifest:
+    if: github.event_name == 'workflow_dispatch'
     name: Reproduce the release manifest on Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 120

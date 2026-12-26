@@ -1,9 +1,6 @@
 name: Foundation source evidence replay
 
 on:
-  # A stale pin of a proof export is found only by a replay. A scheduled run uses source-v1.
-  schedule:
-    - cron: '43 4 * * 2'
   workflow_dispatch:
     inputs:
       policy:

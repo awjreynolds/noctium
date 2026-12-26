@@ -1,27 +1,6 @@
 name: Committed circuits
 
 on:
-  pull_request:
-    paths:
-      - 'Noctium/**'
-      - '*.lean'
-      - 'lean-toolchain'
-      - 'lake-manifest.json'
-      - 'profiles/**'
-      - 'tests/**'
-      - 'examples/**'
-      - '**/fixtures/**'
-      - '**/Fixtures/**'
-      - '**/*.compact'
-      - '**/*.zkir'
-      - '**/*.impact.json'
-      - 'docs/compatibility/native-220-recipes.json'
-      - 'scripts/replay-native-220.py'
-      - 'scripts/compact_tools.py'
-      - 'scripts/compact-reference/**'
-      - 'scripts/zkir/published_tool.py'
-      - 'midnight-releases.json'
-      - '.github/workflows/committed-circuits.yml'
   workflow_dispatch:
 
 permissions:

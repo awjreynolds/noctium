@@ -293,7 +293,7 @@ entrypoint in the compiler manifest. Adding an operation requires a checker
 adapter and reviewed source, proof and artifact pins in a new profile revision.
 Report authorship, native preservation and deployed identity need separate evidence.
 
-The [weekly Foundation workflow](../../.github/workflows/foundation-source-evidence.yml)
+The [manual Foundation workflow](../../.github/workflows/foundation-source-evidence.yml)
 runs the registration checks before replaying the source and strict policies.
 Run `python3 -B tests/test_bounded_scalars_registration.py` for the BoundedScalars
 registration controls and `python3 -B tests/test_foundation_source_profile.py`

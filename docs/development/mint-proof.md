@@ -561,7 +561,7 @@ relations and target with the funded run in the
 when one byte of any of these files changes.
 The recorded compiler revisions identify the recorded builds. Matching
 bytes do not authenticate the present compiler or its inputs. The
-[weekly workflow](../../.github/workflows/foundation-source-evidence.yml)
+[manual workflow](../../.github/workflows/foundation-source-evidence.yml)
 runs these checks without a wallet or ledger.
 
 Run `bash scripts/proofs/replay-mint-pair-history.sh --with-native` to

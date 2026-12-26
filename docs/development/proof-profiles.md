@@ -286,7 +286,7 @@ assurance role and Foundation prerequisite in CI, run
 bash scripts/proofs/replay-foundation-source-profile.sh strict-v1
 ```
 
-The [weekly CI workflow](../../.github/workflows/foundation-source-evidence.yml)
+The [manual CI workflow](../../.github/workflows/foundation-source-evidence.yml)
 offers the same two policies. Choose strict-v1 for full review. Runs for
 different policies do not cancel each other. Both run the profile rejection
 tests. During replay the private-claim audit also checks the
