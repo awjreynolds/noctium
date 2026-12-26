@@ -16,7 +16,7 @@ RETAINED = "docs/development/sdk-initializer-elaboration.json"
 SUPPORT = {
     "proofs/SDKInitializerPolicy.lean": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159",
     "proofs/SDKInitializerVerification.lean": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670",
-    "proofs/SDKInitializerRelation.lean": "987da8d77dccb7a86c94560549ae3a54fda6f6bb1b621f09d93753212cc493d4",
+    "proofs/SDKInitializerRelation.lean": "633cc7c19f3f778eb1fd3e5f78f69bdc01055cab07dcf6d0593a09bc53287664",
 }
 PINS = {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}
 

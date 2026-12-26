@@ -35,14 +35,14 @@ PINS = {
     SOURCE: "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
     BUNDLE: "89e323bb4a50e859a961f05921d929d89202608ec849e520a0b833b014106e32",
     REBUILD: "8c26f4fd3e7a2c2bfd99cfe11b6b28bf001c383d4dae0c894492b764c96e22ff",
-    KEY_TEST: "b53fe9425508764eeeb7c020d1cb83a184aae55b3da30732fb2b24a778240213",
-    LOCK: "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
+    KEY_TEST: "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6",
+    LOCK: "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
-        "256f7d74a29fec318766778031d45d19370d7e63f6e79a0a72ab9c8f0e0377ff",
+        "bb38954c2eff211ab4fdcf0ffdafa2ab81acbb8f764b1afd6740dfe19c19ff0a",
     "scripts/proofs/replay-native-k7-audit.py":
-        "581246c397fd0221d6c268cb5b63c5c5bf83a84d7b260b1c80bdec528956e723",
+        "eacab6d1d5b217d95f8facf010e34b4fef92227632b6c44ce88f64f60b50985d",
     "scripts/proofs/check-sdk-scalar-finality.py":
-        "f0ae5b12dda2c9a96569e6803d518aebf460886ee077fba7e3c73f0d27d66839",
+        "859a2412a3bf85e841926dbd46c81ab5d9bf53405914b13622bb2c9b5314178a",
     STATES["deploy"]: FINALITY["STATES"]["Deploy"],
     STATES["call"]: FINALITY["STATES"]["Call"],
 }

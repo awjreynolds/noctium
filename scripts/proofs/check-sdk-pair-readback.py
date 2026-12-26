@@ -19,13 +19,13 @@ FRAMES = "b5aa787d8b3c77fe398858c63184d9f634fcaeb5db5542401a1830c3722eaf23"
 COUNT = 131072
 OPERATIONS = {"witness": "TypedWitness.PairWitness.claim", "arguments": ARGUMENTS["OP"]}
 SUPPORT = {
-    "runtime/tests/sdk_pair_readback.rs": "6a7cc939242a71435c14a3dd2573a2871f0f915d52d4f93df5d4e073aef53d73",
-    "runtime/tests/sdk_pair_cell.rs": "7ba4489f4357f54272371b1d419a24f3d4aabd7eeb18d000f1f64f93e36381e2",
+    "runtime/tests/sdk_pair_readback.rs": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34",
+    "runtime/tests/sdk_pair_cell.rs": "5796fef5719da799c5731e2434abcefad26c3ab2f6191826e192b093c9e949b0",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "bb8ee878384b090e4deec7c78dc39301f9cc7c87d753398886394b89befffc8e",
+    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
     "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "scripts/proofs/build-sdk-pair-client.sh": "3b4e406a8af54824ed659ad5036afa63d69b7f0e1bfc2c5f1b9efa7b6f3cef65",
-    "scripts/proofs/sdk-pair-readback.mjs": "bd1cc4fb8adb3fc295b4933792efa5d9618bca76047f11b4c5f761865ff2bcc6",
+    "scripts/proofs/sdk-pair-readback.mjs": "7c8389aa7c9078cafd78cdc7dfc2d1d6ccaa50c0228b5219fd26efcece17fe71",
     **ABI["SUPPORT"], **PROVIDER["SUPPORT"],
     ABI["SOURCE"]: ABI["SOURCE_SHA256"],
     ABI["FRAME"]: ABI["FRAME_SHA256"],
@@ -50,12 +50,12 @@ def profile(tag, source_pin, report_pin, proofs_pin, readback_pin):
 
 PROFILES = {
     "witness": profile("witness",
-        "0c9d697351edac40c9b26bceef22d9b590aa89f6ee7b036c93657bec3d91d5d5",
+        "b43e12b226efc5dbeb996d56af7fced246ef7fab407bda34a69171552b31a110",
         "5342f82cb6f7be4d6de1007902ab6492dd722b460961e1c3a2c67a171e26db1b",
         "1daa7adddf6a5af1e91a8d53cc272f64933d1352bd7b6863fcb5a6ca74e4e0f0",
         "a41e3342f12ca869eb35b8d927a63497846b02eb434fa129c4c84180c4f22991"),
     "arguments": profile("arguments",
-        "f8c8f307bfa6dab3a42329e889872ad6b290de83167218d0e94924b78b36f767",
+        "6e20b0871fac4611d86626fab66f9c89541ede65ba068e0f36620973be788be2",
         "ca3df6b70cb687710340d98554ae4cab3e46ba0e989d78f338f67a2f9072e4d4",
         "dac1d94fabf2edbe75f7915882e7b94392b34f855b80af15c66780a223ad4b29",
         "56eed163809a179a87fe03f6e27b158b3ba47b9a12d8608ea1351cd41cd36a3e"),

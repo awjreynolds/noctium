@@ -13,7 +13,7 @@ SUPPORT = {
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "scripts/proofs/SDKInitializerABI.lean":
-        "f3dbd728f56f0947ff7833b726df62a050f96f515554c151641f0a210988980f",
+        "9bdc5164e06232594e72f41a2d0c6434c44303fc7ab75f3ceec6f5916cfe1b45",
 }
 PLAN = "ConstructorPreflight.inspect.impact.json"
 PLAN_SHA256 = "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"

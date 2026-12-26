@@ -14,7 +14,7 @@ FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
 SUPPORT = {
     "Noctium/Witness/Semantics.lean":
-        "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
+        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
     "proofs/SDKScalarRecording.lean":
         "ca6a3cceb26b12c06af315180537a2c04221d8dbedc07849fe5d8ee5d4d43dd3",
     "proofs/SDKScalarReplay.lean":
@@ -24,7 +24,7 @@ SUPPORT = {
     "proofs/SDKScalarElaborationJoin.lean":
         "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4",
     "proofs/SDKScalarFinality.lean":
-        "08d415f8a07bff83b4cb4dea78dbf0475aad2d255b18669ed4e8f1093095b8ef",
+        "ab51d13ee5753e5a1e5916ad60f4f259195eb3fe98a8574992e1207dfc0d647c",
     "scripts/proofs/SDKScalarStagedRefusal.lean":
         "99beac38a84c88b36f0ccae448b2d4f64d13465e5e1ebe1060014295a7a0c5da",
     "scripts/proofs/SDKScalarStagedRefusalEvidence.lean":

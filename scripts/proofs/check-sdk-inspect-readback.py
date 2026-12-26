@@ -21,7 +21,7 @@ OPERATION = "ConstructorPreflight.inspect"
 CASE = "generated_inspect_abi_readback"
 COUNT = 65536
 MODULE = "proofs.SDKInspectConformance"
-SOURCE_SHA256 = "86b9ef9ada7de99f9f166274eb18ffd65d5b4e1d9fdbbd0b1539841b38a12c07"
+SOURCE_SHA256 = "920ec2a56d4c58ce814927004bd28e611a48fb628bd6956608f2586c1d365fae"
 REPORT = "4311933c84c758051aa4546dd0dab609d9eb67659774078d23e5f8f9c1554a37"
 PROOFS = "11bb30ff4458c9a01f3673515157cf4600fda1b625fd70de185c2f5380bd8705"
 READBACK = "7b46a0ab097b0e978e4944d08d81f739b48f66d10c93147e5e7a0c65a7a3bc40"
@@ -32,7 +32,7 @@ SUPPORT = {
     CTOR["RETAINED"]: CTOR["REPORT"],
     CTOR["RUNTIME"]: CTOR["READBACK"],
     "scripts/proofs/sdk-inspect-readback.mjs": "ee1c059094ef341e0942f162717136ff3a4fa8e1f101e5d3456a9840fbf605e9",
-    "runtime/tests/sdk_inspect_readback.rs": "142c5b3a0253c2c8303698a4483b0c57df67b135a0a0bda3ddef42ea84dc2001",
+    "runtime/tests/sdk_inspect_readback.rs": "1901cb57a39b7aec8b1fa393b4b5266ea669c524075c1953b0bc0bda80dec311",
 }
 
 

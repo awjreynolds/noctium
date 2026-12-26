@@ -10,18 +10,18 @@ REPORT = "6948d38b1ee918d76876bccd714851b236eb03259ddda480e61cd5db8865c9d3"
 PROOFS = "dc9fd4c13a9d5cc7ca4aa84be9a02438eb6e037ba4a7b2743d0acce05417f84c"
 INPUTS = {
     "proofs/SDKScalarHostInputs.lean":
-        "c093c4031ab42b620611cb0f56baca2e96db17dc581025efdc39cbe7011005da",
+        "9e50da64aac3051771a6f343944f9d550d6f3145142d1836a14023085220a4fb",
     "scripts/proofs/SDKScalarHostInputs.lean":
         "759cc1d95e2d89fe02ab48fe8d28e8af2bf423a15614cbaad376a67c4b1d3e85",
     "docs/development/sdk-scalar-host-inputs.json": REPORT,
     "proofs/SDKScalarABI.lean":
-        "e51dc9b07b00d1fc076d29d91872f57a8b489ceda4e259929cb8e5cb984e3fe8",
+        "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
     "scripts/proofs/SDKScalarABI.lean":
-        "2de26526ad054cefd767ea9060f1955177d0b2b2ceb66358b77f92731dc9e62e",
+        "0dcd7a83e466776316235cb8900dbeb5d3c81ecad9b831bbd27c198a91421b98",
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "sdk/typescript/src/binding.ts":
-        "1090323ff7450c939b42cd9e0ab9504fe53d064e46ae90e0f7825b9650f40b4a",
+        "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
     "sdk/typescript/src/index.ts":
         "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "sdk/typescript/test/scalar-host-inputs.mjs":

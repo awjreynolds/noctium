@@ -29,7 +29,7 @@ REPLAY_FILENAME = "replay.json"
 INPUTS = {
     RETAINED: REPORT,
     "proofs/SDKScalarRegistrationModel.lean":
-        "e7fc4f3087bcb49842c87c8309299c6e15c90bc4c7ea965753e292507bba45a1",
+        "3d958725d0d64bbf97fa389db682a7716ee833f899b73857774a4edb978a5d28",
     "proofs/SDKScalarRegistration.lean":
         "ca81e7769d63295a6ed56a51149e23709f25a7458d7b4c78b6d02b758e3f3e1c",
     "scripts/proofs/SDKScalarRegistration.lean":
@@ -41,9 +41,9 @@ INPUTS = {
     "Noctium/Verification/GenericStateExportAudit.lean":
         "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
     "Noctium/Backend/Zkir.lean":
-        "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+        "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
     "proofs/SDKScalarControl.lean":
-        "00276cb195d05619a3f681ba8ce98fa6165ac3c28b645e9728bb0a8a3b90bb3e",
+        "e3ba5b70213121125ad74273e825c9be2eeb7580e0df05f1b7c050d0e294e5bb",
     "proofs/SDKScalarControlElaboration.lean":
         "7ac11b8520bd96fce18b270f86d2d79240d5c00c5e8f5b1f52a001b150d011ea",
 }

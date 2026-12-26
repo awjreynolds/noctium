@@ -22,7 +22,7 @@ OPERATION = HOST["OPERATION"]
 CASE = "generated_scalar_claim_abi_readback"
 REFUSALS = "generated_scalar_claim_rejects_each_wrong_witness"
 COUNT = 65536
-SOURCE_SHA256 = "135544ce5dd6da327d4c12d69ddd5ec0f2863f74f0f35af2e7bcaa088c986794"
+SOURCE_SHA256 = "ada3b3e039d375d88bc1a859d64e5f6e236f6e8749c19a06f96e02cdc749b532"
 REPORT = "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96"
 PROOFS = "8bd7b936803e87ef87109873d060de73fb0bd6b0b7298e01fe04acbb8a901a03"
 FRAMES = "e7539872d206b70305edd49859cdff47b2ea3dad9e9dff1562f9a8db37881564"
@@ -32,9 +32,9 @@ SUPPORT = {
     HOST["SOURCE"]: HOST["SOURCE_SHA256"],
     HOST["RETAINED"]: HOST["REPORT"],
     "scripts/proofs/SDKScalarFrames.lean": "c801fe491427aabe5922060b7c10aa6e2ea7704a2033f71bb8818d609ae5e931",
-    "scripts/proofs/sdk-scalar-readback.mjs": "2a1302496797e130e4159484a485b0fd1a89c2761c42d312105628885fcf6319",
+    "scripts/proofs/sdk-scalar-readback.mjs": "853cf0c698a4534809f1798988108481d3297aad522eaade6e9f2d0385f07e39",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/tests/sdk_scalar_readback.rs": "9d2bea87844219ceedabec044681a14a89cdd4126d22ac4c062e65a1ff6693ed",
+    "runtime/tests/sdk_scalar_readback.rs": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a",
 }
 CLIENT = {
     **NAMED["CLIENT"],

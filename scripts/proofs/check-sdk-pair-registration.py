@@ -18,7 +18,7 @@ digest = SDK["digest"]
 OPERATIONS = ("TypedWitness.PairWitness.claim", "TypedWitness.PairCallArguments.claim")
 SCOPE = "pair-registration"
 SOURCE = "proofs/SDKPairRegistration.lean"
-SOURCE_SHA256 = "f48c4ef4e372130e6f062c2984cbbd21e485b63fc55c391bb79e3c8507f08938"
+SOURCE_SHA256 = "edca3e019973e68329d33903fa6c7c4d0a36c6921133b55a2bc0c9ba4df07233"
 FRAME, FRAME_SHA256 = PAIR_SOURCE["FRAME"], PAIR_SOURCE["FRAME_SHA256"]
 DRIVER = "scripts/proofs/SDKPairRegistration.lean"
 RETAINED = "docs/development/sdk-pair-registration.json"
@@ -38,8 +38,8 @@ SUPPORT = {
     PROVIDER["RETAINED"]: PROVIDER["REPORT"],
     "proofs/SDKPairWitnessControl.lean": PROVIDER["SUPPORT"]["proofs/SDKPairWitnessControl.lean"],
     DRIVER: "a21276270835f31556d27d03abcbb115acbeac419510fd470f3bf90f88537ef2",
-    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
-    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+    "Noctium/Witness.lean": "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
+    "Noctium/Backend/Zkir.lean": "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
     "scripts/proofs/AuditObserverExport.lean": "91d97e666b1942e85298925d96426c6136bfc735df5f54d3ac3b3d59061bc8f6",
     "Noctium/Verification/GenericStateExportAudit.lean": "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
 }

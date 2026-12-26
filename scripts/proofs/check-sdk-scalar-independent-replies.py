@@ -18,7 +18,7 @@ INPUTS = {
     "scripts/proofs/SDKScalarIndependentReplies.lean":
         "fc89be7df9faf1d435ed1bc3b11006977a797506545fe70e9a26ab24669a2cfa",
     "proofs/SDKScalarFinality.lean":
-        "08d415f8a07bff83b4cb4dea78dbf0475aad2d255b18669ed4e8f1093095b8ef",
+        "ab51d13ee5753e5a1e5916ad60f4f259195eb3fe98a8574992e1207dfc0d647c",
 }
 
 

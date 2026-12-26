@@ -18,7 +18,7 @@ DRIVER = "scripts/proofs/SDKScalarPendingLookup.lean"
 SUPPORT = {
     DRIVER: "75978673808ff99415315ae354458a38cded6c8850226a3da5fd2b7946a2d977",
     "Noctium/Witness/Semantics.lean":
-        "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
+        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
     "proofs/SDKScalarRecording.lean":
         "ca6a3cceb26b12c06af315180537a2c04221d8dbedc07849fe5d8ee5d4d43dd3",
     "proofs/SDKScalarReplay.lean":

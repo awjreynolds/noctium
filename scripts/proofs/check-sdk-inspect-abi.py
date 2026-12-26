@@ -22,17 +22,17 @@ ARTIFACTS = {
 SUPPORT = {
     "proofs/SDKConstructorInspectOperation.lean": "0d4019facfd6b72d99053a64ac0b8b50b3cc01c5adf9fb3a037eaaada38efbea",
     "proofs/SDKConstructorInspectBridge.lean": "0bfd5d84a9ab399741ff7d666a946309195243a3de0f5f27ee8be46916fe438d",
-    "proofs/SDKConstructorInspectVerification.lean": "942a2d9d2f23fa13c7beb6cb2add5849ddf7e2535ad32f1f85152ff375aa4e52",
-    "proofs/SDKInitializerRelation.lean": "987da8d77dccb7a86c94560549ae3a54fda6f6bb1b621f09d93753212cc493d4",
+    "proofs/SDKConstructorInspectVerification.lean": "f9ab940249adc499759d1495123e8681f78fa869e66f32073119039ca08322c4",
+    "proofs/SDKInitializerRelation.lean": "633cc7c19f3f778eb1fd3e5f78f69bdc01055cab07dcf6d0593a09bc53287664",
     "Noctium/Verification/ImpactDecimal.lean": "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "scripts/proofs/SDKInspectABI.lean": "9320469f0c9322f3bf6cc95f17252b0575f3648fd863ef111a003ae76b9d0789",
     "scripts/proofs/build-sdk-inspect-client.sh": "740dadec1e8be7d6da9e0934a8dd515f9323fe382b456695cfb01cb670437aeb",
     "scripts/proofs/sdk-inspect-abi.mjs": "192fd88a59f12307c710282258a5844fc91ee0873e10816668eca583c9e690c9",
     "scripts/proofs/check-sdk-inspect-frames.py": "673817b4b21678ea592a7e7895a3f1d76cc85ec36afaff60acdb7bedbd7eab3e",
-    "scripts/proofs/check-sdk-inspect-runtime.sh": "73a8b263e33e9440cf4a0d671986ba8a5896676b2e71d42011d348b1e60c058a",
+    "scripts/proofs/check-sdk-inspect-runtime.sh": "c4a159db2c5202ef52ce28f6299030b11e7c4474dcb4b1693db620a3d29b8115",
     "sdk/typescript/test/generated/constructor-frames.mjs": "79bfb902ad8bcd6b189cc6cdac0a280acb4c6870b3394781a76d9e85b4aa0c4d",
-    "runtime/tests/constructor_preflight.rs": "ca3c4a2380a4d7f53ab80ee93ffbc301ef1c9cb6fb1a49dc535672842e028525",
-    "sdk/typescript/src/binding.ts": "1090323ff7450c939b42cd9e0ab9504fe53d064e46ae90e0f7825b9650f40b4a",
+    "runtime/tests/constructor_preflight.rs": "da3f877223d6fe481c5dd9bf25c06c2b57b88086c87303d0e775757589d6289f",
+    "sdk/typescript/src/binding.ts": "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
     "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a"
 }
 

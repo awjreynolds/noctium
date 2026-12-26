@@ -19,7 +19,7 @@ PROFILES["constructor-agreement"] = {
         "scripts/proofs/SDKConstructorSource.lean": "fbdad29271095f1316cd2a7730cbe7d2a863e54671290e4b2e0f03b278b98636",
         "proofs/SDKConstructorSource.lean": "ac9c4051332b009229f08719a6408a953e1f5a20de8b8b17a47c72cc14b98b0c",
         "proofs/SDKInitializerElaboration.lean": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370",
-        "proofs/SDKConstructorInspectVerification.lean": "942a2d9d2f23fa13c7beb6cb2add5849ddf7e2535ad32f1f85152ff375aa4e52"
+        "proofs/SDKConstructorInspectVerification.lean": "f9ab940249adc499759d1495123e8681f78fa869e66f32073119039ca08322c4"
     },
     "RETAINED": "docs/development/sdk-constructor-agreement.json",
     "REPORT": "330f698e05351c4402c33a85e684bba7b0678fc5c40af86db6e965bd5456892f",
@@ -52,7 +52,7 @@ PROFILES["caller-source"] = {
     "DRIVER": "scripts/proofs/SDKCallerSource.lean",
     "SUPPORT": {
         "scripts/proofs/SDKCallerSource.lean": "5b02210fcae5a41fde4429ad596d3983deb362061949542adde0ba4ecc0d9f9d",
-        "proofs/SDKPairCallerVerification.lean": "85c05fa1e1d84639e6830ba0f391b5877f4423f99a652f6ac91b9f21595e4e6e"
+        "proofs/SDKPairCallerVerification.lean": "a0a8f8211ac64df1d9df3da2a10574d2e3b128e3dface3b3eedc7011daf039ba"
     },
     "RETAINED": "docs/development/sdk-caller-source.json",
     "REPORT": "ccb0eafcfd2c45931e4c3c3ef97ef74545dfa592701564e91554b8b81e97fc05",

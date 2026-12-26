@@ -21,7 +21,7 @@ OPERATION = "ConstructorPreflight.constructor"
 CASE = "generated_constructor_abi_cells"
 COUNT = 65536
 MODULE = "proofs.SDKConstructorConformance"
-SOURCE_SHA256 = "b40a6e4e094c086d527765e002bedf32bcedf555ea463b9eff8fc3fa724fe51e"
+SOURCE_SHA256 = "4703ebe7ee5f4123089f1b769d255345047278b5cf0e6a971f9e33143caa65f4"
 REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
 PROOFS = "6761905432d84f933fee8418aec1b83e8082b6955c5849696859a2e7c895d5f4"
 FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
@@ -34,18 +34,18 @@ SUPPORT = {
     "proofs/SDKInitializerPolicy.lean": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159",
     "proofs/SDKInitializerVerification.lean": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670",
     "proofs/SDKInitializerOperation.lean": "86d5cf9a6ee0fdafb90bbb6f8102f5c66375a628ec34e50233cb2809ff5ab5f8",
-    "proofs/SDKInitializerBridge.lean": "7cc42dbab686758e0232a14dc99d995f76504da9173158db8dab2cf8e3745dfb",
+    "proofs/SDKInitializerBridge.lean": "bd711ce97d236dc1ca138708787253d50885b2fb29cd2dd43deac93c8efbcfdc",
     "proofs/SDKConstructorInspectPolicy.lean": "789e6baa4afba326ededaa950f4909ffcea4d6ec489ec82268623abaa906a615",
-    "proofs/SDKConstructorInspectImpact.lean": "5353b276659d6d22eb5cdb32e70715262ac454fdcd0a52eecd3bae5dd59cc721",
-    "proofs/SDKConstructorInspectRelation.lean": "c4589c05ff358a3c61eb33f06e6b0a87f00cd8988c5fa734fb65c4c1a76f1c75",
+    "proofs/SDKConstructorInspectImpact.lean": "88df2072c5b73a15d6df65381bf5096d237819c76dfadd6b0d5d90b9c634684f",
+    "proofs/SDKConstructorInspectRelation.lean": "b16fc8c7448bb48980fbb138409b91e2a4b203697a1234f23b82f65b83c8ca18",
     "scripts/proofs/sdk-constructor-abi.mjs": "9e9b6c2c593f391939d856ce1e4410cfcc55043442863518a4cb7379a052f25c",
-    "runtime/tests/sdk_constructor_abi.rs": "5cefeecf9904b1ba13ca4f885b95ff445d5eb4042d138d86f59fa72806092908",
+    "runtime/tests/sdk_constructor_abi.rs": "7564cf916c0a5106db57d0db092399e51c368fefd2e03fbf389125b6330fb6df",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
-    "runtime/src/collection_ffi.rs": "bb8ee878384b090e4deec7c78dc39301f9cc7c87d753398886394b89befffc8e",
-    "runtime/src/lib.rs": "06cbbb0d250a0702a55468d9c8243bd5888d5333d00cf58f8438810d8e9cd9de",
-    "runtime/src/native_ffi.rs": "7aa048f1cd65e28a86ef6a44b4256ef3c1e73da8e55398d1eb86faa4e386a7ff",
-    "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
+    "runtime/src/constructor.rs": "dec47e73fd43c99a44d605c59d88a843f2719ac10c7847ac3374e82b8cbe66ec",
+    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
+    "runtime/src/lib.rs": "cae72f0b078078e31268d348c1e266c7807050522cc6307587f24a58b09bb6e2",
+    "runtime/src/native_ffi.rs": "91d582ad569174089f30cafddcdba1305ba31b3f884cec5d6ca902c7d0f5bf1b",
+    "runtime/Cargo.lock": "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
 }
 CLIENT = {
     **NAMED["CLIENT"],

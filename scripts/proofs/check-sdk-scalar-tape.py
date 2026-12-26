@@ -24,7 +24,7 @@ INPUTS = {
     "proofs/SDKScalarRefusal.lean":
         "66dc6df70e33fb7d2e0a09de499471ff48f0cc091205b514e3aeeb67ef4cf594",
     "proofs/SDKScalarFinality.lean":
-        "08d415f8a07bff83b4cb4dea78dbf0475aad2d255b18669ed4e8f1093095b8ef",
+        "ab51d13ee5753e5a1e5916ad60f4f259195eb3fe98a8574992e1207dfc0d647c",
     "proofs/SDKScalarElaborationJoin.lean":
         "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4",
     "proofs/SDKScalarRecording.lean":
