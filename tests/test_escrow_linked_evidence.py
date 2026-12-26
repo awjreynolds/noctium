@@ -67,10 +67,10 @@ def run_mode(work, flags):
 def routing_controls(work):
     routes = (
         ((), "EscrowLinkedEvidence", "escrow-linked-evidence", REPORT_PIN,
-         "07611cfd15ad0d015b62ee3dcbde0301efdd2cfa5f976a3e85e287da81db65e1"),
+         "5d646bc1db55d6f720b935be9c0125047a1ef8f710bd264f80207dabe720ffdc"),
         (("--atomic-pair",), "EscrowAtomicPairEvidence", "escrow-atomic-pair-evidence-candidate",
          "342c7d3a6104e16a7e87064e82dc00eef551bce17f7137d908f6c2d5a7c590e6",
-         "f180f44240e6ac87029303f6f23a46248fc641cefd149c2d74d95d7ee1360d25"),
+         "8138e3750db79900011964dec23217646a934aff5a900382f30c48af7c4d787f"),
     )
     retained = [ROOT / "docs/development" / (route[2] + ".json") for route in routes]
     for index, (flags, module, stem, report_pin, proofs_pin) in enumerate(routes):
