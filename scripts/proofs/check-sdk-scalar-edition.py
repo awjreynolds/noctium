@@ -28,8 +28,8 @@ require, digest = SDK["require"], SDK["digest"]
 checked = COVERAGE["VERIFY"]["checked"]
 DEPLOYED = COVERAGE["SCALAR_FINALIZED"]
 NAMED = COVERAGE["CONFORMANCE"]["NAMED"]
-CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-bigbang-17.json"
-CURRENT_RECORD_PIN = "06ecc26c7a6d6d56da0f1783803b5f437770dff8eca87e3b48c7330109c77fb7"
+CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-bigbang-19.json"
+CURRENT_RECORD_PIN = "76931b623a1e38b20cf81a73e331cc6708cb76d70ea1cf537721092c029d1e31"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
 # production encoders separate from the proposition and proof export pins.

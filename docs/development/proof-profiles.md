@@ -1075,7 +1075,7 @@ every exchange of records between hosts with overlapping block ranges.
 
 ### ScalarWitness development edition
 
-The current edition is the [Big Bang 17 record](sdk-scalar-edition-bigbang-17.json). It links the
+The current edition is the [Big Bang 19 record](sdk-scalar-edition-bigbang-19.json). It links the
 six emitted files, the source digests, four development proof roles, nine ABI declarations and
 five statement declarations to one processor comparison. The
 [offline checker](../../scripts/proofs/check-sdk-scalar-edition.py) compares

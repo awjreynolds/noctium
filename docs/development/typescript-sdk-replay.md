@@ -98,7 +98,7 @@ The client binding is a committed copy of compiler output. After a change in the
 
 Before importing the installed SDK, the [package checker](../../sdk/typescript/test/check-replay-package.py)
 compares nine Node and browser files against the checkout, including both
-proof declarations. The checker uses the [Big Bang 17 edition](sdk-scalar-edition-bigbang-17.json)
+proof declarations. The checker uses the [Big Bang 19 edition](sdk-scalar-edition-bigbang-19.json)
 pins for the binding and transaction host sources, then compiles a private
 copy. The JavaScript and declarations for all four TypeScript modules must
 match the installed package.

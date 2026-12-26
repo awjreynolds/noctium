@@ -1,0 +1,157 @@
+{
+  "abiWitness": {
+    "proofDeclaration": "Noctium.SDKScalarConformance.agreement",
+    "readbackSha256": "138bd5721f6093365074f0d30c061c05551a5180c3ed6d492c9bdaf6d065207d",
+    "reportSha256": "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96",
+    "role": "abi-witness",
+    "scope": "scalar-conformance",
+    "status": "development-proof"
+  },
+  "artifacts": {
+    "nativeCircuitQualified": false,
+    "sha256": {
+      "TypedWitness.ScalarWitness.claim.impact.json": "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+      "TypedWitness.ScalarWitness.claim.witness.control.json": "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3",
+      "TypedWitness.ScalarWitness.claim.witness.json": "4afb063d50f51cca3de404e24e2142c9ce1068c3700122071c17acb659f37b3f",
+      "TypedWitness.ScalarWitness.claim.zkir": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+      "bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750",
+      "noctium.json": "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c"
+    },
+    "typescriptAbiVersion": 1
+  },
+  "assurance": {
+    "abi-witness": "development-proof",
+    "artifact-bytes": "fixture-identity",
+    "elaboration": "development-proof",
+    "native-completeness": "development-proof",
+    "native-soundness": "development-proof",
+    "privacy": "development-proof",
+    "source-policy": "development-proof"
+  },
+  "boundary": {
+    "modelSha256": "3161cada6d59c35be1776a7eabb803f99522c465c37af56ec7972cc6d56821b0",
+    "proofExportSha256": "f4c37ed97f2a440f4b2bc15ce55170a1a2a2cb0d38d6ee5eb2683a3a6501b924",
+    "reportSha256": "0ef8f55cd4e2ca93cfe306a119c6a08b804a0e8e1a014d387a66047823961908",
+    "selectedRoots": {
+      "sdk.scalar-abi": [
+        "Noctium.SDKScalarABI.parse_decimal",
+        "Noctium.SDKScalarABI.parse_iff",
+        "Noctium.SDKScalarABI.parsed",
+        "Noctium.SDKScalarABI.roundtrip",
+        "Noctium.SDKScalarABI.decode_iff",
+        "Noctium.SDKScalarABI.source_layout",
+        "Noctium.SDKScalarABI.decoded_slots",
+        "Noctium.SDKScalarABI.accepted_of_frame",
+        "Noctium.SDKScalarABI.unique_frame"
+      ],
+      "sdk.scalar-statement": [
+        "Noctium.SDKScalarStatement.layout",
+        "Noctium.SDKScalarStatement.fields_eq_iff",
+        "Noctium.SDKScalarStatement.statement",
+        "Noctium.SDKScalarStatement.accepted_transcript",
+        "Noctium.SDKScalarStatement.check_iff"
+      ]
+    },
+    "totalRoots": 46
+  },
+  "bundle": {
+    "manifestSha256": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+    "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    "verifierKeySha256": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+  },
+  "circuit": "TypedWitness.scalarRelation",
+  "commit": "e8805599de17f791b26404e78fc1cc313694fe78",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "elaboration": {
+    "proofDeclaration": "Noctium.SDKScalarRegistration.preservation",
+    "replaySha256": "db4e0afe8ed9f3cb7d7695fad5864ea63edbc47ea92e8b123fa1dac533846c13",
+    "reportSha256": "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b",
+    "role": "elaboration",
+    "scope": "scalar-registration",
+    "status": "development-proof"
+  },
+  "entrypointIndex": 0,
+  "openGates": [
+    "policy-review",
+    "processor",
+    "host",
+    "deployment"
+  ],
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "processorComparison": {
+    "caseCount": 3,
+    "changes": 50,
+    "k": 9,
+    "refusals": 49,
+    "sha256": "651db2e2df0796904a759b81e855c133811b3a34d34f49923d536e2889258097",
+    "statementWidth": 22
+  },
+  "profileSha256": "8c87e498c8d8ed611d6a4b335cfe49260f0d7edfe6412195c612c292ce03dffa",
+  "proofs": {
+    "functional": {
+      "modelSha256": "7c94bc50a10e732d2f316cddc69e9364dc330010ccf7d9eb1049531484a73b85",
+      "proofExportSha256": "568c8cd28b9734a52d3f1f57f1c4b36a2895b91c83bc88fcd5c81f5a5d3c0344",
+      "roleIdentitySha256": "ee21f7963824c9fdc9e02ec4090dba85526e51070796ab916aecdeeb31c97d9f"
+    },
+    "native-completeness": {
+      "modelSha256": "7290122cc79d910592015ac7e999b1fe2dbd7f932c0cf672420ce77ad099a0bc",
+      "proofExportSha256": "b07a51e3afbdad8499a54c649de3a26e0281482a4a319d82bc24dc917f8de465",
+      "roleIdentitySha256": "e1a1f3e008235364fba2d7d0ca5dc072d36117c304f031c561d112ac358ee5e7"
+    },
+    "native-soundness": {
+      "modelSha256": "7290122cc79d910592015ac7e999b1fe2dbd7f932c0cf672420ce77ad099a0bc",
+      "proofExportSha256": "b07a51e3afbdad8499a54c649de3a26e0281482a4a319d82bc24dc917f8de465",
+      "roleIdentitySha256": "186a31aa025b6b08332d38fd699a308c625135a33e64045bbf3856025eb06f05"
+    },
+    "privacy": {
+      "modelSha256": "7c94bc50a10e732d2f316cddc69e9364dc330010ccf7d9eb1049531484a73b85",
+      "proofExportSha256": "568c8cd28b9734a52d3f1f57f1c4b36a2895b91c83bc88fcd5c81f5a5d3c0344",
+      "roleIdentitySha256": "4ce31720204654c3d7dd6791e161830794ad77f176c750c5624236aecad0e0ae"
+    }
+  },
+  "registrySha256": "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275",
+  "releaseApproved": false,
+  "schema": "noctium-sdk-scalar-edition",
+  "schemaVersion": 2,
+  "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K9 statements.",
+  "sourceSha256": {
+    "Noctium/TypeScriptBinding.lean": "f09a150c3c92c362a44cc16488a83642b3c3133d463cd1f9dc749ab3ba70a952",
+    "Noctium/Verification/ImpactCallStatement.lean": "df78a13b99078b22f58f4e151a3229123058758a0f2ff48594748a462b55528d",
+    "Noctium/Verification/ImpactDecimal.lean": "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
+    "Noctium/Verification/ImpactStatementScalar.lean": "ae73ba6fff09562b84b26f2be1e8f09b4a83ea9dfcebe3d67d2f3c750bccdbf5",
+    "Noctium/Witness/Semantics.lean": "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "proofs/SDKScalarABI.lean": "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
+    "proofs/SDKScalarBridge.lean": "c34d5ed39fdb46cf078fc97f1d7499a25b65b0ecb5fb77b6e1ad277e717c6eac",
+    "proofs/SDKScalarControl.lean": "e3ba5b70213121125ad74273e825c9be2eeb7580e0df05f1b7c050d0e294e5bb",
+    "proofs/SDKScalarImpact.lean": "eb31e958936c602832834ea12496afc8649ee8d13fe72eedac1a5a57b2962088",
+    "proofs/SDKScalarObserver.lean": "9fc2123250d01ce8de654559ef05181fb3a2f6c3ee1c90d2f311a277961fbba1",
+    "proofs/SDKScalarOperation.lean": "7af3d88f2376edc9daab53c94337d5f37c8caa4a39c7ad29bf8213ddff31720b",
+    "proofs/SDKScalarPolicy.lean": "367e2c26dc3869be7449d068a4cba59559094ef09ba77cc9696076e2cc0abfa2",
+    "proofs/SDKScalarReconstruction.lean": "66ee339a235acb637ac05025cb5530b6f921ddeb8de4759240327799a212a506",
+    "proofs/SDKScalarRelation.lean": "7664b3c4bd0bc104dcfdf6568a06e04230983ccdd7b95dcb556370959ed06434",
+    "proofs/SDKScalarSource.lean": "f27f57b657139b31b97f3fc40c59a7b392f5530dbd5bce3e4033301621a0a8a4",
+    "proofs/SDKScalarStatement.lean": "7810a34c25231724761b9ab4deedacb5ce52da927d3949798041ec888466c0e0",
+    "proofs/SDKScalarVerification.lean": "e76ae46b149606c6076e8c07c2bed1bbbf65768fa08f289c7b8c0f6aec7792c9",
+    "runtime/Cargo.lock": "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
+    "runtime/src/lib.rs": "cae72f0b078078e31268d348c1e266c7807050522cc6307587f24a58b09bb6e2",
+    "runtime/tests/witness_checker.rs": "838dc9e1162671dcdbbaa523bae567ecb3c7008d842cb5afc4f3c4a3fdc6370d",
+    "scripts/proofs/AuditObserverExport.lean": "91d97e666b1942e85298925d96426c6136bfc735df5f54d3ac3b3d59061bc8f6",
+    "scripts/proofs/SDKBoundaryEvidence.lean": "e29991be7149da34be42b1419550ee556abdc1032df2998a9fcef5413b4a724b",
+    "scripts/proofs/SDKScalarABI.lean": "0dcd7a83e466776316235cb8900dbeb5d3c81ecad9b831bbd27c198a91421b98",
+    "scripts/proofs/SDKScalarStatement.lean": "1cdb96b3057423b4d3e0a3100ac66274a03f67bc439104a39619eb136ec1b5c5",
+    "sdk/typescript/src/binding.ts": "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
+    "sdk/typescript/src/transaction-host.ts": "ecd13a3d3a5e0ad6aae85e4c3a754c77e0cf12198b96910670fbe054db554587",
+    "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+  },
+  "target": {
+    "ledger": "10.1.0.0-rc.2",
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+    "zkir": "4.0.0-rc.2"
+  },
+  "targetProfile": {
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+  }
+}

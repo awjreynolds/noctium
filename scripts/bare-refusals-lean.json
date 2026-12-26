@@ -149,7 +149,7 @@
  },
  "proofs/SDKScalarSource.lean": {
   "count": 1,
-  "reason": "docs/development/sdk-scalar-edition-bigbang-17.json pins this file; name the texts when that record is made again"
+  "reason": "docs/development/sdk-scalar-edition-bigbang-19.json pins this file; name the texts when that record is made again"
  },
  "scripts/proofs/BoundedScalarsCost.lean": {
   "count": 2,
