@@ -138,6 +138,8 @@ class PinRaces(unittest.TestCase):
             Path(__file__).with_name("private-claim-current.json").read_text()
         )["audit"]
         for field in (
+            "compilerDigest",
+            "deploymentRecordSha256",
             "sourceAudit",
             "auditorRustHelperSha256",
             "sourceAuthoritySha256",
@@ -188,6 +190,11 @@ class PinRaces(unittest.TestCase):
                 expected,
             )
         self.assertEqual(sorted(p.name for p in work.iterdir()), ["native.json"])
+        for key in ("compilerDigest", "deploymentRecordSha256"):
+            changed_result = json.loads(json.dumps(expected))
+            changed_result["audit"][key] = "0" * 64
+            with self.assertRaises(AssertionError):
+                controller.validate_execution(changed_result, record)
         for key in ("transactionId", "contractStateSha256"):
             changed_result = json.loads(json.dumps(expected))
             changed_result["audit"]["observations"][1][key] = "0" * 64
