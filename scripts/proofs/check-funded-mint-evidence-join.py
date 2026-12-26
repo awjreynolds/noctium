@@ -38,8 +38,8 @@ PINS = {
     "mint": {
         "contract": "OpenZeppelinPort.ConfidentialToken",
         "entrypoint": "mint",
-        "circuitSha256": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
-        "impactSha256": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+        "circuitSha256": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
+        "impactSha256": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
         "proverSha256": "b52e0fc3af18f2975e6a31970c34ae6ce63fb3e4a075b0d4aa6e64192a9204cb",
         "verifierSha256": "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633",
         "k": 15,

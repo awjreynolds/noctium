@@ -504,7 +504,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
             let case = json!({
                 "schema": 1,
                 "sourceSha256": source_sha,
-                "artifactSha256": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+                "artifactSha256": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
                 "memoPresent": memo_present,
                 "epochPresent": epoch_present,
                 "headerInputs": fields(&execution.preimage.inputs),
