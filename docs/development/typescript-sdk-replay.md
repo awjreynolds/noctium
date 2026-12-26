@@ -805,8 +805,7 @@ and [scalar](sdk-scalar-readback.json) cover 65,536 values each.
 [PairWitness](sdk-pair-witness-readback.json),
 [PairCallArguments](sdk-pair-arguments-readback.json) and
 [PairCaller](sdk-caller-readback.json) cover 131,072 each. There is one current
-record per circuit. The six committed records use an earlier format, which names no commit,
-compiler digest or target profile. The next complete run writes records that name all three.
+record per circuit. Each record names its commit, compiler digest and target profile.
 
 The proof replay runs all six and compares them once with the current records.
 To repeat that comparison on a finished SDK run, use the following command.

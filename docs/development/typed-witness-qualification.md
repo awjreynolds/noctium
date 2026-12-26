@@ -49,11 +49,10 @@ NOCTIUM_TYPED_WITNESS_JOURNAL=PATH_TO_OWNER_ONLY_JOURNAL \
 
 ## C++ scalar recovery
 
-The [C++ host](../../runtime/tests/witness_cpp_smoke.cpp) at `311ed3ff`
-used the same authenticated K7 bundle as Rust on a separate disposable
-development chain. The [public record](cpp-scalar-k7-recovery.json)
-shows deployment at block 5 and the call at block 8. This record is from
-Ledger 9 and uses ZKIR 3.2.1. The run needs new evidence on Ledger 10.
+The [C++ host](../../runtime/tests/witness_cpp_smoke.cpp) used a K7 bundle on Ledger 9.
+The [public record](cpp-scalar-k7-recovery.json) shows deployment at block 5
+and the call at block 8 with ZKIR 3.2.1. C++ host testing is paused until
+after 1.0. Ledger 10 recovery needs new evidence.
 
 Rust drops the client before delivering an acknowledgement. C++ replaces
 the acknowledgement with a service failure and checks for `Uncertain`.

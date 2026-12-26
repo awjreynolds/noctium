@@ -94,18 +94,16 @@ cp tests/compact/ordinary-merkle.mjs "$scratch/ordinary-merkle.mjs"
 node "$scratch/ordinary-merkle.mjs"
 ```
 
-Finalized calls need evidence on Ledger 10.
-
-The standalone `checkCurrent` call also finalized on the funded development
-ledger. It returned true for the empty depth-two tree root and preserved
-the 7,144-byte deployed contract state exactly. The pinned ZKIR 3.2.1 tool
-reported K7 and 63 rows for this standalone relation. The transaction ID in the
+The standalone `checkCurrent` call finalized at block 323 on the local
+Ledger 10 node. The call returned true for the empty depth-two tree root
+and preserved all 7,164 bytes of the deployed state. The standalone
+relation used K9 and 54 rows. The transaction ID in the
 receipt commits to the proved transaction. The matched replay covers depth two.
 [Standalone receipt](standalone-ordinary-merkle-root-localnet-receipt.json)
 
 To replay the standalone check, assemble one authenticated public bundle for
 each operation exported by `NativeMerkleTree`. Use the compiled source above
-and the pinned ZKIR 3.2.1 tool.
+and the pinned ZKIR 4.0.0-rc.2 tool.
 Put the five bundles in directories named for the operations. The manifest
 pin map is a JSON object from operation names to trusted SHA-256 digests.
 [Public bundle recipe](portable-artifacts.md)

@@ -4,18 +4,18 @@ Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
 The [retained development run](sdk-staged-upgrade.json) records five
-finalized transactions at one address on a local Ledger 9 node. The deployment uses the
+finalized transactions at one address on a local Ledger 10 node. The deployment uses the
 [prior and replacement sources](../../tests/verifier-maintenance).
 Only the verifier for `updateValue` changes. The verifier for `readValue`
 and the empty balance stay fixed.
 
 | Block | Action | Saved value | Maintenance counter | Owner |
 | ---: | --- | ---: | ---: | --- |
-| 5 | Deploy | 0 | 0 | Original |
-| 8 | Call prior verifier | 14 | 0 | Original |
-| 11 | Replace verifier | 14 | 1 | Original |
-| 14 | Call successor | 15 | 1 | Original |
-| 17 | Lock | 15 | 2 | Empty committee |
+| 4 | Deploy | 0 | 0 | Original |
+| 7 | Call prior verifier | 14 | 0 | Original |
+| 10 | Replace verifier | 14 | 1 | Original |
+| 13 | Call successor | 15 | 1 | Original |
+| 16 | Lock | 15 | 2 | Empty committee |
 
 The [native runner](../../runtime/src/localnet/staged_upgrade_test.rs)
 compares the admitted data with the plan and checks each maintenance

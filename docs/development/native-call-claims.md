@@ -404,16 +404,9 @@ draft also checks the network ID and that the rebuilt public calls match its
 digest. Hosts supply authentication, expiry policy and the trusted ledger
 snapshot.
 
-The K9 caller and K7 callee finalized together at block 30432. The node
-confirmed both call events in the same extrinsic and the exact resulting
-states. The callee balance moved from 10 to 13. The SDK rejected a missing
-callee, an owner proving the wrong slot, and both proofs replayed under
-a different intent commitment. This first qualification used two owner values
-in one process. [Separate-owner receipt](independent-composition-receipt.json)
-
 Two processes can each generate their credential preimage and communication
 opening, fetch their own contract state and prove their own slot. The checks
-reject an altered draft digest, a wrong owner slot and replay under a different
+reject a missing callee, an altered draft digest, a wrong owner slot and replay under a different
 intent commitment. The [independent Rust processes](independent-composition-receipt.json) finalized two 2,993-byte K9 proofs at height 363. The caller stayed unchanged and the callee recorded balance 13 and count 1.
 
 One command repeats the funded run with two processes on a disposable node.

@@ -460,7 +460,7 @@ completeness declarations.
 The run checked source-functional, source-privacy, the named operation roles,
 and artifact identity. The `funded-receipt-reference` check compares the
 fresh manifest, Impact plan and ZKIR with the [pinned receipt](bounded-scalars-funded-receipt.json).
-Only the two operation roles include the receipt, bundle, K7 parameter and
+Only the two operation roles include the receipt, bundle, K9 parameter and
 verifier-key digests as related evidence. The source roles carry no receipt
 dependency.
 
