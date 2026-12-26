@@ -69,12 +69,11 @@ development node. Its source and artifact pins come from the local build. The
 run does not certify a second author's build, a public network, or consensus
 outside the selected node.
 
-## Owner and installed-state checks at bd1a92cc
+## Owner and installed-state checks
 
-The [second receipt](eligibility-escrow-funded-bd1a92cc.json) records a
-separate synthetic intent finalized at height 11. Both owner snapshot hashes
-matched the finalized deployments. The independent audit checked both
-entering and paid ledgers, rejected the substituted verifier, wrong
-beneficiary and wrong locked amount, and verified both included proofs.
-The same project made both runs, so neither receipt establishes independent
-authorship or production deployment.
+The [Ledger 10 receipt](eligibility-escrow-funded-receipt.json) records a
+synthetic intent finalized at height 11. Both owners matched their snapshots
+to the finalized deployments. A separate process checked both ledgers before
+and after payment, rejected the substituted verifier, wrong beneficiary and
+wrong locked amount, and verified both included proofs. Both native checks
+rejected a retry and both states stayed unchanged.

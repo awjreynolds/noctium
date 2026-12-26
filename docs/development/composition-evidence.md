@@ -35,9 +35,9 @@ The [mint offer](observer-policy.md#linked-native-mint-observations)
 exposes memo and epoch presence to its recipient before settlement.
 The committed chain view alone does not describe this disclosure.
 
-The [escrow audit](eligibility-escrow-funded-audit.md) records two separate
-runs. At revision bd1a92cc both owners compared their entering snapshots
-with deployment digests. An independent audit checked the installed keys,
+The [escrow audit](eligibility-escrow-funded-audit.md) records one funded
+Ledger 10 run. Both owners compared their initial snapshots with the
+deployment digests. An independent audit checked the installed keys,
 both proofs, all 127 public statement fields and both finalized states.
 Post-payment retries failed locally before submission. The saved receipt
 digests support offline comparison. Rechecking proof bytes requires a live

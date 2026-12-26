@@ -130,7 +130,7 @@
          "replay": "bash scripts/proofs/replay-eligibility-escrow-composition.sh"}
       ],
       "receipt": {
-        "file": "docs/development/eligibility-escrow-funded-bd1a92cc.json",
+        "file": "docs/development/eligibility-escrow-funded-receipt.json",
         "network": {"genesis": "/chain/genesis", "networkId": "/chain/networkId", "profile": "/chain/profile"},
         "binds": {
           "caller": {"circuit": "/bundles/vault/circuitSha256", "plan": "/bundles/vault/impactSha256",
