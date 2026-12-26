@@ -277,25 +277,20 @@ The Rust tests cover these cases with real proofs on the in-memory ledger:
 
 ## The finalized run
 
-**This run is an earlier trial.** It ran on a local Ledger 10 node before the code was
-merged, and it says nothing about the merged code. It names no compiler digest and holds
-no bundle manifests, so the checks below refuse it. A new run is still to come and will
-replace this record.
-
-The [record](sdk-layout-migration.json) comes from a new development ledger on macOS on
-25 December 2026. Its `code` and `trial` fields were added after the run, from the commit
-that was checked out. The replay now writes them itself and refuses a checkout with
-uncommitted files. The run has two contracts. The nine transactions of the first one
-share one address. The migration changes both slots from one stored byte to two.
+On 26 December 2026, a local Ledger 10 node on macOS finalized the
+[recorded migration](sdk-layout-migration.json). The replay recorded the
+code revision, compiler digest and five bundle manifests. The run used
+two contracts. The first contract kept one address through nine transactions.
+The migration widened both stored slots from one byte to two.
 
 | Block | Action | Slots | Counter |
 | ---: | --- | --- | ---: |
-| 5 | Deploy version 1 | 0, 0 | 0 |
-| 8 | `store(44, 1)` | 44, 1 | 0 |
-| 11 | Version 1 `total` returns 300 | 44, 1 | 0 |
-| 14 | Signed upgrade | 44, 1 | 1 |
-| 17 | `migrate` | 300, 512 | 1 |
-| 20 | Version 2 `total` returns 300 | 300, 512 | 1 |
+| 4 | Deploy version 1 | 0, 0 | 0 |
+| 7 | `store(44, 1)` | 44, 1 | 0 |
+| 10 | Version 1 `total` returns 300 | 44, 1 | 0 |
+| 13 | Signed upgrade | 44, 1 | 1 |
+| 16 | `migrate` | 300, 512 | 1 |
+| 19 | Version 2 `total` returns 300 | 300, 512 | 1 |
 | 23 | `increase(50)` | 350, 512 | 1 |
 | 26 | Remove `migrate` and lock | 350, 512 | 2 |
 | 29 | `increase(5)` through the ordinary call path | 355, 512 | 2 |
@@ -308,7 +303,7 @@ with `UnresolvedAttempt`.
 
 After the migration the first host treated the second one as a stranger. Its last
 attempt was the upgrade. It read the migrated contract with `observe` and made the
-call in block 20 from that state.
+call in block 19 from that state.
 
 ### The competing wallet
 
@@ -319,20 +314,20 @@ transactions and the finalized state, not the owner's key.
 
 | Block | What landed | Owner's attempt | Slots |
 | ---: | --- | --- | --- |
-| 39 | The stranger's copy of the signed upgrade, then the owner's own upgrade, which failed in part | `Included` | 44, 1 |
-| 43 | The stranger's `migrate`. The node never included the owner's | `UnresolvedAttempt`, then `Absent` after two minutes | 300, 512 |
-| 63 | The owner's `increase(50)` inside a transaction that the stranger merged and sent | `Included` at once and again after two minutes | 350, 512 |
-| 84 | The owner's retirement | Accepted as predicted | 350, 512 |
+| 38 | The stranger's copy of the signed upgrade, then the owner's own upgrade, which failed in part | `Included` | 44, 1 |
+| 41 | The stranger's `migrate`. The node never included the owner's | `UnresolvedAttempt`, then `Absent` after two minutes | 300, 512 |
+| 62 | The owner's `increase(50)` inside a transaction that the stranger merged and sent | `Included` at once and again after two minutes | 350, 512 |
+| 83 | The owner's retirement | Accepted as predicted | 350, 512 |
 
 The owner continued from each observed state and finished the migration. The test
 gave the stranger the owner's transactions directly and sent the stranger's first.
 It does not show how often a real competitor would win.
 
 Part of this table rests on the test alone. The record does not hold the slot values
-for blocks 39, 43 and 63. It lists the node's events and the owner's outcomes as the
+for blocks 38, 41 and 62. It lists the node's events and the owner's outcomes as the
 test reported them. It does not keep the extrinsic of the stranger's `migrate`, only
 its hashes and position. The contract state itself is kept only for the retirement in
-block 84.
+block 83.
 
 The run does not cover the following cases. They are shown only on the in-memory
 ledger: a version 1 call that lands during the upgrade, and two calls of different
@@ -383,10 +378,6 @@ The builder pins the five `ByteTotal`
 bundles, three `Badge` bundles, three `Wide` bundles, two with a checkpoint, a version 2
 that seals another number and the migration that changes no stored form. Only the unit
 tests use the last ten.
-
-**The pinned digests belong to the code of the earlier trial.** On the merged code the
-bundles have other digests, and the builder stops with `changed ... manifest`. The new run
-will renew the pins together with the record.
 
 `--unit` compares the tests that passed with the
 [list of runtime tests](../compatibility/runtime-suites.json). It stops with the name of a

@@ -59,7 +59,7 @@ COMPETING_EXTRINSICS = {
 SUITES = ROOT / "docs/compatibility/runtime-suites.json"
 RECORD = ROOT / "docs/development/sdk-layout-migration.json"
 TRIAL = False
-PIN = "67c20c718393d489b3a7e5797de8bb9d9f7a3867cf942de8e7e0478d69df8e8f"
+PIN = "f8935cebfec40382f400d04154fb6dc0b771fcbd2ec8115496cc52c4c59bdccb"
 
 
 def require(ok, label):
