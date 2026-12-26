@@ -203,14 +203,12 @@ python3 -B scripts/proofs/replay-ticket-pair.py --audit
 python3 -B scripts/proofs/replay-ticket-pair.py --live NEW_RECORD.json
 ```
 
-The record comes from commit `3e3dcf12`, before the caller certificate and the
-library's admission check existed, and from a Ledger 9 chain. The files and keys
-have changed for ZKIR 4, so `--check` refuses this record until `--live` writes a
-new one on Ledger 10.
+The local Ledger 10 run recorded 17 steps. The sale reached block 20.
+The independent replay checked 10 steps from the recorded bytes.
 
 `--check` compares the record with fixed expectations. `--live` derives the calls,
 the operation which proved each call, the successor states and the refusal reasons
-from the bytes of its new record. It then alters that record in four ways and requires a
+from the bytes of its new record. It then alters that record in five ways and requires a
 refusal each time. For refused transactions it skips the fee proofs and the
 balance, because the record has no fee history. The node errors, block hashes and
 the statement that no block holds a refused transaction come from the live run and
