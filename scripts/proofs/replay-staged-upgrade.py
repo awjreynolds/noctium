@@ -22,9 +22,9 @@ IDENTITY = runpy.run_path(str(HERE.parent / "compiler_identity.py"))
 is_digest = IDENTITY["is_digest"]
 SCOPE = {"start", "genesis", "compilerDigest", "releaseCredit", "pins", "receipts"}
 PINS = {
-    "prior": "484d94ae9584473fa6cb5d4a0aee9fb440465ae7fca1c11e34ebc6c37826e621",
-    "replacement": "d9418909f8ecc3a8e3550636904e21117f7783e9fe6ff6e7dc0e0e4ce9ae1597",
-    "sibling": "bc142ba930c5ffade93f332e14520589da2bab166f26f8e12a5e6ec2cdd3ea6c",
+    "prior": "bf05b9ca0369f9e04236138b3b1a892b94af83fb69f201333e5db027d8c77fc6",
+    "replacement": "b2548b7e8ad9cc00c20545664c8bc70e856d5b8d3daa24365fba710065ce56ae",
+    "sibling": "f9d6486423046be6dce6cdccd3716dc74ff0266f4163d9d0c786692eac5608f7",
 }
 CASE = "localnet::tests::staged_upgrade::finalized_calls_survive_staged_replacement_and_lock"
 RECOVERY_CASE = "localnet::tests::staged_upgrade::recovers_replacement_and_lock_after_broadcast"
@@ -48,8 +48,8 @@ PIN = "99347e730d588c003f1e7d7c24be3cdbe82a873418d626e2880353e12563838e"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 OPERATION = "updateValue"
 VERIFIERS = {
-    "prior": "8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d",
-    "replacement": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88",
+    "prior": "2090541963108e7c59573570204f942173e6b614e02428ae5b32e9eec0302ea6",
+    "replacement": "45232b4871f079cee3f6bb719c0765399c64fb6c92493056e3326faffe20dbc9",
 }
 REFUSALS = ["foreignSigner", "alteredBytes", "fundingApproval", "signingApproval"]
 LOCK_REFUSALS = ["crossedUpdate", "spentUpdate"]

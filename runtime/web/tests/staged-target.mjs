@@ -14,9 +14,9 @@ initSync({module: readFileSync(join(wasmDirectory, "noctium_witness_bg.wasm"))})
 const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const pins = {
-  replacement: "d9418909f8ecc3a8e3550636904e21117f7783e9fe6ff6e7dc0e0e4ce9ae1597",
-  sibling: "bc142ba930c5ffade93f332e14520589da2bab166f26f8e12a5e6ec2cdd3ea6c",
-  prior: "484d94ae9584473fa6cb5d4a0aee9fb440465ae7fca1c11e34ebc6c37826e621"
+  replacement: "b2548b7e8ad9cc00c20545664c8bc70e856d5b8d3daa24365fba710065ce56ae",
+  sibling: "f9d6486423046be6dce6cdccd3716dc74ff0266f4163d9d0c786692eac5608f7",
+  prior: "bf05b9ca0369f9e04236138b3b1a892b94af83fb69f201333e5db027d8c77fc6"
 }
 const pin = name => ({trustedManifestSha256: pins[name]})
 const files = Object.fromEntries(Object.keys(pins).map(name => {

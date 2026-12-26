@@ -18,9 +18,9 @@ assert.equal(receipts.length, 5, 'expected five finalized states');
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const pins = {
-  prior: '8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d',
-  replacement: 'bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88',
-  sibling: 'a376621c6915f53ad3276a5231976c1bda7d192f1b8f4f03e96c1eba5e578f15',
+  prior: '2090541963108e7c59573570204f942173e6b614e02428ae5b32e9eec0302ea6',
+  replacement: '45232b4871f079cee3f6bb719c0765399c64fb6c92493056e3326faffe20dbc9',
+  sibling: 'f822a879baeb315dc8ac5e7c7b8f6980d658a5ac654aa25790bb0483dfde8346',
 };
 const events = ['Deploy', 'Call', 'Maintain', 'Call', 'Maintain'];
 const counters = [0n, 0n, 1n, 1n, 2n];
