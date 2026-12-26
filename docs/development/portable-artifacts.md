@@ -309,7 +309,7 @@ named `previous`. The SDK dispatches by exact name, operation and capability.
 Two namespaces may share a leaf name. A duplicate full name, an empty
 component or a component named `__proto__` fails generation. Record fields
 still require a single identifier. This in-memory test covers callback
-dispatch. The [Rust replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
+dispatch. The [Rust replay](typed-witnesses.md#private-counter-recovery-on-ledger-10)
 covers two finalized transactions and private journal recovery.
 The [installed TypeScript replay](typed-witnesses.md#installed-counter-client-in-node-and-chrome)
 is written for both the Node and browser adapters. It has no Ledger 10 run.

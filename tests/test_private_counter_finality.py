@@ -36,7 +36,7 @@ def receipt(event, n, contract=digest(90)):
         "extrinsicHash": digest(n + 200),
         "contractStateSha256": state,
         "intentId": digest(n + 300),
-        "contractStateBytes": 1484,
+        "contractStateBytes": 1488,
     }
 
 
@@ -83,9 +83,9 @@ class PrivateCounterFinalityTest(unittest.TestCase):
     def test_retained_run(self):
         raw = REPORT_PATH.read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         "a7d5784088485da807ef5243ff37dddf88c94d15f8a27a5a42174c4138c43cb6")
+                         "3484f606743b8d3f89f25bf1a07dfa07feb72669dfaedf8b596b3853c8c1c0c9")
         retained = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
-        manifest = "76b75206b2b6fc4e93711112c1db4511aea9ca6e897b8414d6dfe3f355ed84d6"
+        manifest = "91909db66170fff53d23bfa1ec76124f20011a634f1f0bc28088407da13c10a6"
         self.assertEqual(CHECK["validate"](retained, manifest),
                          [retained["deployment"], *(c["receipt"] for c in retained["calls"])])
 
@@ -223,7 +223,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
         hashes = {1: "0x" + start["blockHash"]}
         states, blocks = {}, {}
         for index, row in enumerate(rows):
-            data = bytes([index]) * 1484
+            data = bytes([index]) * 1488
             row["contractStateSha256"] = hashlib.sha256(data).hexdigest()
             extrinsic = bytes([index + 1])
             row["extrinsicHash"] = hashlib.blake2b(extrinsic, digest_size=32).hexdigest()

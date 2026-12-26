@@ -52,7 +52,7 @@ def validate(report, browser=False, *, mapped=False):
     for i, row in enumerate(rows):
         require(type(row) is dict and set(row) in (AUDIT["FIELDS"], AUDIT["FIELDS"] | {"contractStateBytes"}),
                 "receipt fields")
-        state, length = MAP_STATES[i] if mapped else (COUNTER["STATES"][i], 1484)
+        state, length = MAP_STATES[i] if mapped else (COUNTER["STATES"][i], 1488)
         if mapped:
             require("contractStateBytes" in row, "missing map state length")
         if "contractStateBytes" in row:
@@ -196,7 +196,7 @@ def replay(work, pin, browser, *, mapped=False):
         report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
         rows = validate(report, browser, mapped=mapped)
         # The ledger length is pinned independently even when the host omits the size.
-        COUNTER["check_chain"](rows if mapped else [dict(row, contractStateBytes=1484) for row in rows], start)
+        COUNTER["check_chain"](rows if mapped else [dict(row, contractStateBytes=1488) for row in rows], start)
     return report
 
 

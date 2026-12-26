@@ -34,9 +34,9 @@ PINS = {
 
 # Canonical deployed count values zero, one and two, in transaction order.
 STATES = (
-    "aee5f3d42cfd46cf73a9f51f02e9d3fbbb301f2220b3f6d89ace8c08465cf326",
-    "98cb951f43e355d22ddc380aeef3a701650b0c7d3e8b1334fa50375394b11c18",
-    "80ffb010c743bb19c604f8515e94531c1c3d3a44e00fd285aab0e8363179a011",
+    "89cff1d78673826a74cbe1373380e4a3dd678786071333579b95f3af92fb77f2",
+    "3cbfa3dad7b91636cd5ebb462e74b3a52bec4b67673c3be2d6ef7d57f9aaf82f",
+    "49554aa7d03bf4e1fc7e603e1c2c146895a9b4afb6e090ab8d20966cd985c12f",
 )
 
 
@@ -64,7 +64,7 @@ def validate(report, manifest):
     for index, row in enumerate(rows):
         require(type(row) is dict and set(row) == AUDIT["FIELDS"] | {"intentId", "contractStateBytes"}
                 and digest(row["intentId"]) and type(row["contractStateBytes"]) is int
-                and row["contractStateBytes"] == 1484, "receipt")
+                and row["contractStateBytes"] == 1488, "receipt")
         AUDIT["validate_row"]({k: row[k] for k in AUDIT["FIELDS"]}, "Call" if index else "Deploy",
                               STATES[index])
         if index:

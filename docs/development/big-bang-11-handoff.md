@@ -326,9 +326,9 @@ private journals still need a recovery protocol.
   compiler outputs matched the previous files byte for byte. The comparison
   reused the earlier boundary and K7 statement evidence. Historical ledger
   runs and fixed-commit rebuilds retain their original editions.
-- The [private counter replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
+- The [private counter replay](typed-witnesses.md#private-counter-recovery-on-ledger-10)
   used one Rust deployment and two calls. Recovered clients verified
-  both K7 proofs and rejected all 62 altered statements. The wallet
+  both K9 proofs and rejected all 62 altered statements. The wallet
   advanced from r1 to r3.
 - The [installed counter replay](typed-witnesses.md#installed-counter-client-in-node-and-chrome)
   ran the same generated TypeScript client on two fresh ledgers. Node reopened

@@ -99,8 +99,8 @@ The [scalar specification review](development/sdk-scalar-policy-review.json) cov
 
 The [private counter binding](development/portable-artifacts.md#generate-typescript-from-lean)
 preserves qualified witness names. The generated caller exercised private
-reads and typed replies in memory. The [Rust replay](development/typed-witnesses.md#private-counter-recovery-on-ledger-9)
-settled two increments on one Ledger 9 deployment. Both calls recovered
+reads and typed replies in memory. The [Rust replay](development/typed-witnesses.md#private-counter-recovery-on-ledger-10)
+settled two increments on one Ledger 10 deployment. Both calls recovered
 after lost submission acknowledgements and committed once after finality.
 The [installed TypeScript replay](development/typed-witnesses.md#installed-counter-client-in-node-and-chrome)
 repeated both increments in Node and Chrome on separate Ledger 9 development nodes.

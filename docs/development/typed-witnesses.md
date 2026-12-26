@@ -539,13 +539,13 @@ Provider helpers such as `reply_NoctiumExamples_dnextValue` take the current req
 
 The module uses Rust booleans, fixed byte arrays, Unit and unsigned integers through 128 bits. Wider integers and fields use decimal strings. Jubjub values use decimal strings or a coordinate pair. Nominal aggregates and foreign values use schema-checked JSON. The host still owns private values and decides how to store them.
 
-## Private counter recovery on Ledger 9
+## Private counter recovery on Ledger 10
 
 The [retained run](private-counter-finality.json) used the generated Rust
 binding for [PrivateStateCounter](../../examples/PrivateStateCounter.lean).
 The [bundle builder](../../scripts/proofs/build-private-counter-bundle.sh)
-checked the source, profile, K7 parameters and verifier. The native compiler
-measured 109 rows. The bundle contains twelve entries, including the
+checked the source, profile, K9 parameters and verifier. The native compiler
+measured 81 rows. The bundle contains eleven entries, including the
 witness binding and control plan.
 
 | Event | Finalized height | Ledger count | Wallet revision |
