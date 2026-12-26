@@ -349,13 +349,13 @@ class PrivatePairRetained(unittest.TestCase):
             {key: value for key, value in callee.items() if key not in {"receipt", "state"}},
             {
                 "operation": CALLER, "contractName": "TypedWitness.PairPrivateCaller", "entrypoint": "forward",
-                "manifestSha256": "3a6a0a9f14474190345ce86e26e6e81bec52e75b93a9c1f6930cd6a8c2043ff5",
+                "manifestSha256": "597db899a0e74585330fcb0cfe2616619f582f4c20e72342eb50be7ca53c4968",
                 "sourceSha256": "6856d66d61595ae3060944393972b507b744f306edc08cffe0a6c4604a587d04",
-                "compilerManifestSha256": "091d52dfd3741eb0e43073d2c4514bd82fbc7cdbeda09665805e559e161f9eb5",
-                "circuitSha256": "32edd62b6348f21d67dcb074b589ef8567bce24aba510f8526f7162dd3675184",
-                "planSha256": "d67d485a16840a84a413c715baa16fe085e889cbf7dc8e1f6cdbf6749a55de3f",
-                "verifierKeySha256": "21d3a1055b36414bb483e4d7e58868cc06111c24afe8f2941ee54872d78359f4",
-                "installedVerifierSha256": "21d3a1055b36414bb483e4d7e58868cc06111c24afe8f2941ee54872d78359f4",
+                "compilerManifestSha256": "2df7d65e928e46cdeb40c088a91a43e68ecc96ec2eadd6985301df2e03d17dd6",
+                "circuitSha256": "00bc65b746d6b04de69d9e4bcadcc526817da3f047c1981040b2afa99f69ee7f",
+                "planSha256": "3bd6e21fc38848c9f412fd6cdeb0581b9c8db2870845e2658cde607b13bfe204",
+                "verifierKeySha256": "486563b925b3f1820294a46ac42b544966b92c07f4fad9f23d8a8bf90a46a456",
+                "installedVerifierSha256": "486563b925b3f1820294a46ac42b544966b92c07f4fad9f23d8a8bf90a46a456",
             },
         )
         self.check_public_record(self.report)

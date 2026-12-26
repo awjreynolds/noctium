@@ -32,7 +32,7 @@ STAGE_ENV = "NOCTIUM_SDK_PAIR_DUAL_STAGE"
 STAGES = ("lost", "commit", "terminal")
 CALLEE = "TypedWitness.PairCallArguments.claim"
 CALLER = "TypedWitness.PairPrivateCaller.forward"
-CALLER_MANIFEST = "3a6a0a9f14474190345ce86e26e6e81bec52e75b93a9c1f6930cd6a8c2043ff5"
+CALLER_MANIFEST = "597db899a0e74585330fcb0cfe2616619f582f4c20e72342eb50be7ca53c4968"
 RECOVERY = {
     "boundary": "callerCasSynced",
     "lostCasReply": True,

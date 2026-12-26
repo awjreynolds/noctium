@@ -23,15 +23,15 @@ SOURCES = {
 }
 ARTIFACTS = (
     ("metadata", "noctium.json",
-     "091d52dfd3741eb0e43073d2c4514bd82fbc7cdbeda09665805e559e161f9eb5"),
+     "2df7d65e928e46cdeb40c088a91a43e68ecc96ec2eadd6985301df2e03d17dd6"),
     ("circuit", OPERATION + ".zkir",
-     "32edd62b6348f21d67dcb074b589ef8567bce24aba510f8526f7162dd3675184"),
+     "00bc65b746d6b04de69d9e4bcadcc526817da3f047c1981040b2afa99f69ee7f"),
     ("plan", OPERATION + ".impact.json",
-     "d67d485a16840a84a413c715baa16fe085e889cbf7dc8e1f6cdbf6749a55de3f"),
+     "3bd6e21fc38848c9f412fd6cdeb0581b9c8db2870845e2658cde607b13bfe204"),
     ("witnessBinding", OPERATION + ".witness.json",
-     "4e6e1cbc58f554b03a2ea133f8c2441eab8d4cc60081fccbc07b0b3a20f8c1ea"),
+     "f213ec1fa010e6dcadc762bbd3699d0db88b7b5aa30e93d47df71adccbe5bb52"),
     ("witnessControl", OPERATION + ".witness.control.json",
-     "0a70034cb02fc07bc729c879d494480c7139e516fe9c825c5349a0771540a4b2"),
+     "21602a33c5773022642e9cc753e6b09431f312702c32ba21cb10be6f0692c2e6"),
 )
 
 
