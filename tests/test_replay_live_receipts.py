@@ -992,6 +992,17 @@ class LocalReceipts(unittest.TestCase):
                     with self.assertRaisesRegex(ReplayError, "c failed"):
                         local["run_check"](replay, runner, "c")
 
+    def test_event_rollback_names_the_in_memory_comparison(self):
+        with patch.dict(local["receipt"].__globals__, run_check=lambda *_: [],
+                        compact_record=lambda *_: {"version": "v"}):
+            def receipt(check):
+                return local["receipt"]({"digest_path": lambda path: path.name}, None,
+                                        {"scope": "s", "files": []}, check, "revision")
+
+            self.assertEqual(receipt("event_assertion_rollback")["comparison"],
+                             "Compact JavaScript, without proof and without ledger")
+            self.assertNotIn("comparison", receipt("other"))
+
     def test_compact_is_identified_by_its_program_too(self):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "compactc"

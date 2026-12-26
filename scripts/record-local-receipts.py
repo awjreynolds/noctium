@@ -89,8 +89,10 @@ def receipt(replay, runner, recipe, check, revision):
     programs = [COMPILER, *run_check(replay, runner, check)]
     source = {"source": [recipe["emit"]]} if "emit" in recipe else {}
     artifacts = {"artifacts": artifact_record(replay, recipe)} if "emit" in recipe else {}
+    comparison = {"comparison": "Compact JavaScript, without proof and without ledger"} \
+        if check == "event_assertion_rollback" else {}
     return {
-        "schemaVersion": 2, **source, "scope": recipe["scope"], "target": PROFILE,
+        "schemaVersion": 2, **source, **comparison, "scope": recipe["scope"], "target": PROFILE,
         "revision": revision, "recordedOn": datetime.date.today().isoformat(),
         "check": check, "outcome": "passed", "compact": compact_record(replay, runner),
         "programs": {os.path.relpath(path, ROOT): replay["digest_path"](path)
