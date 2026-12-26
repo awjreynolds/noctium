@@ -25,11 +25,11 @@ INSPECT_OP = "ConstructorPreflight.inspect"
 DEPLOYMENT_REPORT = "sdk-initializer-deployment.json"
 FINALITY_REPORTS = {
     "sdk-initializer-finality.json":
-        ("842ed0c95e24887103d156d1ebff17088c054503dd2c50fce668998781d31399", INIT_OP, False),
+        ("ae97dcd8a293910eb891098fe7b1749bbdc2478067dc44a2f1b147816fc52cde", INIT_OP, False),
     "sdk-inspection-finality.json":
-        ("3075d31309a7c2c6d7542d5e1bd9b858affa9eb4c8ebd705fd4ea1c3c31f12f4", INSPECT_OP, False),
+        ("b666c4c4c7615a0a95aa15dd7984c2d02372ca1611d1c97546246b04594db079", INSPECT_OP, False),
     "sdk-generated-inspection-finality.json":
-        ("b9ebcff443295b5177b694e16b57103686065e8b0bfe02d0da775d5f0321e7cd", INSPECT_OP, True),
+        ("e31c8b070813616dc2ccaabc01cb7baaf64f3d23f545c9e85163827fb704b001", INSPECT_OP, True),
 }
 INSPECT_FILES = {
     "binding": f"bindings/typescript/{INSPECT_OP}.ts",

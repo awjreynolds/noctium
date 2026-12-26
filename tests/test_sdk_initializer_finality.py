@@ -47,7 +47,7 @@ class InitializerFinality(unittest.TestCase):
     def test_retained_deployments(self):
         path = ROOT / "docs/development/sdk-initializer-finality.json"
         raw = path.read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "842ed0c95e24887103d156d1ebff17088c054503dd2c50fce668998781d31399")
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), "ae97dcd8a293910eb891098fe7b1749bbdc2478067dc44a2f1b147816fc52cde")
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         self.assertEqual(len(CHECK["validate"](report)), 3)
 
