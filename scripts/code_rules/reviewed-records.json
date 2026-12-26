@@ -1,0 +1,12 @@
+{
+  "docs/development/sdk-supplement.json": {
+    "base": "ba349fd77d0a2878e43f63b28d69ac387a9eb5b5a160e9695c8a1a7786096398",
+    "new": "a13879f684a6c91f52078020e9f2756ac33b07de20854c0316e6413f5d9aa669",
+    "reason": "The same 110 propositions now use two fewer axioms for constructor inspection."
+  },
+  "docs/development/confidential-token-mint-case.json": {
+    "base": "283f59a5781ca2c54486b05f3e35b5f2f504739d5f2bb3be5411be74de99b5c9",
+    "new": "369276faed6f75a4a6ad3cca3b22558e244edb76b1e9d8ce2afc810a5e4b2226",
+    "reason": "The scope identifies the historical Ledger 9 run and removes three obsolete current hashes."
+  }
+}

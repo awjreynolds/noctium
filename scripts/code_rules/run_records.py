@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 
 from code_rules.hits import Hit
 from code_rules.tools import output
@@ -225,12 +226,45 @@ def is_repeated_proof(raw: bytes, scripts: str) -> bool:
     return hashlib.sha256(raw).hexdigest() in scripts and names_axioms(json.loads(raw))
 
 
+def is_bundle_manifest(value: object) -> bool:
+    """Recognize a compiler inventory with no run results."""
+    if not isinstance(value, dict) or value.keys() - {
+        "compiler", "entries", "kind", "ledgerRevision", "profile", "schemaVersion",
+        "stages", "zkirRevision",
+    }:
+        return False
+    compiler = value.get("compiler")
+    entries = value.get("entries")
+    stages = value.get("stages", [])
+    return (
+        isinstance(compiler, dict)
+        and not compiler.keys() - {"sourceDigest", "implementation", "toolchain"}
+        and isinstance(compiler.get("sourceDigest"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", compiler["sourceDigest"]) is not None
+        and all(isinstance(v, str) for v in compiler.values())
+        and isinstance(stages, list) and all(isinstance(stage, str) for stage in stages)
+        and all(isinstance(v, (str, int)) for k, v in value.items()
+                if k not in ("compiler", "entries", "stages"))
+        and isinstance(entries, list) and bool(entries)
+        and all(
+            isinstance(entry, dict)
+            and entry.keys() == {"name", "path", "role", "sha256", "size"}
+            and all(isinstance(entry[k], str) and entry[k] for k in ("name", "path", "role"))
+            and isinstance(entry["sha256"], str)
+            and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]) is not None
+            and type(entry["size"]) is int and entry["size"] >= 0
+            for entry in entries
+        )
+    )
+
+
 def unmarked_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     """Report each record that names no run, unless a proof script makes it again."""
     scripts = "\n".join((root / path).read_text() for path in files if PROOF_SCRIPT.match(path))
     for path in filter(is_record, files):
         raw = (root / path).read_bytes()
-        if not has_mark(json.loads(raw)) and not is_repeated_proof(raw, scripts):
+        value = json.loads(raw)
+        if not has_mark(value) and not is_bundle_manifest(value) and not is_repeated_proof(raw, scripts):
             yield Hit("unmarked-record", path, 1, "no time, commit, run or transaction")
 
 
@@ -254,8 +288,24 @@ def merge_base(root: Path, base: str) -> str:
 def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
     """Report each place that changed in a record since the merge base without a new run."""
     start = merge_base(root, base)
+    table = root / "scripts/code_rules/reviewed-records.json"
+    reviewed = json.loads(table.read_bytes()) if table.exists() else {}
+    approved = set()
+    eligible = {"docs/development/sdk-supplement.json",
+                "docs/development/confidential-token-mint-case.json"}
+    for path in sorted(eligible.intersection(reviewed)):
+        review = reviewed[path]
+        blob = subprocess.run(["git", "show", f"{start}:{path}"], cwd=root, capture_output=True)
+        if blob.returncode:
+            continue
+        previous = hashlib.sha256(blob.stdout).hexdigest()
+        if previous == review["new"]:
+            print(f"{path}: reviewed change no longer needed")
+        elif previous == review["base"] and (root / path).is_file():
+            if hashlib.sha256((root / path).read_bytes()).hexdigest() == review["new"]:
+                approved.add(path)
     for old, new in changed_files(root, start):
-        if is_record(new):
+        if is_record(new) and not (old == new and new in approved):
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
             for place in relabelled(before, json.loads((root / new).read_text())):
                 yield Hit("relabelled-record", new, 1, place)

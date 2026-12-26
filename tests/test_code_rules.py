@@ -829,6 +829,84 @@ class RunRecords(unittest.TestCase):
 
         self.assertEqual(self.places(in_report, nested), ["report.cases[] is gone"])
 
+    def test_bundle_inventory_requires_exact_fields(self):
+        path = "docs/development/inventory.json"
+        entry = dict(name="source", path="source/a", role="source", sha256="a" * 64, size=8)
+        compiler = dict(sourceDigest="b" * 64)
+        inventory = dict(compiler=compiler, entries=[entry])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / path).parent.mkdir(parents=True)
+
+            def refused(value):
+                (root / path).write_text(json.dumps(value))
+                return [hit.rule for hit in RUNS.unmarked_hits(root, [path])]
+
+            self.assertEqual(refused(inventory), [])
+            for record in (
+                dict(inventory, compiler={}), dict(inventory, status="passed"),
+                dict(inventory, compiler=dict(compiler, result="passed")),
+                dict(inventory, entries=[dict(entry, receipt={})]),
+                dict(inventory, stages=[{"transaction": "submitted"}]),
+                dict(inventory, entries=[dict(entry, size=True)]),
+                dict(inventory, entries=[]), dict(readback="accepted"),
+            ):
+                with self.subTest(record=record):
+                    self.assertEqual(refused(record), ["unmarked-record"])
+
+    def test_review_binds_path_and_both_versions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid",
+                                *args], cwd=root, check=True, capture_output=True)
+
+            git("init", "-b", "main")
+            paths = ["docs/development/" + name + ".json" for name in
+                     ("sdk-supplement", "confidential-token-mint-case", "third")]
+            (root / paths[0]).parent.mkdir(parents=True)
+            old = b'{"command":"old","recordedOn":"2026-12-01"}'
+            new = b'{"command":"new","recordedOn":"2026-12-01"}'
+            for path in paths:
+                (root / path).write_bytes(old)
+            git("add", ".")
+            git("commit", "-m", "base")
+            table = root / "scripts/code_rules/reviewed-records.json"
+            table.parent.mkdir(parents=True)
+            rows = {path: dict(base=hashlib.sha256(old).hexdigest(),
+                               new=hashlib.sha256(new).hexdigest(), reason="reviewed")
+                    for path in paths[:2]}
+            table.write_text(json.dumps(rows))
+
+            def hits():
+                return [hit.path for hit in RUNS.relabelled_hits(root, "main")]
+
+            for path in paths[:2]:
+                (root / path).write_bytes(new)
+            self.assertEqual(hits(), [])
+            for path in paths[:2]:
+                (root / path).write_bytes(new + b" ")
+                self.assertEqual(hits(), [path])
+                (root / path).write_bytes(new)
+            (root / paths[2]).write_bytes(new)
+            self.assertEqual(hits(), [paths[2]])
+            table.write_text(json.dumps({**rows, paths[2]: rows[paths[0]]}))
+            self.assertEqual(hits(), [paths[2]])
+            table.write_text(json.dumps(rows))
+            (root / paths[2]).write_bytes(old)
+            (root / paths[0]).write_bytes(old + b" ")
+            git("commit", "-m", "changed base", "--", paths[0])
+            (root / paths[0]).write_bytes(new)
+            self.assertEqual(hits(), [paths[0]])
+            git("commit", "-am", "reviewed files now on main")
+            with contextlib.redirect_stdout(io.StringIO()) as messages:
+                self.assertEqual(hits(), [])
+            self.assertEqual(messages.getvalue().count("no longer needed"), 2)
+            (root / paths[0]).write_bytes(old)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(hits(), [paths[0]])
+
     def test_the_merge_base_is_what_counts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
