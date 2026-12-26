@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the reviewed scalar K7 verifier and both states on offline Linux ARM64."""
+"""Regenerate the reviewed scalar K9 verifier and both states on offline Linux ARM64."""
 import argparse
 import json
 import os
@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 COLD = runpy.run_path(str(HERE / "rebuild-sdk-scalar.py"))
 BUILD, VERIFY = COLD["BUILD"], COLD["VERIFY"]
 require, digest = COLD["require"], COLD["digest"]
-SUMMARY = "5ff3a38a2f7af54f07809405133124446a87af6d22c482d139f14ac711e40fc6"
+SUMMARY = "b70cb68217052fbd78b46a56b760c30d6299d93f57c2c0b96dce52045417ddc1"
 IMAGE = "rust@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94"
 INDEX = "index.crates.io-1949cf8c6b5b557f"
 DATABASES = {"midnight-ledger": "midnight-ledger-b2f9c59d942dfdca",
@@ -115,7 +115,7 @@ def inputs(work, args):
             == summary["emissionSha256"], "different SDK inventory")
     key = summary["keyRegeneration"]
     checks.update(key_checks(source, key))
-    require(key["parametersSha256"] == COLD["SRS"], "changed K7 parameters")
+    require(key["parametersSha256"] == COLD["SRS"], "changed K9 parameters")
     (work / "srs").write_bytes(VERIFY["checked"](args.srs, COLD["SRS"]))
     checks["srs"] = COLD["SRS"]
     (work / "checks").write_text("".join(f"{pin}  {name}\n" for name, pin in sorted(checks.items())))

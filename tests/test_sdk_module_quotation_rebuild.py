@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 REBUILD = runpy.run_path(str(ROOT / "scripts/proofs/rebuild-sdk-scalar.py"))
 GLOBALS = REBUILD["main"].__globals__
-HISTORICAL = {"commit": "4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3",
-              "tree": "29aad848ac8864411604376c0d847633397b3541"}
+HISTORICAL = {"commit": "a50551c0b43169fe82ded5dacedc00da23f568f7",
+              "tree": "a14b475b55c73a13cadfa6152a25c2871f037fed"}
 QUOTATION = {"commit": "02f45ebacab0b34c047d0dbb9dd7859859e22f75",
              "tree": "db2902d3c56519674f23f6c47579577f5b002a03"}
 

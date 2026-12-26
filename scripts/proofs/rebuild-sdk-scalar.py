@@ -24,8 +24,8 @@ FINALITY = runpy.run_path(str(HERE / "check-sdk-scalar-finality.py"))
 STATE_RECORD, STATE_FILES = FINALITY["STATE_RECORD"], FINALITY["STATE_FILES"]
 SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 require, digest = SDK["require"], SDK["digest"]
-COMMIT = "4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3"
-TREE = "29aad848ac8864411604376c0d847633397b3541"
+COMMIT = "a50551c0b43169fe82ded5dacedc00da23f568f7"
+TREE = "a14b475b55c73a13cadfa6152a25c2871f037fed"
 # The default source and report also anchor the separate Linux key comparison.
 QUOTATION_COMMIT = "02f45ebacab0b34c047d0dbb9dd7859859e22f75"
 QUOTATION_TREE = "db2902d3c56519674f23f6c47579577f5b002a03"
@@ -162,7 +162,7 @@ def cold_key_test(work, srs):
                if event.get("reason") == "compiler-artifact" and event["target"]["name"] == "sdk_scalar_key"
                and event.get("executable") and event["fresh"] is False]
     require(len(outputs) == 1 and Path(outputs[0]).resolve().is_relative_to(target),
-            "expected one newly compiled K7 test")
+            "expected one newly compiled K9 test")
     return Path(outputs[0])
 
 
@@ -272,7 +272,7 @@ def main():
     parser.add_argument("report", type=Path, help="earlier SDK replay directory")
     parser.add_argument("--module-quotation", action="store_true",
                         help="rebuild fixed tree 02f45eba and check the generated ModuleLedger source roles")
-    parser.add_argument("--srs", type=Path, help="also regenerate K7 key and reconstruct both states offline")
+    parser.add_argument("--srs", type=Path, help="also regenerate K9 key and reconstruct both states offline")
     args = parser.parse_args()
     try:
         reviewed_reports(args.report)

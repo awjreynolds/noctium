@@ -4,16 +4,17 @@ This local check for #101 compares a clean build with the reviewed development
 edition of `TypedWitness.ScalarWitness.claim`. The compiler emits both SDK
 fixtures. Fresh Lean kernels check four roles for the scalar claim. The
 optional Rust stage regenerates the verifier and reconstructs two retained
-Ledger 9 states.
+Ledger 10 states.
 
 ## Run locally
 
-Keep the following commit in local Git history. A source tarball or a shallow
+Keep the commit named by `COMMIT` in the [rebuild script](../../scripts/proofs/rebuild-sdk-scalar.py) in local Git history. A source tarball or a shallow
 clone missing the object will fail. The checker uses `git archive` on the
 pinned tree without switching the checkout.
 
 ```sh
-git cat-file -e '4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3^{commit}'
+revision=$(python3 -B -c 'import runpy; print(runpy.run_path("scripts/proofs/rebuild-sdk-scalar.py")["COMMIT"])')
+git cat-file -e "$revision^{commit}"
 source scripts/noctium-dev-env.sh
 before=build/experiments/sdk-clean-before
 ```
@@ -30,7 +31,7 @@ The replay needs the signed source part of the
 [ScalarWitness review](sdk-operation-coverage.md#the-two-parts-of-the-scalarwitness-review).
 
 Use Python 3.11 or newer, Lean 4.35.0 with `leanexport`, a native C toolchain
-and space under `build/experiments`. The observed run used about 2 GiB.
+and space under `build/experiments`. Allow space for a fresh Lean build and Cargo target.
 The checker requires the reviewed registry and both report pins before
 starting a build. Without `--srs`, the checker skips Rust and reports
 `"keyRegeneration": null`.
@@ -63,26 +64,18 @@ swapped roots, a changed registry and either modified proof report.
 
 ## Observed run
 
-The run used tree `29aad848ac8864411604376c0d847633397b3541` and Lean
-revision `eb6cafb7290e8bd5f2937522d8d804f58f02bafc`. The earlier report
-directory was `build/experiments/bb9-policy/six-full`. We invoked the Python
-stages directly to overlap the Lean and Rust builds in separate empty
-directories. The CLI runs sequentially. Stage times overlap.
+On 26 December 2026 the macOS rebuild checked 5,305 archived files,
+matched the registry and all 27 SDK outputs, and reproduced both proof
+reports. The kernel checked the functional, privacy, native soundness and
+native completeness roles. The offline Rust test regenerated the K9
+verifier and reconstructed the retained states for totals 0 and 14.
 
-| Stage | Seconds | Result |
-| --- | ---: | --- |
-| `cold_lean` | 424.23 | Built the compiler with Lake cache restoration disabled. Matched the registry and 27 files including five TypeScript bindings and two manifests. |
-| `cold_key_test` | 142.33 | Compiled the locked Rust case offline with an empty target directory. |
-| `rebuild_profile` | 143.41 | Recomputed the scalar binding and checked the source and native exports. The kernel refused swapped source roles. |
-| `check_key` | 1.35 | Regenerated the verifier and reproduced the complete retained states for totals 0 and 14. |
-| `compare` | 0.37 | Rechecked 4,831 archived files, 27 edition source pins, six scalar artifacts, four exports and both rendered reports. |
-
-The roles were functional, privacy, native soundness and native completeness.
-The JSON report matched `f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5`.
-The Markdown report matched `1e149dbb57e6f322b76f4fbe0c12b02f715f01d29b813731e8163d13eda1fa69`.
-The verifier key matched `68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482`.
-The combined public summary, with the K7 key check on ZKIR 3.2.1, had SHA-256
-`5ff3a38a2f7af54f07809405133124446a87af6d22c482d139f14ac711e40fc6`.
+| Output | SHA-256 |
+| --- | --- |
+| JSON report | `8c87e498c8d8ed611d6a4b335cfe49260f0d7edfe6412195c612c292ce03dffa` |
+| Markdown report | `3007d5082b9fc354027570e8ac289f8cdd2a1e7516f02c1edcbf2346a3bd8133` |
+| Verifier key | `181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14` |
+| Summary with key regeneration | `b70cb68217052fbd78b46a56b760c30d6299d93f57c2c0b96dce52045417ddc1` |
 
 ## Scope
 

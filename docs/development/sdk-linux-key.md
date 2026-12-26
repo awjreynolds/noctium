@@ -7,7 +7,7 @@ The [clean SDK build](sdk-clean-build.md) provides the macOS reference for
 `TypedWitness.ScalarWitness.claim`. To pass, a fresh Linux Rust test must
 regenerate the verifier from the pinned circuit, check the installed
 verifier bytes and reconstruct the complete deploy and call states. Both
-canonical encodings must match the retained Ledger 9 bytes.
+canonical encodings must match the retained Ledger 10 bytes.
 
 ## Status on 22 December 2026
 
@@ -35,10 +35,9 @@ reproduction credit.
 
 ## Prerequisites
 
-Keep commit `4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3` in the local Git
-history. Use the macOS summary from the clean build, the earlier six-operation
+Keep the commit named by `COMMIT` in the [rebuild script](../../scripts/proofs/rebuild-sdk-scalar.py) in local Git history. Use the macOS summary from the clean build, the earlier six-operation
 report, and both SDK compiler output directories. The checker requires
-summary SHA-256 `5ff3a38a2f7af54f07809405133124446a87af6d22c482d139f14ac711e40fc6`.
+summary SHA-256 `b70cb68217052fbd78b46a56b760c30d6299d93f57c2c0b96dce52045417ddc1`.
 It checks all 27 selected files against the summary and registry, including
 the manifests. Downstream products in the supplied directories stay outside
 the container.
