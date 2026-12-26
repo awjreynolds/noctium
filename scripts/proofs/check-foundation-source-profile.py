@@ -53,18 +53,18 @@ ASSURANCE_ROLE_NAMES = [
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
-    "PrivateClaim.claim": "36e0337cbbf18da63381f3f80f30663278e4b03f1e7c031e4a109f2b54dfd454",
-    "BoundedScalars.apply": "236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4",
+    "PrivateClaim.claim": "8662fa2bc9ce279db5d7d2dad5e5deaf90c54d90e63073d89caeb21f56b5ccc9",
+    "BoundedScalars.apply": "3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
         "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
-        "proofs/PrivateClaim.lean": "625d6846f3c3075dbe6d5e0c5c0f33601ded817705d21fa45726ecdc599e5a76",
-        "proofs/PrivateClaimVerification.lean": "1be046b059b168b3e28896240aa636a19bcd6fc9c7f29164062a2e07a363f7e8",
+        "proofs/PrivateClaim.lean": "16e10c483b5ba07ca8218b457b8084087527fce612200b3a899276f3fc884f32",
+        "proofs/PrivateClaimVerification.lean": "1b85f743ecc93a47dbca727006b49a5ad46767d3162c2783eb857fb19a1eacc8",
     },
     "BoundedScalars.apply": {
         "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-        "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
+        "proofs/BoundedScalarsVerification.lean": "1e8890b89efc2b4ffe88a6c2484de1484fad6db437bb81c3fe7ca5702a63c42f",
     },
 }
 # PrivateClaim's native pair matches private-claim-model-review-1771.md.
@@ -640,7 +640,7 @@ ELABORATION = {
         "report": ROOT / "docs/development/bounded-scalars-elaboration.json",
         "reportPin": "3247d19e7afd975a2d9de8b5a6ca720bf0733b7f13d74c94fcac2475990f6fcd",
         "source": "proofs/BoundedScalarsElaboration.lean",
-        "sourcePin": "7a54c1f3e669dc5dfda77de6e52178a1b79f588ce024c1b2d1a6432b9e19efd3",
+        "sourcePin": "f23d021f73a0775f6601a71f6eb1d5d1aa2c6017ef32a079ddc59ae35ccfefec",
         "scope": "Typed declaration and bounded evaluator after parsing",
     },
 }

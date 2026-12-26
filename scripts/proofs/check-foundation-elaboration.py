@@ -17,8 +17,8 @@ TOOLS = PRODUCER["TOOLS"]
 RUN = runpy.run_path(str(ROOT / "scripts/run_identity.py"))
 AUDITOR = HERE / "AuditFoundationElaboration.lean"
 PROOF_PINS = {
-    "BoundedScalars.apply": "93bc005e5f93580aede0c598d12aef4f8c95c78034038cf426ed2814cf64d168",
-    "PrivateClaim.claim": "2829c04285e40ba681658e1192eeedc454cb0cf32dbb5614f74f7e040498a6e5",
+    "BoundedScalars.apply": "b1b1b357adf227af144b060b3427e71bbf2fa58cf90f4c07f55e0b8aa714f715",
+    "PrivateClaim.claim": "49abe2e51ef4fca66494fc8222eca7bc1a21a4cb20744ff98e26e2d499f973ab",
 }
 
 

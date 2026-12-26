@@ -445,10 +445,10 @@ Quot.sound]`.
 
 | Role | Proof declaration | Proposition SHA-256 | Model SHA-256 | Proof-export SHA-256 |
 | --- | --- | --- | --- | --- |
-| `functional` | `Noctium.BoundedScalarsVerification.functional` | `686224e5e672bdeca2008ea8f9a4cb77889362d2419d41e76ed8a4766ab6ec5f` | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
-| `privacy` | `Noctium.BoundedScalarsVerification.privacy` | `eae82866076eb4e52f13c35e1fdb2a5fa46ba5f93a3b557a353eab34b00a3577` | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
-| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` | `67742ce22608ebc44d20feb36d99887cd235bfebc2082c629473e9f1297a208e` |
-| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` | `67742ce22608ebc44d20feb36d99887cd235bfebc2082c629473e9f1297a208e` |
+| `functional` | `Noctium.BoundedScalarsVerification.functional` | `686224e5e672bdeca2008ea8f9a4cb77889362d2419d41e76ed8a4766ab6ec5f` | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` | `3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7` |
+| `privacy` | `Noctium.BoundedScalarsVerification.privacy` | `eae82866076eb4e52f13c35e1fdb2a5fa46ba5f93a3b557a353eab34b00a3577` | `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b` | `3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7` |
+| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` | `50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef` |
+| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f` | `50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef` |
 
 The operation rows name the audited wrapper declarations. Each wrapper has the
 original theorem's type and a proof term referring to that theorem. The
