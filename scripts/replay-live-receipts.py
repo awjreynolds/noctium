@@ -520,6 +520,12 @@ def check_report(recipe, report, observed):
     if not observed["transactions"]:
         raise ReplayError("the node did not finalize any transaction")
     check_transactions(report, observed)
+    if recipe["expect"].get("recoveredPartial"):
+        digest = report.get("finalizedStateSha256")
+        if not isinstance(digest, str) or not receipts.DIGEST.fullmatch(digest) or not any(
+                row["outcome"] == "TxPartialSuccess" and row["transactionId"] == report.get("transactionId")
+                and row.get("stateSha256") == digest for row in observed["transactions"]):
+            raise ReplayError("partial checkpoint state differs from the finalized block")
     outcomes = [item["outcome"] for item in observed["transactions"]]
     if unknown := set(outcomes) - {"TxApplied", "TxPartialSuccess"}:
         raise ReplayError(f"a transaction has the outcome {', '.join(sorted(unknown))}")

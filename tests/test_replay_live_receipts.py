@@ -89,6 +89,19 @@ class Checks(unittest.TestCase):
         live["check_report"]({**self.recipe, "partial": partial}, {**self.report, **changes},
                              observed(CALL) if seen is None else seen)
 
+    def test_partial_checkpoint_binds_finalized_state_to_its_transaction(self):
+        recipe = {"test": "checkpoint", "expect": {"recoveredPartial": True}, "partial": 1}
+        report = {"recoveredPartial": True, "transactionId": CALL, "finalizedStateSha256": STATE}
+        seen = observed(CALL, OTHER)
+        row, other = seen["transactions"]
+        row.update(outcome="TxPartialSuccess", stateSha256=STATE)
+        other.update(stateSha256=PLAN)
+        live["check_report"](recipe, report, seen)
+        for changes in ({"finalizedStateSha256": PLAN}, {"transactionId": OTHER},
+                        {"finalizedStateSha256": None}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ReplayError, "partial checkpoint state"):
+                live["check_report"](recipe, {**report, **changes}, seen)
+
     def test_one_transaction_must_match_all_fields(self):
         seen = observed(CALL, OTHER)
         a, b = seen["transactions"]

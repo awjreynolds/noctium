@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { partialAddress } from './partial-call.mjs';
 
 const addressTag = Buffer.from('midnight:contract-address[v2]:').toString('hex');
 const [endpoint, genesis, after] = process.argv.slice(2);
@@ -47,6 +48,8 @@ async function transactionsAt(height) {
     const outcomes = beside.filter((other) =>
       ['TxApplied', 'TxPartialSuccess'].includes(other.event.method));
     if (outcomes.length !== 1) throw new Error(`Block ${height} has no single outcome`);
+    const transactionId = plain(fields.txHash ?? fields.tx_hash);
+    const target = address || partialAddress(block.extrinsics[extrinsicIndex], transactionId);
     found.push({
       event: record.event.method,
       outcome: outcomes[0].event.method,
@@ -54,8 +57,8 @@ async function transactionsAt(height) {
       blockHash: plain(blockHash),
       extrinsicIndex,
       extrinsicHash: plain(block.extrinsics[extrinsicIndex].hash.toHex()),
-      transactionId: plain(fields.txHash ?? fields.tx_hash),
-      ...address && await contractState(address, blockHash),
+      transactionId,
+      ...await contractState(target, blockHash),
     });
   }
   return { hash: plain(blockHash), found };
