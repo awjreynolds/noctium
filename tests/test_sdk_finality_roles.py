@@ -1,4 +1,5 @@
 """Keep local receipt evidence on the exact reviewed operation."""
+import json
 from pathlib import Path
 import runpy
 import sys
@@ -81,7 +82,11 @@ class ScalarReviews(unittest.TestCase):
         return COVERAGE["gate_subjects"](self.index, {self.op: self.report})
 
     def test_an_unsigned_review_credits_nothing_and_is_named(self):
-        reviews = self.review()
+        with synthetic_run.signed_runs({}, synthetic_run.UNSIGNED):
+            raw = json.dumps({**synthetic_run.UNSIGNED, "part": "run"}).encode()
+            Path(scalar_review.FILES["run"]).write_bytes(raw)
+            scalar_review.PINS["run"] = scalar_review.sha(raw)
+            reviews = self.review()
         self.assertEqual(reviews, {"operation": self.op, "parts": {"source": "not signed", "run": "not signed"},
                                    "runs": dict.fromkeys(("hosts", "native", "native-loss"), "no run yet")})
         self.assertEqual((self.role["status"], self.checked, self.subjects()), ("missing", [], {}))
