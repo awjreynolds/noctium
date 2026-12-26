@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-OPERATION_SHA256 = "b388c76c9f1a5a1f21c3d32a946f4e7134422837c6ff237723b6f545bdd032fa"
+OPERATION_SHA256 = "099979ef6950f11ff65ef34e3b2d813e78947a4fdebc543439d093edc8e45175"
 ROOT = Path(__file__).resolve().parents[3]
 STATE = json.loads((ROOT / "tests/fixtures/scalar-witness/states.json").read_bytes())["callSha256"]
 # Each host must refuse these in both scenarios.
