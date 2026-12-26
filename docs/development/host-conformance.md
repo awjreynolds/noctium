@@ -1,5 +1,7 @@
 # SDK host conformance
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 No host has run this comparison on Ledger 10 with ZKIR 4.0.0-rc.2. It is open for the current
 target, and the reports in this folder do not describe it.
 

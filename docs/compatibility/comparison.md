@@ -60,6 +60,8 @@ Replacing the circuits of a deployed Compact contract with Noctium's is not supp
 
 ✓ marks a host that has an execution path in this repository. No host has made a call on a Ledger 10 node, so that is open for each of them. The Compact column covers generated interfaces. An n/a entry refers to a compiler output target.
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 | Host | Noctium execution path | Compact 0.38.0 compiler output |
 | --- | --- | --- |
 | Rust | ✓ Native witness runtime and client. Optional per-contract Rust wrappers. [Rust witness guide](../development/typed-witnesses.md) | n/a |

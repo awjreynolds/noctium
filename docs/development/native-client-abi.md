@@ -1,5 +1,7 @@
 # Native client C ABI
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 

@@ -39,6 +39,8 @@ The [six delivery gates](docs/compatibility/GOAL.md#delivery-goals-and-exit-gate
 
 Noctium emits ZKIR 4.0.0-rc.2. It registers 40 active opcodes and uses 15 native type families through scoped source and lowering paths. It does not use the four instructions that ZKIR 4 adds. [Native inventory and Compact backend audit](docs/compatibility/comparison.md#pinned-zkir-4-instruction-inventory)
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 | Witness host | Noctium execution path | Compact compiler output |
 | --- | --- | --- |
 | Rust | ✓ Native | n/a |

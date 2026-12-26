@@ -1,5 +1,7 @@
 # Typed-witness qualification
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 This page says how each host runs the typed-witness contracts, and which checks exist. A finalized
 call needs evidence on Ledger 10, unless its section names a Ledger 10 record. A result with a date
 and ZKIR 3.2.1 comes from [an earlier target](../guide/README.md#the-target-profile).

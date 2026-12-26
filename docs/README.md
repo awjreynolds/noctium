@@ -6,6 +6,8 @@ Write a contract, prove its specified behavior in Lean, and compile for Midnight
 
 ## Choose a path
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 | Your task | Start here |
 | --- | --- |
 | Follow one path from checkout to a local claim | [Contract author guide](guide/README.md) |
